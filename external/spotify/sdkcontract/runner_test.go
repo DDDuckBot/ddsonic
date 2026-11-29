@@ -19,6 +19,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -347,7 +348,19 @@ func (r *runner) toolWithContext(parent context.Context, step int, what, cwd str
 	ctx, cancel := context.WithTimeout(parent, limit)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, r.goBin, args...)
-	cmd.WaitDelay = 2 * time.Second
+	if parent.Done() != nil {
+		// The concurrent stock commands can have compiler and test children
+		// using the runner's temporary files. Cancel the whole command group.
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+		cmd.Cancel = func() error {
+			err := syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+			if errors.Is(err, syscall.ESRCH) {
+				return os.ErrProcessDone
+			}
+			return err
+		}
+		cmd.WaitDelay = 2 * time.Second
+	}
 	cmd.Dir, cmd.Env = cwd, append(slices.Clone(r.env), extra...)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
@@ -576,19 +589,25 @@ func (r *runner) run() ([]string, error) {
 		stockDone <- stockResult{notes: notes, err: err}
 	}()
 
-	composedErr := r.composed(scratch, staged)
+	checkComposed := func() error {
+		if err := r.composed(scratch, staged); err != nil {
+			return err
+		}
+		if err := sumUnchanged(14); err != nil {
+			return err
+		}
+		if diff, err := compareTrees(source, staged); err != nil || diff != "" {
+			return &stepError{14, fmt.Sprintf("the staged copy changed during the run: %s (%v)", diff, err), ""}
+		}
+		return nil
+	}
+	composedErr := checkComposed()
 	if composedErr != nil {
 		cancelStock()
 	}
 	stock := <-stockDone // Wait on both stages before returning or cleaning up.
 	if composedErr != nil {
 		return passed, composedErr
-	}
-	if err := sumUnchanged(14); err != nil {
-		return passed, err
-	}
-	if diff, err := compareTrees(source, staged); err != nil || diff != "" {
-		return passed, &stepError{14, fmt.Sprintf("the staged copy changed during the run: %s (%v)", diff, err), ""}
 	}
 	r.notes = append(r.notes, stock.notes...)
 	if stock.err != nil {
