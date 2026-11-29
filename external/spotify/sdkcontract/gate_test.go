@@ -61,12 +61,14 @@ func (r *runner) symbolsGate(scratch, staged, base, overlayPath string) error {
 	return nil
 }
 
-// behaviouralMutations are B1 and B2: a mutation of the staged ap/ap.go, the
-// one test it must turn red, and what its failure must say.
-var behaviouralMutations = []struct {
+type behaviouralMutation struct {
 	name, test, old, new string
 	markers              []string
-}{
+}
+
+// behaviouralMutations are B1 and B2: a mutation of the staged ap/ap.go, the
+// one test it must turn red, and what its failure must say.
+var behaviouralMutations = []behaviouralMutation{
 	{
 		// C5's unconditional write: two constructors both own the access point.
 		name: "B1", test: "TestDDSonicContractOneOwnerPerAccessPoint",
@@ -87,13 +89,13 @@ var behaviouralMutations = []struct {
 
 // mutations is step 12. Each mutation must end its test in a behavioural
 // failure: a deadline, a build failure, a panic or a data race is no red.
-func (r *runner) mutations(scratch, staged string, replace map[string]string) error {
+func (r *runner) mutations(scratch, staged string, replace map[string]string, mutations []behaviouralMutation) error {
 	target := filepath.Join(staged, "ap", "ap.go")
 	src, err := os.ReadFile(target)
 	if err != nil {
 		return &stepError{12, err.Error(), ""}
 	}
-	for _, m := range behaviouralMutations {
+	for _, m := range mutations {
 		if n := bytes.Count(src, []byte(m.old)); n != 1 {
 			return &stepError{12, fmt.Sprintf("mutation %s: its anchor occurs %d times in ap/ap.go, want once", m.name, n), ""}
 		}
@@ -113,6 +115,10 @@ func (r *runner) mutations(scratch, staged string, replace map[string]string) er
 		var se *stepError
 		switch {
 		case err == nil:
+			passed, _ := testOutcomes(out)
+			if !slices.Contains(passed, m.test) {
+				return &stepError{12, fmt.Sprintf("mutation %s: %s was not shown to run and pass", m.name, m.test), string(out)}
+			}
 			return &stepError{12, fmt.Sprintf("mutation %s: %s passed, so the mutation is not caught", m.name, m.test), string(out)}
 		case !errors.As(err, &se) || strings.Contains(se.what, "killed at its deadline"):
 			return &stepError{12, fmt.Sprintf("mutation %s: the run did not end in a test failure: %v", m.name, err), ""}
@@ -137,16 +143,13 @@ func (r *runner) mutations(scratch, staged string, replace map[string]string) er
 	return nil
 }
 
-// wantLateStep runs r and requires it to fail at step, after the contract
-// tests ran.
-func wantLateStep(t *testing.T, r *runner, step int, contains string) {
+func wantGateError(t *testing.T, err error, step int, contains string) {
 	t.Helper()
-	_, err := r.run()
 	var se *stepError
 	if !errors.As(err, &se) || se.step != step {
-		t.Fatalf("the runner ended with %v; want it to fail at step %d", err, step)
+		t.Fatalf("the gate returned %v; want it to fail at step %d", err, step)
 	}
-	if !strings.Contains(err.Error(), contains) {
+	if !strings.Contains(se.what, contains) {
 		t.Errorf("the failure does not say %q:\n%v", contains, err)
 	}
 }
@@ -160,18 +163,38 @@ func TestSDKContractMissingGateModuleFails(t *testing.T) {
 	if err := os.Remove(filepath.Join(r.proxy, "golang.org", "x", "tools", "@v", "v0.50.0.zip")); err != nil {
 		t.Fatal(err)
 	}
-	wantLateStep(t, r, 11, "golang.org/x/tools@v0.50.0.zip")
+	if err := r.environment(); err != nil {
+		t.Fatal(err)
+	}
+	// The archive check precedes any use of the build fixture paths.
+	wantGateError(t, r.symbolsGate("", "", "", ""), 11, "golang.org/x/tools@v0.50.0.zip")
 }
 
-// A mutation that its test does not turn red fails step 12.
+// A no-op mutation runs B2's real probe and must be rejected when it passes.
 func TestSDKContractUncaughtMutationFails(t *testing.T) {
-	saved := behaviouralMutations
-	t.Cleanup(func() { behaviouralMutations = saved })
-	anchor := "\tobs := ap.announcer\n"
-	behaviouralMutations = append(behaviouralMutations[:0:0], struct {
-		name, test, old, new string
-		markers              []string
-	}{name: "B0", test: "TestDDSonicContractAnnouncementDefersExpiry", old: anchor, new: anchor})
 	r := newRunner(t)
-	wantLateStep(t, r, 12, "is not caught")
+	r.stage = "" // B2's probe runs against the active SDK.
+	if err := r.environment(); err != nil {
+		t.Fatal(err)
+	}
+	staged := filepath.Join(r.dir, "sdk")
+	if err := copyTree(filepath.Join(r.repo, filepath.FromSlash(replaceTarget)), staged); err != nil {
+		t.Fatal(err)
+	}
+	scratch, _, err := r.scratchModule(staged)
+	if err != nil {
+		t.Fatal(err)
+	}
+	replace, err := r.contractOverlay(staged)
+	if err != nil {
+		t.Fatal(err)
+	}
+	anchor := "\tobs := ap.announcer\n"
+	control := behaviouralMutation{
+		name: "B0",
+		test: "TestDDSonicContractAnnouncementDefersExpiry",
+		old:  anchor,
+		new:  anchor,
+	}
+	wantGateError(t, r.mutations(scratch, staged, replace, []behaviouralMutation{control}), 12, "is not caught")
 }

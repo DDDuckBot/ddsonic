@@ -32,4 +32,12 @@
 // touches the boundary with go-librespot or its version. See
 // docs/ddsonic/acceptance.md and
 // docs/ddsonic/design/spotify-token-coordinator.md, section 14.5.
+//
+// The main contract stages and probes stock rc.4. To diagnose the stock
+// stage on its own, run:
+//
+//	go test -v -tags sdkcontract -count=1 -timeout 30m -run '^TestSDKContractStockStage$' ./external/spotify/sdkcontract -args -stock-diagnostics
+//
+// Select TestSDKContractStockProbeCompile or TestSDKContractStockProbes
+// in its place to diagnose probe compilation or probe execution.
 package sdkcontract
