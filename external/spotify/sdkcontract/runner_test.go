@@ -340,9 +340,14 @@ func (r *runner) tool(step int, what, cwd string, limit time.Duration, args ...s
 
 // toolEnv is tool with extra environment entries.
 func (r *runner) toolEnv(step int, what, cwd string, limit time.Duration, extra []string, args ...string) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), limit)
+	return r.toolWithContext(context.Background(), step, what, cwd, limit, extra, args...)
+}
+
+func (r *runner) toolWithContext(parent context.Context, step int, what, cwd string, limit time.Duration, extra []string, args ...string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(parent, limit)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, r.goBin, args...)
+	cmd.WaitDelay = 2 * time.Second
 	cmd.Dir, cmd.Env = cwd, append(slices.Clone(r.env), extra...)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
@@ -355,9 +360,12 @@ func toolResult(step int, what string, ctx context.Context, err error, stdout, s
 	if err == nil {
 		return nil
 	}
-	if ctx.Err() != nil {
+	switch ctx.Err() {
+	case context.DeadlineExceeded:
 		what += ": killed at its deadline"
-	} else {
+	case context.Canceled:
+		what += ": canceled"
+	default:
 		what += ": " + err.Error()
 	}
 	return &stepError{step, what, "stderr:\n" + string(stderr) + "\nstdout:\n" + string(stdout)}
@@ -459,27 +467,9 @@ func (r *runner) run() ([]string, error) {
 	}
 
 	// 7. A scratch module with the repository's graph and one replacement.
-	scratch := filepath.Join(r.dir, "mod")
-	if err := os.MkdirAll(scratch, 0o755); err != nil {
-		return nil, &stepError{7, err.Error(), ""}
-	}
-	goMod, err := os.ReadFile(filepath.Join(r.repo, "go.mod"))
+	scratch, goSum, err := r.scratchModule(staged)
 	if err != nil {
-		return nil, &stepError{7, err.Error(), ""}
-	}
-	goSum, err := os.ReadFile(filepath.Join(r.repo, "go.sum"))
-	if err != nil {
-		return nil, &stepError{7, err.Error(), ""}
-	}
-	// The repository's own replacement is swapped for the staged copy.
-	repoReplace := fmt.Sprintf("replace %s %s => %s\n", sdkModule, sdkPin, replaceTarget)
-	if bytes.Count(goMod, []byte(repoReplace)) != 1 {
-		return nil, &stepError{7, "go.mod does not hold the one expected replace line: " + strings.TrimSpace(repoReplace), ""}
-	}
-	goMod = bytes.Replace(goMod, []byte(repoReplace), nil, 1)
-	goMod = append(goMod, []byte(fmt.Sprintf("\nreplace %s %s => %s\n%s", sdkModule, sdkPin, staged, r.extraGoMod))...)
-	if err := errors.Join(os.WriteFile(filepath.Join(scratch, "go.mod"), goMod, 0o644), os.WriteFile(filepath.Join(scratch, "go.sum"), goSum, 0o644)); err != nil {
-		return nil, &stepError{7, err.Error(), ""}
+		return nil, err
 	}
 	repoGraph, err := r.graph(r.repo)
 	if err != nil {
@@ -504,31 +494,9 @@ func (r *runner) run() ([]string, error) {
 	}
 
 	// 8. The overlay, onto the staged copy, and the tests.
-	replace := map[string]string{}
-	testdata := filepath.Join(r.repo, "external", "spotify", "sdkcontract", "testdata")
-	entries, err := os.ReadDir(testdata)
+	replace, err := r.contractOverlay(staged)
 	if err != nil {
-		return nil, &stepError{8, err.Error(), ""}
-	}
-	for _, e := range entries {
-		data, err := os.ReadFile(filepath.Join(testdata, e.Name()))
-		if err != nil {
-			return nil, &stepError{8, err.Error(), ""}
-		}
-		local := filepath.Join(r.dir, "contract", e.Name())
-		if err := os.WriteFile(local, data, 0o644); err != nil {
-			return nil, &stepError{8, err.Error(), ""}
-		}
-		if target, ok := overlayFiles[e.Name()]; ok && !(r.stage == "base" && activeOnly[e.Name()]) && !(r.stage != "base" && baseOnly[e.Name()]) {
-			replace[filepath.Join(staged, filepath.FromSlash(target))] = local
-		}
-	}
-	want := len(overlayFiles) - len(baseOnly)
-	if r.stage == "base" {
-		want = len(overlayFiles) - len(activeOnly)
-	}
-	if len(replace) != want {
-		return nil, &stepError{8, fmt.Sprintf("%d of the %d contract files were found", len(replace), want), ""}
+		return nil, err
 	}
 	overlay, _ := json.Marshal(map[string]any{"Replace": replace})
 	overlayPath := filepath.Join(r.dir, "overlay.json")
@@ -575,7 +543,7 @@ func (r *runner) run() ([]string, error) {
 	}
 
 	// 12. The behavioural mutations: each must turn its test red.
-	if err := r.mutations(scratch, staged, replace); err != nil {
+	if err := r.mutations(scratch, staged, replace, behaviouralMutations); err != nil {
 		return passed, err
 	}
 	// ddsonic: patch 0003's negative controls M1-M3 (prefetch_mutants_test.go).
@@ -589,10 +557,32 @@ func (r *runner) run() ([]string, error) {
 		return passed, &stepError{12, fmt.Sprintf("the staged copy changed during the run: %s (%v)", diff, err), ""}
 	}
 
-	// 13-14. ddsonic: the bypass binding and the composed stage
-	// (composed_test.go).
-	if err := r.composed(scratch, staged); err != nil {
-		return passed, err
+	// Step 15 uses its own staged sources and modfile, so it can run
+	// alongside the bypass binding and composed stage (steps 13–14).
+	type stockResult struct {
+		notes []string
+		err   error
+	}
+	stockContext, cancelStock := context.WithCancel(context.Background())
+	defer cancelStock()
+	stockDone := make(chan stockResult, 1)
+	go func() {
+		notes, err := r.stockStage(stockContext, baseDir, prov)
+		if err == nil {
+			var probeNotes []string
+			probeNotes, err = r.stockProbes(stockContext, prov, true)
+			notes = append(notes, probeNotes...)
+		}
+		stockDone <- stockResult{notes: notes, err: err}
+	}()
+
+	composedErr := r.composed(scratch, staged)
+	if composedErr != nil {
+		cancelStock()
+	}
+	stock := <-stockDone // Wait on both stages before returning or cleaning up.
+	if composedErr != nil {
+		return passed, composedErr
 	}
 	if err := sumUnchanged(14); err != nil {
 		return passed, err
@@ -600,21 +590,70 @@ func (r *runner) run() ([]string, error) {
 	if diff, err := compareTrees(source, staged); err != nil || diff != "" {
 		return passed, &stepError{14, fmt.Sprintf("the staged copy changed during the run: %s (%v)", diff, err), ""}
 	}
-
-	// 15. ddsonic: the stock stage (stock_test.go; plan v9 §4, §9): rc.4's
-	// authenticated archive staged over the authenticated base, then its
-	// probes, once, on that stage.
-	notes, err := r.stockStage(baseDir, prov)
-	r.notes = append(r.notes, notes...)
-	if err != nil {
-		return passed, err
-	}
-	notes, err = r.stockProbes(prov, true)
-	r.notes = append(r.notes, notes...)
-	if err != nil {
-		return passed, err
+	r.notes = append(r.notes, stock.notes...)
+	if stock.err != nil {
+		return passed, stock.err
 	}
 	return passed, nil
+}
+
+// scratchModule writes the repository's module files with the SDK replacement
+// pointing at the staged copy.
+func (r *runner) scratchModule(staged string) (string, []byte, error) {
+	scratch := filepath.Join(r.dir, "mod")
+	if err := os.MkdirAll(scratch, 0o755); err != nil {
+		return "", nil, &stepError{7, err.Error(), ""}
+	}
+	goMod, err := os.ReadFile(filepath.Join(r.repo, "go.mod"))
+	if err != nil {
+		return "", nil, &stepError{7, err.Error(), ""}
+	}
+	goSum, err := os.ReadFile(filepath.Join(r.repo, "go.sum"))
+	if err != nil {
+		return "", nil, &stepError{7, err.Error(), ""}
+	}
+	// The repository's own replacement is swapped for the staged copy.
+	repoReplace := fmt.Sprintf("replace %s %s => %s\n", sdkModule, sdkPin, replaceTarget)
+	if bytes.Count(goMod, []byte(repoReplace)) != 1 {
+		return "", nil, &stepError{7, "go.mod does not hold the one expected replace line: " + strings.TrimSpace(repoReplace), ""}
+	}
+	goMod = bytes.Replace(goMod, []byte(repoReplace), nil, 1)
+	goMod = append(goMod, []byte(fmt.Sprintf("\nreplace %s %s => %s\n%s", sdkModule, sdkPin, staged, r.extraGoMod))...)
+	if err := errors.Join(os.WriteFile(filepath.Join(scratch, "go.mod"), goMod, 0o644), os.WriteFile(filepath.Join(scratch, "go.sum"), goSum, 0o644)); err != nil {
+		return "", nil, &stepError{7, err.Error(), ""}
+	}
+	return scratch, goSum, nil
+}
+
+// contractOverlay stages the contract fixtures and maps the files for this SDK.
+func (r *runner) contractOverlay(staged string) (map[string]string, error) {
+	replace := map[string]string{}
+	testdata := filepath.Join(r.repo, "external", "spotify", "sdkcontract", "testdata")
+	entries, err := os.ReadDir(testdata)
+	if err != nil {
+		return nil, &stepError{8, err.Error(), ""}
+	}
+	for _, e := range entries {
+		data, err := os.ReadFile(filepath.Join(testdata, e.Name()))
+		if err != nil {
+			return nil, &stepError{8, err.Error(), ""}
+		}
+		local := filepath.Join(r.dir, "contract", e.Name())
+		if err := os.WriteFile(local, data, 0o644); err != nil {
+			return nil, &stepError{8, err.Error(), ""}
+		}
+		if target, ok := overlayFiles[e.Name()]; ok && !(r.stage == "base" && activeOnly[e.Name()]) && !(r.stage != "base" && baseOnly[e.Name()]) {
+			replace[filepath.Join(staged, filepath.FromSlash(target))] = local
+		}
+	}
+	want := len(overlayFiles) - len(baseOnly)
+	if r.stage == "base" {
+		want = len(overlayFiles) - len(activeOnly)
+	}
+	if len(replace) != want {
+		return nil, &stepError{8, fmt.Sprintf("%d of the %d contract files were found", len(replace), want), ""}
+	}
+	return replace, nil
 }
 
 // baseProbeFindings says, for each base probe, whether it failed on its

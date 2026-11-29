@@ -13,11 +13,13 @@ package sdkcontract
 import (
 	"archive/tar"
 	"bytes"
+	"context"
 	"crypto/sha1"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"io/fs"
@@ -31,6 +33,8 @@ import (
 	"time"
 	"unicode/utf8"
 )
+
+var stockDiagnostics = flag.Bool("stock-diagnostics", false, "run the standalone stock SDK diagnostics")
 
 const (
 	// stockArchivePath is the archive, relative to the repository.
@@ -656,7 +660,7 @@ func stockGraph() (map[string]string, error) {
 // stockStage is the runner's step 15 without its probes: the archive, its
 // proofs, the stage, the module context, the graph, a compile of the stock
 // package and the seam scan. baseDir is the authenticated base (step 4).
-func (r *runner) stockStage(baseDir string, prov *provenance) ([]string, error) {
+func (r *runner) stockStage(ctx context.Context, baseDir string, prov *provenance) ([]string, error) {
 	var notes []string
 	data, err := os.ReadFile(filepath.Join(r.repo, filepath.FromSlash(stockArchivePath)))
 	if err != nil {
@@ -705,10 +709,10 @@ func (r *runner) stockStage(baseDir string, prov *provenance) ([]string, error) 
 		return notes, stockSetup("the module context: " + err.Error())
 	}
 	modfile := "-modfile=" + filepath.Join(modDir, "stock.mod")
-	if _, err := r.tool(stockStep, "go mod download (stock)", stock, 10*time.Minute, "mod", "download", modfile); err != nil {
+	if _, err := r.toolWithContext(ctx, stockStep, "go mod download (stock)", stock, 10*time.Minute, nil, "mod", "download", modfile); err != nil {
 		return notes, stockSetup(err.Error())
 	}
-	out, err := r.tool(stockStep, "go mod verify (stock)", stock, 10*time.Minute, "mod", "verify", modfile)
+	out, err := r.toolWithContext(ctx, stockStep, "go mod verify (stock)", stock, 10*time.Minute, nil, "mod", "verify", modfile)
 	if err != nil || !strings.Contains(string(out), "all modules verified") {
 		return notes, stockSetup(fmt.Sprintf("go mod verify: %v %s", err, out))
 	}
@@ -718,7 +722,7 @@ func (r *runner) stockStage(baseDir string, prov *provenance) ([]string, error) 
 	if err != nil {
 		return notes, err
 	}
-	out, err = r.tool(stockStep, "go list -m all (stock)", stock, 5*time.Minute, "list", modfile, "-m", "-json", "all")
+	out, err = r.toolWithContext(ctx, stockStep, "go list -m all (stock)", stock, 5*time.Minute, nil, "list", modfile, "-m", "-json", "all")
 	if err != nil {
 		return notes, stockSetup(err.Error())
 	}
@@ -767,7 +771,7 @@ func (r *runner) stockStage(baseDir string, prov *provenance) ([]string, error) 
 	notes = append(notes, fmt.Sprintf("STOCK-GRAPH-OK modules=%d (rc.4's, plus the one replace)", len(want)))
 	// A compile of the stock package, rc.4's own tests included; no test
 	// executes.
-	if _, err := r.tool(stockStep, "compile the stock package", stock, 15*time.Minute, "test", modfile, "-count=1", "-run", "^$", "./external/spotify"); err != nil {
+	if _, err := r.toolWithContext(ctx, stockStep, "compile the stock package", stock, 15*time.Minute, nil, "test", modfile, "-count=1", "-run", "^$", "./external/spotify"); err != nil {
 		return notes, stockSetup(err.Error())
 	}
 	notes = append(notes, "STOCK-COMPILE-OK ./external/spotify")
@@ -806,6 +810,9 @@ func (r *runner) stockStage(baseDir string, prov *provenance) ([]string, error) 
 // TestSDKContractStockStage runs the stock stage once, standalone (plan v9
 // §4.1-4.3 without the probes). Its failures are setup failures.
 func TestSDKContractStockStage(t *testing.T) {
+	if !*stockDiagnostics {
+		t.Skip("standalone stock diagnostic requires -stock-diagnostics")
+	}
 	r := newRunner(t)
 	if err := r.environment(); err != nil {
 		t.Fatal(err)
@@ -818,7 +825,7 @@ func TestSDKContractStockStage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	notes, err := r.stockStage(baseDir, prov)
+	notes, err := r.stockStage(context.Background(), baseDir, prov)
 	for _, n := range notes {
 		t.Log(n)
 	}
@@ -1018,7 +1025,7 @@ func checkStockProbes(rec *testRecord) ([]string, error) {
 // compile of the overlaid package (no test executes) or the stock probes,
 // once, with -run '^TestDDSonicStock'. The base copy is base-h1 before and
 // after, and the staged tree and O are unchanged after.
-func (r *runner) stockProbes(prov *provenance, run bool) ([]string, error) {
+func (r *runner) stockProbes(ctx context.Context, prov *provenance, run bool) ([]string, error) {
 	var notes []string
 	stock := filepath.Join(r.dir, "stock")
 	base := filepath.Join(r.dir, "stockbase")
@@ -1075,7 +1082,7 @@ func (r *runner) stockProbes(prov *provenance, run bool) ([]string, error) {
 	overlay := "-overlay=" + filepath.Join(r.dir, "stock-overlay.json")
 	notes = append(notes, fmt.Sprintf("STOCK-O-BOUND files=%d (app %d, sdk %d)", len(stockOverlay), len(appO[app]), len(stockOverlay)-len(appO[app])))
 	// The identity (§4.3).
-	out, err := r.tool(stockStep, "go list -deps -test (stock)", stock, 10*time.Minute, "list", modfile, overlay, "-deps", "-test", "-json", "./external/spotify")
+	out, err := r.toolWithContext(ctx, stockStep, "go list -deps -test (stock)", stock, 10*time.Minute, nil, "list", modfile, overlay, "-deps", "-test", "-json", "./external/spotify")
 	if err != nil {
 		return notes, stockSetup(err.Error())
 	}
@@ -1085,13 +1092,13 @@ func (r *runner) stockProbes(prov *provenance, run bool) ([]string, error) {
 	notes = append(notes, "STOCK-IDENTITY-OK external/spotify = P + app O; the main module under stock/; the SDK under the base copy, ap with the SDK O")
 	if !run {
 		// A compile of the overlaid stock package; no test executes.
-		if _, err := r.tool(stockStep, "compile the overlaid stock package", stock, 15*time.Minute, "test", modfile, overlay, "-race", "-count=1", "-run", "^$", "./external/spotify"); err != nil {
+		if _, err := r.toolWithContext(ctx, stockStep, "compile the overlaid stock package", stock, 15*time.Minute, nil, "test", modfile, overlay, "-race", "-count=1", "-run", "^$", "./external/spotify"); err != nil {
 			return notes, stockSetup(err.Error())
 		}
 		notes = append(notes, "STOCK-O-COMPILE-OK")
 	} else {
 		// The probes, once (§9 step 15: -run '^TestDDSonicStock', 30 min).
-		out, err = r.tool(stockStep, "the stock probes", stock, 30*time.Minute, "test", modfile, overlay, "-race", "-count=1", "-json", "-timeout", "29m", "-run", "^TestDDSonicStock", "./external/spotify")
+		out, err = r.toolWithContext(ctx, stockStep, "the stock probes", stock, 30*time.Minute, nil, "test", modfile, overlay, "-race", "-count=1", "-json", "-timeout", "29m", "-run", "^TestDDSonicStock", "./external/spotify")
 		got, perr := checkStockProbes(readTestJSON(out))
 		if perr != nil {
 			if err != nil {
@@ -1132,6 +1139,9 @@ func (r *runner) stockProbes(prov *provenance, run bool) ([]string, error) {
 // stockProbeTest runs the stock stage, then stockProbes, standalone: the
 // same two calls run() makes as its step 15, in its own runner.
 func stockProbeTest(t *testing.T, run bool) {
+	if !*stockDiagnostics {
+		t.Skip("standalone stock diagnostic requires -stock-diagnostics")
+	}
 	r := newRunner(t)
 	if err := r.environment(); err != nil {
 		t.Fatal(err)
@@ -1144,14 +1154,14 @@ func stockProbeTest(t *testing.T, run bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	notes, err := r.stockStage(baseDir, prov)
+	notes, err := r.stockStage(context.Background(), baseDir, prov)
 	for _, n := range notes {
 		t.Log(n)
 	}
 	if err != nil {
 		t.Fatal(err)
 	}
-	notes, err = r.stockProbes(prov, run)
+	notes, err = r.stockProbes(context.Background(), prov, run)
 	for _, n := range notes {
 		t.Log(n)
 	}
