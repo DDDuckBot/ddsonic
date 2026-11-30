@@ -2,9 +2,11 @@ package config
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 )
@@ -197,6 +199,102 @@ func TestWritersReplaceTOMLStatements(t *testing.T) {
 				if err := checkSyntax(path, got); err != nil {
 					t.Errorf("a valid file became invalid: %v", err)
 				}
+			}
+		})
+	}
+}
+
+// TestSaveRadioCountryDottedKey: a top-level radio.country, however TOML
+// lets it be spelled, is the [radio] country, so saving replaces it where it
+// is, keeping its spelling, its comment and the other settings (#210). A
+// quoted key holding a dot, or the same spelling under another table, is not
+// it.
+func TestSaveRadioCountryDottedKey(t *testing.T) {
+	tests := []struct {
+		name, initial, before, want string
+	}{
+		{"dotted key",
+			"volume = 1\nradio.country = \"US\" # home\n[ddsonic]\nborder = 1\n", "US",
+			"volume = 1\nradio.country = \"DE\" # home\n[ddsonic]\nborder = 1\n"},
+		{"dotted key with spaces around the dot",
+			"radio . country = \"US\"\nmystery = 7\n", "US",
+			"radio . country = \"DE\"\nmystery = 7\n"},
+		{"dotted key with quoted parts",
+			"'radio'.\"country\" = \"US\"\n", "US",
+			"'radio'.\"country\" = \"DE\"\n"},
+		{"a quoted key with a dot is not radio.country",
+			"\"radio.country\" = \"US\"\n", "",
+			"\"radio.country\" = \"US\"\n\n[radio]\ncountry = \"DE\""},
+		{"the dotted spelling under another table is not radio.country",
+			"[ddsonic]\nradio.country = \"US\"\n", "",
+			"[ddsonic]\nradio.country = \"US\"\n\n[radio]\ncountry = \"DE\""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			path := writeConfigFile(t, tt.initial)
+			if cfg, err := Load(); err != nil || cfg.Radio.Country != tt.before {
+				t.Fatalf("before saving, Load = country %q, err %v; want %q", cfg.Radio.Country, err, tt.before)
+			}
+			if err := SaveRadioCountry("DE"); err != nil {
+				t.Fatal(err)
+			}
+			got, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(got) != tt.want {
+				t.Errorf("got\n%s\nwant\n%s", got, tt.want)
+			}
+			if cfg, err := Load(); err != nil || cfg.Radio.Country != "DE" {
+				t.Errorf("after saving, Load = country %q, err %v; want DE", cfg.Radio.Country, err)
+			}
+		})
+	}
+}
+
+// TestSaveRadioCountryRefusesInlineTable: a top-level inline table is the
+// section too, however it is spelled; saving into it would need the table
+// rewritten, so the save is refused, the file is left as it was, and the
+// error says how to move the entries (#210). An inline table of another
+// name, or under another table, is no reason to refuse.
+func TestSaveRadioCountryRefusesInlineTable(t *testing.T) {
+	for _, tt := range []struct{ name, initial, key string }{
+		{"inline table", "volume = 1\nradio = { country = \"US\" } # home\n[ddsonic]\nborder = 1\n", "radio"},
+		{"another case", "Radio = { country = \"US\" }\n", "Radio"},
+		{"quoted name", "\"radio\" = { country = \"US\" }\n", "\"radio\""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			path := writeConfigFile(t, tt.initial)
+			err := SaveRadioCountry("DE")
+			line := strings.Count(tt.initial[:strings.Index(tt.initial, tt.key+" =")], "\n") + 1
+			var refused *InlineTableError
+			if !errors.As(err, &refused) || refused.Path != path || refused.Line != line || refused.Key != tt.key ||
+				!strings.Contains(err.Error(), fmt.Sprintf("[%s] section", tt.key)) {
+				t.Errorf("err = %v; want guidance to move entries into [%s]", err, tt.key)
+			}
+			if got, _ := os.ReadFile(path); string(got) != tt.initial {
+				t.Errorf("the file changed:\n%s", got)
+			}
+			if cfg, err := Load(); err != nil || cfg.Radio.Country != "US" {
+				t.Errorf("Load = country %q, err %v; want US", cfg.Radio.Country, err)
+			}
+		})
+	}
+	for _, tt := range []struct{ name, initial, want string }{
+		{"another provider's inline table",
+			"spotify = { bitrate = 160 }\n[radio]\ncountry = \"US\"\n",
+			"spotify = { bitrate = 160 }\n[radio]\ncountry = \"DE\"\n"},
+		{"an inline table under another table",
+			"[ddsonic]\nradio = { country = \"US\" }\n",
+			"[ddsonic]\nradio = { country = \"US\" }\n\n[radio]\ncountry = \"DE\""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			path := writeConfigFile(t, tt.initial)
+			if err := SaveRadioCountry("DE"); err != nil {
+				t.Fatal(err)
+			}
+			if got, _ := os.ReadFile(path); string(got) != tt.want {
+				t.Errorf("got\n%s\nwant\n%s", got, tt.want)
 			}
 		})
 	}

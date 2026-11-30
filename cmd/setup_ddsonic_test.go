@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -433,5 +434,55 @@ func TestDdsonicSetupLocalFailureIsFinal(t *testing.T) {
 		if _, err := os.Stat(path); !os.IsNotExist(err) {
 			t.Errorf("%s: saved after a failed check", input)
 		}
+	}
+}
+
+// TestDdsonicSetupRefusesInlineTable: a provider's section written as a
+// top-level inline table, under any name Load reads as it, is not saved
+// into: the wizard shows how to move the entries and the file keeps every
+// byte (#210). Another name's inline table is left alone.
+func TestDdsonicSetupRefusesInlineTable(t *testing.T) {
+	for _, tt := range []struct{ name, initial, key, pick, table string }{
+		{"spotify", "theme = \"nord\"\nspotify = { bitrate = 160 } # mine\n", "spotify", "default", "spotify"},
+		{"yt alias", "yt = { cookies_from = \"firefox\" }\n", "ytmusic", "cookies", "yt"},
+		{"youtube in another case", "YouTube = { cookies_from = \"firefox\" }\n", "ytmusic", "cookies", "YouTube"},
+		{"ytmusic in another case", "YTMusic = { cookies_from = \"firefox\" }\n", "ytmusic", "cookies", "YTMusic"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			path := setupHome(t, tt.initial)
+			m := fillSetup(t, tt.key, tt.pick, map[string]string{"cookies_from": "brave+gnomekeyring"})
+			line := strings.Count(tt.initial[:strings.Index(tt.initial, tt.table+" =")], "\n") + 1
+			var refused *config.InlineTableError
+			if m.stage != stageResult || !errors.As(m.saveFailed, &refused) ||
+				refused.Path != path || refused.Line != line || refused.Key != tt.table ||
+				!strings.Contains(m.saveFailed.Error(), fmt.Sprintf("[%s] section", tt.table)) {
+				t.Errorf("stage %v, saveFailed = %v; want guidance to move entries into [%s]",
+					m.stage, m.saveFailed, tt.table)
+			}
+			if got := readConfig(t, path); got != tt.initial {
+				t.Errorf("config changed:\n%s", got)
+			}
+		})
+	}
+	t.Run("another name's inline table", func(t *testing.T) {
+		path := setupHome(t, "radio = { country = \"US\" }\n")
+		if m := fillSetup(t, "spotify", "default", nil); m.saveFailed != nil {
+			t.Fatal(m.saveFailed)
+		}
+		if got := readConfig(t, path); got != "radio = { country = \"US\" }\n\n[spotify]\nbitrate   = 320\n" {
+			t.Errorf("config =\n%s", got)
+		}
+	})
+}
+
+func TestDdsonicSetupRefusesInvalidSectionUpdate(t *testing.T) {
+	const initial = "spotify.bitrate = 160 # home\n"
+	path := setupHome(t, initial)
+	m := fillSetup(t, "spotify", "default", nil)
+	if m.stage != stageResult || m.saveFailed == nil || !strings.Contains(m.saveFailed.Error(), "unchanged") {
+		t.Errorf("stage %v, saveFailed = %v; want a refused save", m.stage, m.saveFailed)
+	}
+	if got := readConfig(t, path); got != initial {
+		t.Errorf("config changed:\n%s", got)
 	}
 }

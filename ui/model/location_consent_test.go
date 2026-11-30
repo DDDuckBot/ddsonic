@@ -1,10 +1,13 @@
 package model
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/bjarneo/cliamp/config"
 	"github.com/bjarneo/cliamp/playlist"
 	"github.com/bjarneo/cliamp/provider"
 )
@@ -129,6 +132,30 @@ func TestLocationPromptAnsweredNo(t *testing.T) {
 	}
 	if p.LocationConsentID() != "" {
 		t.Error("declining should retire the offer, not repeat it")
+	}
+}
+
+// A choice that could not be saved still holds for this run, but the
+// listener is told why it was not saved, and the message stays rather than
+// being replaced by the answer's own status (#210).
+func TestLocationPromptKeepsTheSaveError(t *testing.T) {
+	inline := &config.InlineTableError{Path: "/cfg/config.toml", Line: 1, Key: "radio"}
+	saveErr := fmt.Errorf("radio: save location choice: %w", inline)
+	for _, allowed := range []bool{true, false} {
+		p := &locationProvider{asking: true, detected: "Norway", err: saveErr}
+		m := newLocationModel(p)
+		m.openProviderList(0)
+
+		if cmd := m.answerLocationPrompt(allowed); cmd == nil {
+			t.Errorf("allowed=%v: the answer should still refresh the pane", allowed)
+		}
+		m.layout.panelWidth = 62
+		if visible := m.renderTransient(); !strings.Contains(visible, "Move its entries into a [radio] section") {
+			t.Errorf("allowed=%v: migration instruction is missing from the visible status %q", allowed, visible)
+		}
+		if want := inline.Error(); m.status.kind != feedbackError || m.status.text != want {
+			t.Errorf("allowed=%v: status = %v %q\nwant the error %q", allowed, m.status.kind, m.status.text, want)
+		}
 	}
 }
 
