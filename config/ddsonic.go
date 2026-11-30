@@ -62,14 +62,15 @@ func defaultDdsonicConfig() DdsonicConfig {
 
 // parseKey applies one key of the [ddsonic] section. Invalid values keep
 // the default.
-func (c *DdsonicConfig) parseKey(key, val string) {
+func (c *DdsonicConfig) parseKey(e configEntry) {
+	key, val := e.key, e.val
 	switch key {
 	case "spotify_refresh":
 		setDuration(&c.SpotifyRefresh, val)
 	case "youtube_refresh":
 		setDuration(&c.YouTubeRefresh, val)
 	case "youtube_playlists":
-		c.YouTubePlaylists = parseStringSlice(val)
+		c.YouTubePlaylists = e.stringSlice()
 	case "border":
 		setBool(&c.Border, val)
 	case "artwork":

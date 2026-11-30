@@ -486,7 +486,7 @@ func Load() (Config, error) {
 
 		switch section {
 		case appdir.Name: // ddsonic: the [ddsonic] section, fork settings parsed in config/ddsonic.go
-			cfg.Ddsonic.parseKey(key, val)
+			cfg.Ddsonic.parseKey(e)
 		case "downloads":
 			if key == "directory" {
 				cfg.Downloads.Directory = parseString(val)
@@ -570,7 +570,7 @@ func Load() (Config, error) {
 			case "token":
 				cfg.Plex.Token = parseString(val)
 			case "libraries":
-				cfg.Plex.Libraries = parseStringSlice(val)
+				cfg.Plex.Libraries = e.stringSlice()
 			}
 		case "radio":
 			switch key {
@@ -601,7 +601,7 @@ func Load() (Config, error) {
 			case "cookies_from":
 				cfg.Mixcloud.CookiesFrom = strings.TrimSpace(parseString(val))
 			case "styles":
-				cfg.Mixcloud.Styles = parseStringSlice(val)
+				cfg.Mixcloud.Styles = e.stringSlice()
 				cfg.Mixcloud.StylesSet = true
 			case "max_items":
 				if v, err := strconv.Atoi(val); err == nil {
@@ -665,7 +665,7 @@ func Load() (Config, error) {
 			case "password":
 				cfg.Audiobookshelf.Password = parseString(val)
 			case "libraries":
-				cfg.Audiobookshelf.Libraries = parseStringSlice(val)
+				cfg.Audiobookshelf.Libraries = e.stringSlice()
 			}
 		default:
 			// Handle [plugins] and [plugins.*] sections.
