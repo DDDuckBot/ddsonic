@@ -339,3 +339,43 @@ func unquote(s string) string {
 	}
 	return s
 }
+
+// InlineTableError is a refusal to save into a section that config.toml
+// sets as a top-level inline table (radio = { country = "US" }): Load reads
+// it as the section, but the writers edit statements and would need the
+// table rewritten, so they leave the file as it is (#210).
+type InlineTableError struct {
+	Path string
+	Line int    // from 1
+	Key  string // the table's key as written
+}
+
+func (e *InlineTableError) Error() string {
+	return fmt.Sprintf("Move its entries into a [%s] section, one key = value per line. File unchanged. Inline table at %s:%d.",
+		e.Key, e.Path, e.Line)
+}
+
+// RefuseInlineSection is an *InlineTableError when a top-level statement of
+// lines, config.toml's at path, sets any of sections (in any case, as Load
+// reads them) as an inline table; else nil. An inline table under another
+// table is another section's key.
+func RefuseInlineSection(path string, lines []string, sections ...string) error {
+	for _, s := range Statements(lines) {
+		if s.Header {
+			break
+		}
+		if !s.parsed || !slices.ContainsFunc(sections, func(n string) bool { return strings.EqualFold(s.Key, n) }) {
+			continue
+		}
+		data, _, err := decodeTOML(strings.Join(lines[s.Start:s.End], "\n"))
+		if err != nil {
+			continue
+		}
+		for _, v := range data {
+			if _, table := v.(map[string]any); table {
+				return &InlineTableError{Path: path, Line: s.Start + 1, Key: keyText(lines[s.Start])}
+			}
+		}
+	}
+	return nil
+}

@@ -1,8 +1,11 @@
 package model
 
 import (
+	"errors"
+
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/bjarneo/cliamp/config"
 	"github.com/bjarneo/cliamp/external/radio"
 	"github.com/bjarneo/cliamp/playlist"
 	"github.com/bjarneo/cliamp/provider"
@@ -38,11 +41,16 @@ func (m *Model) answerLocationPrompt(allowed bool) tea.Cmd {
 	}
 
 	place, err := consenter.SetLocationConsent(allowed)
-	if err != nil {
-		// The answer holds for this run even when it could not be written.
-		m.status.Errorf(statusTTLDefault, "Could not save the choice: %s", err)
-	}
 	switch {
+	case err != nil:
+		// The answer holds for this run even when it could not be written;
+		// why it was not is what the listener needs to read (#210).
+		var inline *config.InlineTableError
+		if errors.As(err, &inline) {
+			m.status.Error(inline.Error(), statusTTLDefault)
+		} else {
+			m.status.Errorf(statusTTLDefault, "Could not save the choice: %s", err)
+		}
 	case !allowed:
 		m.status.Show("Location off. Pin countries with f in Countries.", statusTTLLong)
 	case place == "":

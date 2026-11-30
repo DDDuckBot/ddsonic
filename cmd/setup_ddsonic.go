@@ -230,6 +230,9 @@ func mergeSection(names []string, body string, managed map[string]bool) (string,
 	if len(data) > 0 {
 		lines = strings.Split(strings.TrimRight(string(data), "\n"), "\n")
 	}
+	if err := config.RefuseInlineSection(path, lines, names...); err != nil {
+		return "", err
+	}
 
 	// ddsonic: statements, not lines, so that a managed key's value over
 	// several lines goes whole (#75).
@@ -288,7 +291,7 @@ func mergeSection(names []string, body string, managed map[string]bool) (string,
 		}
 		out = append(append(out, header), bodyLines...)
 	}
-	return header, writeConfigAtomic(path, out)
+	return header, config.WriteSectionUpdate(path, data, []byte(strings.Join(out, "\n")+"\n"))
 }
 
 func isBlank(lines []string) bool {

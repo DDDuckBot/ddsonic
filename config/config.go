@@ -891,15 +891,25 @@ func saveSectionValue(section, key, value string) error {
 	// section's last line, or append the section. ddsonic: statements, not
 	// lines, so that a value over several lines is replaced whole (#75).
 	lines := strings.Split(string(data), "\n")
+	if err := RefuseInlineSection(path, lines, section); err != nil {
+		return err
+	}
 	// A broken file may repeat the section: the key is replaced in any of
 	// them, and added to the first.
 	stmts := Statements(lines)
 	inSection, replaced := false, false
+	topLevel := true
 	for _, s := range stmts {
 		if s.Header {
 			inSection = strings.EqualFold(s.Name, section)
+			topLevel = false
 		} else if inSection && s.Key == key {
 			lines = ReplaceStatement(lines, s, line)
+			replaced = true
+			break
+		} else if topLevel && isDottedKey(s.Key, section, key) {
+			// Written where it is, as it is spelled.
+			lines = ReplaceStatement(lines, s, keyText(lines[s.Start])+" = "+value)
 			replaced = true
 			break
 		}
@@ -925,10 +935,46 @@ func saveSectionValue(section, key, value string) error {
 		}
 	}
 
-	if err := fileutil.WriteFileAtomic(path, []byte(strings.Join(lines, "\n")), 0o600); err != nil {
+	if err := WriteSectionUpdate(path, data, []byte(strings.Join(lines, "\n"))); err != nil {
 		return fmt.Errorf("write config: %w", err)
 	}
 	return nil
+}
+
+// WriteSectionUpdate writes a section edit only if it keeps a readable
+// config readable. Already malformed configs remain editable for recovery.
+func WriteSectionUpdate(path string, original, updated []byte) error {
+	if err := checkSyntax(path, updated); err != nil && checkSyntax(path, original) == nil {
+		return fmt.Errorf("config.toml unchanged: save would create invalid TOML: %w", err)
+	}
+	return fileutil.WriteFileAtomic(path, updated, 0o600)
+}
+
+// isDottedKey reports whether name, a top-level statement's Key, is key of
+// section written as a dotted key (radio.country, radio . "country"), the
+// section matched as Load matches it (#210). Key is the decoded key
+// (keyName), so a quoted part holding a dot ("radio.country") keeps its
+// quotes and is not this key.
+func isDottedKey(name, section, key string) bool {
+	prefix, ok := strings.CutSuffix(name, "."+key)
+	return ok && strings.EqualFold(prefix, section)
+}
+
+// keyText is the key of the statement starting on line as it is written,
+// without the spaces before its "=": the text before the first "=" that,
+// given a value, the parser reads as a statement ("=" may be in a quoted key).
+func keyText(line string) string {
+	for p := strings.IndexByte(line, '='); p >= 0; {
+		if _, _, err := decodeTOML(line[:p] + "= 0"); err == nil {
+			return strings.TrimRight(line[:p], " \t")
+		}
+		next := strings.IndexByte(line[p+1:], '=')
+		if next < 0 {
+			break
+		}
+		p += next + 1
+	}
+	return strings.TrimSpace(line)
 }
 
 // PlayerConfig is the subset of player controls needed to apply config.
