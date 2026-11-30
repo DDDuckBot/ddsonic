@@ -1,8 +1,12 @@
 package radio
 
 import (
+	"cmp"
 	"fmt"
+	"math/rand/v2"
+	"slices"
 	"strings"
+	"sync"
 	"unicode"
 
 	"github.com/charmbracelet/x/ansi"
@@ -21,6 +25,9 @@ const tagTrackLimit = 200
 // without replacing Radio's default country browser.
 type tagBrowser struct {
 	provider *Provider
+
+	mu       sync.Mutex
+	variants map[string][]string // raw spellings by listed tag ID, from Genres
 }
 
 var (
@@ -52,16 +59,23 @@ func (b *tagBrowser) Genres() ([]provider.GenreInfo, error) {
 		return nil, err
 	}
 	genres := make([]provider.GenreInfo, 0, len(tags))
+	variants := make(map[string][]string)
 	for _, tag := range tags {
 		label := sanitizeTagLabel(tag.Name)
 		if label == "" {
 			continue
+		}
+		if len(tag.variants) > 1 {
+			variants[tag.Name] = tag.variants
 		}
 		genres = append(genres, provider.GenreInfo{
 			ID:   tag.Name,
 			Name: fmt.Sprintf("%s (%d)", label, tag.StationCount),
 		})
 	}
+	b.mu.Lock()
+	b.variants = variants
+	b.mu.Unlock()
 	return genres, nil
 }
 
@@ -72,21 +86,78 @@ func (*tagBrowser) GenreSortTypes() []provider.SortType {
 
 // GenreTracks loads stations carrying exactly the selected tag. Exact matching
 // keeps a tag such as "rock" from also selecting "classic rock" unless a
-// station explicitly carries both tags.
-func (*tagBrowser) GenreTracks(tag, sortType string) ([]playlist.Track, error) {
+// station explicitly carries both tags. A tag listed for several raw
+// spellings loads the stations of every spelling.
+func (b *tagBrowser) GenreTracks(tag, sortType string) ([]playlist.Track, error) {
 	tag = strings.TrimSpace(tag)
 	if tag == "" {
 		return nil, fmt.Errorf("radio: empty station tag")
 	}
-	stations, err := Stations(StationQuery{
-		Tag:   tag,
-		Order: sortType,
-		Limit: tagTrackLimit,
-	})
-	if err != nil {
-		return nil, fmt.Errorf("radio: list stations tagged %q: %w", tag, err)
+	variants := b.tagVariants(tag)
+	var stations []CatalogStation
+	for _, variant := range variants {
+		found, err := Stations(StationQuery{
+			Tag:   variant,
+			Order: sortType,
+			Limit: tagTrackLimit,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("radio: list stations tagged %q: %w", variant, err)
+		}
+		stations = append(stations, found...)
+	}
+	if len(variants) > 1 {
+		stations = mergeTagStations(stations, sortType)
 	}
 	return stationTracks(streamableStations(stations)), nil
+}
+
+// tagVariants returns the raw spellings this browser listed under tag, or
+// tag alone. Keeping them here rather than consulting the provider's index
+// means a Refresh between listing and loading cannot narrow the lookup, and
+// loading a tag never costs an extra index request.
+func (b *tagBrowser) tagVariants(tag string) []string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if variants := b.variants[tag]; len(variants) > 0 {
+		return variants
+	}
+	return []string{tag}
+}
+
+// mergeTagStations combines the per-spelling results of one tag into a single
+// list in the directory's order, without repeating a station that carries
+// more than one spelling, capped at the size of a single result.
+func mergeTagStations(stations []CatalogStation, order string) []CatalogStation {
+	type stationKey struct{ name, url string }
+	seen := make(map[stationKey]bool, len(stations))
+	merged := make([]CatalogStation, 0, len(stations))
+	for _, s := range stations {
+		key := stationKey{s.Name, s.URL}
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		merged = append(merged, s)
+	}
+	switch order {
+	case SortRandom:
+		rand.Shuffle(len(merged), func(i, j int) { merged[i], merged[j] = merged[j], merged[i] })
+	case SortName:
+		slices.SortStableFunc(merged, func(a, b CatalogStation) int {
+			return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
+		})
+	case SortClicks:
+		slices.SortStableFunc(merged, func(a, b CatalogStation) int { return cmp.Compare(b.ClickCount, a.ClickCount) })
+	case SortTrend:
+		slices.SortStableFunc(merged, func(a, b CatalogStation) int { return cmp.Compare(b.ClickTrend, a.ClickTrend) })
+	default:
+		slices.SortStableFunc(merged, func(a, b CatalogStation) int { return cmp.Compare(b.Votes, a.Votes) })
+	}
+	if len(merged) > tagTrackLimit {
+		merged = merged[:tagTrackLimit]
+	}
+	return merged
 }
 
 // sanitizeTagLabel removes terminal escape sequences and control characters

@@ -20,14 +20,18 @@ type directory struct {
 	states    []State
 	tags      []Tag
 	stations  []CatalogStation
-	lastPath  string
-	lastQuery url.Values
+	// stationsByTag, when set, answers station searches by their tag query.
+	stationsByTag map[string][]CatalogStation
+	lastPath      string
+	lastQuery     url.Values
+	queries       []url.Values
 }
 
 func (d *directory) serve(t *testing.T) {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		d.lastPath, d.lastQuery = r.URL.Path, r.URL.Query()
+		d.queries = append(d.queries, r.URL.Query())
 		w.Header().Set("Content-Type", "application/json")
 
 		var body any
@@ -38,6 +42,8 @@ func (d *directory) serve(t *testing.T) {
 			body = d.tags
 		case strings.Contains(r.URL.Path, "/states/"):
 			body = d.states
+		case d.stationsByTag != nil:
+			body = d.stationsByTag[r.URL.Query().Get("tag")]
 		default:
 			body = d.stations
 		}

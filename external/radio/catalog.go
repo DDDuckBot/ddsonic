@@ -29,6 +29,8 @@ type CatalogStation struct {
 	Codec       string `json:"codec"`
 	Bitrate     int    `json:"bitrate"`
 	Votes       int    `json:"votes"`
+	ClickCount  int    `json:"clickcount"`
+	ClickTrend  int    `json:"clicktrend"`
 	Homepage    string `json:"homepage"`
 }
 
@@ -53,6 +55,12 @@ type State struct {
 type Tag struct {
 	Name         string `json:"name"`
 	StationCount int    `json:"stationcount"`
+
+	// variants holds every distinct raw spelling grouped under Name. The
+	// directory matches exact tags case-insensitively but not across
+	// whitespace or control-character differences, so a station lookup has
+	// to ask for each spelling.
+	variants []string
 }
 
 var catalogClient = &http.Client{Timeout: 10 * time.Second}
@@ -214,9 +222,10 @@ func FetchStates(country string) ([]State, error) {
 }
 
 // FetchTags returns the complete tag index, most stations first. Empty tags,
-// tags without stations, and case-only duplicates are removed. Radio Browser
-// matches tags case-insensitively, so combining duplicate counts loses no
-// distinct filter.
+// tags without stations, and duplicates are removed. Duplicates are tags that
+// read the same once case, terminal controls, and runs of whitespace are
+// ignored; their counts are combined under the most popular spelling, and
+// each distinct raw spelling is kept so that a station lookup loses none.
 func FetchTags() ([]Tag, error) {
 	v := url.Values{}
 	v.Set("order", "stationcount")
@@ -230,19 +239,23 @@ func FetchTags() ([]Tag, error) {
 	}
 
 	tags := make([]Tag, 0, len(raw))
-	byName := make(map[string]int, len(raw))
+	byKey := make(map[string]int, len(raw))
 	for _, tag := range raw {
 		name := strings.TrimSpace(tag.Name)
-		if name == "" || tag.StationCount <= 0 {
+		key := tagKey(name)
+		if key == "" || tag.StationCount <= 0 {
 			continue
 		}
-		key := strings.ToLower(name)
-		if i, seen := byName[key]; seen {
+		if i, seen := byKey[key]; seen {
 			tags[i].StationCount += tag.StationCount
+			// Case-only variants already match each other in the directory.
+			if !slices.ContainsFunc(tags[i].variants, func(v string) bool { return strings.EqualFold(v, name) }) {
+				tags[i].variants = append(tags[i].variants, name)
+			}
 			continue
 		}
-		byName[key] = len(tags)
-		tags = append(tags, Tag{Name: name, StationCount: tag.StationCount})
+		byKey[key] = len(tags)
+		tags = append(tags, Tag{Name: name, StationCount: tag.StationCount, variants: []string{name}})
 	}
 	slices.SortFunc(tags, func(a, b Tag) int {
 		if a.StationCount != b.StationCount {
@@ -251,6 +264,12 @@ func FetchTags() ([]Tag, error) {
 		return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
 	})
 	return tags, nil
+}
+
+// tagKey is the grouping identity of a directory tag: its readable label,
+// compared without case.
+func tagKey(name string) string {
+	return strings.ToLower(sanitizeTagLabel(name))
 }
 
 // fetchJSON reads a JSON document from the Radio Browser API.
