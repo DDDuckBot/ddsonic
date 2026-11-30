@@ -1,8 +1,8 @@
 package model
 
 // ddsonic: the sleep timer (#35) and explicit playback that does not come
-// from the library's own rows: Enter in the provider search overlay (a
-// track, an album) and the IPC provider loads (both protocols). Accepting
+// from the library's own rows: Enter on a track in live provider search
+// and the IPC provider loads (both protocols). Accepting
 // such a command during the fade, or while a pause waits at the deadline,
 // cancels the fade and the timer, as Enter on a library row does. What was
 // accepted before the fade, what is refused, a stale result, browsing and
@@ -80,7 +80,7 @@ func libraryLoad(op, prov, id string) ipc.LibraryRequestMsg {
 // cancelled when the UI reaches it) is not a command: the fade, the timer
 // and the queue stay, and nothing is loaded.
 func TestSleepExplicitPlayCancelsDuringTheFade(t *testing.T) {
-	spot := sleepAlbumProv{commandsTestProvider{name: "Spotify"}}
+	spot := commandsTestProvider{name: "Spotify"}
 	cancelledJob := func(op, params string) func(r *sleepRig) {
 		return func(r *sleepRig) {
 			msg := v2(r.t, op, params)
@@ -107,10 +107,6 @@ func TestSleepExplicitPlayCancelsDuringTheFade(t *testing.T) {
 		{"Spotify search: Enter on a track", func(r *sleepRig) {
 			r.openSpotSearch(spot, playlist.Track{Path: "T", Title: "T"})
 			r.update(libKey("enter"))
-		}, true},
-		{"Spotify search: Enter on an album", func(r *sleepRig) {
-			r.openSpotSearch(spot, albumResult("A"))
-			r.update(libKey("enter")) // the album's tracks have not arrived
 		}, true},
 		{"IPC provider.load", func(r *sleepRig) {
 			r.update(v2(r.t, "provider.load", `{"provider":"spotify","playlist":"p1"}`))
@@ -189,7 +185,7 @@ func TestSleepExplicitPlayLeavesTheFade(t *testing.T) {
 		}},
 		{"search: a stale album result", func(r *sleepRig) {
 			r.m.requests.spotAlbum = 7
-			r.update(spotAlbumTracksMsg{gen: 6, action: spotAlbumPlay, album: albumResult("A"), tracks: tracksOf("A1")})
+			r.update(spotAlbumTracksMsg{gen: 6, action: spotAlbumBrowse, album: albumResult("A"), tracks: tracksOf("A1")})
 		}},
 		{"IPC provider.load from an unknown provider", func(r *sleepRig) {
 			r.update(v2(r.t, "provider.load", `{"provider":"nope","playlist":"p1"}`))

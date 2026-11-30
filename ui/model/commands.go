@@ -538,7 +538,7 @@ type spotSearchResultsMsg struct {
 type spotAlbumAction int
 
 const (
-	spotAlbumPlay      spotAlbumAction = iota // start the album now
+	spotAlbumBrowse    spotAlbumAction = iota // show the album tracks
 	spotAlbumAppend                           // add to the end of the queue
 	spotAlbumQueueNext                        // play right after the current track
 )

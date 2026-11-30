@@ -198,7 +198,11 @@ func (m Model) spotSearchResultsLabel() string {
 	if n := len(m.spotSearch.results); n > 0 {
 		position = fmt.Sprintf("  %d/%d", m.spotSearch.cursor+1, n) // as sepHeaderN adds it
 	}
-	return m.spotSearchWithQuery(lead, ui.PanelWidth-lipgloss.Width("── "+position+" "))
+	width := ui.PanelWidth - lipgloss.Width("── "+position+" ")
+	if album := m.spotSearch.album; album != nil {
+		return truncate(album.title, width)
+	}
+	return m.spotSearchWithQuery(lead, width)
 }
 
 // spotSearchWithQuery is lead followed by the query in quotes, within

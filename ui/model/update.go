@@ -11,6 +11,7 @@ import (
 	"github.com/bjarneo/cliamp/history"
 	"github.com/bjarneo/cliamp/internal/playback"
 	"github.com/bjarneo/cliamp/ipc"
+	"github.com/bjarneo/cliamp/library"
 	"github.com/bjarneo/cliamp/player"
 	"github.com/bjarneo/cliamp/playlist"
 	"github.com/bjarneo/cliamp/provider"
@@ -946,6 +947,28 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		album := msg.album
 		tracks := msg.tracks
+		if msg.action == spotAlbumBrowse {
+			entries := make([]library.Entry, len(tracks))
+			for i := range tracks {
+				entries[i] = library.Entry{Title: tracks[i].DisplayName(), Track: &tracks[i]}
+			}
+			var rows libFrame
+			rows.setEntries(entries)
+			m.spotSearch.album = &spotSearchAlbum{
+				rows:          rows,
+				title:         album.Title,
+				searchResults: m.spotSearch.results,
+				searchCursor:  m.spotSearch.cursor,
+				searchScroll:  m.spotSearch.scroll,
+			}
+			m.spotSearch.results = tracks
+			m.spotSearch.cursor = 0
+			m.spotSearch.scroll = 0
+			m.applyHeightMode()
+			m.clampActiveScrollState()
+			return m, nil
+		}
+
 		m.closeSpotSearch()
 		switch msg.action {
 		case spotAlbumAppend:
@@ -954,10 +977,8 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case spotAlbumQueueNext:
 			cmd := m.queueAlbumNext(album, tracks)
 			return m, cmd
-		default:
-			cmd := m.spotSearchPlay(tracks) // ddsonic: Enter replaces the queue
-			return m, cmd
 		}
+		return m, nil
 
 	case spotPlaylistsMsg:
 		if !m.isCurrentSpotListRequest(msg.gen, msg.providerName) {
