@@ -213,8 +213,8 @@ The MIT license covers xlab/vorbis-go's Go bindings, generated with c-for-go.
 It does not cover Xiph.Org's native libraries, libvorbis and libogg, which
 ddsonic links statically under their own BSD-3-Clause licenses, reproduced
 above. Nor does it cover the copies of Xiph.Org's ogg and vorbis C headers
-inside the module: they carry Xiph.Org's own BSD-style notices, the licenses
-of libogg and libvorbis reproduced above.
+inside the module, which are covered by the libogg and libvorbis licenses
+reproduced above.
 
 NOTE
 			printf -- '--- %s ---\n' "$mod/LICENSE (upstream commit 7a1a42804d4d9f8eb7466be0b953c18069c6c271)"
