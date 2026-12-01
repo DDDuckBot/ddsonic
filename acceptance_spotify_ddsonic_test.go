@@ -41,8 +41,32 @@ type spotifyAccount struct {
 	// cancelled; entered is closed when the read begins.
 	blockAlbums bool
 	entered     chan struct{}
-	calls       []string
+	// fill, when set, holds the background filler's first album-track read
+	// (see fillGate).
+	fill  *fillGate
+	calls []string
 }
+
+// fillGate holds the first AlbumTrackRecordsOnce call, the background
+// filler's, before it is recorded: arrived is closed when the call is held,
+// the test closes release to let it go on, and recorded is closed once the
+// account has recorded it, with at set to its index in the account's calls.
+// Later calls pass through.
+type fillGate struct {
+	once     sync.Once
+	arrived  chan struct{}
+	release  chan struct{}
+	recorded chan struct{}
+	at       int // written before recorded is closed
+}
+
+func newFillGate() *fillGate {
+	return &fillGate{arrived: make(chan struct{}), release: make(chan struct{}), recorded: make(chan struct{})}
+}
+
+// fillerCall is the call name of AlbumTrackRecordsOnce, the background
+// filler's album-track read: the only call that is not a collection read.
+const fillerCall = "album tracks once"
 
 var _ spotifysrc.Client = (*spotifyAccount)(nil)
 
@@ -75,6 +99,21 @@ func (a *spotifyAccount) callCount() int {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return len(a.calls)
+}
+
+// collectionReads counts every call but fillerCall: the background filler's
+// album-track reads, which follow every sync, are not counted, and any other
+// call, including one the fake does not know yet, is.
+func (a *spotifyAccount) collectionReads() int {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	n := 0
+	for _, c := range a.calls {
+		if c != fillerCall {
+			n++
+		}
+	}
+	return n
 }
 
 func (a *spotifyAccount) SavedAlbumRecords(ctx context.Context) ([]catalog.AlbumRecord, error) {
@@ -155,10 +194,30 @@ func (a *spotifyAccount) AlbumTrackRecords(context.Context, string) ([]catalog.T
 	return nil, a.call("album tracks")
 }
 
-func (a *spotifyAccount) AlbumTrackRecordsOnce(context.Context, string) ([]catalog.TrackRecord, error) {
+func (a *spotifyAccount) AlbumTrackRecordsOnce(ctx context.Context, _ string) ([]catalog.TrackRecord, error) {
+	a.mu.Lock()
+	gate := a.fill
+	a.mu.Unlock()
+	held := false
+	if gate != nil {
+		gate.once.Do(func() { held = true })
+	}
+	if held {
+		close(gate.arrived)
+		select {
+		case <-gate.release:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return nil, a.call("album tracks")
+	err := a.call(fillerCall)
+	if held {
+		gate.at = len(a.calls) - 1
+		close(gate.recorded)
+	}
+	return nil, err
 }
 
 // spotifyRun is the catalog runtime over an account and a catalog file, as
@@ -335,9 +394,11 @@ func TestAcceptanceSpotifySavedAlbumTransition(t *testing.T) {
 
 	// Mutate the account: nothing changes until a refresh.
 	account.edit(func() { account.albums = slices.Insert(account.albums, 0, savedAlbum("al-c", "Gamma Album", 3)) })
-	reads := account.callCount()
+	// The background filler's reads after the baseline sync are not
+	// collection reads (TestAcceptanceSpotifyFillerReadIsNoCollectionRead).
+	reads := account.collectionReads()
 	wantAlbums(t, "after saving, before a refresh", run, "Alpha Album", "Beta Album")
-	if account.callCount() != reads {
+	if account.collectionReads() != reads {
 		t.Fatal("the account was read without a refresh")
 	}
 
@@ -382,6 +443,66 @@ func TestAcceptanceSpotifySavedAlbumTransition(t *testing.T) {
 	// Isolation: the liked tracks were never part of this.
 	if liked := final.likedTitles(); !slices.Equal(liked, []string{"Liked One"}) {
 		t.Errorf("liked tracks are %q after the album changes, want them untouched", liked)
+	}
+}
+
+// The background filler's album-track read, which follows every sync, is
+// not a collection read: held until the account is mutated and then let
+// through, it lands between the saved-album check's two counts, which
+// still see no collection read and the cached list unchanged. A collection
+// read, or a call the fake does not name, in such an interval is counted.
+func TestAcceptanceSpotifyFillerReadIsNoCollectionRead(t *testing.T) {
+	gate := newFillGate()
+	account := &spotifyAccount{
+		albums: []catalog.AlbumRecord{savedAlbum("al-b", "Beta Album", 2), savedAlbum("al-a", "Alpha Album", 1)},
+		fill:   gate,
+	}
+	run := startSpotify(t, filepath.Join(t.TempDir(), "library.db"), account)
+	t.Cleanup(run.rt.close)
+	if msg := run.refresh(); msg.Err != nil {
+		t.Fatalf("baseline sync: %v", msg.Err)
+	}
+	wantAlbums(t, "baseline", run, "Alpha Album", "Beta Album")
+	select {
+	case <-gate.arrived:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the filler made no album-track read after the sync")
+	}
+
+	account.edit(func() { account.albums = slices.Insert(account.albums, 0, savedAlbum("al-c", "Gamma Album", 3)) })
+	reads, calls := account.collectionReads(), account.callCount()
+	close(gate.release)
+	select {
+	case <-gate.recorded:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the filler's album-track read was not recorded")
+	}
+	wantAlbums(t, "after saving, before a refresh", run, "Alpha Album", "Beta Album")
+	// Positive control: the held read was recorded inside the interval.
+	// Further filler reads may land too; they are not collection reads.
+	if gate.at < calls {
+		t.Fatalf("the filler's read was recorded as call %d, before the interval began at %d", gate.at, calls)
+	}
+	if n := account.callCount(); n <= gate.at {
+		t.Fatalf("%d account calls, but the filler's read was recorded as call %d", n, gate.at)
+	}
+	if n := account.collectionReads(); n != reads {
+		t.Fatalf("%d collection reads without a refresh, want 0", n-reads)
+	}
+
+	// Negative control: a collection read in the interval is counted.
+	reads = account.collectionReads()
+	if _, err := account.SavedAlbumRecords(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if n := account.collectionReads(); n != reads+1 {
+		t.Fatalf("a saved-albums read counted as %d collection reads, want 1", n-reads)
+	}
+	// Negative control: a call the fake does not name is counted too.
+	reads = account.collectionReads()
+	account.edit(func() { _ = account.call("an unnamed read") })
+	if n := account.collectionReads(); n != reads+1 {
+		t.Fatalf("an unnamed read counted as %d collection reads, want 1", n-reads)
 	}
 }
 

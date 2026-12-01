@@ -1326,7 +1326,12 @@ func TestDDSonicContractReceiverDoesNotLog(t *testing.T) {
 	log := &kpCountingLogger{}
 	h := kpOn(f, a, c, log)
 	out := requestKey(context.Background(), h.p)
-	answer(t, h.c)
+	// The first write's debug line is logged before the record is sent:
+	// awaited here, it is before n0 and not counted against the receiver.
+	req := h.sent(t, h.c, 0)
+	if err := h.c.AnswerKey(req, contractKey); err != nil {
+		t.Fatal(err)
+	}
 	kpKey(t, "the request", awaitKey(t, "the request", out, kpLimit))
 	n0 := log.n.Load()
 	for i := 0; i < 5; i++ {
