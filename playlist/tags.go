@@ -92,7 +92,7 @@ func readTagsWithOptions(path string, cacheArt bool) (Track, bool) {
 }
 
 func cacheAlbumArt(picture *tag.Picture) string {
-	if picture == nil || len(picture.Data) == 0 {
+	if picture == nil || len(picture.Data) == 0 || len(picture.Data) > AlbumArtPictureMaxBytes { // ddsonic: per-picture cap (#118)
 		return ""
 	}
 	dir, err := appdir.DataDir()

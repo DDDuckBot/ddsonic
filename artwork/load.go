@@ -23,12 +23,14 @@ import (
 	"github.com/dhowden/tag"
 
 	"github.com/bjarneo/cliamp/internal/fileutil"
+	"github.com/bjarneo/cliamp/playlist"
 )
 
 const (
 	// maxBytes caps one image file, downloaded or local; covers are tens
-	// of kilobytes.
-	maxBytes = 10 << 20
+	// of kilobytes. Embedded pictures share the playlist cache's
+	// per-picture limit.
+	maxBytes = playlist.AlbumArtPictureMaxBytes
 	// maxPixels caps an image's sides before it is decoded, so a small file
 	// declaring a huge image cannot take gigabytes to decode.
 	maxPixels = 8000
