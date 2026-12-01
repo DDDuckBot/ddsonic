@@ -5,9 +5,11 @@
 #   sh packaging/darwin-arm64/codecs.sh <prefix>
 #
 # It is the ARM64 counterpart of .github/scripts/build-darwin-amd64-codecs.sh,
-# upstream's Intel recipe, which stays as upstream wrote it: the same four
-# source releases at the same SHA-256 sums, built for arm64 on the machine
-# itself instead of cross-built for x86_64. Static archives mean the ddsonic
+# upstream's Intel recipe, which stays as upstream wrote it and which nothing
+# runs. The two share libogg, libvorbis and flac at the same SHA-256 sums.
+# mpg123 differs: this script pins 1.33.7 (#107), the recipe still names
+# upstream's 1.32.6. This script builds for arm64 on the machine itself
+# instead of cross-building for x86_64. Static archives mean the ddsonic
 # binary needs no Homebrew or other third-party libraries at run time.
 #
 # <prefix> must not exist yet, or be empty. It receives lib/ (static archives
@@ -18,8 +20,9 @@
 # the user's name out of the build logs.
 #
 # The deployment target is macOS 13.0, Go 1.27's minimum, for new builds.
-# DDSONIC_MACOS_TARGET=11.0 rebuilds the codecs as v1.0.0 was built. The
-# target is recorded in <prefix>/deployment-target; release.sh checks it.
+# DDSONIC_MACOS_TARGET=11.0 builds for v1.0.0's deployment target; v1.0.0
+# itself was built with mpg123 1.32.6, not this script's pin. The target is
+# recorded in <prefix>/deployment-target; release.sh checks it.
 #
 # Needs: Xcode Command Line Tools (clang, make, lipo), curl, shasum, tar and
 # pkg-config. Nothing is installed outside <prefix>.
@@ -139,10 +142,10 @@ fetch flac 1.5.0 https://downloads.xiph.org/releases/flac/flac-1.5.0.tar.xz \
 	licenses flac COPYING.Xiph
 )
 
-fetch mpg123 1.32.6 https://www.mpg123.de/download/mpg123-1.32.6.tar.bz2 \
-	ccdd1d0abc31d73d8b435fc658c79049d0a905b30669b6a42a03ad169dc609e6
+fetch mpg123 1.33.7 https://www.mpg123.de/download/mpg123-1.33.7.tar.bz2 \
+	31d0e35a4ca567ec9b5ebda6c3062bb4435d6d3eacd6ef0d95cadd7854dc03ee
 (
-	cd "$work/mpg123-1.32.6"
+	cd "$work/mpg123-1.33.7"
 	# shellcheck disable=SC2086
 	./configure $configure_args --with-cpu=aarch64 --disable-components \
 		--enable-libmpg123 --disable-network

@@ -55,7 +55,7 @@ This builds the committed tree (`HEAD`); `dist/` is ignored by git. The files ar
 
 ## Moving a pin
 
-Change it in `packaging/Dockerfile` (the Go image digest, `DEBIAN_SNAPSHOT`, the mpg123 version and checksum), keep `mise.toml` and the Go version in `.github/workflows/ci.yml` in step, and cut a new candidate.
+Change it in `packaging/Dockerfile` (the Go image digest, `DEBIAN_SNAPSHOT`, the mpg123 version and checksum), keep `mise.toml` and the Go version in `.github/workflows/ci.yml` in step, and cut a new candidate. The macOS arm64 build pins the same mpg123 version and checksum in `packaging/darwin-arm64/codecs.sh`; move both together. `.github/scripts/build-darwin-amd64-codecs.sh` is upstream's unused Intel recipe and is not a release pin.
 
 ## GitHub settings the workflows rely on
 
