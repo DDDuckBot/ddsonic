@@ -366,10 +366,10 @@ func (p *prefetchedStream) Seek(pos int) error {
 	return nil
 }
 
-// Close ends the stream: the decoder's read is cancelled and waited for, the
-// decoder released as the streamer releases it (once; an MP3 or FLAC
-// decoder closed, a Vorbis one not), and the fill goroutine has ended when
-// Close returns.
+// Close ends the stream: it delegates to the wrapped streamer's Close, which
+// cancels and waits for the decoder's read and releases the decoder once,
+// then waits for the fill goroutine, which has ended when Close returns, and
+// returns the streamer's error.
 func (p *prefetchedStream) Close() error {
 	p.mu.Lock()
 	p.closed = true

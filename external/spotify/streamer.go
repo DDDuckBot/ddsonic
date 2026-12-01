@@ -12,6 +12,7 @@ import (
 	"github.com/devgianlu/go-librespot/flac"
 	"github.com/devgianlu/go-librespot/mp3"
 	librespotPlayer "github.com/devgianlu/go-librespot/player"
+	"github.com/devgianlu/go-librespot/vorbis"
 	"github.com/gopxl/beep/v2"
 )
 
@@ -137,7 +138,8 @@ func (s *spotifyStreamer) Seek(p int) error {
 // not expose Close intentionally; calling the concrete C-backed decoder Close
 // methods during a track handoff can crash go-librespot.
 //
-// ddsonic: except the MP3 and FLAC decoders, which nothing else frees (RC4-S3).
+// ddsonic: except the MP3 and FLAC decoders, which nothing else frees (RC4-S3),
+// and the Vorbis decoder (#168).
 func (s *spotifyStreamer) Close() error {
 	if s.closing.CompareAndSwap(false, true) {
 		// A decoder read may be waiting on a chunk request while holding mu.
@@ -152,17 +154,19 @@ func (s *spotifyStreamer) Close() error {
 	}
 	s.closed = true
 
-	// ddsonic: an accepted MP3 or FLAC decoder holds native memory (for MP3
-	// a cgo.Handle and the mpg123 handle) and the downloaded chunks until it
-	// is closed. It is closed here, once, after its read was cancelled and
-	// under mu, so no Stream, Seek or Position is using it. Other decoders
-	// are left as before: Vorbis's Close is not safe here (playback_ddsonic.go,
-	// releaseDecoder).
+	// ddsonic: an accepted MP3, FLAC or Vorbis decoder holds native memory
+	// (for MP3 a cgo.Handle and the mpg123 handle; for Vorbis the libvorbis
+	// state) and the downloaded chunks until it is closed. It is closed here,
+	// once, after its read was cancelled and under mu, so no Stream, Seek or
+	// Position is using it. Vorbis's Close is safe only with SDK patch 0004
+	// (playback_ddsonic.go, releaseDecoder).
 	switch d := s.source.(type) {
 	case *mp3.Decoder:
 		closeAcceptedDecoder(d)
 	case *flac.Decoder:
 		closeAcceptedDecoder(d)
+	case *vorbis.Decoder:
+		closeAcceptedDecoder(acceptedVorbis{d})
 	}
 	s.source = nil
 	s.buf = nil
@@ -172,6 +176,12 @@ func (s *spotifyStreamer) Close() error {
 // closeAcceptedDecoder closes the decoder of an accepted stream (Close). A
 // test replaces it to count the closes it cannot observe otherwise.
 var closeAcceptedDecoder = func(d io.Closer) { _ = d.Close() }
+
+// acceptedVorbis gives a Vorbis decoder, whose Close returns nothing, the
+// io.Closer closeAcceptedDecoder takes (ddsonic, #168).
+type acceptedVorbis struct{ *vorbis.Decoder }
+
+func (v acceptedVorbis) Close() error { v.Decoder.Close(); return nil }
 
 // Format returns the Beep audio format for Spotify streams.
 func (s *spotifyStreamer) Format() beep.Format {

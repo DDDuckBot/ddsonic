@@ -55,7 +55,6 @@ import (
 	"github.com/devgianlu/go-librespot/ap"
 	librespotPlayer "github.com/devgianlu/go-librespot/player"
 	"github.com/devgianlu/go-librespot/session"
-	"github.com/devgianlu/go-librespot/vorbis"
 
 	"github.com/bjarneo/cliamp/applog"
 )
@@ -250,32 +249,22 @@ func disposeStream(stream *librespotPlayer.Stream, h *openHandle) {
 	releaseDecoder(stream.Source)
 }
 
-// releaseDecoder closes a decoder nobody reads, when closing it is safe.
+// releaseDecoder closes a decoder nobody reads, once.
 //
-// An Ogg Vorbis decoder is NOT closed (review round 9,
-// R9-4; the owner's decision of 2026-10-13, in plan.md's
-// Decisions log).
-//
-// go-librespot v0.9.1's vorbis.Decoder.Close can abort the
-// process. The abort is in Close itself, on a decoder nobody has
-// read, and cannot be avoided from outside the SDK: the fields
-// involved are unexported. So a Vorbis decoder that was never
-// accepted is left unreleased, as an established one is by the
-// streamer: its native memory may stay retained.
-//
-// The owner accepted that as a documented 1.0 resource
-// limitation, to be measured on the next candidate. The owner
-// handles the report to go-librespot, outside this repository;
-// the SDK is not patched for it.
+// An Ogg Vorbis decoder is closed too, through its Close() below. Until
+// #168 it was not (review round 9, R9-4; the owner's decision of
+// 2026-10-13), because go-librespot v0.9.1's vorbis.Decoder.Close freed the
+// info before the dsp state that reads it and could abort the process.
+// Patch 0004 (patches/go-librespot/0004-vorbis-teardown-order.patch, the
+// backport of upstream 522adcae8d65974352ed8c3f9c8676c33642e6aa) fixes that
+// order; the close is safe only with it.
 func releaseDecoder(src librespot.AudioSource) {
 	switch src := src.(type) {
-	case *vorbis.Decoder:
-		// not closed: see above
 	case io.Closer: // mp3, flac
 		if err := src.Close(); err != nil {
 			applog.Warn("spotify: closing an unused stream: %v", err)
 		}
-	case interface{ Close() }:
+	case interface{ Close() }: // vorbis
 		src.Close()
 	}
 }
