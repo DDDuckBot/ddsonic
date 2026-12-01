@@ -11,6 +11,7 @@ ddsonic is a fork of [cliamp](https://github.com/bjarneo/cliamp). Versions befor
 
 ### Security
 - Release builds for Linux amd64 and macOS arm64 link mpg123 1.33.7 instead of 1.32.6. It includes upstream's fix for CVE-2024-10573 and later decoder and seek fixes in libmpg123, which decodes Spotify tracks played in MP3 format. Local and Internet Radio MP3s use a different decoder ([#107](https://github.com/DaphnisDuck/ddsonic/issues/107)).
+- ddsonic builds with `golang.org/x/net` v0.62.0 instead of v0.60.0. It fixes GO-2026-6860 and GO-2026-6866 in the module's HTML package. ddsonic uses that package only to decode the character set of podcast feeds. The update also raises x/crypto, x/sys, x/term, x/text and x/sync to the versions that x/net v0.62.0 and its requirements need ([#107](https://github.com/DaphnisDuck/ddsonic/issues/107)).
 
 ## [1.1.0] - 2026-11-19
 
