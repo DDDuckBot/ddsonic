@@ -56,7 +56,7 @@ func TestCanceledSpotAlbumResponseIsIgnored(t *testing.T) {
 
 			updated, cmd := m.Update(spotAlbumTracksMsg{
 				gen:    gen,
-				action: spotAlbumPlay,
+				action: spotAlbumBrowse,
 				album:  albumResult("Late Album"),
 				tracks: []playlist.Track{{Title: "Late Track"}},
 			})
@@ -64,8 +64,8 @@ func TestCanceledSpotAlbumResponseIsIgnored(t *testing.T) {
 			if cmd != nil {
 				t.Fatal("stale album response returned a command")
 			}
-			if m.playlist.Len() != 0 {
-				t.Fatalf("playlist length = %d after stale response, want 0", m.playlist.Len())
+			if m.spotSearch.album != nil {
+				t.Fatal("stale album response reopened the album")
 			}
 		})
 	}
@@ -86,7 +86,7 @@ func TestFetchSpotAlbumTracksCmdUsesContextLoader(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	msg := fetchSpotAlbumTracksCmd(ctx, contextAlbumLoader{}, albumResult("Album"), spotAlbumPlay, 1)().(spotAlbumTracksMsg)
+	msg := fetchSpotAlbumTracksCmd(ctx, contextAlbumLoader{}, albumResult("Album"), spotAlbumBrowse, 1)().(spotAlbumTracksMsg)
 	if !errors.Is(msg.err, context.Canceled) {
 		t.Fatalf("album load error = %v, want context.Canceled", msg.err)
 	}

@@ -53,7 +53,9 @@ func (b *catalogBrowser) localAlbumEntry(a catalog.Album) Entry {
 		if err != nil {
 			return nil, notInLibrary(err)
 		}
-		return catalogTrackEntries(tracks), nil
+		entries := catalogTrackEntries(tracks)
+		fillLocalAlbumDurations(ctx, entries)
+		return entries, nil
 	})}
 }
 

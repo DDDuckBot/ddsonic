@@ -1,8 +1,12 @@
 package library
 
 import (
+	"os"
+	"path/filepath"
+	"runtime"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/bjarneo/cliamp/catalog"
 	"github.com/bjarneo/cliamp/playlist"
@@ -97,5 +101,43 @@ func TestRootLocalNeedsCatalogForIndex(t *testing.T) {
 	local = child(t, Root(Sources{Local: prov, MusicDir: "/m"}), "Local")
 	if got := titles(load(t, local)); !slices.Equal(got, []string{"Folders", "Playlists"}) {
 		t.Errorf("Local without a catalog = %v", got)
+	}
+}
+
+func TestLocalAlbumShowsMissingTrackDurations(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses a shell ffprobe fixture")
+	}
+	dir := t.TempDir()
+	probe := `#!/bin/sh
+for input; do :; done
+case "$input" in
+  */unknown.flac) printf '%s\n' 245.800 ;;
+  *) exit 1 ;;
+esac
+`
+	if err := os.WriteFile(filepath.Join(dir, "ffprobe"), []byte(probe), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+	cat, root := newLocalFixture()
+	cat.albumTracks[1] = []catalog.Track{
+		{Title: "First", PlayableURI: filepath.Join(dir, "known.flac"), Duration: 123 * time.Second},
+		{Title: "Second", PlayableURI: filepath.Join(dir, "unknown.flac")},
+		{Title: "Third", PlayableURI: filepath.Join(dir, "unreadable.flac")},
+	}
+	for _, track := range cat.albumTracks[1] {
+		if err := os.WriteFile(track.PlayableURI, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	albums := load(t, child(t, root, "Albums"))
+	tracks := load(t, albums[0].Open)
+	var got []int
+	for _, row := range tracks {
+		got = append(got, row.Track.DurationSecs)
+	}
+	if !slices.Equal(got, []int{123, 245, 0}) {
+		t.Fatalf("album track durations = %v, want [123 245 0]", got)
 	}
 }

@@ -642,6 +642,11 @@ func (m Model) renderSpotSearchBody() string {
 			body = bodyLines([]string{loadingLine("Loading album…")}, bodyBudget)
 		case len(m.spotSearch.results) == 0:
 			body = bodyMessage("No results", bodyBudget)
+		case m.spotSearch.album != nil:
+			frame := m.spotSearch.album.rows
+			frame.cursor = m.spotSearch.cursor
+			frame.scroll = m.spotSearch.scroll
+			body = renderLibraryRows(&frame, bodyBudget, true)
 		default:
 			body = m.renderSpotSearchResults(bodyBudget)
 		}

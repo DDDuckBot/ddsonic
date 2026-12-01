@@ -206,7 +206,7 @@ Each gate is a checklist; the next phase starts only when every box is ticked or
 - [x] Your decisions taken (see "Decisions that are yours" below)
 - [ ] CLI audit complete: every item in one of the four categories, golden-file test of names and options in place, every build answers `--version`
 - [ ] Hidden-provider, daemon and `cliamp://` decisions implemented, including config, IPC and hotkey entry points; `upgrade` resolved
-- [ ] Release-hardening checks of inherited behavior ddsonic keeps, each with a regression test or your waiver: cliamp's Spotify search ("Search Spotify for …") appends where library playback replaces the queue (decided 2026-10-01: Enter on an album or track replaces the queue; `a` and `q` keep appending and queueing next), and Stop may not cancel its album load (fixed either way)
+- [ ] Release-hardening checks of inherited behavior ddsonic keeps, each with a regression test or your waiver: cliamp's Spotify search ("Search Spotify for …") appends where library playback replaces the queue (decided 2026-10-01: Enter on a track replaces the queue; #212 updates Enter on an album to open its tracks; `a` and `q` keep appending and queueing next), and Stop may not cancel its album load (fixed either way)
 - [ ] Setup onboards ddsonic (Spotify, YouTube Music, Local)
 - [ ] User-facing branding and distribution identity replaced (repo, site, Nix, install script), keeping cliamp's attribution and copyright and the intentionally retained module path
 - [ ] Packaging matrix (approved 2026-10-01) implemented

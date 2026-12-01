@@ -307,6 +307,15 @@ const (
 	spotSearchNewName                              // typing new playlist name
 )
 
+// spotSearchAlbum keeps the search results and selection while browsing an album.
+type spotSearchAlbum struct {
+	title         string
+	rows          libFrame
+	searchResults []playlist.Track
+	searchCursor  int
+	searchScroll  int
+}
+
 // spotSearchState holds state for the provider search + add-to-playlist overlay.
 type spotSearchState struct {
 	prov    playlist.Provider // the provider being searched (may differ from active provider)
@@ -320,6 +329,7 @@ type spotSearchState struct {
 	// albumLoading is separate from loading so the results screen can say an
 	// album is being expanded without claiming so during the playlist fetch.
 	albumLoading bool
+	album        *spotSearchAlbum        // nil when showing the search results
 	playlists    []playlist.PlaylistInfo // user's Spotify playlists for picker
 	selTrack     playlist.Track          // track selected to add
 	newName      string                  // new playlist name input

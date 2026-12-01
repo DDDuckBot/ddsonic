@@ -265,14 +265,18 @@ func (m *Model) renderLibraryList(budget int) string {
 		return bodyMessage(m.libPendingText(provider), budget)
 	}
 
+	// While the search input has focus, Enter does not act on a row, so no
+	// row shows the cursor.
+	_, searching := m.libSearchLevel()
+	return renderLibraryRows(f, budget, !searching || !m.lib.searchInput)
+}
+
+// renderLibraryRows draws the same numbered track table for catalog and live albums.
+func renderLibraryRows(f *libFrame, budget int, showCursor bool) string {
 	panel := ui.PanelWidth
 	defer ui.WithPanelWidth(libRowWidth(panel, f.column))() // section headings
 	rows, numbers, rowOf := f.libLayout()
 	scroll := libScroll(rows, libCursorRow(rowOf, f.cursor), f.scroll, budget)
-	// While the search input has focus, Enter does not act on a row, so no
-	// row shows the cursor.
-	_, searching := m.libSearchLevel()
-	showCursor := !searching || !m.lib.searchInput
 	lines := make([]string, 0, budget)
 	for _, row := range rows[scroll:] {
 		if len(lines) >= budget {

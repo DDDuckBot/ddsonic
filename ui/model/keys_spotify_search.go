@@ -65,6 +65,9 @@ func (m *Model) handleSpotSearchInputKey(msg tea.KeyPressMsg) tea.Cmd {
 
 func (m *Model) spotSearchResultsMaybeAdjustScroll(visible int) {
 	clampScroll(&m.spotSearch.cursor, &m.spotSearch.scroll, len(m.spotSearch.results), visible)
+	if m.spotSearch.album != nil {
+		return
+	}
 	// Section separators take rows of their own, so a window sized purely by
 	// result count can push the cursor off the bottom.
 	for m.spotSearch.scroll < m.spotSearch.cursor &&
@@ -99,7 +102,13 @@ func (m *Model) handleSpotSearchResultsKey(msg tea.KeyPressMsg) tea.Cmd {
 		if count > 0 && !m.spotSearchBusy() {
 			track := m.spotSearch.results[m.spotSearch.cursor]
 			if track.IsAlbum() {
-				return m.expandSpotAlbum(track, spotAlbumPlay)
+				return m.expandSpotAlbum(track, spotAlbumBrowse)
+			}
+			if m.spotSearch.album != nil {
+				// As in the library, a track in an album plays the album from it.
+				tracks, at := m.spotSearch.results, m.spotSearch.cursor
+				m.closeSpotSearch()
+				return m.libraryPlayTracks(tracks, at, "")
 			}
 			m.closeSpotSearch()
 			return m.spotSearchPlay([]playlist.Track{track}) // ddsonic: Enter replaces the queue
@@ -128,7 +137,7 @@ func (m *Model) handleSpotSearchResultsKey(msg tea.KeyPressMsg) tea.Cmd {
 			// The playlist picker adds one track; an album is many, and Spotify
 			// has no single call to add a whole record.
 			if track.IsAlbum() {
-				m.setSpotSearchError("Open the album with Enter, then add tracks from the queue.")
+				m.setSpotSearchError("Open the album with Enter, then press p on a track.")
 				return nil
 			}
 			m.spotSearch.selTrack = track
@@ -147,8 +156,17 @@ func (m *Model) handleSpotSearchResultsKey(msg tea.KeyPressMsg) tea.Cmd {
 		m.invalidateSpotAlbumRequest()
 		nextRequest(&m.requests.spotLists)
 		m.spotSearch.loading = false
-		m.spotSearch.screen = spotSearchInput
 		m.spotSearch.err = ""
+		if album := m.spotSearch.album; album != nil {
+			m.spotSearch.results = album.searchResults
+			m.spotSearch.cursor = album.searchCursor
+			m.spotSearch.scroll = album.searchScroll
+			m.spotSearch.album = nil
+			m.applyHeightMode()
+			m.clampActiveScrollState()
+		} else {
+			m.spotSearch.screen = spotSearchInput
+		}
 	case "ctrl+u":
 		step := m.spotSearchResultsVisible()
 		if step < 1 {
@@ -197,7 +215,9 @@ func (m *Model) expandSpotAlbum(album playlist.Track, action spotAlbumAction) te
 		m.setSpotSearchError("This provider cannot open albums.")
 		return nil
 	}
-	m.sleepLaterPlay(action == spotAlbumPlay) // ddsonic: the accepted album plays when it arrives (#35)
+	if action != spotAlbumBrowse {
+		m.sleepLaterPlay(false) // Queueing starts playback if the player is stopped.
+	}
 	m.spotSearch.albumLoading = true
 	m.spotSearch.err = ""
 	ctx := m.newSpotRequestContext(30 * time.Second)
