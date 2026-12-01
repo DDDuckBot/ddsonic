@@ -18,10 +18,6 @@ import (
 const (
 	albumArtCacheDir      = "album-art"
 	albumArtCacheMaxBytes = 100 << 20
-	// AlbumArtMaxBytes caps one embedded picture. It is also the artwork
-	// package's per-image display limit, so a picture too large to display
-	// is never hashed or written to the cache.
-	AlbumArtMaxBytes = 10 << 20
 )
 
 var supportedPictureExts = map[string]bool{
@@ -96,7 +92,7 @@ func readTagsWithOptions(path string, cacheArt bool) (Track, bool) {
 }
 
 func cacheAlbumArt(picture *tag.Picture) string {
-	if picture == nil || len(picture.Data) == 0 || len(picture.Data) > AlbumArtMaxBytes {
+	if picture == nil || len(picture.Data) == 0 || len(picture.Data) > AlbumArtPictureMaxBytes { // ddsonic: per-picture cap (#118)
 		return ""
 	}
 	dir, err := appdir.DataDir()
