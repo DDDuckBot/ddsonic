@@ -79,6 +79,13 @@ func (m *Model) setCustomEQBand(band int, gain float64) {
 	m.scheduleEQSave()
 }
 
+// eqCycleEnabled reports whether e cycles the EQ preset: not in the
+// simplified or the minimal layout, which hide the EQ. The key's hints follow
+// it.
+func (m Model) eqCycleEnabled() bool {
+	return !m.simplified && m.layout.tier != layoutMinimal
+}
+
 func (m *Model) cycleEQPreset() {
 	if m.eqPresetIdx >= len(eqPresets)-1 {
 		m.eqPresetIdx = -1

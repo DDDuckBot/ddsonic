@@ -48,6 +48,9 @@ var (
 	libQueueKey   = libKeyHelp{[]string{"tab"}, "Tab", "Queue"}
 	libOrderKey   = libKeyHelp{[]string{"o"}, "o", "Order"}
 	libRefreshKey = libKeyHelp{[]string{"r"}, "r", "Sync"}
+	// libEQKey passes in the queue always; it is listed only where e
+	// cycles the preset (eqCycleEnabled).
+	libEQKey = libKeyHelp{[]string{"e"}, "e", "EQ"}
 	// libSkipKey is the library's previous/next track, in every view but
 	// the search input.
 	libSkipKey = libKeyHelp{[]string{"p", "n"}, "p n", "Prev, next"}
@@ -94,7 +97,7 @@ var (
 		{[]string{"x"}, "x", "Remove"},
 		{[]string{"shift+up", "shift+down"}, "Shift ↑ ↓", "Reorder"},
 		{[]string{"ctrl+z"}, "Ctrl+Z", "Undo"},
-		{[]string{"e"}, "e", "EQ"},
+		libEQKey,
 		{[]string{"v"}, "v", "Visualizer"},
 		{[]string{"[", "]"}, "[ ]", "Speed"},
 		{[]string{"i"}, "i", "Info"},
@@ -122,7 +125,11 @@ func libKeySet(rows []libKeyHelp) map[string]bool {
 // while Tab has handed it the screen, else the top of the stack.
 func (m Model) libraryKeyView() libKeyView {
 	if !m.lib.visible {
-		return libKeyView{title: "Queue", own: slices.Concat(libQueueKeys, m.libFavoriteKeys()), pass: slices.Concat(libQueuePassKeys, libPlayerKeys)}
+		pass := slices.Concat(libQueuePassKeys, libPlayerKeys)
+		if !m.eqCycleEnabled() {
+			pass = slices.DeleteFunc(pass, func(r libKeyHelp) bool { return r.label == libEQKey.label })
+		}
+		return libKeyView{title: "Queue", own: slices.Concat(libQueueKeys, m.libFavoriteKeys()), pass: pass}
 	}
 	own := slices.Concat(libMoveKeys, []libKeyHelp{libOpenKey}, m.libFavoriteKeys())
 	if _, searching := m.libSearchLevel(); searching {
