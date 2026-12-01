@@ -320,8 +320,8 @@ Historical freeze-time inventory: these items were transferred to [plan.md](../.
 | Broad-prefix search speed (P3) | The reviewer's ranking-preserving idea (about 22% faster), only if search speed becomes a complaint |
 | Linux arm64, macOS, Homebrew, `.deb`/`.rpm` | Once someone can test them |
 | Replace `xlab/vorbis-go` (no license file) | Feasibility study: Spotify playback decodes through it inside go-librespot. Candidate: `jfreymuth/oggvorbis` (MIT, pure Go, already in `go.mod` for local Ogg files). Likely needs a go-librespot change upstream or a maintained patch |
-| `go install`, and `ddsonic` as the name a plain `go build` gives | Needs the module renamed to `github.com/DaphnisDuck/ddsonic`, which would make upstream merges costly. A decision for when tracking upstream is no longer worth that |
-| Full upstream merge | The first 1.1 work: a `sync/upstream-YYYYMMDD` merge of upstream's latest release tag, never `main`. Fixes ported before 1.0 were cherry-picked, which gives no merge ancestry: the triage log says which conflicts keep ours |
+| `go install`, and `ddsonic` as the name a plain `go build` gives | Needs the module renamed to `github.com/DaphnisDuck/ddsonic`, which would make upstream merges costly. A decision for when tracking upstream is no longer worth that. *(Historical rationale: upstream merges are retired; the module rename, a `cmd/ddsonic` entry point and versioned `go install` remain separate open decisions, see [upstream.md](upstream.md#module-path).)* |
+| Full upstream merge | The first 1.1 work: a `sync/upstream-YYYYMMDD` merge of upstream's latest release tag, never `main`. Fixes ported before 1.0 were cherry-picked, which gives no merge ancestry: the triage log says which conflicts keep ours. *(Historical: the full upstream merge is retired; ddsonic ports upstream changes selectively through [#107](https://github.com/DaphnisDuck/ddsonic/issues/107), see [upstream.md](upstream.md).)* |
 
 ## Decisions that are yours
 

@@ -17,7 +17,7 @@ Its sources are retained as historical source and rationale:
 - **This is a dream catalog.** Nothing in it is removed, rejected, ranked or scheduled. Ambitious ideas stay in it even when their feasibility is uncertain, or when an earlier non-goal points the other way. Such tensions are recorded as notes, never as reasons to drop an idea.
 - **Earlier "first" decisions are not automatically binding.** These are kept in full and marked HISTORICAL, requiring owner review:
   - YouTube Music Provider v2 as the first provider initiative;
-  - the full upstream merge as the first 1.1 work;
+  - the full upstream merge as the first 1.1 work; *(Historical: the full upstream merge is retired; ddsonic ports upstream changes selectively through [#107](https://github.com/DaphnisDuck/ddsonic/issues/107), see [upstream.md](upstream.md).)*
   - Apple Music only after the Provider Admission Contract.
 - **The major features remain possibilities.** YouTube Music Provider v2, Apple Music and other major features are among them.
 - **One sequencing constraint is confirmed.** The existing Astro ddsonic website must be finished and launched before new product features start. It is developed in a separate project, whose repository and checkout locations are to be confirmed (D-01).
@@ -557,7 +557,7 @@ The owner then added P-40 to P-44 and the sleep-timer detail in P-01, and correc
   - **Applied:** the model seeks to the saved seconds once, when that same track path is played (`ui/model/playback.go:577-578, 700-712`).
   - **So:** a plain `ddsonic` launch restores no queue and sets no resume point, and the ddsonic queue itself is not persisted. Whether the path match works for Spotify or YouTube Music tracks is unverified.
   - **Related deferrals:**
-    - "SIGTERM skips the exit save (resume position…)" is an upstream fix deferred to the 1.1 merge (`docs/ddsonic/upstream-triage.md:30`; E-10).
+    - "SIGTERM skips the exit save (resume position…)" is an upstream fix deferred to the 1.1 merge (`docs/ddsonic/upstream-triage.md:30`; E-10). *(Historical: the 1.1 merge is retired; this lead is carried on [#107](https://github.com/DaphnisDuck/ddsonic/issues/107) for a selective port, see [upstream.md](upstream.md).)*
     - Upstream's headless daemon saves resume too (`daemon.go:1145`; `docs/headless.md`), but `--daemon` was removed from ddsonic's CLI (`docs/ddsonic/cli-audit.md:44`, "remove (decided)").
 - **Category:** investigation.
 - **Dependencies:** E-10 (the SIGTERM exit-save fix); provider track identity (P-09).
@@ -683,7 +683,7 @@ The owner then added P-40 to P-44 and the sleep-timer detail in P-01, and correc
 - **Flags:** GAP, OWNER (scope and budget).
 
 ### E-10 Full upstream cliamp merge
-- **Outcome:** merge upstream's latest release tag (never `main`) on `sync/upstream-YYYYMMDD`, keeping the triage decisions.
+- **Outcome:** merge upstream's latest release tag (never `main`) on `sync/upstream-YYYYMMDD`, keeping the triage decisions. *(Historical: the full upstream merge is retired; ddsonic ports upstream changes selectively through [#107](https://github.com/DaphnisDuck/ddsonic/issues/107), see [upstream.md](upstream.md).)*
 - **Source:** plan.md:989, 959 (2026-10-02), 779; RP:324; IDEAS:718, 725; `docs/ddsonic/upstream-triage.md:23-35, 48`.
 - **Status / prior decisions:**
   - HIST: "as the first 1.1 work" (plan.md:989; restated at IDEAS:77, 718 and plan.md:981: "this order is among provider work; the full upstream merge… stays the first 1.1 work").
@@ -1220,7 +1220,7 @@ The owner then added P-40 to P-44 and the sleep-timer detail in P-01, and correc
    - The repo's own records still carry the HIST plan, "one hand-written HTML page on GitHub Pages, no generator", due "no later than v1.0.0". That deadline passed without a launch. The HIST plan is overtaken by the Astro site, and the records do not say so yet.
    - The inherited Pages workflow is recorded as one that must stay disabled (releasing.md:63), so hosting and deployment of the Astro site also need a decision.
 2. **Three "firsts" for post-1.0, all historical:**
-   - "the full upstream merge… the first 1.1 work" (plan.md:989; IDEAS:718);
+   - "the full upstream merge… the first 1.1 work" (plan.md:989; IDEAS:718); *(Historical: the full upstream merge is retired; ddsonic ports upstream changes selectively through [#107](https://github.com/DaphnisDuck/ddsonic/issues/107), see [upstream.md](upstream.md).)*
    - "YouTube Music Provider v2, the first major post-1.0 provider initiative" (plan.md:977);
    - now the confirmed "website before new product features".
    - The website constraint does not strictly conflict with the merge, which is maintenance, not a product feature. The relative order of the website, the upstream merge, and the defect fixes that IDEAS:788 says come first ("Fix defects and usability problems first") is not settled.
@@ -1289,7 +1289,7 @@ The owner then added P-40 to P-44 and the sleep-timer detail in P-01, and correc
 
 - **Website (D-01):** confirm the existing Astro project's repository and checkout locations; hosting and deployment; what "launched" means for the constraint.
 - **Post-1.0 ordering:**
-  - whether the HIST "firsts" still stand: the upstream merge first in 1.1, YouTube Music v2 first among provider work, the Admission Contract before any provider;
+  - whether the HIST "firsts" still stand: the upstream merge first in 1.1, YouTube Music v2 first among provider work, the Admission Contract before any provider; *(The upstream-merge "first" is historical: the full merge is retired in favor of selective ports through [#107](https://github.com/DaphnisDuck/ddsonic/issues/107), see [upstream.md](upstream.md). The other two remain open.)*
   - how they sit with the website-first constraint and with "fix defects first".
 - **Feature priorities** among P-01 to P-44, including whether YouTube Music v2 or another feature leads, and whether an Apple Music feasibility study may run before the contract.
 - **When P-40 to P-43 are taken up** (none needs a decision now):
@@ -1299,7 +1299,7 @@ The owner then added P-40 to P-44 and the sleep-timer detail in P-01, and correc
 - **When P-45 is taken up** (no decision needed now): server-side pagination or a local directory cache, and how alphabetical navigation works over a long list.
 - **When P-44 is taken up** (no decision needed now): whether external radio services belong in the Internet Radio interface or a separate provider model, and which of the three services the owner uses and can test.
 - **Non-goals** (plan.md:15-18): keep or revise, for enrichment, generated playlists and rediscovery.
-- **Upstream and independence:** when to do the full merge (E-10), and whether the module path still earns its cost (E-11).
+- **Upstream and independence:** when to do the full merge (E-10), and whether the module path still earns its cost (E-11). *(The full-merge question is historical: the full merge is retired in favor of selective ports through [#107](https://github.com/DaphnisDuck/ddsonic/issues/107), see [upstream.md](upstream.md). The module-path question (E-11) remains open.)*
 - **Spotify SDK strategy (E-05)** and the Vorbis dependency direction (E-15).
 - **AUR (D-02):** the packaging decisions; publish or not; then D-03 and D-04 wording.
 - **macOS (D-09):** whether to pursue R-02/R-03 now, and the condition for restoring CI or shipping a build.

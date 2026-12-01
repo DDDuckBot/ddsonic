@@ -2,14 +2,12 @@
 
 ddsonic is a fork of [cliamp](https://github.com/bjarneo/cliamp) (Go + Bubbletea) that turns the provider-oriented UI into a library-oriented one (Music → Spotify/Local/Radio/Search). GitHub Issues hold the backlog and decisions. [plan.md](../../plan.md) is the design record: read "Architecture invariants" before changing `library/`, the catalog, sync or provider capability detection, and "Vision" and "Non-goals" for scope questions.
 
-## Fork rules
+## Upstream and ownership
 
-These keep upstream merges cheap ([upstream.md](upstream.md)):
+ddsonic ports cliamp changes selectively through [#107](https://github.com/DaphnisDuck/ddsonic/issues/107); it no longer merges upstream releases. Before changing inherited code, read [upstream.md](upstream.md#ownership-and-conventions): the behavior a change touches decides its conventions, from ordinary Go for ddsonic-owned behavior to small diffs in shared foundations.
 
-- `upstream` is `https://github.com/bjarneo/cliamp.git`. Sync by merging upstream's latest reviewed release tag on a `sync/upstream-YYYYMMDD` branch; never merge `upstream/main`.
 - The module path stays `github.com/bjarneo/cliamp`. The binary, UI branding and on-disk identity are ddsonic's, derived from `internal/appdir.Name` and `internal/appmeta` ([files.md](files.md)).
-- New code goes in new files or packages (`library/`, `ui/model/library_*.go`, `external/spotify/library_browse.go`). Unavoidable edits to upstream files stay small and are tagged `// ddsonic:`.
-- ddsonic docs live in `docs/ddsonic/`; upstream's `docs/` is not edited for ddsonic-only changes. ddsonic removed upstream's `site/`, Nix files and branding assets, and a sync keeps them deleted.
+- ddsonic docs live in `docs/ddsonic/`; upstream's `docs/` is not edited for ddsonic-only changes. ddsonic removed upstream's `site/`, Nix files and branding assets, and a port never brings them back.
 
 ## What cliamp is
 

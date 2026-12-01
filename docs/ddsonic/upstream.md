@@ -1,6 +1,6 @@
-# Syncing with upstream cliamp
+# Porting from upstream cliamp
 
-ddsonic tracks [bjarneo/cliamp](https://github.com/bjarneo/cliamp) so we keep getting its improvements.
+ddsonic takes improvements from [bjarneo/cliamp](https://github.com/bjarneo/cliamp) by **selective port**: each upstream release is reviewed, and only the changes that matter to ddsonic are ported, one at a time, through [#107](https://github.com/DaphnisDuck/ddsonic/issues/107). Selective porting is the default the owner adopted on [#74](https://github.com/DaphnisDuck/ddsonic/issues/74), superseding the full merge planned in [#31](https://github.com/DaphnisDuck/ddsonic/issues/31); whole upstream releases are not merged unless the owner decides otherwise. Suitable ddsonic improvements can still be contributed upstream.
 
 ## Remotes
 
@@ -20,29 +20,49 @@ git config --add remote.upstream.fetch '+refs/tags/*:refs/upstream-tags/*'
 
 cliamp's release tags (`v1.0.0` to `v2.3.0` and later) share names with ddsonic's own, and their release workflow has no repository check: pushed to ddsonic's GitHub, each would publish a cliamp release there. With the two settings above, a fetch files them under `refs/upstream-tags/` (`git log refs/upstream-tags/v2.3.0`), where `git tag` doesn't list them and `git push --tags` doesn't send them. A clone that already has them as tags can drop them with `git tag -d` after the next fetch. GitHub also refuses new tags unless the tag ruleset is switched off for a release; see [releasing.md](releasing.md).
 
-## Sync workflow
+## Selective ports
 
-The baseline for a sync is upstream's latest release tag, reviewed before it is merged: what it brings is triaged against ddsonic's changes, as in the [pre-1.0 triage](upstream-triage.md). `upstream/main` is never merged. It may be inspected for relevant changes, such as a fix that has not reached a release yet, and such a fix is ported on its own (cherry-picked or rewritten, tagged `// ddsonic:`) after review. This is the owner's standing policy (restated 2026-11-09).
+The input is upstream's latest release tag. `upstream/main` is never merged; it may be inspected for a named fix that has not reached a release yet, and that fix is ported on its own after review (owner's standing policy, restated 2026-11-09).
 
 ```sh
-git fetch upstream                                         # files upstream's tags under refs/upstream-tags/
-git log --oneline refs/upstream-tags/<tag>..upstream/main  # inspect only: what upstream has after the tag
-git switch -c sync/upstream-$(date +%Y%m%d) main
-git merge refs/upstream-tags/<tag>                         # the reviewed release tag; merge, don't rebase: main is public
-make check                                                 # gofmt + vet + tests must pass
-git push -u origin HEAD                                    # open a PR into main
+git fetch upstream   # files upstream's tags under refs/upstream-tags/
+git log --oneline refs/upstream-tags/<last-reviewed>..refs/upstream-tags/<tag>
 ```
 
-When a merge conflicts, start by searching for `// ddsonic:` markers. Every ddsonic edit to an upstream file carries one.
+`<last-reviewed>` is the last upstream tag reviewed, as recorded on #107. When a review is finished, record the new tag there.
 
-## Rules that keep merges cheap
+The [pre-1.0 triage](upstream-triage.md) is a historical record; the leads it deferred are carried on #107. For each candidate worth taking:
 
-- Keep the Go module path `github.com/bjarneo/cliamp`. ddsonic keeps its own files; see [files.md](files.md).
-  - Go names an executable after the last element of that path, so a plain `go build` or `go install .` writes `cliamp`, and `go install github.com/DaphnisDuck/ddsonic@<version>` is refused. The Makefile and `packaging/release.sh` name the binary themselves (`-o ddsonic`); `TestMakeNamesTheBinary` holds the Makefile to that, and the release build runs the `ddsonic` it made.
-- Put new behavior in new files or packages: `library/`, `ui/model/library_*.go`, `external/spotify/library_browse.go`.
-- Keep each necessary edit to an upstream file small and tag it with `// ddsonic:` (or `# ddsonic:` in Makefiles and TOML).
-- ddsonic docs go in `docs/ddsonic/`. Leave upstream `docs/` alone.
-- Don't reformat or reorganize upstream code opportunistically.
+1. Check that the defect or improvement exists in ddsonic's current code.
+2. Record a disposition on #107 with the upstream commit and that finding: port, rewrite, defer, or no action (for example, code ddsonic does not reach). When a port or rewrite fixes behavior, write a test that fails on ddsonic first.
+3. Port the smallest change that keeps ddsonic's behavior, on an ordinary branch from `main`, and merge it by PR; `main` is public and is never rebased.
+   - When the upstream code still matches, use `git cherry-pick -x <commit>`. It keeps the upstream author and records the source commit.
+   - Otherwise port by hand. The commit message names the source commit (`bjarneo/cliamp@<commit>`) and credits the upstream author, for example with a `Co-authored-by:` trailer.
+4. Run `make check`. A port that needs a dependency change is split from it and goes through #107's dependency review.
+
+Keep both histories: the fork's ancestry from upstream stays, and the [source provenance](../../SOURCE-PROVENANCE.md), `LICENSE` notices, README credits and `third_party` provenance are unchanged by a port.
+
+## Ownership and conventions
+
+Decide by the behavior a change touches, not by where its file came from:
+
+| Where | Convention |
+| --- | --- |
+| **ddsonic-owned behavior:** the library, catalog and catalog sync, saved-library semantics, provider orchestration, the Spotify token, session and recovery layer, release packaging, acceptance coverage | Ordinary Go package, file and test conventions. Edit an inherited file directly where it holds that behavior. New code needs no `// ddsonic:` marker and no `*_ddsonic.go` split for merge compatibility. |
+| **Shared foundations** still worth comparing with upstream or porting from it, such as recognizable local playlist, audio, visualizer and terminal helpers | Keep diffs small. Add a `// ddsonic:` marker (`# ddsonic:` in Makefiles and TOML) or a separate file when it makes the next comparison or upstream contribution materially easier: a split for cohesion, a marker for a concrete maintenance need. Leave upstream code unreformatted. |
+| **Mixed areas:** Spotify playback wiring, the root command and daemon files, configuration, the UI | Decide per behavior. The saved-library workflow in an inherited UI file is ddsonic's; a generic terminal fix there may follow upstream's structure. A PR that changes which project owns a behavior says so and why. |
+| **Vendored SDK, patch set, contract tests, release provenance** | Unchanged: [Bumping go-librespot](#bumping-go-librespot) and [the local replacement](#the-local-go-librespot-replacement) below, and [releasing.md](releasing.md). |
+
+Existing file names and markers stay where they are; they are revisited only when a change already touches that code for its own reasons. Not every ddsonic edit to an upstream file carries a marker, so a missing marker is no evidence that a line is upstream's.
+
+ddsonic's docs go in `docs/ddsonic/`. Upstream's `docs/` describes cliamp and is not edited for ddsonic-only changes.
+
+## Module path
+
+The Go module path stays `github.com/bjarneo/cliamp`. ddsonic keeps its own files; see [files.md](files.md).
+
+- Go names an executable after the last element of that path, so a plain `go build` or `go install .` writes `cliamp`, and `go install github.com/DaphnisDuck/ddsonic@<version>` is refused. The Makefile and `packaging/release.sh` name the binary themselves (`-o ddsonic`); `TestMakeNamesTheBinary` holds the Makefile to that, and the release build runs the `ddsonic` it made.
+- A module rename, a `cmd/ddsonic` entry point, and versioned `go install` are three separate decisions, none made. Versioned `go install` would also need a `go.mod` without `replace`, so the local go-librespot replacement would have to go, and a native toolchain for the cgo audio dependencies.
 
 ## Upstream files ddsonic removed
 
@@ -53,13 +73,13 @@ These build, install or present cliamp, so ddsonic deleted them rather than carr
 - `cliamp.desktop`, `Cliamp.png`, `Cliamp.svg`, `Cliamp.ico`, `cliamp_windows.rc`, `logo.txt`: cliamp's launcher, logo and Windows icon resource.
 - `CNAME`.
 
-When upstream changes one of them, the merge reports a modify/delete conflict. Keep it deleted (`git rm <path>`); a file upstream adds under these paths is deleted the same way. ddsonic's own icon and launcher are new files under ddsonic's names: the artwork in `assets/branding`, the entry in `packaging/linux/ddsonic.desktop`, installed by `packaging/desktop.sh`. A website, when it exists, is added the same way. ddsonic has no Nix package.
+A port never brings one of them back, and a file upstream adds under these paths is not ported. ddsonic's own icon and launcher are new files under ddsonic's names: the artwork in `assets/branding`, the entry in `packaging/linux/ddsonic.desktop`, installed by `packaging/desktop.sh`. A website, when it exists, is added the same way. ddsonic has no Nix package.
 
 The `protocol` and `open` commands' code (`cmd/protocol*.go`, with its `cliamp-url-handler.desktop` template) stays: it is upstream Go code that ddsonic's command line doesn't reach (`cli_ddsonic.go`).
 
 ## Upstream Spotify code ddsonic replaced
 
-In `external/spotify`, ddsonic's token coordinator, playback bundle and build phases (the `*_ddsonic.go` files; design in [design/spotify-token-coordinator.md](design/spotify-token-coordinator.md)) replace parts of upstream's `session.go` and `provider.go`. A merge that touches these will conflict; keep ddsonic's side and port what upstream changed into it by hand:
+In `external/spotify`, ddsonic's token coordinator, playback bundle and build phases (the `*_ddsonic.go` files; design in [design/spotify-token-coordinator.md](design/spotify-token-coordinator.md)) replace parts of upstream's `session.go` and `provider.go`. An upstream change to these is ported by hand into ddsonic's side:
 
 - Removed from `session.go`: `persistingTokenSource`, `webAPITokenSource`, `Session.webApiWithBody`, `awaitSpotifyStream`, the bodies of `NewStream`, `Close`, `Reconnect`, `ReconnectInteractive` and `reconnect` (now in `playback_ddsonic.go` and `session_auth_ddsonic.go`), and the `sess`, `player`, `devID` and `tokenSource` fields of `Session`. `Session.mu` is a plain mutex.
 - Removed from `provider.go`: the body of `ensureSession` (now `build_ddsonic.go`), and the retry loop of `webAPIWithBody` (now `request_ddsonic.go`).

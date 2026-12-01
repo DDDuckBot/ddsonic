@@ -74,7 +74,7 @@ Unlike the ideas further down, this order is an owner decision, recorded in [pla
 2. The [Provider Admission Contract](#provider-admission-contract) is established and applied before any additional provider is integrated.
 3. Further providers ([Additional Providers](#additional-providers), [Apple Music](#apple-music-provider)) come only after each has been evaluated against that contract.
 
-Providers are not added first and normalized later. This order is among provider work only: the full upstream merge remains the first 1.1 work (see [Existing Deferred Work](#existing-deferred-work)).
+Providers are not added first and normalized later. This order is among provider work only: the full upstream merge remains the first 1.1 work (see [Existing Deferred Work](#existing-deferred-work)). *(Historical: the full upstream merge is retired; ddsonic ports upstream changes selectively through [#107](https://github.com/DaphnisDuck/ddsonic/issues/107), see [upstream.md](upstream.md).)*
 
 ### YouTube Music Provider v2
 
@@ -691,7 +691,7 @@ This area carries a high risk of turning ddsonic into a distributed application.
 
 ### Long-Term cliamp Independence
 
-Related existing decision: [module naming and go install](../../plan.md#post-10-backlog) stays deferred while upstream merge compatibility earns its cost. This broader investigation does not authorize a module rename or supersede the already-recorded first-1.1 upstream merge.
+Related existing decision: [module naming and go install](../../plan.md#post-10-backlog) stays deferred while upstream merge compatibility earns its cost. This broader investigation does not authorize a module rename or supersede the already-recorded first-1.1 upstream merge. *(Historical: the full upstream merge is retired; ddsonic ports upstream changes selectively through [#107](https://github.com/DaphnisDuck/ddsonic/issues/107), see [upstream.md](upstream.md).)*
 
 Investigate whether ddsonic should eventually reduce or eliminate its architectural dependence on upstream cliamp.
 
@@ -715,14 +715,14 @@ The goal is ddsonic architectural ownership, not independence for symbolic reaso
 
 ## Existing Deferred Work
 
-These items already have a home in [plan.md's post-1.0 backlog](../../plan.md#post-10-backlog); this index preserves visibility without creating parallel specifications. Their recorded decisions and conditions remain in force. In particular, the full upstream merge is already designated the first 1.1 work; the brainstorming status of new ideas here does not unschedule it.
+These items already have a home in [plan.md's post-1.0 backlog](../../plan.md#post-10-backlog); this index preserves visibility without creating parallel specifications. Their recorded decisions and conditions remain in force. In particular, the full upstream merge is already designated the first 1.1 work; the brainstorming status of new ideas here does not unschedule it. *(Historical: the full upstream merge is retired; ddsonic ports upstream changes selectively through [#107](https://github.com/DaphnisDuck/ddsonic/issues/107), see [upstream.md](upstream.md).)*
 
 - YouTube Music follow-ups (InnerTube discovery of saved playlists, saved Library Albums and followed artists; the cookie playlist count check) are now parts of [YouTube Music Provider v2](#youtube-music-provider-v2).
 - Clear the whole queue with `X`, with Ctrl+Z undo; related to [Smarter Queue](#smarter-queue).
 - Broad-prefix search speed, only if it becomes a complaint.
 - Linux arm64, macOS, Homebrew and `.deb`/`.rpm`, once someone can test them.
 - Module naming and `go install`; related to [Long-Term cliamp Independence](#long-term-cliamp-independence).
-- Full upstream merge of the latest release tag, not `main`, as the first 1.1 work; preserve [upstream-triage decisions](upstream-triage.md).
+- Full upstream merge of the latest release tag, not `main`, as the first 1.1 work; preserve [upstream-triage decisions](upstream-triage.md). *(Historical: the full upstream merge is retired; ddsonic ports upstream changes selectively through [#107](https://github.com/DaphnisDuck/ddsonic/issues/107), see [upstream.md](upstream.md).)*
 - TOML inline comments.
 - A ddsonic ASCII-duck visualizer.
 - Nix packaging written and tested for ddsonic.
