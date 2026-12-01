@@ -6,6 +6,9 @@ ddsonic is a fork of [cliamp](https://github.com/bjarneo/cliamp). Versions befor
 
 ## [Unreleased]
 
+### Changed
+- `THIRD_PARTY_NOTICES` now reproduces the MIT license of `github.com/xlab/vorbis-go`, the Go bindings to the Vorbis decoder that Spotify playback uses. The pinned version's module archive has no license file; its author has since confirmed MIT and published that license upstream ([#118](https://github.com/DaphnisDuck/ddsonic/issues/118#issuecomment-6726561511)). The notices also say that this license covers only the bindings: Xiph.Org's libvorbis and libogg keep their own BSD-3-Clause licenses. Earlier releases' notices say the module ships no license file.
+
 ### Fixed
 - Pausing, skipping and stopping could replay a moment of old audio: a resume began with a short silence or stutter, and the next track, after a skip or `Stop`, could start with a fragment of the track before it, after any buffering wait. A track started while paused, and a seek while paused, now start cleanly at the new track or position; a plain resume still continues where it paused ([#83](https://github.com/DaphnisDuck/ddsonic/issues/83)). On macOS, these can still begin with a moment of old audio (up to about half of `buffer_ms`), then a short silence; see [docs/ddsonic/playback.md](docs/ddsonic/playback.md).
 

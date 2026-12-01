@@ -182,12 +182,44 @@ MODIFIED
 	if [ "$found" = 0 ]; then
 		case "$mod" in
 		github.com/xlab/vorbis-go)
+			# ddsonic (#118): the pinned module archive has no license file.
+			# Its author confirmed MIT and added an MIT LICENSE upstream in
+			# commit 7a1a42804d4d9f8eb7466be0b953c18069c6c271, whose parent is
+			# the pinned revision (owner, #118 comment 6726561511). That file,
+			# byte for byte (git blob b9335eae8756516afada25a3220d3f541cd02f3e),
+			# is tracked as third_party/xlab-vorbis-go.LICENSE and reproduced
+			# here; no network is used. Any other version stops the build.
+			vorbis_ver=v0.0.0-20210911202351-b5b85f1ec645
+			vorbis_license=third_party/xlab-vorbis-go.LICENSE
+			vorbis_sha256=fc535686ab935d5776543a21c729f3081d53cd50b81ea07f6b1321c20e935ba3
+			if [ "$ver" != "$vorbis_ver" ]; then
+				echo "notices: $mod is $ver, not $vorbis_ver; review its license note in packaging/notices.sh" >&2
+				exit 1
+			fi
+			if ! printf '%s  %s\n' "$vorbis_sha256" "$vorbis_license" | sha256sum -c --quiet >&2; then
+				echo "notices: $vorbis_license is not upstream's MIT license file" >&2
+				exit 1
+			fi
 			cat <<'NOTE'
-This module ships no license file at the pinned revision. It is generated Go
-bindings (c-for-go) to libvorbis, whose BSD-3-Clause license is reproduced
-above. go-librespot's Vorbis decoder pulls it in. ddsonic ships it as inherited,
-as cliamp does, and names the gap here.
+The module archive of this pinned revision (upstream commit b5b85f1ec645)
+contains no license file. The module's author has since confirmed that it is
+MIT-licensed and published an MIT LICENSE in its repository,
+https://github.com/xlab/vorbis-go, in commit
+7a1a42804d4d9f8eb7466be0b953c18069c6c271 (2026-10-30), whose parent is the
+pinned revision. That license follows, reproduced byte for byte from ddsonic's
+copy, third_party/xlab-vorbis-go.LICENSE in the source archive.
+
+The MIT license covers xlab/vorbis-go's Go bindings, generated with c-for-go.
+It does not cover Xiph.Org's native libraries, libvorbis and libogg, which
+ddsonic links statically under their own BSD-3-Clause licenses, reproduced
+above. Nor does it cover the copies of Xiph.Org's ogg and vorbis C headers
+inside the module: they carry Xiph.Org's own BSD-style notices, the licenses
+of libogg and libvorbis reproduced above.
+
 NOTE
+			printf -- '--- %s ---\n' "$mod/LICENSE (upstream commit 7a1a42804d4d9f8eb7466be0b953c18069c6c271)"
+			cat "$vorbis_license"
+			echo
 			;;
 		*)
 			echo "notices: $mod@$ver has no license file; add a note for it in packaging/notices.sh" >&2
