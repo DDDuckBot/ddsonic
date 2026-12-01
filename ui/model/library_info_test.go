@@ -5,6 +5,7 @@ package model
 import (
 	"context"
 	"errors"
+	"fmt"
 	"image"
 	"reflect"
 	"strings"
@@ -294,5 +295,51 @@ func TestArtworkCleanup(t *testing.T) {
 	m, _ = press(t, m, "i")
 	if seq := m.ArtworkCleanup(); !strings.Contains(seq, "d=I") {
 		t.Errorf("cleanup = %q", seq)
+	}
+}
+
+// missArt sends m the load result ErrNone for n made-up keys, as finished
+// loads of other tracks would.
+func missArt(m Model, n int) Model {
+	for i := range n {
+		updated, _ := m.Update(artworkLoadedMsg{key: fmt.Sprint("audio:other", i), err: artwork.ErrNone})
+		m = updated.(Model)
+	}
+	return m
+}
+
+// The tracks known to have no artwork are bounded: the oldest is forgotten,
+// and looked up again at its next open; a recent one is not.
+func TestInfoArtworkMissesAreBounded(t *testing.T) {
+	f := &fakeArt{}
+	m := artModel(t, 120, 40, f)
+	m, _ = press(t, m, "i")
+	m, _ = press(t, m, "esc")
+	m = missArt(m, artMissSize-1)
+	m, _ = press(t, m, "i")
+	if f.calls != 1 {
+		t.Fatalf("%d loads with the miss still kept, want 1", f.calls)
+	}
+	m, _ = press(t, m, "esc")
+	m = missArt(m, artMissSize)
+	press(t, m, "i")
+	if f.calls != 2 {
+		t.Errorf("%d loads after the miss was forgotten, want 2", f.calls)
+	}
+	if n := len(m.lib.art.missing); n != artMissSize {
+		t.Errorf("%d misses kept, want %d", n, artMissSize)
+	}
+}
+
+// Misses do not push loaded artwork out of the image cache.
+func TestInfoArtworkMissesKeepImages(t *testing.T) {
+	f := &fakeArt{have: map[string]bool{"audio:I": true}}
+	m := artModel(t, 120, 40, f)
+	m, _ = press(t, m, "i")
+	m, _ = press(t, m, "esc")
+	m = missArt(m, artMissSize+artCacheSize+1)
+	m, _ = press(t, m, "i")
+	if f.calls != 1 || !hasArt(m) {
+		t.Errorf("after many misses: %d loads, artwork %v; want the image kept", f.calls, hasArt(m))
 	}
 }

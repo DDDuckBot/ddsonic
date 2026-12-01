@@ -277,3 +277,41 @@ func TestLibrarySyncKeyOnlyWhereListed(t *testing.T) {
 		}
 	}
 }
+
+// The queue's key bar and keymap list e (EQ) exactly where pressing it
+// cycles the preset: not in the simplified or the minimal layout. The gate
+// still passes e either way, to the handler that decides.
+func TestQueueListsEQOnlyWhereItCycles(t *testing.T) {
+	tests := []struct {
+		name       string
+		w, h       int
+		simplified bool
+		want       bool
+	}{
+		{"full", 120, 40, false, true},
+		{"simplified", 120, 40, true, false},
+		{"minimal", 40, 10, false, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m, _ := newQueueModel(t)
+			m.SetSimplified(tt.simplified)
+			m = resized(t, m, tt.w, tt.h)
+			bar, ok := m.libKeyBar(200)
+			if !ok {
+				t.Fatal("no key bar")
+			}
+			barLists := barHas(ansi.Strip(bar), "EQ")
+			keymapLists := slices.ContainsFunc(m.libraryKeymapEntries(), func(e keymapEntry) bool { return e.key == "e" })
+			if _, handled := m.handleLibraryKey(queueKey("e")); handled {
+				t.Error("the gate swallows e")
+			}
+			before := m.eqPresetIdx
+			m = libPress(t, m, "e")
+			cycled := m.eqPresetIdx != before
+			if barLists != tt.want || keymapLists != tt.want || cycled != tt.want {
+				t.Errorf("e in bar %v, in keymap %v, cycles %v; want all %v", barLists, keymapLists, cycled, tt.want)
+			}
+		})
+	}
+}

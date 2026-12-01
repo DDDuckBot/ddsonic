@@ -49,13 +49,18 @@ const (
 // (1 MiB) plus its encoded transmission.
 const artCacheSize = 16
 
+// artMissSize caps the tracks remembered as having no artwork; the oldest
+// is forgotten first and looked up again at its next open.
+const artMissSize = 64
+
 // libArt is the artwork state, shared by the model's copies.
 type libArt struct {
-	id     int // the terminal's image id: 1–255, a 256-color foreground
-	load   func(context.Context, artwork.Ref) (image.Image, error)
-	images map[string]*libArtImage // by Ref.Key; nil: the track has none
-	loaded []string                // keys of the non-nil images, oldest first
-	busy   map[string]bool         // loads in flight
+	id      int // the terminal's image id: 1–255, a 256-color foreground
+	load    func(context.Context, artwork.Ref) (image.Image, error)
+	images  map[string]*libArtImage // decoded artworks, by Ref.Key
+	loaded  []string                // keys of images, oldest first
+	missing []string                // keys known to have none, oldest first
+	busy    map[string]bool         // loads in flight
 
 	// The terminal's cell size in pixels, once it answers; 1×2 until then.
 	cellW, cellH int
@@ -127,7 +132,7 @@ func (m *Model) libArtworkOpen() tea.Cmd {
 		cmds = append(cmds, tea.Raw(kittyimg.CellSizeQuery))
 	}
 	ref := artwork.Resolve(m.selectedMetadataTrack())
-	if _, known := a.images[ref.Key]; ref.IsZero() || known || a.busy[ref.Key] {
+	if ref.IsZero() || a.images[ref.Key] != nil || slices.Contains(a.missing, ref.Key) || a.busy[ref.Key] {
 		return tea.Batch(cmds...)
 	}
 	a.busy[ref.Key] = true
@@ -158,7 +163,7 @@ func (m *Model) handleArtworkMsg(msg tea.Msg) bool {
 		case msg.err == nil:
 			a.keep(msg.key, msg.art, artwork.Resolve(m.selectedMetadataTrack()).Key)
 		case errors.Is(msg.err, artwork.ErrNone):
-			a.images[msg.key] = nil // none: not asked for again
+			a.miss(msg.key) // none: not asked for again while remembered
 		default:
 			applog.Info("artwork: %v", msg.err) // tried again at the next open
 		}
@@ -189,6 +194,18 @@ func (a *libArt) keep(key string, art *libArtImage, pinned string) {
 			continue
 		}
 		i++
+	}
+}
+
+// miss remembers that key has no artwork, forgetting the oldest beyond
+// artMissSize. The decoded images are kept apart, under their own cap.
+func (a *libArt) miss(key string) {
+	if slices.Contains(a.missing, key) {
+		return
+	}
+	a.missing = append(a.missing, key)
+	if over := len(a.missing) - artMissSize; over > 0 {
+		a.missing = slices.Delete(a.missing, 0, over)
 	}
 }
 

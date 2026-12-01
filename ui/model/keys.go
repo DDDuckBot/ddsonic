@@ -838,7 +838,7 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 		}
 
 	case "e":
-		if m.simplified || m.layout.tier == layoutMinimal {
+		if !m.eqCycleEnabled() {
 			break
 		}
 		m.cycleEQPreset()
