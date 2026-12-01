@@ -112,10 +112,10 @@ Done when:
 
 ## Upstream policy
 - The `upstream` remote is `https://github.com/bjarneo/cliamp.git`. `origin` is `DaphnisDuck/ddsonic` (omatunes until M6, then ddmus; the GitHub repository itself is renamed at the 1.0 cutover, see `docs/ddsonic/releasing.md`).
-- To sync, create a branch `sync/upstream-YYYYMMDD`, run `git fetch upstream`, and merge upstream's latest release tag once reviewed (`refs/upstream-tags/<tag>`, see `docs/ddsonic/upstream.md`), never `upstream/main`: `upstream/main` may be inspected for relevant changes, not merged (owner's standing policy, restated 2026-11-09; as at line 989). Then `make check`, then open a PR. Merge; don't rebase public history.
+- To sync, create a branch `sync/upstream-YYYYMMDD`, run `git fetch upstream`, and merge upstream's latest release tag once reviewed (`refs/upstream-tags/<tag>`, see `docs/ddsonic/upstream.md`), never `upstream/main`: `upstream/main` may be inspected for relevant changes, not merged (owner's standing policy, restated 2026-11-09; as at line 989). Then `make check`, then open a PR. Merge; don't rebase public history. *(Historical: the full upstream merge is retired; ddsonic ports upstream changes selectively through [#107](https://github.com/DaphnisDuck/ddsonic/issues/107), see [upstream.md](docs/ddsonic/upstream.md).)*
 - Keep the Go module path `github.com/bjarneo/cliamp`. ddsonic has its own config, data, downloads and MPRIS name so it runs beside cliamp (see `docs/ddsonic/files.md`).
-- Put new code in new files and packages (`library/`, `ui/model/library_*.go`, `external/spotify/library_browse.go`).
-- Keep each unavoidable edit to an upstream file small, and tag it with a `// ddsonic:` comment.
+- Put new code in new files and packages (`library/`, `ui/model/library_*.go`, `external/spotify/library_browse.go`). *(Historical: this new-files rule served the retired full merge and no longer applies. Current conventions are in [Ownership and conventions](docs/ddsonic/upstream.md#ownership-and-conventions).)*
+- Keep each unavoidable edit to an upstream file small, and tag it with a `// ddsonic:` comment. *(Historical: this blanket marker rule served the retired full merge and no longer applies. Current conventions are in [Ownership and conventions](docs/ddsonic/upstream.md#ownership-and-conventions).)*
 - ddsonic docs live in `docs/ddsonic/`. Upstream's `docs/` is left untouched to avoid conflicts. Upstream's `site/`, Nix files and branding assets were removed on 2026-10-04 (`docs/ddsonic/upstream.md`); ddsonic has no `site/` to keep in sync.
 
 ## M2 implementation plan
@@ -978,15 +978,15 @@ Provider work, in this order (owner, 2026-10-09; none of it is needed for v1.0.0
 2. The [Provider Admission Contract](docs/ddsonic/POST-1.0-IDEAS.md#provider-admission-contract): a minimum capability baseline, with authoritative and derived collections modeled separately, established and applied before any further provider is integrated. A provider that cannot meet it is completed by ddsonic, presented as a limited non-library source, or deferred.
 3. Further providers, each only after it has been evaluated against that contract.
 
-This order is among provider work; the full upstream merge below stays the first 1.1 work.
+This order is among provider work; the full upstream merge below stays the first 1.1 work. *(Historical: the full upstream merge is retired; ddsonic ports upstream changes selectively through [#107](https://github.com/DaphnisDuck/ddsonic/issues/107), see [upstream.md](docs/ddsonic/upstream.md).)*
 
 - [Album Artwork Across More Terminals](docs/ddsonic/POST-1.0-IDEAS.md#album-artwork-across-more-terminals): investigate alternative image libraries and protocol support; consolidates the Sixel/iTerm2/other-terminal idea, with no library change approved.
 - Rename `library.SyncedSource.PartialAlbums` (a small cleanup, with the provider-contract work): it now governs "Albums from tracks" and "Artists from tracks" alike. Left alone in the 1.0 fix: no correctness reason to change reviewed code. Done 2026-11-04 (E-14): it is `ListsFromTracks`, with no change of behaviour.
 - `X` in the queue clears the whole queue (Ctrl+Z undoes it); `X` is free once the provider hotkeys go.
 - Broad-prefix search speed (P3), only if it becomes a complaint.
 - Linux arm64, macOS, Homebrew, `.deb`/`.rpm`, once someone can test them.
-- `go install` (needs the module renamed, which makes upstream merges costly). The same rename is what would make a plain `go build` and a local `go install .` write `ddsonic` instead of `cliamp`, and make `go install github.com/DaphnisDuck/ddsonic@<version>` work. It belongs to one future decision: whether keeping upstream's module path still earns its cost. Until then the path is intended, not debt.
-- Full upstream merge (`sync/upstream-YYYYMMDD`) of upstream's latest release tag, never `main`, as the first 1.1 work; the pre-1.0 triage log says which conflicts keep ours.
+- `go install` (needs the module renamed, which makes upstream merges costly). The same rename is what would make a plain `go build` and a local `go install .` write `ddsonic` instead of `cliamp`, and make `go install github.com/DaphnisDuck/ddsonic@<version>` work. It belongs to one future decision: whether keeping upstream's module path still earns its cost. Until then the path is intended, not debt. *(Historical rationale: upstream merges are retired; the module path, a `cmd/ddsonic` entry point and versioned `go install` remain separate decisions, see [upstream.md](docs/ddsonic/upstream.md#module-path).)*
+- Full upstream merge (`sync/upstream-YYYYMMDD`) of upstream's latest release tag, never `main`, as the first 1.1 work; the pre-1.0 triage log says which conflicts keep ours. *(Historical: the full upstream merge is retired; ddsonic ports upstream changes selectively through [#107](https://github.com/DaphnisDuck/ddsonic/issues/107), see [upstream.md](docs/ddsonic/upstream.md).)*
 - Comments after a value in `config.toml` (`artwork = false  # Disable artwork`): the loader takes the comment as part of the value today, so the docs keep each comment on its own line. Investigate and support normal TOML inline comments; the loader is upstream's file.
 - A ddsonic visualizer of its own (an ASCII duck) in place of the hidden Logo mode.
 - Nix packaging: a ddsonic package written and tested on Nix (upstream's flake, which built the package as cliamp, was removed on 2026-10-04).

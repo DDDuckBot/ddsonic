@@ -1,6 +1,6 @@
 # Upstream fix triage before 1.0
 
-> **A dated record, kept as written.** The project was called ddmus when this triage was done and was renamed ddsonic on 2026-10-04, after `v1.0.0-rc.1`. `ddmus` below is ddsonic. **Historical, not authoritative:** this is a record of past work and does not direct future development; current work is tracked in [GitHub Issues](https://github.com/DaphnisDuck/ddsonic/issues), and contributor guidance is in [development.md](development.md).
+> **A dated record, kept as written.** The project was called ddmus when this triage was done and was renamed ddsonic on 2026-10-04, after `v1.0.0-rc.1`. `ddmus` below is ddsonic. **Historical, not authoritative:** this is a record of past work and does not direct future development; current work is tracked in [GitHub Issues](https://github.com/DaphnisDuck/ddsonic/issues), and contributor guidance is in [development.md](development.md). **The 1.1 merge this record defers to was retired:** ddsonic ports upstream changes selectively ([upstream.md](upstream.md)), and the leads in "Wait for the 1.1 merge" are carried on [#107](https://github.com/DaphnisDuck/ddsonic/issues/107).
 
 The pre-RC gate from the [release plan](release-plan.md): upstream's fixes checked against ddmus's code, without a full merge. Done 2026-10-02; two deferrals were reversed on 2026-10-03 after the independent review.
 

@@ -75,9 +75,9 @@ rsync -a ~/.local/share/cliamp/ ~/.local/share/ddsonic/
   - Both apps use the fixed OAuth callback port `127.0.0.1:19872`, so don't sign in to both at the same moment.
 - **`cliamp://` links:** ddsonic 1.0 neither registers nor handles them; they are cliamp's. If you ran `protocol register` with a version before 1.0 (as ddmus or omatunes), it wrote `cliamp-url-handler.desktop` in `$XDG_DATA_HOME/applications` (usually `~/.local/share/applications`), the same file cliamp uses. Look at its `Exec=` line: if it runs ddmus or omatunes, delete the file and run `update-desktop-database ~/.local/share/applications`. If it runs cliamp, leave it. If you use cliamp, `cliamp protocol register` writes its own entry again.
 
-## After an upstream merge
+## After porting an upstream test
 
-Upstream tests hard-code `cliamp` as a path segment under a temporary HOME. ddsonic rewrites those literals. If a merge brings in new ones, re-apply the rewrite:
+Upstream tests hard-code `cliamp` as a path segment under a temporary HOME. ddsonic rewrites those literals. If a port brings in new ones, re-apply the rewrite:
 
 ```sh
 files=$(grep -rl --include=*_test.go -E '"\.config", "cliamp"|"Music", "cliamp"|share", "cliamp"|\.config/cliamp' . | grep -v upgrade/)
