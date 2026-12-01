@@ -65,6 +65,11 @@ var contractTests = []string{
 	"TestDDSonicContractCDNConcurrentFailures",
 	"TestDDSonicContractCDNConcurrentDeletesOnPopulatedMap",
 	"TestDDSonicContractCDNLockNotHeldAcrossNetwork",
+	// ddsonic: patch 0004, a cancelled CDN setup quarantines nothing
+	// (player_cdn_cancel_test.go.txt).
+	"TestDDSonicContractCDNCancelledSetupQuarantinesNothing",
+	"TestDDSonicContractCDNSetupAfterCancelAsksNothing",
+	"TestDDSonicContractCDNGenuineFailureStillQuarantined",
 	// Patch 0002's access point: generations, publication and the
 	// announcer slot (ap_keylink_contract_test.go.txt).
 	"TestDDSonicContractGenerationZeroBeforeConnect",
@@ -153,6 +158,8 @@ var overlayFiles = map[string]string{
 	"mp3_contract_test.go.txt":         "mp3/zz_ddsonic_contract_test.go",
 	"player_cdn_race_test.go.txt":      "player/zz_ddsonic_cdn_race_test.go",
 	"player_cdn_lockprobe_test.go.txt": "player/zz_ddsonic_cdn_lockprobe_test.go",
+	// ddsonic: patch 0004's contract; it compiles against the base too.
+	"player_cdn_cancel_test.go.txt": "player/zz_ddsonic_cdn_cancel_test.go",
 	// ddsonic: patch 0002's contract files.
 	"ap_keylink_helper.go.txt":           "ap/zz_ddsonic_keylink_helper.go",
 	"ap_keylink_contract_test.go.txt":    "ap/zz_ddsonic_keylink_contract_test.go",
@@ -845,7 +852,7 @@ func compareTrees(a, b string) (string, error) {
 }
 
 // TestSDKContract is the gate: the whole sequence, from empty private caches
-// and an offline, verified module source, to the eighty-one contract tests shown
+// and an offline, verified module source, to the eighty-four contract tests shown
 // to have run and passed under the race detector against a staged copy of
 // the pinned SDK, the symbols gate, and the behavioural mutations shown red.
 func TestSDKContract(t *testing.T) {

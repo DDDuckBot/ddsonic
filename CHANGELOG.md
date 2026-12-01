@@ -8,6 +8,7 @@ ddsonic is a fork of [cliamp](https://github.com/bjarneo/cliamp). Versions befor
 
 ### Fixed
 - Pausing, skipping and stopping could replay a moment of old audio: a resume began with a short silence or stutter, and the next track, after a skip or `Stop`, could start with a fragment of the track before it, after any buffering wait. A track started while paused, and a seek while paused, now start cleanly at the new track or position; a plain resume still continues where it paused ([#83](https://github.com/DaphnisDuck/ddsonic/issues/83)). On macOS, these can still begin with a moment of old audio (up to about half of `buffer_ms`), then a short silence; see [docs/ddsonic/playback.md](docs/ddsonic/playback.md).
+- Skipping a Spotify track while it was still opening no longer marks the Spotify audio servers it was resolved to as failing. Until now, for up to 15 minutes after such a skip, tracks were fetched only from the last server Spotify listed, even when the others were healthy. A server that really fails is still avoided as before ([#81](https://github.com/DaphnisDuck/ddsonic/issues/81)).
 
 ### Security
 - Release builds for Linux amd64 and macOS arm64 link mpg123 1.33.7 instead of 1.32.6. It includes upstream's fix for CVE-2024-10573 and later decoder and seek fixes in libmpg123, which decodes Spotify tracks played in MP3 format. Local and Internet Radio MP3s use a different decoder ([#107](https://github.com/DaphnisDuck/ddsonic/issues/107)).

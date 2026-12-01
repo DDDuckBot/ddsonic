@@ -16,7 +16,8 @@
 // The SDK is the tracked local replacement (third_party/go-librespot); the
 // runner first checks it against its authenticated upstream base and recorded
 // patches (vehicle_test.go), and also covers the race on the player's CDN
-// quarantine map (testdata/player_cdn_*.go.txt). Patch 0002's access-point
+// quarantine map and, for patch 0004, a cancelled setup's effect on it
+// (testdata/player_cdn_*.go.txt). Patch 0002's access-point
 // generations and fenced key requests have tests of their own
 // (testdata/ap_keylink_*.go.txt, testdata/audio_keylife_contract_test.go.txt);
 // after them the runner runs the symbols gate, tools/sdkgate (gate_test.go),

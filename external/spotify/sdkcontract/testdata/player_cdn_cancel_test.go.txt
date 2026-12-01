@@ -1,0 +1,319 @@
+package player
+
+// ddsonic contract (patch 0004, #81): a stream setup abandoned by its caller
+// says nothing about the CDN host it was talking to. These tests drive the
+// real httpChunkedReaderFromStorageResolve and its real quarantine map
+// against loopback hosts, through a client shaped like ddsonic's stream
+// client (external/spotify/session.go, streamContextTransport): once the
+// stream context ends, its requests fail with net.ErrClosed wrapping
+// context.Canceled, and a first-chunk body being read fails with
+// context.Canceled alone. A cancelled setup ends with context.Canceled,
+// quarantines no host and tries no further host; a host that really
+// fails is still quarantined, before or after a cancellation, and a later
+// live setup asks the hosts in their resolved order. This file names nothing
+// a patch adds, so it compiles against the base too, where the cancellation
+// tests fail.
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	librespot "github.com/devgianlu/go-librespot"
+	"github.com/devgianlu/go-librespot/audio"
+	downloadpb "github.com/devgianlu/go-librespot/proto/spotify/download"
+)
+
+// ddsonicStreamRT is ddsonic's stream transport, as it is in
+// external/spotify/session.go.
+type ddsonicStreamRT struct {
+	ctx  context.Context
+	base http.RoundTripper
+}
+
+func (t ddsonicStreamRT) RoundTrip(req *http.Request) (*http.Response, error) {
+	if err := t.ctx.Err(); err != nil {
+		return nil, fmt.Errorf("spotify: stream closed: %w: %w", net.ErrClosed, err)
+	}
+	resp, err := t.base.RoundTrip(req.Clone(t.ctx))
+	if err != nil && t.ctx.Err() != nil {
+		return nil, fmt.Errorf("spotify: stream closed: %w: %w", net.ErrClosed, err)
+	}
+	return resp, err
+}
+
+func ddsonicStreamClient(t *testing.T, ctx context.Context) *http.Client {
+	return ddsonicStreamClientObserved(t, ctx, nil)
+}
+
+// ddsonicStreamClientObserved is ddsonicStreamClient whose transport closes
+// headers, if not nil, once a response's headers have reached the client.
+func ddsonicStreamClientObserved(t *testing.T, ctx context.Context, headers chan struct{}) *http.Client {
+	base := http.DefaultTransport.(*http.Transport).Clone()
+	t.Cleanup(base.CloseIdleConnections)
+	return &http.Client{Transport: ddsonicStreamRT{ctx: ctx, base: &ddsonicHeadersRT{base: base, headers: headers}}}
+}
+
+type ddsonicHeadersRT struct {
+	base    http.RoundTripper
+	headers chan struct{}
+	once    sync.Once
+}
+
+func (h *ddsonicHeadersRT) RoundTrip(req *http.Request) (*http.Response, error) {
+	resp, err := h.base.RoundTrip(req)
+	if err == nil && h.headers != nil {
+		h.once.Do(func() { close(h.headers) })
+	}
+	return resp, err
+}
+
+// ddsonicCDNHost is a loopback CDN host. Its mode decides how it answers
+// chunk requests: serve the range, hold before the headers, hold after the
+// headers and before the body, or answer 503.
+type ddsonicCDNHost struct {
+	srv   *httptest.Server
+	host  string
+	mode  atomic.Value // string
+	hits  atomic.Int32
+	held  chan struct{} // closed when a request is first held
+	hold  sync.Once
+	stop  chan struct{} // closed at cleanup, releasing held handlers
+	close sync.Once
+}
+
+const ddsonicCDNSize = 2 * audio.DefaultChunkSize
+
+func newDDSonicCDNHost(t *testing.T, mode string) *ddsonicCDNHost {
+	h := &ddsonicCDNHost{held: make(chan struct{}), stop: make(chan struct{})}
+	h.mode.Store(mode)
+	h.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h.hits.Add(1)
+		mode := h.mode.Load().(string)
+		switch mode {
+		case "fail":
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		case "hold-headers":
+			h.hold.Do(func() { close(h.held) })
+			select {
+			case <-r.Context().Done():
+			case <-h.stop:
+			}
+			return
+		}
+		rg := strings.SplitN(strings.TrimPrefix(r.Header.Get("Range"), "bytes="), "-", 2)
+		from, _ := strconv.Atoi(rg[0])
+		to, _ := strconv.Atoi(rg[1])
+		w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", from, to, ddsonicCDNSize))
+		w.Header().Set("Content-Length", strconv.Itoa(to-from+1))
+		w.WriteHeader(http.StatusPartialContent)
+		if mode == "hold-body" {
+			w.(http.Flusher).Flush()
+			h.hold.Do(func() { close(h.held) })
+			select {
+			case <-r.Context().Done():
+			case <-h.stop:
+			}
+			return
+		}
+		_, _ = w.Write(make([]byte, to-from+1))
+	}))
+	u, _ := url.Parse(h.srv.URL)
+	h.host = u.Host
+	t.Cleanup(func() {
+		h.close.Do(func() { close(h.stop) })
+		h.srv.Close()
+	})
+	return h
+}
+
+func ddsonicResolve(hosts ...*ddsonicCDNHost) *downloadpb.StorageResolveResponse {
+	res := &downloadpb.StorageResolveResponse{Result: downloadpb.StorageResolveResponse_CDN}
+	for _, h := range hosts {
+		res.Cdnurl = append(res.Cdnurl, h.srv.URL+"/audio")
+	}
+	return res
+}
+
+// ddsonicQuarantined reads the map once every setup on p has returned, as
+// ddsonicConcurrentResolves' callers do, so it needs no lock of the patch.
+func ddsonicQuarantined(p *Player) map[string]bool {
+	out := map[string]bool{}
+	for host := range p.cdnQuarantine {
+		out[host] = true
+	}
+	return out
+}
+
+// ddsonicResolveAsync runs one setup on p in its own goroutine.
+func ddsonicResolveAsync(p *Player, client *http.Client, res *downloadpb.StorageResolveResponse) <-chan error {
+	done := make(chan error, 1)
+	go func() {
+		r, err := p.httpChunkedReaderFromStorageResolve(&librespot.NullLogger{}, client, res)
+		if r != nil {
+			_ = r.Close()
+		}
+		done <- err
+	}()
+	return done
+}
+
+func ddsonicAwait(t *testing.T, done <-chan error, what string) error {
+	t.Helper()
+	select {
+	case err := <-done:
+		return err
+	case <-time.After(30 * time.Second):
+		t.Fatalf("%s did not return within 30s", what)
+		return nil
+	}
+}
+
+// ddsonicLiveSetupAsksFirst opens once more with a live stream and every host
+// serving, and requires the first host to be the one that answers.
+func ddsonicLiveSetupAsksFirst(t *testing.T, p *Player, hosts ...*ddsonicCDNHost) {
+	t.Helper()
+	before := make([]int32, len(hosts))
+	for i, h := range hosts {
+		h.mode.Store("serve")
+		before[i] = h.hits.Load()
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	r, err := p.httpChunkedReaderFromStorageResolve(&librespot.NullLogger{}, ddsonicStreamClient(t, ctx), ddsonicResolve(hosts...))
+	if err != nil {
+		t.Fatalf("CANCEL-RED: a live setup with every host serving failed: %v", err)
+	}
+	cancel()
+	_ = r.Close()
+	if hosts[0].hits.Load() == before[0] {
+		got := make([]int32, len(hosts))
+		for i, h := range hosts {
+			got[i] = h.hits.Load() - before[i]
+		}
+		t.Fatalf("CANCEL-RED: a live setup skipped the first host; new requests per host %v", got)
+	}
+}
+
+// A setup cancelled while its first chunk is held at the first host, before
+// the headers or within the body, ends with context.Canceled, quarantines no
+// host and asks no other host.
+func TestDDSonicContractCDNCancelledSetupQuarantinesNothing(t *testing.T) {
+	for _, mode := range []string{"hold-headers", "hold-body"} {
+		t.Run(mode, func(t *testing.T) {
+			hosts := []*ddsonicCDNHost{newDDSonicCDNHost(t, mode), newDDSonicCDNHost(t, "serve"), newDDSonicCDNHost(t, "serve")}
+			p := &Player{cdnQuarantine: make(map[string]time.Time)}
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			headers := make(chan struct{})
+			done := ddsonicResolveAsync(p, ddsonicStreamClientObserved(t, ctx, headers), ddsonicResolve(hosts...))
+			select {
+			case <-hosts[0].held:
+			case <-time.After(10 * time.Second):
+				t.Fatal("precondition: the first host did not hold the first chunk")
+			}
+			if mode == "hold-body" {
+				// the cancellation comes within the body: the headers are the client's
+				select {
+				case <-headers:
+				case <-time.After(10 * time.Second):
+					t.Fatal("precondition: the first chunk's headers did not reach the client")
+				}
+			}
+			cancel()
+			err := ddsonicAwait(t, done, "the cancelled setup")
+			q := ddsonicQuarantined(p)
+			t.Logf("cancelled setup (%s): err %v; quarantined %v; requests %d/%d/%d", mode, err, q, hosts[0].hits.Load(), hosts[1].hits.Load(), hosts[2].hits.Load())
+			if err == nil {
+				t.Fatal("the cancelled setup returned a reader")
+			}
+			if !errors.Is(err, context.Canceled) {
+				t.Errorf("the cancelled setup's error is not context.Canceled: %v", err)
+			}
+			if len(q) != 0 {
+				t.Errorf("CANCEL-RED: a cancelled setup quarantined %v", q)
+			}
+			if n := hosts[1].hits.Load() + hosts[2].hits.Load(); n != 0 {
+				t.Errorf("CANCEL-RED: a cancelled setup asked further hosts: %d requests", n)
+			}
+			ddsonicLiveSetupAsksFirst(t, p, hosts...)
+		})
+	}
+}
+
+// A setup whose stream had ended before it started asks no host and
+// quarantines none.
+func TestDDSonicContractCDNSetupAfterCancelAsksNothing(t *testing.T) {
+	hosts := []*ddsonicCDNHost{newDDSonicCDNHost(t, "serve"), newDDSonicCDNHost(t, "serve")}
+	p := &Player{cdnQuarantine: make(map[string]time.Time)}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	err := ddsonicAwait(t, ddsonicResolveAsync(p, ddsonicStreamClient(t, ctx), ddsonicResolve(hosts...)), "the setup on an ended stream")
+	q := ddsonicQuarantined(p)
+	t.Logf("setup on an ended stream: err %v; quarantined %v", err, q)
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("the setup's error is not context.Canceled: %v", err)
+	}
+	if len(q) != 0 {
+		t.Errorf("CANCEL-RED: a setup on an ended stream quarantined %v", q)
+	}
+	if n := hosts[0].hits.Load() + hosts[1].hits.Load(); n != 0 {
+		t.Errorf("a setup on an ended stream reached a host: %d requests", n)
+	}
+}
+
+// Control: a host that answers 503 through the SDK's retries is quarantined
+// on a live stream, and the next host serves. A cancellation during the next
+// host's first chunk leaves the failed host quarantined and adds nothing.
+func TestDDSonicContractCDNGenuineFailureStillQuarantined(t *testing.T) {
+	t.Run("live", func(t *testing.T) {
+		bad, good := newDDSonicCDNHost(t, "fail"), newDDSonicCDNHost(t, "serve")
+		p := &Player{cdnQuarantine: make(map[string]time.Time)}
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		err := ddsonicAwait(t, ddsonicResolveAsync(p, ddsonicStreamClient(t, ctx), ddsonicResolve(bad, good)), "the setup")
+		q := ddsonicQuarantined(p)
+		if err != nil || !q[bad.host] || len(q) != 1 || good.hits.Load() == 0 {
+			t.Fatalf("the failing host is quarantined and the next one serves: err %v, quarantined %v, serving host requests %d", err, q, good.hits.Load())
+		}
+	})
+	t.Run("then-cancelled", func(t *testing.T) {
+		bad, held, spare := newDDSonicCDNHost(t, "fail"), newDDSonicCDNHost(t, "hold-headers"), newDDSonicCDNHost(t, "serve")
+		p := &Player{cdnQuarantine: make(map[string]time.Time)}
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		done := ddsonicResolveAsync(p, ddsonicStreamClient(t, ctx), ddsonicResolve(bad, held, spare))
+		select {
+		case <-held.held:
+		case <-time.After(15 * time.Second):
+			t.Fatal("precondition: the second host did not hold the first chunk")
+		}
+		cancel()
+		err := ddsonicAwait(t, done, "the cancelled setup")
+		q := ddsonicQuarantined(p)
+		t.Logf("failure then cancellation: err %v; quarantined %v; spare requests %d", err, q, spare.hits.Load())
+		if !q[bad.host] {
+			t.Errorf("the host that failed is no longer quarantined: %v", q)
+		}
+		if q[held.host] || q[spare.host] {
+			t.Errorf("CANCEL-RED: the cancellation quarantined more than the failed host: %v", q)
+		}
+		if spare.hits.Load() != 0 {
+			t.Errorf("CANCEL-RED: a cancelled setup asked a further host: %d requests", spare.hits.Load())
+		}
+		if !errors.Is(err, context.Canceled) {
+			t.Errorf("the cancelled setup's error is not context.Canceled: %v", err)
+		}
+	})
+}
