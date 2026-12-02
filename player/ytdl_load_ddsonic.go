@@ -38,6 +38,8 @@ import (
 	"fmt"
 	"sync"
 	"time"
+
+	"github.com/bjarneo/cliamp/internal/ytretired"
 )
 
 // SeekYTDL calls these two as it goes, and tests replace them to act in the
@@ -274,6 +276,9 @@ func ytdlLoadResult(l *ytdlLoad, requireCurrent bool, why error) error {
 
 // preloadYTDL builds a yt-dlp pipeline for the next track and queues it.
 func (p *Player) preloadYTDL(pageURL string, knownDuration time.Duration, generation uint64, requireCurrent bool) error {
+	if ytretired.Is(pageURL) { // YouTube was retired; nothing starts
+		return ytretired.Refuse(pageURL)
+	}
 	load := p.beginYTDLLoad(ytdlPreloadLoad, generation, requireCurrent)
 	defer p.endYTDLLoad(load)
 	tp, err := p.buildYTDLPipeline(load, pageURL, 0)

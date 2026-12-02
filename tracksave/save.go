@@ -9,6 +9,7 @@ import (
 
 	"github.com/bjarneo/cliamp/internal/appdir"
 	"github.com/bjarneo/cliamp/internal/fileutil"
+	"github.com/bjarneo/cliamp/internal/ytretired"
 	"github.com/bjarneo/cliamp/playlist"
 	"github.com/bjarneo/cliamp/resolve"
 )
@@ -39,10 +40,13 @@ func SaveTo(track playlist.Track, directory string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if ytretired.Is(track.Path) { // ddsonic: YouTube's Save was retired with it
+		return "", ytretired.Refuse(track.Path)
+	}
 	if err := os.MkdirAll(saveDir, 0o755); err != nil {
 		return "", err
 	}
-	if playlist.IsYouTubeURL(track.Path) || playlist.IsYTDL(track.Path) {
+	if playlist.IsYTDL(track.Path) {
 		return resolve.DownloadYTDL(track.Path, saveDir)
 	}
 	if track.Stream || !insideTempDir(track.Path) {

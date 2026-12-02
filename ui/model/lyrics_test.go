@@ -22,13 +22,13 @@ func TestLyricsSyncable(t *testing.T) {
 			want:  true,
 		},
 		{
-			name:  "youtube music finite track",
-			track: playlist.Track{Title: "Song", Path: "https://music.youtube.com/watch?v=abc", Stream: true, DurationSecs: 240},
+			name:  "yt-dlp finite track (artist page)",
+			track: playlist.Track{Title: "Song", Path: "https://soundcloud.com/artist/abc", Stream: true, DurationSecs: 240},
 			want:  true,
 		},
 		{
-			name:  "youtube finite track",
-			track: playlist.Track{Title: "Song", Path: "https://www.youtube.com/watch?v=abc", Stream: true, DurationSecs: 240},
+			name:  "yt-dlp finite track (user page)",
+			track: playlist.Track{Title: "Song", Path: "https://soundcloud.com/user/abc", Stream: true, DurationSecs: 240},
 			want:  true,
 		},
 		{
@@ -37,8 +37,8 @@ func TestLyricsSyncable(t *testing.T) {
 			want:  true,
 		},
 		{
-			name:  "youtube live (no duration)",
-			track: playlist.Track{Title: "Live", Path: "https://music.youtube.com/watch?v=live", Stream: true, DurationSecs: 0},
+			name:  "yt-dlp live (no duration)",
+			track: playlist.Track{Title: "Live", Path: "https://soundcloud.com/artist/live", Stream: true, DurationSecs: 0},
 			want:  false,
 		},
 		{
@@ -58,7 +58,7 @@ func TestLyricsSyncable(t *testing.T) {
 		},
 		{
 			name:  "explicit live status overrides duration",
-			track: playlist.Track{Path: "https://www.youtube.com/watch?v=live", Stream: true, Realtime: true, DurationSecs: 240},
+			track: playlist.Track{Path: "https://soundcloud.com/user/live", Stream: true, Realtime: true, DurationSecs: 240},
 			want:  false,
 		},
 		{

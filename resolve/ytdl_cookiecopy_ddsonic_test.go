@@ -45,16 +45,6 @@ func TestResolveYTDLCancelledLeavesNoCookieCopy(t *testing.T) {
 	fake.RequireNoCopy(t)
 }
 
-func TestFetchUserPlaylistsLeavesNoCookieCopy(t *testing.T) {
-	fake := ytdlptest.InstallCopier(t, ytdlptest.Finish, `{"id":"PL1","title":"Mine","_type":"url"}`+"\n")
-	lists, err := FetchUserPlaylists("firefox")
-	if err != nil || len(lists) != 1 {
-		t.Fatalf("FetchUserPlaylists = %+v, %v; want one playlist", lists, err)
-	}
-	fake.RequireNoCopy(t)
-	fake.RequireOwnTemp(t)
-}
-
 func TestDownloadYTDLLeavesNoCookieCopy(t *testing.T) {
 	fake := ytdlptest.InstallCopier(t, ytdlptest.Finish, `{"title":"A","_filename":"/music/A.opus"}`)
 	path, err := DownloadYTDL("https://example.com/a", "/music")

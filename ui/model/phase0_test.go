@@ -170,7 +170,7 @@ func TestStaleAsyncResponsesDoNotChangeCurrentState(t *testing.T) {
 		netSearch: netSearchState{
 			active:  true,
 			loading: true,
-			request: "ytsearch10:current",
+			request: "scsearch10:current",
 		},
 		lyrics: lyricsState{
 			visible: true,
@@ -198,7 +198,7 @@ func TestStaleAsyncResponsesDoNotChangeCurrentState(t *testing.T) {
 		},
 		netSearchResultsMsg{
 			tracks: []playlist.Track{{Path: "stale.mp3", Title: "Stale"}},
-			query:  "ytsearch10:stale",
+			query:  "scsearch10:stale",
 			gen:    1,
 		},
 		lyricsLoadedMsg{

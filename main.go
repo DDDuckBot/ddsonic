@@ -36,6 +36,7 @@ import (
 	"github.com/bjarneo/cliamp/internal/playback"
 	"github.com/bjarneo/cliamp/internal/resume"
 	"github.com/bjarneo/cliamp/internal/ytdlp"
+	"github.com/bjarneo/cliamp/internal/ytretired"
 	"github.com/bjarneo/cliamp/ipc"
 	"github.com/bjarneo/cliamp/library"
 	"github.com/bjarneo/cliamp/luaplugin"
@@ -263,16 +264,16 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 		defer tidalProv.Close()
 	}
 
-	if len(positional) > 0 && (positional[0] == "search" || positional[0] == "search-sc") {
+	// ddsonic: "search" searched YouTube, and was retired with it.
+	if len(positional) > 0 && positional[0] == "search" {
+		return fmt.Errorf("search: %w", ytretired.ErrRetired)
+	}
+	if len(positional) > 0 && positional[0] == "search-sc" {
 		if len(positional) == 1 {
-			return fmt.Errorf("search requires a query string (e.g. %s search \"never gonna give you up\")", appmeta.ClientName()) // ddsonic
-		}
-		prefix := "ytsearch1:"
-		if positional[0] == "search-sc" {
-			prefix = "scsearch1:"
+			return fmt.Errorf("search-sc requires a query string (e.g. %s search-sc \"never gonna give you up\")", appmeta.ClientName()) // ddsonic
 		}
 		query := strings.Join(positional[1:], " ")
-		positional = []string{prefix + query}
+		positional = []string{"scsearch1:" + query}
 	}
 
 	resolved, err := resolve.Args(positional)

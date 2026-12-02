@@ -348,15 +348,6 @@ type catalogBatchState struct {
 	done    bool // true when all stations have been loaded
 }
 
-// ytdlBatchState holds state for incremental yt-dlp playlist loading.
-type ytdlBatchState struct {
-	url     string
-	gen     uint64
-	offset  int
-	done    bool
-	loading bool
-}
-
 // reconnectState holds state for stream auto-reconnect with exponential backoff.
 // ytdlLiveDrainRestarts bounds the backed-off restarts (1s, 2s, 4s) of a
 // drained yt-dlp live stream before playback advances.

@@ -9,9 +9,10 @@ func TestIsURL(t *testing.T) {
 	}{
 		{"http://example.com/stream.mp3", true},
 		{"https://example.com/stream.mp3", true},
-		{"ytsearch:lofi hip hop", true},
-		{"ytsearch1:some song", true},
-		{"ytsearch10:multi result query", true},
+		// YouTube searches were retired with YouTube: not URLs to fetch.
+		{"ytsearch:lofi hip hop", false},
+		{"ytsearch1:some song", false},
+		{"ytsearch10:multi result query", false},
 		{"scsearch:artist name", true},
 		{"scsearch1:track name", true},
 		{"scsearch10:multi result query", true},
@@ -117,70 +118,20 @@ func TestIsLocalPLS(t *testing.T) {
 	}
 }
 
-func TestIsYouTubeURL(t *testing.T) {
-	tests := []struct {
-		path string
-		want bool
-	}{
-		{"https://www.youtube.com/watch?v=dQw4w9WgXcQ", true},
-		{"https://youtube.com/watch?v=abc123", true},
-		{"https://youtu.be/abc123", true},
-		{"https://m.youtube.com/watch?v=abc123", true},
-		// YouTube Music URLs should NOT match
-		{"https://music.youtube.com/watch?v=abc123", false},
-		// ytsearch protocols should NOT match
-		{"ytsearch:lofi hip hop", false},
-		{"ytsearch1:some song", false},
-		{"ytsearch10:multi result query", false},
-		// Non-YouTube
-		{"https://soundcloud.com/artist/track", false},
-		{"/local/file.mp3", false},
-		{"", false},
-	}
-	for _, tt := range tests {
-		t.Run(tt.path, func(t *testing.T) {
-			if got := IsYouTubeURL(tt.path); got != tt.want {
-				t.Errorf("IsYouTubeURL(%q) = %v, want %v", tt.path, got, tt.want)
-			}
-		})
-	}
-}
-
-func TestIsYouTubeMusicURL(t *testing.T) {
-	tests := []struct {
-		path string
-		want bool
-	}{
-		{"https://music.youtube.com/watch?v=abc123", true},
-		{"https://www.music.youtube.com/watch?v=abc123", true},
-		// Regular YouTube should NOT match
-		{"https://www.youtube.com/watch?v=abc123", false},
-		{"https://youtu.be/abc123", false},
-		{"/local/file.mp3", false},
-	}
-	for _, tt := range tests {
-		t.Run(tt.path, func(t *testing.T) {
-			if got := IsYouTubeMusicURL(tt.path); got != tt.want {
-				t.Errorf("IsYouTubeMusicURL(%q) = %v, want %v", tt.path, got, tt.want)
-			}
-		})
-	}
-}
-
 func TestIsYTDL(t *testing.T) {
 	tests := []struct {
 		path string
 		want bool
 	}{
-		// YouTube
-		{"https://www.youtube.com/watch?v=abc123", true},
-		{"https://youtu.be/abc123", true},
-		// YouTube Music
-		{"https://music.youtube.com/watch?v=abc123", true},
+		// YouTube was retired: its URLs and searches are not played through
+		// yt-dlp (internal/ytretired refuses them).
+		{"https://www.youtube.com/watch?v=abc123", false},
+		{"https://youtu.be/abc123", false},
+		{"https://music.youtube.com/watch?v=abc123", false},
+		{"ytsearch:lofi hip hop", false},
+		{"ytsearch1:some song", false},
+		{"ytsearch10:multi result query", false},
 		// Search protocols
-		{"ytsearch:lofi hip hop", true},
-		{"ytsearch1:some song", true},
-		{"ytsearch10:multi result query", true},
 		{"scsearch:artist name", true},
 		{"scsearch1:track name", true},
 		{"scsearch5:multi result query", true},

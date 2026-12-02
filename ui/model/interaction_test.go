@@ -170,12 +170,13 @@ func keybindingTestModel() Model {
 		provider: local,
 		providers: []ProviderEntry{
 			{Key: "local", Name: "Local", Provider: local},
-			{Key: "yt", Name: "YouTube", Provider: commandsTestProvider{name: "YouTube"}},
 		},
 	}
 }
 
-func TestHandleKeyEnhancedShiftYSelectsYouTubeProvider(t *testing.T) {
+// Shift+Y opened the YouTube provider until YouTube was retired; it is not
+// lowercase y either, so it opens nothing.
+func TestHandleKeyEnhancedShiftYOpensNothing(t *testing.T) {
 	m := keybindingTestModel()
 	msg := tea.KeyPressMsg{Code: 'y', ShiftedCode: 'Y', Mod: tea.ModShift}
 	if got := msg.String(); got != "shift+y" {
@@ -184,8 +185,8 @@ func TestHandleKeyEnhancedShiftYSelectsYouTubeProvider(t *testing.T) {
 
 	m.handleKey(msg)
 
-	if got := m.provider.Name(); got != "YouTube" {
-		t.Fatalf("active provider = %q, want YouTube", got)
+	if got := m.provider.Name(); got != "Local" {
+		t.Fatalf("active provider = %q, want Local", got)
 	}
 	if m.lyrics.visible {
 		t.Fatal("lyrics.visible = true after enhanced Shift+Y, want false")
@@ -773,7 +774,7 @@ func TestHandleKeyPreservesExistingLetterRepresentations(t *testing.T) {
 		}
 	})
 
-	t.Run("uppercase text selects provider", func(t *testing.T) {
+	t.Run("uppercase text is not lowercase", func(t *testing.T) {
 		m := keybindingTestModel()
 		msg := tea.KeyPressMsg{Code: 'y', ShiftedCode: 'Y', Text: "Y", Mod: tea.ModShift}
 		if got := msg.String(); got != "Y" {
@@ -782,8 +783,8 @@ func TestHandleKeyPreservesExistingLetterRepresentations(t *testing.T) {
 
 		m.handleKey(msg)
 
-		if got := m.provider.Name(); got != "YouTube" {
-			t.Fatalf("active provider = %q, want YouTube", got)
+		if got := m.provider.Name(); got != "Local" || m.lyrics.visible {
+			t.Fatalf("active provider = %q, lyrics %v; want Local and no lyrics", got, m.lyrics.visible)
 		}
 	})
 }

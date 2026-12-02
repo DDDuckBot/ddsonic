@@ -8,10 +8,10 @@ import (
 // yt-dlp flat-playlist entries carry live_status; a stream that is live now
 // has no track boundary and must be marked Realtime like a radio station.
 func TestParseYTDLTracksMarksLiveStreams(t *testing.T) {
-	input := `{"url":"https://www.youtube.com/watch?v=live1","title":"Lofi radio","live_status":"is_live","duration":null}
-{"url":"https://www.youtube.com/watch?v=vod1","title":"Song","live_status":"not_live","duration":237}
-{"url":"https://www.youtube.com/watch?v=ended1","title":"Past stream","live_status":"was_live","duration":3600}
-{"url":"https://www.youtube.com/watch?v=old1","title":"No status field","duration":100}
+	input := `{"url":"https://soundcloud.com/a/live1","title":"Lofi radio","live_status":"is_live","duration":null}
+{"url":"https://soundcloud.com/a/vod1","title":"Song","live_status":"not_live","duration":237}
+{"url":"https://soundcloud.com/a/ended1","title":"Past stream","live_status":"was_live","duration":3600}
+{"url":"https://soundcloud.com/a/old1","title":"No status field","duration":100}
 `
 	tracks, _, err := parseYTDLTracks(strings.NewReader(input))
 	if err != nil {
