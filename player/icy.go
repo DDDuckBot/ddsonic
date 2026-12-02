@@ -91,5 +91,28 @@ func parseStreamTitle(meta string) string {
 			return ""
 		}
 	}
-	return after[:j]
+	return unwrapKeyValueTitle(after[:j])
+}
+
+// unwrapKeyValueTitle returns the title carried by a key=value StreamTitle
+// envelope, as some stations send: `[Artist - ]text="Title" song_spot="M"
+// cartcutId="..." amgArtworkURL="..."`. The text value replaces the envelope
+// and any leading text is kept. A title without both text="..." and one of the
+// companion keys is returned unchanged.
+func unwrapKeyValueTitle(title string) string {
+	if !strings.Contains(title, ` song_spot="`) &&
+		!strings.Contains(title, ` cartcutId="`) &&
+		!strings.Contains(title, ` amgArtworkURL="`) {
+		return title
+	}
+	const key = `text="`
+	i := strings.Index(title, key)
+	if i < 0 || (i > 0 && title[i-1] != ' ') {
+		return title
+	}
+	value, _, ok := strings.Cut(title[i+len(key):], `"`)
+	if !ok {
+		return title
+	}
+	return strings.TrimSpace(title[:i] + value)
 }
