@@ -623,6 +623,22 @@ func addToSpotPlaylistCmd(ctx context.Context, w provider.PlaylistWriter, playli
 	}
 }
 
+// spotAlbumSavedMsg ends a save of an album to the provider's library. ddsonic
+type spotAlbumSavedMsg struct {
+	title        string
+	err          error
+	providerName string
+	gen          uint64
+}
+
+func saveSpotAlbumCmd(ctx context.Context, s provider.AlbumSaver, album playlist.Track, providerName string, gen uint64) tea.Cmd {
+	ctx = provider.ActionContext(ctx, s) // an action from the key press, before the command runs
+	return func() tea.Msg {
+		err := s.SaveAlbum(ctx, album.AlbumID())
+		return spotAlbumSavedMsg{title: album.Title, err: err, providerName: providerName, gen: gen}
+	}
+}
+
 func createSpotPlaylistCmd(ctx context.Context, c provider.PlaylistCreator, w provider.PlaylistWriter, providerName, name string, track playlist.Track, gen uint64) tea.Cmd {
 	// ddsonic: creating and adding are one action, from the key press, before
 	// the command runs; neither request is sent under a sign-in that replaced

@@ -321,6 +321,7 @@ search and the results list is open:
 | `q` | Queue the selected track to play next |
 | `f` | Subscribe or unsubscribe from the selected podcast show |
 | `p` | (Spotify only) Save the selected track to a Spotify playlist |
+| `S` | (Spotify only) On an album, save the album to your Spotify library. This does not add tracks to a playlist or download anything; there is no remove key. |
 | `Esc` `Backspace` | Back to the search input |
 
 Podcasts returns show collections (up to 20), not episodes. `Enter` appends the

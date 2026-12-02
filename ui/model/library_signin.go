@@ -329,6 +329,14 @@ func spotAddOutcome(err error) string {
 	return "The track may or may not have been added (check the playlist)"
 }
 
+// spotSaveAlbumOutcome is spotAddOutcome for an album save. ddsonic
+func spotSaveAlbumOutcome(err error, providerName string) string {
+	if provider.NotApplied(err) {
+		return "The album was not saved"
+	}
+	return fmt.Sprintf("The album may or may not have been saved (check your %s library)", providerName)
+}
+
 // spotSearchCreateFailed reports a create-and-add that did not complete.
 // When the playlist was created, that is said first and stays on screen: it
 // exists, whatever became of the track, and a sign-in that is needed is

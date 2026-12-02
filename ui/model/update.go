@@ -1014,6 +1014,21 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.closeSpotSearch()
 		return m, nil
 
+	case spotAlbumSavedMsg: // ddsonic
+		if !m.isCurrentSpotMutation(msg.gen, msg.providerName) {
+			return m, nil
+		}
+		m.cancelSpotRequest()
+		m.spotSearch.loading = false
+		if msg.err != nil {
+			if !m.spotSearchNeedsSignIn(msg.err) { // else the sign-in prompt; nothing is saved again
+				m.setSpotSearchError(spotSaveAlbumOutcome(msg.err, msg.providerName) + ": " + msg.err.Error())
+			}
+			return m, nil
+		}
+		m.status.Showf(statusTTLDefault, "Saved %q to your %s library", msg.title, msg.providerName)
+		return m, nil
+
 	case spotCreatedMsg:
 		if !m.isCurrentSpotMutation(msg.gen, msg.providerName) {
 			return m, nil

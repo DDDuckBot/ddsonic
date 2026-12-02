@@ -127,6 +127,16 @@ type AlbumTrackLoader interface {
 	AlbumTracks(albumID string) ([]playlist.Track, error)
 }
 
+// AlbumSaver is implemented by providers that can save one album to the
+// user's own library on the service (Spotify's Your Library), on the user's
+// explicit request. It is distinct from adding tracks to a playlist and from
+// saving audio to disk. Saving is idempotent; there is no removal here.
+// An error for which NotApplied reports true means the album was certainly
+// not saved; any other error means it may or may not have been. (ddsonic)
+type AlbumSaver interface {
+	SaveAlbum(ctx context.Context, albumID string) error
+}
+
 // PlaybackReporter is implemented by providers that accept now-playing and
 // playback-completion reports for tracks they originated.
 type PlaybackReporter interface {
