@@ -851,8 +851,10 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.libPlaybackNeedsAuth(track) // ddsonic: the library offers the sign-in
 		} else if errors.Is(msg.err, playlist.ErrTryAgain) {
 			// ddsonic: #167. The provider could not start the track and does
-			// not know why; the sign-in stands, so none is asked for.
-			m.err = msg.err
+			// not know why; the sign-in stands, so none is asked for. The
+			// provider has logged the refusal, and a persistent error would
+			// hide the warning, so none is kept.
+			m.err = nil
 			m.status.Warningf(statusTTLLong, "Couldn't start %s. Please try again shortly.", track.DisplayName())
 		} else if msg.err != nil {
 			m.err = msg.err

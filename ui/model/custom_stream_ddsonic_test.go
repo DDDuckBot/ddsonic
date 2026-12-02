@@ -174,11 +174,10 @@ func TestStreamPlayedTryAgainAsksForNoSignIn(t *testing.T) {
 	if m.provSignIn {
 		t.Fatal("provSignIn = true, want no sign-in prompt")
 	}
-	if !errors.Is(m.err, playlist.ErrTryAgain) {
-		t.Fatalf("err = %v, want the try-again failure shown", m.err)
-	}
-	if m.status.kind != feedbackWarning || !strings.Contains(m.status.text, "Please try again shortly") ||
-		strings.Contains(m.status.text, "Sign-in") || strings.Contains(m.status.text, "restricted") {
-		t.Fatalf("status = %v %q, want a neutral try-again warning", m.status.kind, m.status.text)
+	m.layout.panelWidth = 80
+	got := stripAnsi(m.renderTransient())
+	if !strings.HasPrefix(got, "WARN: Couldn't start Song. Please try again shortly.") ||
+		strings.Contains(got, "Sign-in") || strings.Contains(got, "code 2") {
+		t.Fatalf("status line = %q, want the neutral try-again warning shown", got)
 	}
 }
