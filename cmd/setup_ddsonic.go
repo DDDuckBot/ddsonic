@@ -170,7 +170,7 @@ func mergeSave(spec providerSpec) func(map[string]string) (string, error) {
 				managed[st.Key] = true
 			}
 		}
-		header, err := mergeSection([]string{spec.section}, body, managed)
+		header, err := mergeSection(spec.section, body, managed)
 		if err != nil {
 			return "", err
 		}
@@ -178,12 +178,12 @@ func mergeSave(spec providerSpec) func(map[string]string) (string, error) {
 	}
 }
 
-// mergeSection writes body into the last section named any of names
-// (a new names[0] when there is none), keeping the rest of the file.
-// config.Load reads the sections in file order, so the last one decides;
-// the others lose their managed keys too, and keep their other lines. It returns the header it wrote
-// under.
-func mergeSection(names []string, body string, managed map[string]bool) (string, error) {
+// mergeSection writes body into the last [name] section (a new one when
+// there is none), keeping the rest of the file. config.Load reads repeated
+// sections in file order, so the last one decides; the others lose their
+// managed keys too, and keep their other lines. It returns the header it
+// wrote under.
+func mergeSection(name, body string, managed map[string]bool) (string, error) {
 	path, err := configFilePath()
 	if err != nil {
 		return "", err
@@ -201,7 +201,7 @@ func mergeSection(names []string, body string, managed map[string]bool) (string,
 	if len(data) > 0 {
 		lines = strings.Split(strings.TrimRight(string(data), "\n"), "\n")
 	}
-	if err := config.RefuseInlineSection(path, lines, names...); err != nil {
+	if err := config.RefuseInlineSection(path, lines, name); err != nil {
 		return "", err
 	}
 
@@ -210,9 +210,7 @@ func mergeSection(names []string, body string, managed map[string]bool) (string,
 	stmts := config.Statements(lines)
 	text := func(st config.Statement) []string { return lines[st.Start:st.End] }
 	named := func(st config.Statement) bool {
-		return st.Header && slices.ContainsFunc(names, func(n string) bool {
-			return strings.EqualFold(st.Name, n)
-		})
+		return st.Header && strings.EqualFold(st.Name, name)
 	}
 	last := -1 // the last matching header, where the body goes
 	for i, st := range stmts {
@@ -256,7 +254,7 @@ func mergeSection(names []string, body string, managed map[string]bool) (string,
 		}
 	}
 	if header == "" {
-		header = "[" + names[0] + "]"
+		header = "[" + name + "]"
 		if len(out) > 0 {
 			out = append(out, "")
 		}

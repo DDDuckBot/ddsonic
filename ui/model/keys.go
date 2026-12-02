@@ -357,10 +357,6 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 		return m.handleSearchKey(msg)
 	}
 
-	if m.netSearch.active {
-		return m.handleNetSearchKey(msg)
-	}
-
 	if m.provSearch.active {
 		return m.handleProvSearchKey(msg)
 	}
@@ -1498,13 +1494,6 @@ func (m *Model) handlePaste(content string) tea.Cmd {
 		return nil
 	}
 
-	if m.netSearch.active {
-		if m.netSearch.screen == netSearchInput {
-			m.insertText("net-search", &m.netSearch.query, content)
-		}
-		return nil
-	}
-
 	if m.provSearch.active {
 		m.insertText("provider-search", &m.provSearch.query, content)
 		if _, ok := m.provider.(provider.CatalogSearcher); !ok {
@@ -1617,128 +1606,6 @@ func (m *Model) handleSearchKey(msg tea.KeyPressMsg) tea.Cmd {
 		}
 	}
 
-	return nil
-}
-
-// handleNetSearchKey dispatches key presses to the active net search screen.
-func (m *Model) handleNetSearchKey(msg tea.KeyPressMsg) tea.Cmd {
-	if msg.String() == "ctrl+k" {
-		m.openKeymap()
-		return nil
-	}
-	switch m.netSearch.screen {
-	case netSearchInput:
-		return m.handleNetSearchInputKey(msg)
-	case netSearchResults:
-		return m.handleNetSearchResultsKey(msg)
-	}
-	return nil
-}
-
-// handleNetSearchInputKey handles text entry on the net search overlay.
-func (m *Model) handleNetSearchInputKey(msg tea.KeyPressMsg) tea.Cmd {
-	switch msg.Code {
-	case tea.KeyEscape:
-		m.closeNetSearch()
-
-	case tea.KeyEnter:
-		if strings.TrimSpace(m.netSearch.query) == "" {
-			m.netSearch.err = "Enter a search query."
-			return nil
-		}
-		if !m.netSearch.soundcloud { // ddsonic: YouTube search was retired
-			m.netSearch.err = ytretired.ErrRetired.Error()
-			return nil
-		}
-		if !m.netSearch.loading {
-			prefix := "scsearch10:"
-			m.netSearch.loading = true
-			m.netSearch.err = ""
-			query := prefix + strings.TrimSpace(m.netSearch.query)
-			m.netSearch.request = query
-			return fetchNetSearchCmd(query, nextRequest(&m.requests.netSearch))
-		}
-
-	default:
-		if m.editText("net-search", &m.netSearch.query, msg) {
-			m.netSearch.err = ""
-		}
-	}
-	return nil
-}
-
-func (m *Model) netSearchResultsMaybeAdjustScroll(visible int) {
-	clampScroll(&m.netSearch.cursor, &m.netSearch.scroll, len(m.netSearch.results), visible)
-}
-
-// handleNetSearchResultsKey handles navigation through net search results.
-func (m *Model) handleNetSearchResultsKey(msg tea.KeyPressMsg) tea.Cmd {
-	count := len(m.netSearch.results)
-
-	switch msg.String() {
-	case "ctrl+x":
-		m.toggleExpandedView()
-		m.netSearchResultsMaybeAdjustScroll(m.netSearchResultsVisible())
-	case "up", "k", "ctrl+p":
-		if m.netSearch.cursor > 0 {
-			m.netSearch.cursor--
-		} else if count > 0 {
-			m.netSearch.cursor = count - 1
-		}
-		m.netSearchResultsMaybeAdjustScroll(m.netSearchResultsVisible())
-	case "down", "j", "ctrl+n":
-		if m.netSearch.cursor < count-1 {
-			m.netSearch.cursor++
-		} else if count > 0 {
-			m.netSearch.cursor = 0
-		}
-		m.netSearchResultsMaybeAdjustScroll(m.netSearchResultsVisible())
-	case "enter":
-		if count > 0 && !m.netSearch.loading {
-			track := m.netSearch.results[m.netSearch.cursor]
-			m.closeNetSearch()
-			return m.playTrackImmediate(track)
-		}
-	case "a":
-		if count > 0 && !m.netSearch.loading {
-			track := m.netSearch.results[m.netSearch.cursor]
-			m.closeNetSearch()
-			return m.appendTrack(track)
-		}
-	case "q":
-		if count > 0 && !m.netSearch.loading {
-			track := m.netSearch.results[m.netSearch.cursor]
-			m.closeNetSearch()
-			return m.queueTrackNext(track)
-		}
-	case "esc", "backspace":
-		m.netSearch.screen = netSearchInput
-		m.netSearch.results = nil
-		m.netSearch.cursor = 0
-		m.netSearch.scroll = 0
-		m.netSearch.err = ""
-	case "ctrl+u":
-		step := m.netSearchResultsVisible()
-		if step < 1 {
-			step = 1
-		}
-		if m.netSearch.cursor >= step {
-			m.netSearch.cursor -= step
-		} else {
-			m.netSearch.cursor = 0
-		}
-		m.netSearchResultsMaybeAdjustScroll(m.netSearchResultsVisible())
-	case "ctrl+d":
-		step := m.netSearchResultsVisible()
-		if step < 1 {
-			step = 1
-		}
-		m.netSearch.cursor += step
-		if m.netSearch.cursor >= count {
-			m.netSearch.cursor = max(0, count-1)
-		}
-		m.netSearchResultsMaybeAdjustScroll(m.netSearchResultsVisible())
-	}
 	return nil
 }
 

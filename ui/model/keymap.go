@@ -126,8 +126,6 @@ func (m Model) keymapContext() (commandMode, string) {
 		return commandModeInfo, "Track Info"
 	case screenSearch:
 		return commandModeSearch, "Playlist Filter"
-	case screenNetSearch:
-		return commandModeNetSearch, "Online Search"
 	case screenURLInput:
 		return commandModeURL, "Load URL"
 	case screenLyrics:

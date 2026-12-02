@@ -92,15 +92,6 @@ type lyricsLoadedMsg struct {
 	gen   uint64
 }
 
-// netSearchResultsMsg carries the result set of a yt-dlp/sc-dlp search query
-// so the UI can present a picker rather than auto-queuing.
-type netSearchResultsMsg struct {
-	tracks []playlist.Track
-	err    error
-	query  string
-	gen    uint64
-}
-
 // streamPlayedMsg signals that async stream Play() completed.
 type streamPlayedMsg struct {
 	path string
@@ -275,13 +266,6 @@ func fetchTrackLyricsCmd(track playlist.Track, artist, title, query string, gen 
 		}
 		lines, err := lyrics.Fetch(artist, title)
 		return lyricsLoadedMsg{lines: lines, err: err, query: query, gen: gen}
-	}
-}
-
-func fetchNetSearchCmd(query string, gen uint64) tea.Cmd {
-	return func() tea.Msg {
-		tracks, err := resolve.Remote([]string{query})
-		return netSearchResultsMsg{tracks: tracks, err: err, query: query, gen: gen}
 	}
 }
 

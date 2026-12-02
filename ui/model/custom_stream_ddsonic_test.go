@@ -179,7 +179,7 @@ func TestProviderSearchWithoutSearcherSaysSo(t *testing.T) {
 	m := newCustomStreamModel(&playbackFakeEngine{})
 	m.openProviderSearchWith(nil)
 
-	if m.status.text != "No search here" || m.spotSearch.visible || m.netSearch.active {
-		t.Errorf("status = %q, overlays %v/%v; want only the plain notice", m.status.text, m.spotSearch.visible, m.netSearch.active)
+	if m.status.text != "No search here" || m.spotSearch.visible {
+		t.Errorf("status = %q, search overlay %v; want only the plain notice", m.status.text, m.spotSearch.visible)
 	}
 }

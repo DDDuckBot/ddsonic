@@ -88,9 +88,6 @@ type source struct {
 	// worker runs in the background after each sync and is paused during
 	// one: the Spotify album filler.
 	worker worker
-	// lists are menu lists the source offers beyond its sync's collections,
-	// such as albums and artists its worker derives.
-	lists []string
 	// quiet sources (radio: local files, instant) report no sync status
 	// to the UI.
 	quiet bool
@@ -109,7 +106,6 @@ type worker interface {
 // providerSync is one provider's sync state.
 type providerSync struct {
 	worker      worker              // from source.worker
-	lists       []string            // from source.lists
 	quiet       bool                // from source.quiet
 	collections []string            // what a complete sync covers
 	startup     model.CatalogStatus // stored status, read once at startup
@@ -224,7 +220,7 @@ func (rt *catalogRuntime) setSources(sources ...source) {
 	}
 	rt.engine = catalogsync.New(rt.store, rt.notify, engineSources...)
 	for _, src := range sources {
-		ps := &providerSync{worker: src.worker, lists: src.lists, quiet: src.quiet, collections: src.Collections()}
+		ps := &providerSync{worker: src.worker, quiet: src.quiet, collections: src.Collections()}
 		if src.held {
 			rt.holdLocked(ps)
 		}
@@ -241,7 +237,7 @@ func (rt *catalogRuntime) setSources(sources ...source) {
 // synced, so its library menu offers matching lists.
 func (rt *catalogRuntime) collections(provider string) []string {
 	if ps := rt.providers[provider]; ps != nil && rt.catalog() != nil {
-		return append(slices.Clone(ps.collections), ps.lists...)
+		return slices.Clone(ps.collections)
 	}
 	return nil
 }

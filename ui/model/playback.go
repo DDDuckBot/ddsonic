@@ -271,14 +271,6 @@ func (m *Model) queueAlbumNext(album playlist.Track, tracks []playlist.Track) te
 	return m.rearmPreload()
 }
 
-// closeNetSearch fully resets the net search overlay and restores focus,
-// dropping any cached results so they don't linger between sessions.
-func (m *Model) closeNetSearch() {
-	nextRequest(&m.requests.netSearch)
-	m.netSearch = netSearchState{}
-	m.focus = m.prevFocus
-}
-
 // closeSpotSearch fully resets the Spotify search overlay, dropping cached
 // results, playlists, and the selected track.
 func (m *Model) closeSpotSearch() {

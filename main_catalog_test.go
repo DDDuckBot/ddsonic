@@ -162,13 +162,13 @@ func TestSourcesStartupPolicy(t *testing.T) {
 	rt.ctx, rt.cancel = context.WithCancel(context.Background())
 	defer rt.cancel()
 	rt.setSources(source{Source: &namedSource{catalog.Spotify}, refresh: time.Hour},
-		source{Source: &namedSource{catalog.Local}, lists: []string{catalog.CollectionAlbums}})
+		source{Source: &namedSource{catalog.Local}})
 	if sp := rt.providers[catalog.Spotify]; sp == nil || sp.stale || sp.startup.LastSuccess.IsZero() {
 		t.Errorf("fresh Spotify = %+v, want not stale", sp)
 	}
-	// A source's menu offers its sync's collections and the lists it adds.
-	if got := rt.collections(catalog.Local); !slices.Equal(got, []string{"albums", "albums"}) {
-		t.Errorf("local collections = %v, want its sync's and its extra list", got)
+	// A source's menu offers its sync's collections.
+	if got := rt.collections(catalog.Local); !slices.Equal(got, []string{"albums"}) {
+		t.Errorf("local collections = %v, want its sync's", got)
 	}
 	if lp := rt.providers[catalog.Local]; lp == nil || !lp.stale {
 		t.Errorf("local = %+v, want indexed at every startup", lp)
@@ -202,6 +202,14 @@ func TestSourcesStartupRetriesAFailedSync(t *testing.T) {
 }
 
 type namedSource struct{ name string }
+
+// listedSource is a namedSource whose sync covers cols.
+type listedSource struct {
+	namedSource
+	cols []string
+}
+
+func (s *listedSource) Collections() []string { return s.cols }
 
 func (s *namedSource) Provider() string    { return s.name }
 func (*namedSource) Collections() []string { return []string{"albums"} }
@@ -541,7 +549,7 @@ func TestSyncedSourceLists(t *testing.T) {
 	rt := &catalogRuntime{store: store, providers: map[string]*providerSync{}}
 	rt.ctx, rt.cancel = context.WithCancel(context.Background())
 	defer rt.cancel()
-	rt.setSources(source{Source: &namedSource{catalog.Spotify}, lists: []string{catalog.CollectionArtists}})
+	rt.setSources(source{Source: &listedSource{namedSource{catalog.Spotify}, []string{catalog.CollectionAlbums, catalog.CollectionArtists}}})
 	src := librarySources([]model.ProviderEntry{{Key: "spotify", Provider: fakePlayer{"Spotify"}}}, "", rt)
 	if len(src.Synced) != 1 {
 		t.Fatalf("synced = %+v", src.Synced)

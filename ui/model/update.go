@@ -686,27 +686,6 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
-	case netSearchResultsMsg:
-		if msg.gen != m.requests.netSearch || !m.netSearch.active || msg.query != m.netSearch.request {
-			return m, nil
-		}
-		m.netSearch.loading = false
-		m.netSearch.cursor = 0
-		m.netSearch.scroll = 0
-		if msg.err != nil {
-			m.netSearch.err = msg.err.Error()
-			return m, nil
-		}
-		m.netSearch.results = msg.tracks
-		m.netSearch.cursor = 0
-		m.netSearch.screen = netSearchResults
-		if len(msg.tracks) == 0 {
-			m.netSearch.err = "No results found"
-		}
-		m.applyHeightMode()
-		m.clampActiveScrollState()
-		return m, nil
-
 	case lyricsLoadedMsg:
 		if msg.gen != m.requests.lyrics || !m.lyrics.visible || msg.query != m.lyrics.query {
 			return m, nil

@@ -49,7 +49,6 @@ const (
 	focusSpeed
 	focusSearch
 	focusProvider
-	focusNetSearch
 )
 
 func (f focusArea) label() string {
@@ -72,8 +71,6 @@ func (f focusArea) label() string {
 		return "Provider"
 	case focusSearch:
 		return "Search"
-	case focusNetSearch:
-		return "Online Search"
 	default:
 		return ""
 	}
@@ -180,7 +177,6 @@ const (
 	screenSubs
 	screenInfo
 	screenSearch
-	screenNetSearch
 	screenURLInput
 	screenLyrics
 	screenJump
@@ -206,7 +202,7 @@ func (s topLevelScreen) label() string {
 		return "Browse"
 	case screenPlaylistManager:
 		return "Playlists"
-	case screenSpotSearch, screenNetSearch:
+	case screenSpotSearch:
 		return "Search"
 	case screenQueue:
 		return "Queue"
@@ -337,7 +333,6 @@ type Model struct {
 
 	// Overlay / feature state (see state.go for struct definitions)
 	search         searchState
-	netSearch      netSearchState
 	provSearch     provSearchState
 	seek           seekState
 	themePicker    themePickerState
@@ -561,8 +556,6 @@ func (m Model) activeScreen() topLevelScreen {
 		return screenURLInput
 	case m.search.active:
 		return screenSearch
-	case m.netSearch.active:
-		return screenNetSearch
 	case m.libraryVisible(): // ddsonic
 		return screenLibrary
 	default:
@@ -598,10 +591,7 @@ func (m Model) usesContentFirstLayout() bool {
 	if m.spotSearch.visible && (m.spotSearch.screen == spotSearchResults || m.spotSearch.screen == spotSearchPlaylist) {
 		return true
 	}
-	if m.plManager.visible && (m.plManager.screen == plMgrScreenList || m.plManager.screen == plMgrScreenTracks) {
-		return true
-	}
-	return m.netSearch.active && m.netSearch.screen == netSearchResults
+	return m.plManager.visible && (m.plManager.screen == plMgrScreenList || m.plManager.screen == plMgrScreenTracks)
 }
 
 // usesSimplifiedLayout applies the sparse playback chrome only to the main

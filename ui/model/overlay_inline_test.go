@@ -65,7 +65,6 @@ func TestInlineOverlaysFitTerminal(t *testing.T) {
 		{"info", func(m *Model) { m.showInfo = true }},
 		{"search", func(m *Model) { m.search.active = true }},
 		{"keymap", func(m *Model) { m.keymap.visible = true; m.keymap.entries = m.buildKeymapEntries() }},
-		{"netSearch", func(m *Model) { m.netSearch.active = true }},
 		{"urlInput", func(m *Model) { m.urlInputting = true }},
 		{"lyrics", func(m *Model) { m.lyrics.visible = true }},
 		{"jump", func(m *Model) { m.jumping = true }},

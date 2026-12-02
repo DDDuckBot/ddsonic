@@ -167,11 +167,6 @@ func TestStaleAsyncResponsesDoNotChangeCurrentState(t *testing.T) {
 			visible: true,
 			loading: true,
 		},
-		netSearch: netSearchState{
-			active:  true,
-			loading: true,
-			request: "scsearch10:current",
-		},
 		lyrics: lyricsState{
 			visible: true,
 			loading: true,
@@ -182,7 +177,6 @@ func TestStaleAsyncResponsesDoNotChangeCurrentState(t *testing.T) {
 	m.playlist.Add(playlist.Track{Path: "current.mp3", Title: "Current"})
 	m.requests.tracks = 2
 	m.requests.nav = 2
-	m.requests.netSearch = 2
 	m.requests.lyrics = 2
 	m.requests.stream = 2
 
@@ -195,11 +189,6 @@ func TestStaleAsyncResponsesDoNotChangeCurrentState(t *testing.T) {
 		navArtistsLoadedMsg{
 			artists: []provider.ArtistInfo{{ID: "stale", Name: "Stale"}},
 			gen:     1,
-		},
-		netSearchResultsMsg{
-			tracks: []playlist.Track{{Path: "stale.mp3", Title: "Stale"}},
-			query:  "scsearch10:stale",
-			gen:    1,
 		},
 		lyricsLoadedMsg{
 			lines: []lyrics.Line{{Text: "stale"}},
@@ -222,9 +211,6 @@ func TestStaleAsyncResponsesDoNotChangeCurrentState(t *testing.T) {
 	}
 	if len(m.navBrowser.artists) != 0 || !m.navBrowser.loading {
 		t.Fatalf("navigation state = %+v, want stale result ignored", m.navBrowser)
-	}
-	if len(m.netSearch.results) != 0 || !m.netSearch.loading {
-		t.Fatalf("net search state = %+v, want stale result ignored", m.netSearch)
 	}
 	if len(m.lyrics.lines) != 0 || !m.lyrics.loading {
 		t.Fatalf("lyrics state = %+v, want stale result ignored", m.lyrics)

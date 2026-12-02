@@ -155,10 +155,6 @@ func (m *Model) clampActiveScrollState() {
 		m.infoMaybeAdjustScroll()
 	case screenSearch:
 		m.searchMaybeAdjustScroll(m.searchVisible())
-	case screenNetSearch:
-		if m.netSearch.screen == netSearchResults {
-			m.netSearchResultsMaybeAdjustScroll(m.netSearchResultsVisible())
-		}
 	case screenLyrics:
 		m.lyrics.scroll = min(m.lyrics.scroll, max(0, len(m.lyrics.lines)-m.effectivePlaylistVisible()))
 	case screenLibrary: // ddsonic: library_view.go

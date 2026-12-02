@@ -34,28 +34,6 @@ type playlistUndo struct {
 	detached  bool   // ddsonic: X detached the loaded playlist; undo reattaches it
 }
 
-// netSearchScreenType identifies which screen of the net search overlay is active.
-type netSearchScreenType int
-
-const (
-	netSearchInput   netSearchScreenType = iota // typing search query
-	netSearchResults                            // browsing search results
-)
-
-// netSearchState holds state for the internet search overlay.
-type netSearchState struct {
-	active     bool
-	screen     netSearchScreenType
-	query      string
-	soundcloud bool // true = SoundCloud (scsearch); false was YouTube, retired (ddsonic)
-	loading    bool
-	results    []playlist.Track
-	cursor     int
-	scroll     int
-	err        string
-	request    string
-}
-
 // provSearchState holds state for filtering the provider playlist list.
 type provSearchState struct {
 	active  bool
@@ -281,7 +259,6 @@ type requestState struct {
 	tracks       uint64
 	nav          uint64
 	lyrics       uint64
-	netSearch    uint64
 	spotSearch   uint64
 	spotAlbum    uint64
 	spotLists    uint64
