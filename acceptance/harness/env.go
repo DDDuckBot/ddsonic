@@ -54,7 +54,7 @@ const (
 
 // Env is one isolated ddsonic installation: its own home, config, data,
 // cache and music folders under a short base directory, its own terminal,
-// no session bus, no audible output and no yt-dlp but the fake one.
+// no session bus and no audible output.
 type Env struct {
 	t         testing.TB
 	Binary    string
@@ -70,7 +70,6 @@ type Env struct {
 	run        int // how many times the player has been started
 	nsChecked  int // the run whose player's network namespace was checked
 	lastScreen string
-	fake       *FakeYTDLP // when installed: its rejections fail the case
 }
 
 // New prepares an isolated environment for the executable under test. With
@@ -425,7 +424,7 @@ func (e *Env) fail(format string, args ...any) {
 }
 
 // saveDiagnostics keeps what explains a failure: the screen, standard
-// error, the log, the remote state and the fake yt-dlp's request log.
+// error, the log and the remote state.
 func (e *Env) saveDiagnostics() {
 	e.Screen()
 	keep := func(name, content string) {
@@ -435,14 +434,6 @@ func (e *Env) saveDiagnostics() {
 	keep("stderr.txt", e.Stderr())
 	if data, err := os.ReadFile(e.LogPath()); err == nil {
 		keep("player.log", string(data))
-	}
-	if data, err := os.ReadFile(filepath.Join(e.Base, "ytdlp", requestLog)); err == nil {
-		keep("yt-dlp-requests.jsonl", string(data))
-	}
-	for _, notes := range []string{filepath.Join(e.Base, "ytdlp", "harness-failures.log"), filepath.Join(e.Bin, "harness-failures.log")} {
-		if data, err := os.ReadFile(notes); err == nil {
-			keep("yt-dlp-harness-failures.log", string(data))
-		}
 	}
 	if e.Alive() {
 		cmd := exec.Command(e.Binary, "remote", "state")
@@ -458,18 +449,6 @@ func (e *Env) cleanup() {
 	// evidence too.
 	e.saveDiagnostics()
 	_ = exec.Command("tmux", "-S", e.tmuxSocket, "kill-server").Run()
-	// With the player stopped, nothing more can reach the fake: account for
-	// everything it was asked (FakeYTDLP.accounting). This runs for every
-	// case that installed it, whatever the case itself checked, so a
-	// request the case did not script, or a fake that could not read its own
-	// script, fails the case even when its screen looked right. A scripted
-	// failure was answered, and is neither.
-	if e.fake != nil {
-		e.fake.sup.stop() // nothing can invoke the fake any more
-		for _, problem := range e.fake.accounting() {
-			e.t.Error(problem)
-		}
-	}
 	_ = os.RemoveAll(e.Base)
 }
 

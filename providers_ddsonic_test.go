@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/bjarneo/cliamp/applog"
 	"github.com/bjarneo/cliamp/config"
+	"github.com/bjarneo/cliamp/internal/pageretired"
 	"github.com/bjarneo/cliamp/internal/ytretired"
 	"github.com/bjarneo/cliamp/ui/model"
 )
@@ -143,5 +145,29 @@ func TestRetiredYouTubeNotice(t *testing.T) {
 	got := applog.Drain()
 	if len(got) != 1 || got[0].Text != "config.toml: [ytmusic], youtube_refresh ignored: "+ytretired.ErrRetired.Error() {
 		t.Errorf("status line = %q", got)
+	}
+}
+
+// The retired search commands are refused by name, whatever follows them;
+// anything else, including a file named like one further on, is not.
+func TestRetiredSearch(t *testing.T) {
+	for _, tt := range []struct {
+		args []string
+		want error
+	}{
+		{[]string{"search", "never gonna"}, ytretired.ErrRetired},
+		{[]string{"search"}, ytretired.ErrRetired},
+		{[]string{"search-sc", "lofi", "beats"}, pageretired.ErrRetired},
+		{[]string{"search-sc"}, pageretired.ErrRetired},
+	} {
+		err := retiredSearch(tt.args)
+		if !errors.Is(err, tt.want) || !strings.Contains(err.Error(), tt.args[0]+":") {
+			t.Errorf("retiredSearch(%q) = %v, want %v naming the command", tt.args, err, tt.want)
+		}
+	}
+	for _, args := range [][]string{nil, {"song.mp3"}, {"song.mp3", "search-sc"}, {"https://example.com/radio.mp3"}} {
+		if err := retiredSearch(args); err != nil {
+			t.Errorf("retiredSearch(%q) = %v, want nil", args, err)
+		}
 	}
 }

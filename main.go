@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -33,8 +32,6 @@ import (
 	"github.com/bjarneo/cliamp/internal/noise"
 	"github.com/bjarneo/cliamp/internal/playback"
 	"github.com/bjarneo/cliamp/internal/resume"
-	"github.com/bjarneo/cliamp/internal/ytdlp"
-	"github.com/bjarneo/cliamp/internal/ytretired"
 	"github.com/bjarneo/cliamp/ipc"
 	"github.com/bjarneo/cliamp/library"
 	"github.com/bjarneo/cliamp/luaplugin"
@@ -119,15 +116,6 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 
 	closeLog, appliedLevel, logErr := initLogging(cfg.LogLevel)
 	defer closeLog()
-	// ddsonic: last of all, stop the yt-dlp runs nothing else waited for (a
-	// list still loading, a track being saved), so that none outlives
-	// ddsonic holding a copy of the browser's cookies.
-	defer func() {
-		if err := ytdlp.Shutdown(); err != nil {
-			applog.Warn("%v", err)
-			fmt.Fprintln(os.Stderr, err)
-		}
-	}()
 	if logErr != nil {
 		fmt.Fprintf(os.Stderr, "logging: %v (continuing without file log)\n", logErr)
 		applog.Status("logging: %v", logErr)
@@ -232,16 +220,10 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 		defer tidalProv.Close()
 	}
 
-	// ddsonic: "search" searched YouTube, and was retired with it.
-	if len(positional) > 0 && positional[0] == "search" {
-		return fmt.Errorf("search: %w", ytretired.ErrRetired)
-	}
-	if len(positional) > 0 && positional[0] == "search-sc" {
-		if len(positional) == 1 {
-			return fmt.Errorf("search-sc requires a query string (e.g. %s search-sc \"never gonna give you up\")", appmeta.ClientName()) // ddsonic
-		}
-		query := strings.Join(positional[1:], " ")
-		positional = []string{"scsearch1:" + query}
+	// ddsonic: "search" searched YouTube, and "search-sc" SoundCloud through
+	// yt-dlp; both were retired (retiredSearch, providers_ddsonic.go).
+	if err := retiredSearch(positional); err != nil {
+		return err
 	}
 
 	resolved, err := resolve.Args(positional)
@@ -293,7 +275,7 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 		}
 	}
 
-	// Daemon mode has no UI loop to drain pending URLs (feeds, M3U, yt-dlp),
+	// Daemon mode has no UI loop to drain pending URLs (feeds, M3U, PLS),
 	// so resolve them synchronously here. The TUI path does this in the
 	// background via m.SetPendingURLs.
 	if daemon && len(resolved.Pending) > 0 {
@@ -814,7 +796,7 @@ func ipcSend(operation string, params ipc.Request) (ipc.Response, error) {
 }
 
 // ipcSendLong waits for a V2 job under the supplied deadline. Plugin commands
-// can legitimately run for minutes (for example, yt-dlp downloads).
+// can legitimately run for minutes (for example, downloads).
 func ipcSendLong(operation string, params ipc.Request, deadline time.Duration) (ipc.Response, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), deadline)
 	defer cancel()

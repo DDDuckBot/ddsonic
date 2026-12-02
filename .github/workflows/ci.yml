@@ -69,7 +69,7 @@ jobs:
 
           while IFS= read -r -d '' path; do
             case "$path" in
-              README.md|CHANGELOG.md|docs/*.md|internal/ytdlp/*) ;;
+              README.md|CHANGELOG.md|docs/*.md) ;;
               *) echo "Running the SDK contract because the PR includes a nonexempt path."; exit 0 ;;
             esac
           done < "$changed_paths"

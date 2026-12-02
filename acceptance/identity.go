@@ -282,8 +282,6 @@ func (id *Identity) Describe(repo string) error {
 		"go":     toolLine("go", "version"),
 		"tmux":   toolLine("tmux", "-V"),
 		"ffmpeg": toolLine("ffmpeg", "-version"),
-		// The host's yt-dlp, for the record: deterministic cases never run it.
-		"yt-dlp (host)": toolLine("yt-dlp", "--version"),
 	}
 	return nil
 }
