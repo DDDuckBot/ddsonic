@@ -4,7 +4,8 @@ package model
 // the source of the playing track instead of cliamp's provider pill, which
 // the library replaced. The library records the source on each track it
 // plays; a track queued by cliamp's own paths (a file or URL argument, the
-// file browser, a provider's search) shows what its path tells, or nothing.
+// file browser, a provider's search) shows what its path tells, or nothing;
+// replayed noise has no record but its path tells Sounds.
 
 import (
 	"maps"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/bjarneo/cliamp/catalog"
 	"github.com/bjarneo/cliamp/internal/appdir"
+	"github.com/bjarneo/cliamp/internal/noise"
 	"github.com/bjarneo/cliamp/library"
 	"github.com/bjarneo/cliamp/playlist"
 	"github.com/bjarneo/cliamp/ui"
@@ -55,12 +57,20 @@ func trackSource(t playlist.Track) string {
 		return catalog.Spotify
 	case playlist.IsYouTubeURL(t.Path) || playlist.IsYouTubeMusicURL(t.Path):
 		return catalog.YouTube
+	case isNoise(t.Path): // ddsonic: Sounds (#47), before Realtime
+		return library.SoundsSource
 	case t.Realtime:
 		return catalog.Radio
 	case !t.Stream && !t.Feed && !playlist.IsURL(t.Path):
 		return catalog.Local
 	}
 	return ""
+}
+
+// isNoise reports whether path plays generated noise.
+func isNoise(path string) bool {
+	_, ok := noise.Parse(path)
+	return ok
 }
 
 // libSourceRow is the SRC row for the playing track's source, fitted to w,
