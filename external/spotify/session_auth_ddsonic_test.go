@@ -418,21 +418,25 @@ func stubStreams(t *testing.T, openErr func() error, reconnErr error) (opens, re
 	return opens, reconnects
 }
 
-// A stream that Spotify refuses for the sign-in asks for sign-in only when
-// the silent reconnect was refused too, or changed nothing. A reconnect that
-// failed because Spotify could not be reached is an outage.
+// A stream whose key Spotify refuses asks for sign-in only when the silent
+// reconnect's credential was refused too. A reconnect that worked, with the
+// key refused again, is a try-again failure (#167); one that failed because
+// Spotify could not be reached is an outage.
 func TestPlaybackReconnectClassification(t *testing.T) {
 	keyErr := func() error { return fmt.Errorf("spotify: %w", &audio.KeyProviderError{Code: 1}) }
 	tests := []struct {
 		name      string
 		reconnErr error
 		needsAuth bool
+		tryAgain  bool
 	}{
-		{"reconnect refused: no stored sign-in", fmt.Errorf("spotify: reconnect: %w", errNoStoredCreds), true},
-		{"reconnect refused: sign-in revoked", fmt.Errorf("spotify: reconnect: %w", fmt.Errorf("spotify: %w", playlist.ErrNeedsAuth)), true},
-		{"reconnect worked, stream still refused", nil, true},
-		{"reconnect could not reach Spotify", fmt.Errorf("spotify: reconnect: %w", errors.New("dial tcp: no route to host")), false},
-		{"reconnect timed out", fmt.Errorf("spotify: reconnect: %w", context.DeadlineExceeded), false},
+		{"reconnect refused: no stored sign-in", fmt.Errorf("spotify: reconnect: %w", errNoStoredCreds), true, false},
+		{"reconnect refused: sign-in revoked", fmt.Errorf("spotify: reconnect: %w", fmt.Errorf("spotify: %w", playlist.ErrNeedsAuth)), true, false},
+		// #167: the reconnect made a session from the sign-in, so a key
+		// refused again is not a refused sign-in.
+		{"reconnect worked, stream still refused", nil, false, true},
+		{"reconnect could not reach Spotify", fmt.Errorf("spotify: reconnect: %w", errors.New("dial tcp: no route to host")), false, false},
+		{"reconnect timed out", fmt.Errorf("spotify: reconnect: %w", context.DeadlineExceeded), false, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -444,6 +448,9 @@ func TestPlaybackReconnectClassification(t *testing.T) {
 			if err == nil || errors.Is(err, playlist.ErrNeedsAuth) != tt.needsAuth {
 				t.Fatalf("NewStreamer() = %v, want an error, needing sign-in %v", err, tt.needsAuth)
 			}
+			if errors.Is(err, playlist.ErrTryAgain) != tt.tryAgain {
+				t.Errorf("NewStreamer() = %v, want a try-again failure %v", err, tt.tryAgain)
+			}
 			if sess.signInRefused() != tt.needsAuth {
 				t.Errorf("session marked auth-dead = %v, want %v", sess.signInRefused(), tt.needsAuth)
 			}
@@ -451,6 +458,53 @@ func TestPlaybackReconnectClassification(t *testing.T) {
 				t.Errorf("silent reconnects = %d, want 1", reconnects.Load())
 			}
 		})
+	}
+}
+
+// #167: the incident's shape. Spotify refuses the key with code 2 before and
+// after the silent reconnect, for play after play. Each play has its one
+// recovery and no more requests (two opens, one rebuild), asks for no
+// sign-in, refuses nothing, and does not call it throttling, which code 2
+// alone does not show; once Spotify answers again the next play starts, with
+// no sign-in and no restart.
+func TestRepeatedKeyRefusalIsNotSignIn(t *testing.T) {
+	var refusing atomic.Bool
+	refusing.Store(true)
+	opens, reconnects := stubStreams(t, func() error {
+		if refusing.Load() {
+			return fmt.Errorf("failed retrieving audio key: %w", &audio.KeyProviderError{Code: 2})
+		}
+		return nil
+	}, nil)
+	sess := goodSession()
+	p := New(sess, "client", 320)
+
+	const plays = 3
+	for i := 1; i <= plays; i++ {
+		_, _, _, err := p.NewStreamer(testTrackURI)
+		if !errors.Is(err, playlist.ErrTryAgain) || errors.Is(err, playlist.ErrNeedsAuth) || sess.needsSignIn() {
+			t.Fatalf("play %d: NewStreamer() = %v, needs sign-in %t; want a try-again failure", i, err, sess.needsSignIn())
+		}
+		var keyErr *audio.KeyProviderError
+		if !errors.As(err, &keyErr) || keyErr.Code != 2 {
+			t.Errorf("play %d: NewStreamer() = %v, want Spotify's refusal kept in the chain", i, err)
+		}
+		if msg := strings.ToLower(err.Error()); strings.Contains(msg, "limit") || strings.Contains(msg, "throttl") || strings.Contains(msg, "sign") {
+			t.Errorf("play %d: NewStreamer() = %q claims a cause it does not know", i, err)
+		}
+		if opens.Load() != int32(2*i) || reconnects.Load() != int32(i) {
+			t.Errorf("after play %d: %d opens and %d rebuilds, want %d and %d", i, opens.Load(), reconnects.Load(), 2*i, i)
+		}
+	}
+
+	refusing.Store(false)
+	s, _, _, err := p.NewStreamer(testTrackURI)
+	if err != nil {
+		t.Fatalf("NewStreamer() once Spotify answers = %v, want the track", err)
+	}
+	s.Close()
+	if reconnects.Load() != plays {
+		t.Errorf("%d rebuilds, want no more for the play that started", reconnects.Load())
 	}
 }
 

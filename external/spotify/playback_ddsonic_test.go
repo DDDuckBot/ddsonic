@@ -527,9 +527,10 @@ func TestRetiredBundleErrorIsNotRecovered(t *testing.T) {
 	}
 }
 
-// The control: the same error from the bundle the session is on is an auth
-// error, and the provider recovers as it always did: one silent rebuild of
-// playback, one more try, and then a request to sign in.
+// The control: the same error from the bundle the session is on is
+// recovered as it always was: one silent rebuild of playback and one more
+// try. A refusal of that try too ends the play with a try-again failure, not
+// a request to sign in (#167).
 func TestLiveBundleKeyErrorIsRecovered(t *testing.T) {
 	storeCreds(t)
 	b := stubBuild(t)
@@ -543,8 +544,8 @@ func TestLiveBundleKeyErrorIsRecovered(t *testing.T) {
 	gen, token := sess.generation(), tokenOf(sess)
 
 	_, _, _, err := p.NewStreamer(testTrackURI)
-	if !errors.Is(err, playlist.ErrNeedsAuth) || !sess.signInRefused() {
-		t.Errorf("NewStreamer() = %v, refused %t; want a request to sign in", err, sess.signInRefused())
+	if !errors.Is(err, playlist.ErrTryAgain) || errors.Is(err, playlist.ErrNeedsAuth) || sess.signInRefused() {
+		t.Errorf("NewStreamer() = %v, refused %t; want a try-again failure and no refusal", err, sess.signInRefused())
 	}
 	if k.opens.Load() != 2 || b.librespotSessions.Load() != 1 || sess.generation() != gen+1 {
 		t.Errorf("%d opens, %d playback rebuilds, build %d -> %d; want 2, 1 and the next build", k.opens.Load(), b.librespotSessions.Load(), gen, sess.generation())

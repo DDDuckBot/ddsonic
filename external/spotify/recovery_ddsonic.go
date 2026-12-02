@@ -11,9 +11,9 @@ package spotify
 //  4. the key request's write failed (KeySendError): opened once more only
 //     when the access point it ran on shows something positive: a newer
 //     connection, its close, or the session's owner changing;
-//  5. Spotify refused the key (an auth error): the existing silent rebuild
-//     and one more open, sign-in asked for when the credential cannot make
-//     a session, never a browser;
+//  5. Spotify refused the key (KeyProviderError): the existing silent
+//     rebuild and one more open, sign-in asked for only when the credential
+//     cannot make a session, never a browser;
 //  6. anything else, and any error with no origin: final.
 //
 // Rows 2 to 5 need the error's origin (originError): the bundle and the
@@ -23,8 +23,10 @@ package spotify
 // wake. Whatever row it is, the play gets one recovery: at most two opens
 // that start librespot work, at most two key writes (librespot sends none
 // again), at most one rebuild, no browser. A failure of the second open is
-// the play's result, except that an auth error then asks for sign-in, for
-// that open's own build.
+// the play's result. A second key refusal is that too (#167): it is not a
+// refused sign-in, since the session it ran on was made from the sign-in,
+// and it says nothing more about why; the play ends with
+// playlist.ErrTryAgain, and the next play has its own recovery.
 
 import (
 	"context"
@@ -52,7 +54,7 @@ const (
 	lossClosed               // row 2: the access point closed for good
 	lossReplaced             // row 3: the key request's connection was replaced
 	lossSendFail             // row 4: the key request's write failed
-	lossAuth                 // row 5: Spotify refused the key
+	lossAuth                 // row 5: Spotify refused the key (KeyProviderError)
 )
 
 // lossOf classifies err, the precedence table above, and returns its origin
@@ -187,7 +189,7 @@ func recoverStream(sess *Session, err error, open func() (*spotifyStreamer, erro
 	}
 	switch kind {
 	case lossAuth:
-		applog.UserWarn("spotify: stream auth error (%v), attempting silent reconnect...", err)
+		applog.UserWarn("spotify: Spotify refused the track's audio key (%v), reconnecting silently...", err)
 	default:
 		applog.UserWarn("spotify: the connection to Spotify was lost (%v), reconnecting...", err)
 	}
@@ -231,13 +233,15 @@ func recoverStream(sess *Session, err error, open func() (*spotifyStreamer, erro
 	if !isAuthError(err2) {
 		return nil, fmt.Errorf("spotify: new stream after silent reconnect: %w", err2)
 	}
-	// Still refused after the one recovery: ask for sign-in, for the build
-	// that refused it, never a browser.
-	applog.UserWarn("spotify: stream still failing after silent reconnect (%v); sign-in required", err2)
-	if errors.As(err2, &oe2) {
-		sess.refuseSignIn(oe2.gen)
-	}
-	return nil, fmt.Errorf("spotify: stream auth error after silent reconnect: %w", playlist.ErrNeedsAuth)
+	// #167: the key still refused after the one recovery. The session the
+	// open ran on was made from the stored sign-in, so the sign-in is not what
+	// was refused, and nothing is marked so. Why the key was refused is not
+	// known: go-librespot reports only Spotify's numeric code, whose meaning
+	// is undocumented (code 2 is not, by itself, throttling). The play ends
+	// with a temporary failure and asks for no sign-in; no further request is
+	// made for it.
+	applog.UserWarn("spotify: Spotify still refused the track's audio key after reconnecting (%v); cause unknown, sign-in kept", err2)
+	return nil, fmt.Errorf("spotify: %w: %w", playlist.ErrTryAgain, err2)
 }
 
 // rebuildFor rebuilds the playback of the handle's build (a no-op when the
@@ -252,7 +256,7 @@ func rebuildFor(sess *Session, ctx context.Context, h *recoveryHandle) error {
 	if !needsSignIn(err) {
 		applog.UserWarn("spotify: silent reconnect failed (%v)", err)
 		if h.kind == lossAuth {
-			return fmt.Errorf("spotify: stream auth error, silent reconnect failed: %w", err)
+			return fmt.Errorf("spotify: Spotify refused the track's audio key, and reconnecting failed: %w", err)
 		}
 		return fmt.Errorf("spotify: new stream: the connection to Spotify was lost, and reconnecting failed: %w", err)
 	}
