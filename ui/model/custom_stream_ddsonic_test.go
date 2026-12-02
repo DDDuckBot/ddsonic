@@ -6,6 +6,7 @@ package model
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -152,5 +153,31 @@ func TestStreamPlayedNeedsAuthAsksForSignIn(t *testing.T) {
 	}
 	if m.err != nil {
 		t.Fatalf("err = %v, want nil so the prompt is not hidden", m.err)
+	}
+}
+
+// #167: a provider that could not start the track, for a reason it does not
+// know, says so neutrally and asks for no sign-in.
+func TestStreamPlayedTryAgainAsksForNoSignIn(t *testing.T) {
+	player := &playbackFakeEngine{}
+	m := newCustomStreamModel(player)
+	track, _ := m.playlist.Current()
+	m.playTrack(track)
+
+	updated, _ := m.Update(streamPlayedMsg{
+		path: track.Path,
+		gen:  m.requests.stream,
+		err:  fmt.Errorf("spotify: %w: failed retrieving aes key with code 2", playlist.ErrTryAgain),
+	})
+	m = updated.(Model)
+
+	if m.provSignIn {
+		t.Fatal("provSignIn = true, want no sign-in prompt")
+	}
+	m.layout.panelWidth = 80
+	got := stripAnsi(m.renderTransient())
+	if !strings.HasPrefix(got, "WARN: Couldn't start Song. Please try again shortly.") ||
+		strings.Contains(got, "Sign-in") || strings.Contains(got, "code 2") {
+		t.Fatalf("status line = %q, want the neutral try-again warning shown", got)
 	}
 }

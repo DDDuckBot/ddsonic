@@ -6,6 +6,12 @@ import "errors"
 // before they can be used.
 var ErrNeedsAuth = errors.New("sign-in required")
 
+// ErrTryAgain is returned when a provider could not start a track for a
+// reason that is neither a required sign-in nor known to be lasting, such as
+// a refusal whose cause the provider was not told. Trying again later may
+// succeed; signing in is not asked for.
+var ErrTryAgain = errors.New("couldn't start this track; please try again shortly")
+
 // ErrListChanged is returned when a list changed underneath a load that was
 // reading it in pages, so the pages already read can no longer be combined
 // into one coherent result. Reopening the list starts a clean load.

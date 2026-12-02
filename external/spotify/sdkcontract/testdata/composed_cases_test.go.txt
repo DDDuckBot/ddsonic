@@ -2359,7 +2359,7 @@ func composedI8With(t *testing.T, n byte, o composedI8Order, budget bool) {
 		case "replaced":
 			final = errors.As(res.err, &replaced)
 		case "auth":
-			final = errors.Is(res.err, playlist.ErrNeedsAuth) && s.signInRefused()
+			final = composedTryAgain(res.err, s.signInRefused())
 		case "done":
 			final = errors.Is(res.err, ap.ErrAccesspointClosed)
 		case "send":
@@ -2393,6 +2393,15 @@ func composedI8With(t *testing.T, n byte, o composedI8Order, budget bool) {
 		}
 		t.Logf("I8-ORDER-OK %s-then-%s: %v", o.first, o.second, res.err)
 	})
+}
+
+// composedTryAgain reports whether err is what a key refused again after the
+// one recovery ends a play with (#167): a try-again failure that keeps
+// Spotify's refusal in its chain and asks for no sign-in, with no build
+// refused (refused is the Session's signInRefused).
+func composedTryAgain(err error, refused bool) bool {
+	var keyErr *audio.KeyProviderError
+	return errors.Is(err, playlist.ErrTryAgain) && !errors.Is(err, playlist.ErrNeedsAuth) && errors.As(err, &keyErr) && !refused
 }
 
 // composedI8BeforeWork: the origin's access point is Done before the play
@@ -3282,8 +3291,9 @@ func TestDDSonicComposedI17(t *testing.T) {
 
 // TestDDSonicComposedI18: error precedence on real packets and states.
 // auth: an AesKeyError (the SDK's KeyProviderError) takes the existing auth
-// path, a silent rebuild (one SC); a second refusal asks for sign-in for its
-// own build (refuseSignIn) with ErrNeedsAuth, 0 browser and 0 token in P2. A
+// path, a silent rebuild (one SC); a second refusal is a try-again failure
+// (#167: ErrTryAgain, no build refused, no sign-in), 0 browser and 0 token
+// in P2. A
 // malformed AesKey answer, the SDK's real 15 s window, and the provider's
 // real sequence exhaustion are final with 0 recoveries. Through the
 // bundle's RB-2 metadata controls: a restricted track (forbidden in "US",
@@ -3464,9 +3474,9 @@ func composedI18Auth(t *testing.T, n byte) {
 		composedBudget(t, h, t.Name(), base)
 		_, _, d3, d5, _, d4 := h.Counts()
 		r := h.router
-		if !errors.Is(res.err, playlist.ErrNeedsAuth) || !s.signInRefused() || len(d4) != 1 || d4[0] != gen || h.Decisions("begin") != 1 || d3-d3Before != 2 ||
+		if !composedTryAgain(res.err, s.signInRefused()) || len(d4) != 1 || d4[0] != gen || h.Decisions("begin") != 1 || d3-d3Before != 2 ||
 			d5 != 0 || r.Count("P2", "A7") != 0 || r.Count("P2", "A8") != 0 {
-			t.Errorf("I18 auth: one silent rebuild of the origin's generation, then sign-in asked for its own build with ErrNeedsAuth, 1 recovery, 2 setups, 0 browser, 0 token, 0 Web API in P2: err %v, refused %t, rebuilds %v (origin %d), recoveries %d, setups %d, D5 %d, A7 %d, A8 %d",
+			t.Errorf("I18 auth: one silent rebuild of the origin's generation, then a try-again failure with no build refused and no sign-in, 1 recovery, 2 setups, 0 browser, 0 token, 0 Web API in P2: err %v, refused %t, rebuilds %v (origin %d), recoveries %d, setups %d, D5 %d, A7 %d, A8 %d",
 				res.err, s.signInRefused(), d4, gen, h.Decisions("begin"), d3-d3Before, d5, r.Count("P2", "A7"), r.Count("P2", "A8"))
 		}
 		t.Log("I18-AUTH-OK")
@@ -4018,12 +4028,12 @@ func composedFLACTrack(t *testing.T, n byte) (*composedTrack, int) {
 // the play takes B. On B: (I20) its access point closes for good, or (I21)
 // its key is refused (AesKeyError). The recovery rebuilds B's build, not
 // the build the play started on: one SC in P2. Then (I20) the reopen plays,
-// or (I21) its key is refused too and sign-in is asked for its own build,
-// with no browser.
+// or (I21) its key is refused too and the play ends with a try-again
+// failure, no build refused and no sign-in (#167), with no browser.
 func composedI20(t *testing.T, n byte, auth bool) {
 	row, want := "I20", "the reopen plays"
 	if auth {
-		row, want = "I21", "sign-in asked for the reopen's own build, ErrNeedsAuth"
+		row, want = "I21", "a try-again failure, no build refused, no sign-in"
 	}
 	tr := composedMP3Track(t, n)
 	withComposed(t, composedOptions{}, func(h *composedHarness) {
@@ -4118,7 +4128,7 @@ func composedI20(t *testing.T, n byte, auth bool) {
 		outcome := res.err == nil
 		if auth {
 			attributed = attributed && isAuthError(first.Err)
-			outcome = errors.Is(res.err, playlist.ErrNeedsAuth) && s.signInRefused()
+			outcome = composedTryAgain(res.err, s.signInRefused())
 		} else {
 			attributed = attributed && errors.Is(first.Err, ap.ErrAccesspointClosed)
 		}
@@ -4145,16 +4155,17 @@ func composedI20(t *testing.T, n byte, auth bool) {
 func TestDDSonicComposedI20(t *testing.T) { composedI20(t, 150, false) }
 
 // TestDDSonicComposedI21: as I20, with an AesKeyError on B: a silent
-// rebuild of B's build; sign-in surfacing; 0 browser.
+// rebuild of B's build; a try-again failure, no sign-in (#167); 0 browser.
 func TestDDSonicComposedI21(t *testing.T) { composedI20(t, 151, true) }
 
 // TestDDSonicComposedI22: the second auth error is accepted (D2 attempt 2
 // returned an originError, not beforeWork, on the rebuilt bundle B1's
 // build, after its caller-before-accept) and the play is held there, before
-// recoverStream reads it (recovery_ddsonic.go :228-238). Then a real P-H
-// build is published NON-silently (G4). Released, refuseSignIn(oe2.gen)
-// names B1's build, so it does not refuse the newer one: the play asks for
-// sign-in (ErrNeedsAuth), the newer state is preserved, and it plays.
+// recoverStream reads it (recovery_ddsonic.go). Then a real P-H build is
+// published NON-silently (G4). Released, the play ends with a try-again
+// failure (#167: ErrTryAgain) that refuses no build, neither B1's nor the
+// newer one, and asks for no sign-in: the newer state is preserved, and it
+// plays.
 func TestDDSonicComposedI22(t *testing.T) {
 	tr, next := composedMP3Track(t, 152), composedMP3Track(t, 153)
 	withComposed(t, composedOptions{}, func(h *composedHarness) {
@@ -4245,9 +4256,9 @@ func TestDDSonicComposedI22(t *testing.T) {
 		_, after := h.Bundle(p)
 		_, _, _, d5, _, d4 := h.Counts()
 		r := h.router
-		if !errors.Is(res.err, playlist.ErrNeedsAuth) || s.signInRefused() || after != cur || s.generation() != gen+2 || !(heldAt < published && published < released) ||
+		if !composedTryAgain(res.err, s.signInRefused()) || after != cur || s.generation() != gen+2 || !(heldAt < published && published < released) ||
 			len(d4) != 1 || d4[0] != gen || budget.Recoveries != 1 || budget.Setups != 2 || budget.Keys != 2 || d5 != 0 || r.Count("P2", "A7") != 0 || r.Count("P2", "A8") != 0 {
-			t.Errorf("I22: sign-in asked for B1's build only (ErrNeedsAuth), the newer build not refused and still the Session's, events accepted < published < released; one rebuild of A's build %d; 1 recovery, 2 setups, 2 key requests; 0 browser, 0 token, 0 Web API in P2: err %v, refused %t, still on the newer build %t, build %d, events %d < %d < %d, rebuilds %v, budget %s, D5 %d, A7 %d, A8 %d",
+			t.Errorf("I22: a try-again failure (ErrTryAgain), no sign-in, the newer build not refused and still the Session's, events accepted < published < released; one rebuild of A's build %d; 1 recovery, 2 setups, 2 key requests; 0 browser, 0 token, 0 Web API in P2: err %v, refused %t, still on the newer build %t, build %d, events %d < %d < %d, rebuilds %v, budget %s, D5 %d, A7 %d, A8 %d",
 				gen, res.err, s.signInRefused(), after == cur, s.generation(), heldAt, published, released, d4, budget, d5, r.Count("P2", "A7"), r.Count("P2", "A8"))
 		}
 		// The newer state plays: a next open, on a distinct track, on it.
@@ -4343,9 +4354,9 @@ func TestDDSonicComposedI23(t *testing.T) {
 // Player.NewStream. With second "", that open plays (I24). Otherwise it
 // meets a second failure on the rebuilt bundle C, which must be final with
 // no further recovery or rebuild (I27′): "replaced" (C's connection is
-// peer-closed under its request), "auth" (AesKeyError: sign-in for C's
-// build), "done" (C's access point closes for good), "send" (C's
-// generation-1 gate fails the write).
+// peer-closed under its request), "auth" (AesKeyError: a try-again failure,
+// no build refused, no sign-in; #167), "done" (C's access point closes for
+// good), "send" (C's generation-1 gate fails the write).
 func composedI24(t *testing.T, n byte, second string) {
 	row := "I24"
 	if second != "" {
@@ -4448,7 +4459,7 @@ func composedI24(t *testing.T, n byte, second string) {
 		case "replaced":
 			outcome = errors.As(res.err, &replaced)
 		case "auth":
-			outcome = errors.Is(res.err, playlist.ErrNeedsAuth) && s.signInRefused()
+			outcome = composedTryAgain(res.err, s.signInRefused())
 		case "done":
 			outcome = errors.Is(res.err, ap.ErrAccesspointClosed)
 		case "send":

@@ -337,8 +337,9 @@ func TestClosedAccessPointRebuildFailure(t *testing.T) {
 	}
 }
 
-// A rebuilt session that Spotify then refuses to play on is an auth matter,
-// as it always was; a rebuilt session that plays is the end of it.
+// A rebuilt session whose key Spotify then refuses ends the play with a
+// try-again failure (#167): the rebuild made a session from the sign-in, so
+// no sign-in is asked for and nothing is refused.
 func TestClosedAccessPointThenRefusal(t *testing.T) {
 	var n atomic.Int32
 	opens, reconnects := stubStreams(t, func() error {
@@ -351,8 +352,8 @@ func TestClosedAccessPointThenRefusal(t *testing.T) {
 	p := New(sess, "client", 320)
 
 	_, _, _, err := p.NewStreamer(testTrackURI)
-	if !errors.Is(err, playlist.ErrNeedsAuth) || opens.Load() != 2 || reconnects.Load() != 1 {
-		t.Errorf("NewStreamer() = %v after %d setups and %d rebuilds; want a sign-in request after 2 and 1", err, opens.Load(), reconnects.Load())
+	if !errors.Is(err, playlist.ErrTryAgain) || errors.Is(err, playlist.ErrNeedsAuth) || sess.signInRefused() || opens.Load() != 2 || reconnects.Load() != 1 {
+		t.Errorf("NewStreamer() = %v (refused %t) after %d setups and %d rebuilds; want a try-again failure after 2 and 1", err, sess.signInRefused(), opens.Load(), reconnects.Load())
 	}
 }
 
@@ -718,9 +719,8 @@ func TestRecoveryRebuildsTheErrorsOwnBuild(t *testing.T) {
 	}
 }
 
-// A second refusal asks for sign-in for the build that refused, never for
-// one published after it (B7; I22): a newer sign-in is not refused for an
-// older build's error.
+// A second refusal refuses no build (#167), neither its own nor one
+// published after it, and asks for no sign-in.
 func TestSecondRefusalIsAboutItsOwnBuild(t *testing.T) {
 	r := newRecoveryKit(t)
 	opensFailing(r.k, nil, errKeyReplaced, errKeyRefused)
@@ -738,8 +738,8 @@ func TestSecondRefusalIsAboutItsOwnBuild(t *testing.T) {
 	t.Cleanup(func() { quiesce(t); sessionNewStream = orig })
 
 	_, _, _, err := r.p.NewStreamer(testTrackURI)
-	if !errors.Is(err, playlist.ErrNeedsAuth) {
-		t.Errorf("NewStreamer() = %v, want a sign-in request", err)
+	if !errors.Is(err, playlist.ErrTryAgain) || errors.Is(err, playlist.ErrNeedsAuth) {
+		t.Errorf("NewStreamer() = %v, want a try-again failure", err)
 	}
 	if r.sess.signInRefused() || r.sess.generation() != r.gen+1 {
 		t.Errorf("the newer build was refused for the older one's error: refused %t, build %d -> %d", r.sess.signInRefused(), r.gen, r.sess.generation())
@@ -748,8 +748,8 @@ func TestSecondRefusalIsAboutItsOwnBuild(t *testing.T) {
 
 // One recovery per play, whatever its first failure and whatever its second
 // (I8; I27′): at most two setups and one rebuild, every second failure
-// final, except a refusal, which asks for sign-in for its own build (no
-// browser).
+// final, a refusal included, which is a try-again failure that refuses
+// nothing and asks for no sign-in (#167; no browser).
 func TestOneRecoveryInEveryOrder(t *testing.T) {
 	closedErr := fmt.Errorf("failed retrieving audio key: %w", ap.ErrAccesspointClosed)
 	firsts := []struct {
@@ -763,9 +763,9 @@ func TestOneRecoveryInEveryOrder(t *testing.T) {
 		{"refused", errKeyRefused, 1},
 	}
 	seconds := []struct {
-		name      string
-		err       error
-		needsAuth bool
+		name     string
+		err      error
+		tryAgain bool
 	}{
 		{"replaced", errKeyReplaced, false},
 		{"send failed", errKeySend(1), false},
@@ -789,14 +789,14 @@ func TestOneRecoveryInEveryOrder(t *testing.T) {
 				}
 				log := opensFailing(r.k, before, f.err, sec.err)
 				_, _, _, err := r.p.NewStreamer(testTrackURI)
-				if err == nil || errors.Is(err, playlist.ErrNeedsAuth) != sec.needsAuth {
-					t.Errorf("NewStreamer() = %v, want the second failure, needing sign-in %t", err, sec.needsAuth)
+				if err == nil || errors.Is(err, playlist.ErrNeedsAuth) || errors.Is(err, playlist.ErrTryAgain) != sec.tryAgain {
+					t.Errorf("NewStreamer() = %v, want the second failure, no sign-in, try again %t", err, sec.tryAgain)
 				}
 				if n := len(log.bundles()); n != 2 || r.b.librespotSessions.Load() != f.rebuilds || r.b.browserFlows.Load() != 0 {
 					t.Errorf("%d setups, %d rebuilds, %d browser flows; want 2, %d, 0", n, r.b.librespotSessions.Load(), r.b.browserFlows.Load(), f.rebuilds)
 				}
-				if r.sess.signInRefused() != sec.needsAuth {
-					t.Errorf("refused %t, want %t", r.sess.signInRefused(), sec.needsAuth)
+				if r.sess.signInRefused() {
+					t.Errorf("refused %t, want false", r.sess.signInRefused())
 				}
 			})
 		}
