@@ -3,10 +3,15 @@ package player
 // ddsonic: YouTube was retired, and with yt-dlp so were the other web pages
 // it played. Such an address that still reaches the player (a playlist file,
 // the resume state, an old catalog row) is refused on every route, before
-// the network is reached.
+// the network is reached; a direct stream is not one.
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/bjarneo/cliamp/internal/pageretired"
@@ -40,5 +45,43 @@ func TestPlayerRefusesRetiredPages(t *testing.T) {
 	}
 	if p.current != nil || p.nextPipeline != nil {
 		t.Error("a refused track left a pipeline behind")
+	}
+}
+
+// A direct HLS address is not a page: with the pages refused, it still opens
+// through FFmpeg from its URL, as before. The FFmpeg here is a synthetic
+// stand-in that records its arguments and writes PCM, so nothing is fetched.
+func TestDirectHLSStillOpensThroughFFmpeg(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses POSIX shell fixtures")
+	}
+	dir := t.TempDir()
+	args := filepath.Join(dir, "args")
+	writeExecutable(t, filepath.Join(dir, "ffmpeg"), "#!/bin/sh\nprintf '%s\\n' \"$@\" > '"+args+"'\nhead -c 4096 /dev/zero\nexec sleep 30\n")
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	for _, url := range []string{
+		"https://stream.example.org/live/index.m3u8",
+		"https://cdn.example.org/radio/playlist.m3u8?token=x",
+	} {
+		p := newQuietPlayer()
+		tp, err := p.buildPipeline(url)
+		if err != nil {
+			t.Fatalf("buildPipeline(%q): %v", url, err)
+		}
+		if _, ok := tp.decoder.(*ffmpegPipeStreamer); !ok {
+			t.Errorf("%s: decoder %T, want FFmpeg reading the URL", url, tp.decoder)
+		}
+		if tp.livePrefetch == nil {
+			t.Errorf("%s: no live prefetch, want the network pipeline", url)
+		}
+		tp.close()
+		got, err := os.ReadFile(args)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if lines := strings.Split(string(got), "\n"); !slices.Contains(lines, "-i") || !slices.Contains(lines, url) {
+			t.Errorf("%s: FFmpeg ran with %q, want -i and the URL", url, lines)
+		}
 	}
 }
