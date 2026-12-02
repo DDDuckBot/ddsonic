@@ -1,0 +1,94 @@
+package player
+
+// ddsonic contract (patch 0008, #71): a decoder NewStream has constructed and
+// then rejects, because its format is not the player's or because the seek
+// to the stream's position fails, is closed before NewStream returns that
+// rejection, once, and the rejection is the one returned. A decoder that is
+// accepted is not closed: it is handed off in the Stream. NewStream does both
+// through settleDecoder, which this file drives with a stand-in decoder (no
+// real fixture is rejected by the format check, and no real seek fails on
+// demand); each codec branch passes its decoder's own Close. It names what
+// patch 0008 adds, so it is compiled into the active tree only.
+
+import (
+	"errors"
+	"strings"
+	"testing"
+)
+
+// ddsonicDecoder is a stand-in decoder that counts its closes and records its
+// seeks.
+type ddsonicDecoder struct {
+	closes  int
+	seeks   []int64
+	seekErr error
+}
+
+func (d *ddsonicDecoder) SetPositionMs(pos int64) error {
+	d.seeks = append(d.seeks, pos)
+	return d.seekErr
+}
+func (d *ddsonicDecoder) PositionMs() int64           { return 0 }
+func (d *ddsonicDecoder) Read([]float32) (int, error) { return 0, nil }
+func (d *ddsonicDecoder) Close()                      { d.closes++ }
+
+func TestDDSonicContractRejectedDecoderIsClosed(t *testing.T) {
+	errSeek := errors.New("synthetic seek failure")
+	for _, tc := range []struct {
+		name                 string
+		sampleRate, channels int32
+		position             int64
+		seekErr              error
+		want                 string
+		wantSeeks            int
+	}{
+		{"sample rate", 48000, Channels, 1000, nil, "unsupported sample rate: 48000", 0},
+		{"channels", SampleRate, 1, 1000, nil, "unsupported channels: 1", 0},
+		{"seek", SampleRate, Channels, 1000, errSeek, "failed seeking stream: synthetic seek failure", 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := &ddsonicDecoder{seekErr: tc.seekErr}
+			err := settleDecoder(d, d.Close, tc.sampleRate, tc.channels, tc.position, 3000)
+			if err == nil || err.Error() != tc.want {
+				t.Fatalf("settleDecoder = %v, want %q", err, tc.want)
+			}
+			if tc.seekErr != nil && !errors.Is(err, tc.seekErr) {
+				t.Errorf("the rejection %v does not wrap the seek's error", err)
+			}
+			if strings.Contains(err.Error(), "close") {
+				t.Errorf("the rejection %v names the close, not the setup's error", err)
+			}
+			if d.closes != 1 {
+				t.Errorf("the rejected decoder was closed %d times, want once", d.closes)
+			}
+			if len(d.seeks) != tc.wantSeeks {
+				t.Errorf("the decoder was sought %d times, want %d", len(d.seeks), tc.wantSeeks)
+			}
+		})
+	}
+}
+
+func TestDDSonicContractSettledDecoderIsNotClosed(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		position  int64
+		wantSeeks []int64
+	}{
+		{"no position", 0, nil},
+		{"a position", 1000, []int64{1000}},
+		{"a position past the end", 5000, []int64{3000}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := &ddsonicDecoder{}
+			if err := settleDecoder(d, d.Close, SampleRate, Channels, tc.position, 3000); err != nil {
+				t.Fatal(err)
+			}
+			if d.closes != 0 {
+				t.Errorf("the accepted decoder was closed %d times, want never: it is the Stream's", d.closes)
+			}
+			if len(d.seeks) != len(tc.wantSeeks) || (len(d.seeks) > 0 && d.seeks[0] != tc.wantSeeks[0]) {
+				t.Errorf("the decoder was sought to %v, want %v", d.seeks, tc.wantSeeks)
+			}
+		})
+	}
+}

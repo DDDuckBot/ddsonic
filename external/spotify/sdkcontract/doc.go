@@ -17,7 +17,9 @@
 // runner first checks it against its authenticated upstream base and recorded
 // patches (vehicle_test.go), and also covers the race on the player's CDN
 // quarantine map and, for patch 0006, a cancelled setup's effect on it
-// (testdata/player_cdn_*.go.txt). Patch 0002's access-point
+// (testdata/player_cdn_*.go.txt), and, for patch 0008, the closing of a
+// decoder NewStream rejects (testdata/player_decoder_dispose_test.go.txt).
+// Patch 0002's access-point
 // generations and fenced key requests have tests of their own
 // (testdata/ap_keylink_*.go.txt, testdata/audio_keylife_contract_test.go.txt);
 // after them the runner runs the symbols gate, tools/sdkgate (gate_test.go),
