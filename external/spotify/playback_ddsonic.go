@@ -209,15 +209,29 @@ type openResult struct {
 // openHandle ends an open's HTTP lifetime, once. Until a stream is accepted
 // every way out of the open calls it; an accepted stream's caller gets it as
 // the stream's cancel function, and nothing here calls it again.
+//
+// It ends that lifetime as an abandonment (context.Canceled), except when the
+// caller's deadline passed while the setup was still waiting on librespot
+// (endForDeadline): a request then in flight fails with the deadline, so
+// librespot's CDN loop treats the host that stalled the setup as it does a
+// failed one, and quarantines it (patch 0006 spares only context.Canceled).
+// A request made after the end fails at the stream client's own check, with
+// context.Canceled, whatever the cause.
 type openHandle struct {
 	once   sync.Once
-	cancel context.CancelFunc
+	cancel context.CancelCauseFunc
 	// seq numbers the stream the open got, for its Debug lines; 0 when it
 	// got none. The worker sets it before it publishes or disposes.
 	seq uint64
 }
 
-func (h *openHandle) end() { h.once.Do(h.cancel) }
+func (h *openHandle) end() { h.endWith(nil) }
+
+// endForDeadline ends the HTTP lifetime of an open whose caller's deadline
+// passed first.
+func (h *openHandle) endForDeadline() { h.endWith(context.DeadlineExceeded) }
+
+func (h *openHandle) endWith(cause error) { h.once.Do(func() { h.cancel(cause) }) }
 
 // streamSeq numbers the streams opened.
 var streamSeq atomic.Uint64
@@ -316,7 +330,7 @@ func (s *Session) NewStream(ctx context.Context, spotID librespot.SpotifyId, bit
 		return nil, nil, err
 	}
 
-	streamCtx, streamCancel := context.WithCancel(context.Background())
+	streamCtx, streamCancel := context.WithCancelCause(context.Background())
 	h := &openHandle{cancel: streamCancel}
 	client := newSpotifyStreamHTTPClient(streamCtx, http.DefaultTransport)
 	// The setup ends with the caller's deadline or the bundle's retirement.
@@ -364,7 +378,12 @@ func (s *Session) NewStream(ctx context.Context, spotID librespot.SpotifyId, bit
 	}()
 
 	gaveUp := func(outcome error) (*librespotPlayer.Stream, context.CancelFunc, error) {
-		h.end() // first: this is what releases a worker stalled on its first chunk
+		// first: this is what releases a worker stalled on its first chunk
+		if errors.Is(outcome, context.DeadlineExceeded) {
+			h.endForDeadline()
+		} else {
+			h.end()
+		}
 		if openHook != nil {
 			openHook("caller-before-abandon")
 		}

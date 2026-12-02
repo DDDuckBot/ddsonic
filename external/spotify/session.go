@@ -93,7 +93,8 @@ type streamContextTransport struct {
 // RoundTrip attaches the stream lifetime to librespot's context-free chunk requests.
 //
 // ddsonic: the request keeps librespot's own context too, and its errors are
-// classified there (stream_transport_ddsonic.go).
+// classified there (stream_transport_ddsonic.go); a cancellation reports the
+// stream's own cause (stream_cause_ddsonic.go).
 func (t streamContextTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	return t.roundTripBoth(req)
 }

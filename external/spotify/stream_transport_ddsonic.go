@@ -16,12 +16,14 @@ package spotify
 // ends. What an error means is unchanged:
 //   - a request of a stream that has ended fails with net.ErrClosed, the one
 //     error librespot's chunk reader does not retry, wrapped around the
-//     stream's error and the request's own;
+//     stream's error and the request's own, which reports the stream's cause
+//     in place of context.Canceled (streamCause, stream_cause_ddsonic.go);
 //   - every other error, librespot's own cancel included, is returned as it
 //     is: librespot tells its own Close apart (HttpChunkedReader.closeErr),
 //     and retries the rest as it always did;
 //   - a body is read on the same context, which lasts until the body is
-//     closed; its read errors are returned as they are.
+//     closed; its read errors are returned as they are, except that a
+//     cancellation reports the stream's cause (streamCause).
 //
 // Each request's context is its own, so it no longer names its stream; the
 // stream's context is kept in it as a value (streamKey) instead. The SDK
@@ -52,7 +54,7 @@ func (t streamContextTransport) roundTripBoth(req *http.Request) (*http.Response
 	if err != nil {
 		release()
 		if t.ctx.Err() != nil {
-			return nil, streamClosed(err)
+			return nil, streamClosed(t.streamCause(err))
 		}
 		return nil, err
 	}
@@ -60,7 +62,7 @@ func (t streamContextTransport) roundTripBoth(req *http.Request) (*http.Response
 		release()
 		return resp, nil
 	}
-	resp.Body = &streamBody{ReadCloser: resp.Body, release: release}
+	resp.Body = &streamBody{ReadCloser: causeBody{ReadCloser: resp.Body, t: t}, release: release}
 	return resp, nil
 }
 

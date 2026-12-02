@@ -101,7 +101,7 @@ check: fmt vet test
 # docs/ddsonic/acceptance.md). It is not part of check or test: it stages the
 # tracked go-librespot replacement (third_party/go-librespot), checked against
 # its authenticated upstream base and recorded patches, and compiles it from
-# empty private caches, offline, and runs eighty-one contract tests in it under
+# empty private caches, offline, and runs eighty-four contract tests in it under
 # the race detector, then the symbols gate (tools/sdkgate), two behavioural
 # mutations and patch 0003's three negative controls that must each turn their
 # test red, the composed stage (sixty-two tests and six child controls) and the

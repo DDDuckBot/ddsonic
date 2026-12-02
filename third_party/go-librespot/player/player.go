@@ -1,6 +1,9 @@
 // Modified by ddsonic on 2026-10-14: the CDN quarantine map is guarded by
 // cdnMu for each access, never across network work
 // (patches/go-librespot/0001-player-guard-cdn-quarantine-map.patch).
+// Modified by ddsonic on 2026-12-01: a CDN setup cancelled by its caller
+// quarantines no host and tries no further host
+// (patches/go-librespot/0006-player-cancelled-cdn-setup-not-quarantined.patch).
 
 package player
 
@@ -640,6 +643,12 @@ func (p *Player) httpChunkedReaderFromStorageResolve(log librespot.Logger, clien
 
 			var rawStream *audio.HttpChunkedReader
 			rawStream, err = audio.NewHttpChunkedReader(log, client, cdnUrl.String())
+			if errors.Is(err, context.Canceled) {
+				// ddsonic: the setup was abandoned by whoever owns the client's
+				// requests. That says nothing about this host or the next ones:
+				// quarantine none and ask no further host.
+				return nil, fmt.Errorf("failed creating chunked reader: %w", err)
+			}
 			if err != nil {
 				log.WithError(err).WithField("host", cdnUrl.Host).Warnf("failed creating chunked reader, trying next url")
 				p.cdnMu.Lock() // ddsonic
