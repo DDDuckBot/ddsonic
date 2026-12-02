@@ -1,6 +1,7 @@
 package local
 
 import (
+	"bytes"
 	"fmt"
 	"io"
 	"os"
@@ -42,8 +43,10 @@ type playlistDoc struct {
 }
 
 // parsePlaylistDoc parses a playlist TOML document. Directory sources are
-// parsed but not scanned; call expand to resolve them into tracks.
+// parsed but not scanned; call expand to resolve them into tracks. A leading
+// UTF-8 byte order mark is ignored so the first section is not lost.
 func parsePlaylistDoc(data []byte) *playlistDoc {
+	data = bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))
 	doc := &playlistDoc{}
 	tomlutil.ParseNamedSections(data, []string{"track", "dir"}, func(section string, f map[string]string) {
 		switch section {
