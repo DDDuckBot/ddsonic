@@ -24,6 +24,11 @@ func TestParseStreamTitle(t *testing.T) {
 		{"empty block", "", ""},
 		{"missing trailing semicolon", "StreamTitle='No Semicolon'", "No Semicolon"},
 		{"title containing semicolon", "StreamTitle='A; B - C';StreamUrl='';", "A; B - C"},
+		// #84: synthetic payloads in the shape of the stations' key=value
+		// envelope (POST-1.0-IDEAS "Raw Radio Metadata"); the text field is the title.
+		{"key=value envelope after artist", `StreamTitle='Example Artist - text="Example Song" song_spot="M" cartcutId="0000000001" amgArtworkURL="http://example.invalid/a.jpg"';StreamUrl='';`, "Example Artist - Example Song"},
+		{"key=value envelope only", `StreamTitle='text="Example Show" song_spot="T" cartcutId="0"';`, "Example Show"},
+		{"plain title mentioning text=", `StreamTitle='Band - text="quoted"';`, `Band - text="quoted"`},
 	}
 
 	for _, tt := range tests {
