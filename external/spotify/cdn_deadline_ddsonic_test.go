@@ -1,0 +1,153 @@
+package spotify
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"sync"
+	"sync/atomic"
+	"testing"
+
+	librespot "github.com/devgianlu/go-librespot"
+	"github.com/devgianlu/go-librespot/audio"
+	librespotPlayer "github.com/devgianlu/go-librespot/player"
+)
+
+// expiringCtx is a caller's context whose deadline the test passes when it
+// chooses: Err is context.DeadlineExceeded once expire is called.
+type expiringCtx struct {
+	context.Context
+	done chan struct{}
+	once sync.Once
+}
+
+func newExpiringCtx() *expiringCtx {
+	return &expiringCtx{Context: context.Background(), done: make(chan struct{})}
+}
+
+func (c *expiringCtx) Done() <-chan struct{} { return c.done }
+
+func (c *expiringCtx) Err() error {
+	select {
+	case <-c.done:
+		return context.DeadlineExceeded
+	default:
+		return nil
+	}
+}
+
+func (c *expiringCtx) expire() { c.once.Do(func() { close(c.done) }) }
+
+// An open whose first chunk request stalls at a CDN host until the caller's
+// deadline passes ends that request with the deadline, not as an
+// abandonment. Patch 0004 lets librespot's CDN loop keep a host out of its
+// cooldown only when the first chunk failed with context.Canceled: a host
+// that stalled the setup into its deadline is quarantined, as before 0004.
+// A host the loop asks after that fails at once with context.Canceled and
+// no request, so it is neither asked nor quarantined. An open the caller
+// cancels, or that the bundle's retirement ends, still fails its request
+// with context.Canceled: an abandonment quarantines nothing.
+//
+// The setup stands in for librespot's NewStream at its CDN loop: real
+// chunked readers over the open's real stream client, the first host
+// stalled on loopback and the next host counting what it is asked.
+func TestOpenDeadlineIsNotAnAbandonmentAtTheCDN(t *testing.T) {
+	for _, stall := range []string{"before the headers", "in the body"} {
+		for _, ending := range []string{"deadline", "cancel", "retirement"} {
+			t.Run(stall+", "+ending, func(t *testing.T) {
+				k := newPlayKit(t)
+				asked, hold := make(chan struct{}), make(chan struct{})
+				var once sync.Once
+				stalled := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					if stall == "in the body" {
+						w.Header().Set("Content-Range", "bytes 0-9/1000000")
+						w.Header().Set("Content-Length", "10")
+						w.WriteHeader(http.StatusPartialContent)
+						w.(http.Flusher).Flush()
+					}
+					once.Do(func() { close(asked) })
+					select {
+					case <-hold:
+					case <-r.Context().Done():
+					}
+				}))
+				t.Cleanup(func() { close(hold); stalled.CloseClientConnections(); stalled.Close() })
+				var nextAsked atomic.Int32
+				next := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					nextAsked.Add(1)
+					w.WriteHeader(http.StatusServiceUnavailable)
+				}))
+				t.Cleanup(next.Close)
+				origTransport := http.DefaultTransport
+				http.DefaultTransport = stalled.Client().Transport // both are plain loopback HTTP
+				t.Cleanup(func() { http.DefaultTransport = origTransport })
+
+				type hosts struct{ first, next error }
+				worker := make(chan hosts, 1)
+				k.open = func(_ *playback, _ context.Context, client *http.Client) (*librespotPlayer.Stream, error) {
+					var h hosts
+					_, h.first = audio.NewHttpChunkedReader(&librespot.NullLogger{}, client, stalled.URL)
+					if h.first != nil && !errors.Is(h.first, context.Canceled) {
+						// patch 0004: not an abandonment, so the loop goes on
+						_, h.next = audio.NewHttpChunkedReader(&librespot.NullLogger{}, client, next.URL)
+					}
+					worker <- h
+					return nil, h.first
+				}
+
+				sess := goodSession()
+				b := bundleOf(sess)
+				t.Cleanup(func() { // before the kit's: the worker is done with it
+					sess.Close()
+					within(t, "the bundle's teardown", b.gone)
+				})
+				ctx := newExpiringCtx()
+				cancelCtx, cancel := context.WithCancel(ctx)
+				defer cancel()
+				open := openAsync(sess, cancelCtx)
+				within(t, "the first chunk request", asked)
+
+				want := context.DeadlineExceeded
+				switch ending {
+				case "deadline":
+					ctx.expire()
+				case "cancel":
+					cancel()
+					want = context.Canceled
+				case "retirement":
+					sess.Close()
+					want = errSessionChanged
+				}
+				if o := within(t, "the open", open); !errors.Is(o.err, want) {
+					t.Fatalf("the open = %v, want %v", o.err, want)
+				}
+				h := within(t, "the setup's CDN loop", worker)
+				if h.first == nil {
+					t.Fatal("the stalled first chunk request succeeded")
+				}
+				if ending == "deadline" {
+					if errors.Is(h.first, context.Canceled) {
+						t.Fatalf("DEADLINE-RED: the stalled host's request failed as an abandonment (%v): patch 0004 would not quarantine it", h.first)
+					}
+					if !errors.Is(h.first, context.DeadlineExceeded) {
+						t.Fatalf("the stalled host's request = %v, want the deadline", h.first)
+					}
+					if !errors.Is(h.next, context.Canceled) {
+						t.Fatalf("the next host = %v, want context.Canceled (patch 0004 stops there)", h.next)
+					}
+				} else {
+					if !errors.Is(h.first, context.Canceled) {
+						t.Fatalf("an abandoned setup's request = %v, want context.Canceled", h.first)
+					}
+					if h.next != nil {
+						t.Fatalf("an abandoned setup asked the next host: %v", h.next)
+					}
+				}
+				if n := nextAsked.Load(); n != 0 {
+					t.Fatalf("the next host was asked %d times after the setup had ended", n)
+				}
+			})
+		}
+	}
+}
