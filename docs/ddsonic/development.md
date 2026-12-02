@@ -109,7 +109,7 @@ Config lives at `~/.config/ddsonic/config.toml` (`DDSONIC_CONFIG_DIR` overrides;
 
 | Question | Start here |
 |----------|-----------|
-| "How does the player decode X?" | `player/decode.go`, `player/ffmpeg.go`, `player/ytdl.go` |
+| "How does the player decode X?" | `player/decode.go`, `player/ffmpeg.go` |
 | "How does the EQ work?" | `player/eq.go` + `player/eq_test.go` |
 | "How is the UI laid out?" | `ui/model/model.go`, `ui/model/view.go`, `ui/styles.go` |
 | "How do keybindings work?" | `ui/model/keymap.go`, `ui/model/keys*.go`, user-facing `docs/keybindings.md` |

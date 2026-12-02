@@ -6,7 +6,7 @@ This page says how it works. The cases are in [acceptance/cases.yaml](acceptance
 
 ## Three layers, in this order
 
-1. **Automated code validation.** GitHub runs `go` (`make ci-core`) on every pull request, push to `main`, release tag, and manual CI run. The `sdk-contract` job runs for those events too, except when a pull request's entire diff is confined to `README.md`, `CHANGELOG.md`, Markdown under `docs/`, or `internal/ytdlp/`. If CI cannot verify the diff, it runs the contract. Locally, run `make tools` once, then `make ci` for both sets of checks.
+1. **Automated code validation.** GitHub runs `go` (`make ci-core`) on every pull request, push to `main`, release tag, and manual CI run. The `sdk-contract` job runs for those events too, except when a pull request's entire diff is confined to `README.md`, `CHANGELOG.md`, or Markdown under `docs/`. If CI cannot verify the diff, it runs the contract. Locally, run `make tools` once, then `make ci` for both sets of checks.
 2. **Runbook and workflow acceptance.** The scripted cases below, then the manual and live cases checked by following a runbook (reviewer `agent`), against the candidate.
 3. **Human exploratory acceptance.** A person, on the same binary, **after** the runbook pass is green.
 
