@@ -2,8 +2,8 @@
 #
 # ddsonic reads ~/.config/ddsonic/config.toml (DDSONIC_CONFIG_DIR picks another
 # folder). You don't need this file to start: `ddsonic setup` writes the
-# Spotify, YouTube Music and music-folder settings for you, and everything
-# else has a default. Copy the lines you want to change.
+# Spotify and music-folder settings for you, and everything else has a
+# default. Copy the lines you want to change.
 #
 # The file must be valid TOML: text goes in quotes ("Tokyo Night"), and a key
 # appears once. ddsonic does not start with a file it cannot parse, and says
@@ -84,7 +84,7 @@ eq = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 # --- Startup ---
 
 # Default provider, as --provider: "cliamp" (the cliamp radio channels, the
-# default), "radio", "spotify" or "ytmusic"
+# default), "radio" or "spotify"
 # provider = "cliamp"
 
 # Log level: "debug", "info", "warn", or "error" (default "info")
@@ -97,10 +97,6 @@ eq = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 # How old a source's last sync may get before ddsonic syncs it again at
 # startup. "0s" syncs at every start; `r` in the library syncs on demand.
 # spotify_refresh = "2h"
-# youtube_refresh = "2h"
-#
-# Other people's YouTube Music playlists to sync, as links or IDs
-# youtube_playlists = ["https://music.youtube.com/playlist?list=PL…"]
 #
 # A border around the screen (default: true)
 # border = true
@@ -134,18 +130,9 @@ eq = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 # client_id = "your-spotify-app-client-id"
 # bitrate = 320
 
-# --- YouTube Music (optional; needs yt-dlp) ---
-#
-# The section's presence turns YouTube Music on. Sign in with a browser's
-# cookies, with your own Google OAuth client, or both. See docs/ddsonic/youtube.md.
-#
-# [ytmusic]
-# A browser you are signed in to: firefox, chrome, brave+gnomekeyring, …
-# cookies_from = "firefox"
-#
-# client_id = "your-google-oauth-client-id"
-# client_secret = "your-google-oauth-client-secret"
-# Then run: ddsonic youtube signin
+# YouTube Music was retired: a [ytmusic] section, youtube_refresh and
+# youtube_playlists left in your file are ignored, and you may delete them.
+# See docs/ddsonic/youtube.md.
 
 # --- Radio ---
 #

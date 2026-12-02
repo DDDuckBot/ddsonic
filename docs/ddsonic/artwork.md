@@ -9,7 +9,7 @@
 | Spotify | the album cover (300×300) the catalog stores with each saved album |
 | Local files | the picture embedded in the file, else a `cover`, `folder`, `front`, `album` or `albumart` .jpg/.jpeg/.png in its folder |
 | Any track with a cover URL (as MPRIS reports it) | that image |
-| YouTube Music, radio, other streams | none yet |
+| Radio, other streams | none yet |
 
 Downloaded images are kept in `~/.cache/ddsonic/artwork` (`$XDG_CACHE_HOME/ddsonic/artwork`), named by a hash of their URL, so each is downloaded once; the folder is trimmed, oldest first, past 100 MB, and can be deleted at any time. Local artwork is read from the files each session.
 

@@ -17,7 +17,7 @@ depends=('alsa-lib' 'glibc')
 optdepends=('pipewire-alsa: audio output on PipeWire'
             'pulseaudio-alsa: audio output on PulseAudio'
             'ffmpeg: AAC, ALAC, Opus and WMA files'
-            'yt-dlp: YouTube Music')
+            'yt-dlp: SoundCloud, Bandcamp and other web page URLs')
 provides=('ddsonic')
 options=('!strip' '!debug') # the release binary is already stripped
 conflicts=('ddsonic')

@@ -6,6 +6,10 @@ ddsonic is a fork of [cliamp](https://github.com/bjarneo/cliamp). Versions befor
 
 ## [Unreleased]
 
+### Removed
+- YouTube and YouTube Music. ddsonic is focused on a cohesive listening experience with fewer, well-supported sources, and YouTube Music saw little use, could not read a music library, cost much maintenance and needed a browser's cookies or a Google sign-in. Gone with it: the YouTube Music library entry, its sync, Albums and Artists from tracks, YouTube search (`ddsonic search` and the live search row), the Google and browser-cookie sign-ins and `ddsonic youtube signin`, YouTube Music in `ddsonic setup`, `--provider ytmusic` and `--expand-playlist`, and the playback and Save of YouTube addresses. A YouTube address from the command line, the control socket, a playlist file or the restored queue is refused with "YouTube and YouTube Music were retired from ddsonic", and nothing is played in its place. Your files are left as they are: YouTube settings in `config.toml` are ignored and named once at startup, the catalog keeps what YouTube Music synced without showing it, playlists keep their YouTube entries, and saved audio stays in your downloads folder. yt-dlp is still used, when installed, for other sites' page addresses such as SoundCloud and Bandcamp. See [docs/ddsonic/youtube.md](docs/ddsonic/youtube.md).
+- Dependencies used only by YouTube: `github.com/kkdai/youtube/v2`, `google.golang.org/api` and what they alone required (gRPC, OpenTelemetry, goja and others).
+
 ### Changed
 - `THIRD_PARTY_NOTICES` now reproduces the MIT license of `github.com/xlab/vorbis-go`, the Go bindings to the Vorbis decoder that Spotify playback uses. The pinned version's module archive has no license file; its author has since confirmed MIT and published that license upstream ([#118](https://github.com/DaphnisDuck/ddsonic/issues/118#issuecomment-6726561511)). The notices also say that this license covers only the bindings: Xiph.Org's libvorbis and libogg keep their own BSD-3-Clause licenses. Earlier releases' notices say the module ships no license file.
 

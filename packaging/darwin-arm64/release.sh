@@ -163,12 +163,6 @@ sed -n 's/.*<img src="\([^":]*\)".*/\1/p' README.md | while read -r img; do
 	cp "$img" "$work/$bin/$img"
 done
 sh "$here/notices.sh" "$work/ddsonic" "$prefix" > "$work/$bin/THIRD_PARTY_NOTICES"
-for nested in github.com/dop251/goja/ftoa/internal/fast/LICENSE_V8 \
-	google.golang.org/api/internal/third_party/uritemplates/LICENSE; do
-	if [ -d "vendor/$(dirname "$nested")" ] && ! grep -qF -- "--- $nested ---" "$work/$bin/THIRD_PARTY_NOTICES"; then
-		fail "THIRD_PARTY_NOTICES lacks $nested"
-	fi
-done
 
 # The manifest: the fields release acceptance reads (as in packaging/
 # release.sh), then what this build depended on outside the tag.

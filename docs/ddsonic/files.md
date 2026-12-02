@@ -39,7 +39,7 @@ sed -i -E 's/^[[:space:]]*\[ddmus\][[:space:]]*$/[ddsonic]/I' ~/.config/ddsonic/
 
 - **Quit ddmus first.** `library.db` is an SQLite database with a write-ahead log (`library.db-wal`, `library.db-shm`); moving it while ddmus runs can lose its latest changes. `ddmus status` says whether one is running.
 - **If you already started ddsonic once**, it created `~/.config/ddsonic` and `~/.local/share/ddsonic`. Remove them first: `mv -T` refuses to move onto a folder that holds anything.
-- **The section header matters.** ddsonic reads `[ddsonic]` and ignores `[ddmus]` without a message, so `spotify_refresh`, `youtube_refresh`, `youtube_playlists`, `border` and `artwork` fall back to their defaults until the header is changed. The `sed` line does it, however the header is capitalised or indented.
+- **The section header matters.** ddsonic reads `[ddsonic]` and ignores `[ddmus]` without a message, so `spotify_refresh`, `border` and `artwork` fall back to their defaults until the header is changed. The `sed` line does it, however the header is capitalised or indented.
 - **What comes along:** `config.toml`, the Spotify and YouTube Music sign-ins, radio and channel favorites, playlists, history, the resume position, themes, and the catalog with everything it has synced. Nothing inside these files names the config, data or cache folders, so no file needs editing but `config.toml`.
 - **Leave `~/Music/ddmus` where it is.** Tracks saved with `Ctrl+S` went there, and the history, the resume position, playlists and the catalog remember each of them by its full path; moving or renaming the folder breaks every one of those. ddsonic saves new tracks to `~/Music/ddsonic`. To keep saving into the old folder instead, set it in `config.toml`, as a full path (`~` is not expanded here):
 
@@ -53,7 +53,7 @@ sed -i -E 's/^[[:space:]]*\[ddmus\][[:space:]]*$/[ddsonic]/I' ~/.config/ddsonic/
 - **The variable** `DDMUS_CONFIG_DIR` is now `DDSONIC_CONFIG_DIR`. A script that opens the socket by path, or addresses the player over MPRIS as `org.mpris.MediaPlayer2.ddmus`, needs the new name.
 - **The binary and the package:** remove the old `ddmus` executable (`~/.local/bin/ddmus` after a `make install`; `rm` it, or uninstall a locally built `ddmus-bin`). ddsonic installs as `ddsonic`, and its AUR package is `ddsonic-bin`.
 
-To start over instead, do nothing: ddsonic starts empty, `ddsonic setup` sets up Spotify, YouTube Music and the Local music folder, and the ddmus folders can be deleted when you no longer want them.
+To start over instead, do nothing: ddsonic starts empty, `ddsonic setup` sets up Spotify and the Local music folder, and the ddmus folders can be deleted when you no longer want them.
 
 ## Moving from omatunes (before v0.6)
 

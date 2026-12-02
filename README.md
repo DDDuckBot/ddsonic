@@ -4,29 +4,29 @@
 
 # ddsonic
 
-**DaphnisDuck's Music Player** is a fast, terminal-first music player for Spotify, YouTube Music, local music and internet radio. It keeps a local catalog of your libraries, so browsing and search are instant and work offline, and it brings playback, the queue, lyrics, artwork, an equalizer and visualizers for all of them into one terminal interface.
+**DaphnisDuck's Music Player** is a fast, terminal-first music player for Spotify, local music and internet radio. It keeps a local catalog of your libraries, so browsing and search are instant and work offline, and it brings playback, the queue, lyrics, artwork, an equalizer and visualizers for all of them into one terminal interface.
 
 ddsonic is a fork of [cliamp](https://github.com/bjarneo/cliamp), the Winamp-inspired terminal player by Bjarne Øverli. It keeps cliamp's audio engine, equalizer and visualizers, and changes how you find your music.
 
-**ddsonic 1.1.0** is the current release, published on 2026-11-19: [release notes and downloads](https://github.com/DaphnisDuck/ddsonic/releases/tag/v1.1.0). It has a build for Linux x86-64 and a provisional build for macOS on Apple Silicon; an AUR package is planned but not in the AUR yet.
+**ddsonic 1.1.0** is the current release, published on 2026-11-19: [release notes and downloads](https://github.com/DaphnisDuck/ddsonic/releases/tag/v1.1.0). It has a build for Linux x86-64 and a provisional build for macOS on Apple Silicon; an AUR package is planned but not in the AUR yet. YouTube Music, part of 1.1.0, has since been retired and will not be in the next release ([why, and what happens to your files](docs/ddsonic/youtube.md)); this page describes ddsonic without it.
 
 ```
 Music
-├── All Music      Albums · Artists (Spotify, YouTube Music and Local together)
+├── All Music      Albums · Artists (Spotify and Local together)
 ├── Spotify        Albums · Artists · Playlists · Liked Songs
-├── YouTube Music  Albums from tracks · Artists from tracks · Playlists · Liked Music
 ├── Local          Albums · Artists · Genres · Folders · Playlists
 ├── Radio          Favorites · Browse Stations (cliamp radio · Countries · Genres & Tags)
 └── Search
 ```
 
-Each source has its own entry. All Music lists the albums and artists of Spotify, YouTube Music and Local together, each row labelled with its source. YouTube Music's rows read `YouTube · from tracks`: they are the albums and artists found in your Liked Music and synced playlists, not your saved Library Albums or the artists you follow, which ddsonic does not sync.
+Each source has its own entry. All Music lists the albums and artists of Spotify and Local together, each row labelled with its source.
 
 ## Why ddsonic
 
-- **Your music in one terminal.** Browse Spotify, YouTube Music, local music and internet radio without leaving ddsonic.
+- **A few sources, done well.** ddsonic is a thoughtfully designed, cohesive listening experience for a carefully chosen set of sources, with the depth, reliability and sound quality each deserves, rather than a gateway to as many services as possible.
+- **Your music in one terminal.** Browse Spotify, local music and internet radio without leaving ddsonic.
 - **Instant and offline.** Your libraries are kept in a local catalog and synced in the background, so lists open at once and browsing and search work without a network. ([catalog](docs/ddsonic/catalog.md))
-- **Search as you type.** `/` searches your Spotify and YouTube Music libraries, your local music and your radio stations at once, with operators such as `artist:`, `album:` and `source:local`. Rows at the end of the results search Spotify itself or the radio station directory. ([search](docs/ddsonic/search.md))
+- **Search as you type.** `/` searches your Spotify library, your local music and your radio stations at once, with operators such as `artist:`, `album:` and `source:local`. Rows at the end of the results search Spotify itself or the radio station directory. ([search](docs/ddsonic/search.md))
 - **Keyboard all the way.** Vim-style movement, consistent navigation keys, and a bar at the bottom that lists exactly the keys that work where you are. ([navigation](docs/ddsonic/navigation.md))
 - **A real player underneath.** Gapless playback, a 10-band equalizer with presets, spectrum visualizers, themes, lyrics, playback speed, shuffle and repeat, all inherited from cliamp, plus a sleep timer that fades the music out before it pauses.
 - **Fits your desktop.** Media keys and desktop widgets work through MPRIS, and `ddsonic pause`, `ddsonic next`, `ddsonic status` and friends control the running player from a script or a keybinding.
@@ -37,11 +37,11 @@ Each source has its own entry. All Music lists the albums and artists of Spotify
 | Source | What you get | What it needs |
 | --- | --- | --- |
 | **Spotify** | Saved albums, followed artists, playlists, Liked Songs, and Spotify's own search | A Spotify Premium account |
-| **YouTube Music** | Your playlists and Liked Music, and **Albums from tracks** and **Artists from tracks**: the albums and artists read from those tracks (albums may be incomplete). Saved Library Albums and followed artists are not synchronized ([details](docs/ddsonic/youtube.md#albums-from-tracks-and-artists-from-tracks-enrichment)). Live search of YouTube Music works only when it signs in with browser cookies alone; with an OAuth client configured, YouTube Music has no live search | [yt-dlp](https://github.com/yt-dlp/yt-dlp), installed by you (ddsonic does not install it; without it, YouTube is off), and a browser you are signed in to or your own Google OAuth client |
+| **YouTube Music** | Retired: nothing is synced or played, and YouTube addresses are refused ([why, and your files](docs/ddsonic/youtube.md)) | — |
 | **Local files** | Albums, artists and genres from the tags in your music folder, a folder browser that lists playable audio files (`f` shows every file), and saved playlists | Nothing; [ffmpeg](https://ffmpeg.org/) for AAC, ALAC, Opus and WMA files |
 | **Internet radio** | Your favorite stations, the [Radio Browser](https://www.radio-browser.info/) directory by country or tag (its 200 most-voted stations), cliamp's radio channels, and stations you add yourself; Favorites, the channels and the directory's lists sort A–Z | Nothing |
 
-Local files and radio need no account at all. cliamp's other sources (Navidrome, Plex, Jellyfin, SoundCloud, podcasts and more) and its Lua plugins are not part of ddsonic 1.1.
+Local files and radio need no account at all. cliamp's other sources (Navidrome, Plex, Jellyfin, SoundCloud, podcasts and more) and its Lua plugins are not part of ddsonic 1.1. A web page address of a site [yt-dlp](https://github.com/yt-dlp/yt-dlp) can play, such as SoundCloud or Bandcamp, can still be given on the command line, with yt-dlp installed.
 
 ## Requirements
 
@@ -49,7 +49,7 @@ Local files and radio need no account at all. cliamp's other sources (Navidrome,
 - **macOS** is provisional. The 1.1.0 release has a provisional build for Apple Silicon (macOS 13 or later), built by CI and qualified by hand on one Apple Silicon Mac (macOS 27) with a local file, a radio stream and a public YouTube URL; Spotify, YouTube Music and the other sources were not qualified on macOS. It is ad-hoc signed, not signed with an Apple Developer ID or notarized, and has no build attestation; its [release page](https://github.com/DaphnisDuck/ddsonic/releases/tag/v1.1.0) says how to install it and what was checked. Intel Macs are not supported and have no release build. An informational macOS CI job runs on GitHub-hosted Apple Silicon runners; it is not a required check, and some validation-tooling tests that need the Linux development shell are skipped there. This is not a statement of broad macOS support. A known macOS limitation: a track started, a stop then play, or a seek made while paused can begin with a moment of old audio ([docs/ddsonic/playback.md](docs/ddsonic/playback.md)).
 - **Windows** is not supported.
 - **Sound** through ALSA. On PipeWire or PulseAudio, install `pipewire-alsa` or `pulseaudio-alsa` (`libasound2-plugins` on Debian).
-- **Optional:** `ffmpeg` and `yt-dlp`, as in the table above. ddsonic does not install yt-dlp; when it is missing, ddsonic says how to install it and starts with YouTube off.
+- **Optional:** `ffmpeg`, as in the table above, and `yt-dlp` for the web page addresses above. ddsonic does not install either.
 - **Terminal:** any modern terminal. Artwork needs Kitty or Ghostty; everywhere else, and inside tmux, ddsonic works the same without it.
 
 ## Install
@@ -109,7 +109,7 @@ ddsonic was called ddmus until its first release candidate. `v1.0.0-rc.1` was pu
 ## Quick start
 
 ```sh
-ddsonic setup             # Spotify, YouTube Music and your music folder; each is optional
+ddsonic setup             # Spotify and your music folder; each is optional
 ddsonic                   # open the library
 ```
 
@@ -138,7 +138,7 @@ Choosing a track plays its album or playlist from that track. `Tab` shows the qu
 ddsonic reads `~/.config/ddsonic/config.toml`. `ddsonic setup` writes the parts it asks about and leaves the rest of the file alone.
 
 - **Spotify:** `ddsonic setup` offers a choice between your own Spotify Developer app, which is recommended, and a shared client that is rate-limited more often. [docs/spotify.md](docs/spotify.md) shows how to create the app. `ddsonic spotify reset` signs you out.
-- **YouTube Music:** browser cookies or your own Google OAuth client; see [docs/ddsonic/youtube.md](docs/ddsonic/youtube.md).
+- **YouTube Music** was retired: its settings are ignored, and [docs/ddsonic/youtube.md](docs/ddsonic/youtube.md) says what happens to them.
 - **Local music:** one folder is indexed: `initial_directory` in `config.toml`, else `$XDG_MUSIC_DIR`, else `~/Music`. Only changed files are reread at each start.
 - **Radio:** add your own stations in `~/.config/ddsonic/radios.toml`; see [Custom Radio Stations](docs/configuration.md#custom-radio-stations).
 - **Lyrics:** looked up on LRCLIB over HTTPS. The NetEase fallback is off by default because it sends the artist and title over unencrypted HTTP; `netease_lyrics = true` in the `[ddsonic]` table turns it on. Without it, "No lyrics found" can mean a song's lyrics are only on NetEase; "Lyrics service unavailable" means LRCLIB could not be reached, and `r` in the lyrics view tries again ([lyrics](docs/ddsonic/lyrics.md)).
@@ -148,7 +148,7 @@ ddsonic reads `~/.config/ddsonic/config.toml`. `ddsonic setup` writes the parts 
   [ddsonic]
   # how old the last sync may get before the next start syncs again; "0s" is every start
   spotify_refresh = "2h"
-  youtube_refresh = "2h"
+  # youtube_refresh, YouTube Music's, is ignored since its retirement
   artwork = true
   border = true
   ```
@@ -162,7 +162,7 @@ ddsonic reads `~/.config/ddsonic/config.toml`. `ddsonic setup` writes the parts 
 | Navigation and every key | [docs/ddsonic/navigation.md](docs/ddsonic/navigation.md) |
 | Search and its query language | [docs/ddsonic/search.md](docs/ddsonic/search.md) |
 | The catalog: what is stored, when it syncs, Spotify rate limits | [docs/ddsonic/catalog.md](docs/ddsonic/catalog.md) |
-| YouTube Music setup | [docs/ddsonic/youtube.md](docs/ddsonic/youtube.md) |
+| YouTube Music's retirement, and your files | [docs/ddsonic/youtube.md](docs/ddsonic/youtube.md) |
 | Album artwork and terminals | [docs/ddsonic/artwork.md](docs/ddsonic/artwork.md) |
 | How ddsonic uses the window | [docs/ddsonic/layout.md](docs/ddsonic/layout.md) |
 | Files and folders, running beside cliamp, moving from ddmus (1.0.0-rc.1 and earlier) | [docs/ddsonic/files.md](docs/ddsonic/files.md) |
@@ -185,7 +185,7 @@ Their pages on other providers, plugins, headless mode and keybindings describe 
 
 - **"audio output unavailable":** ALSA cannot reach your sound server. Install `pipewire-alsa` or `pulseaudio-alsa`.
 - **Some local files won't play:** AAC, ALAC, Opus and WMA need `ffmpeg`.
-- **YouTube Music is empty or won't play:** it needs `yt-dlp`, which you install yourself, and a working sign-in; [docs/ddsonic/youtube.md](docs/ddsonic/youtube.md) covers the usual causes.
+- **"YouTube and YouTube Music were retired from ddsonic":** a YouTube address or setting reached ddsonic; see [docs/ddsonic/youtube.md](docs/ddsonic/youtube.md).
 - **Spotify says "rate limited until …":** Spotify has asked ddsonic to wait. Until that time ddsonic sends Spotify's Web API nothing, so syncs, searches and album opens fail at once; a failed sync retries when the wait ends, and the wait is kept across restarts. "quota exceeded (no reset time given)" pauses automatic sync until a sync you start with `r` (or signing in) succeeds. See [docs/ddsonic/catalog.md](docs/ddsonic/catalog.md).
 - **The log** is `~/.config/ddsonic/ddsonic.log`; `--log-level debug` says more.
 
