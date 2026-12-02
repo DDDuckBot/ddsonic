@@ -138,7 +138,7 @@ func (e *Engine) syncAll(ctx context.Context, src Source) error {
 		if err != nil {
 			errs = append(errs, err)
 		}
-		// ddsonic (#170): for a source that asks for it (YouTube), a spent
+		// ddsonic (#170): for a source that asks for it (StopsAtHold), a spent
 		// quota, or anything held like one, ends the sync before the next
 		// collection sends anything. Other sources (Spotify, whose own gate
 		// decides) go on as before.

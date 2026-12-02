@@ -8,7 +8,9 @@ import (
 
 	"github.com/urfave/cli/v3"
 
+	"github.com/bjarneo/cliamp/applog"
 	"github.com/bjarneo/cliamp/config"
+	"github.com/bjarneo/cliamp/internal/ytretired"
 	"github.com/bjarneo/cliamp/ui/model"
 )
 
@@ -29,7 +31,6 @@ func TestHideProvidersTurnsOffUnsupported(t *testing.T) {
 		Yandex:         config.YandexConfig{Enabled: true, Token: "t"},
 		Plugins:        map[string]map[string]string{"now-playing": {"enabled": "true"}},
 		Spotify:        config.SpotifyConfig{Enabled: true},
-		YouTubeMusic:   config.YouTubeMusicConfig{Enabled: true, CookiesFrom: "brave"},
 	}
 	hideProviders(&cfg)
 
@@ -41,20 +42,20 @@ func TestHideProvidersTurnsOffUnsupported(t *testing.T) {
 	if cfg.Provider != "" {
 		t.Errorf("Provider = %q, want the default for an unsupported one", cfg.Provider)
 	}
-	if !cfg.Spotify.IsSet() || !cfg.YouTubeMusic.Enabled || cfg.YouTubeMusic.CookiesFrom != "brave" {
-		t.Errorf("a supported provider lost its config: spotify %+v, ytmusic %+v", cfg.Spotify, cfg.YouTubeMusic)
+	if !cfg.Spotify.IsSet() {
+		t.Errorf("a supported provider lost its config: spotify %+v", cfg.Spotify)
 	}
 }
 
 func TestHideProvidersKeepsSupportedDefault(t *testing.T) {
-	for _, p := range []string{"", "cliamp", "radio", "spotify", "ytmusic"} {
+	for _, p := range []string{"", "cliamp", "radio", "spotify"} {
 		cfg := config.Config{Provider: p}
 		hideProviders(&cfg)
 		if cfg.Provider != p {
 			t.Errorf("Provider %q became %q", p, cfg.Provider)
 		}
 	}
-	for _, p := range []string{"local", "podcast", "yt", "youtube", "navidrome", "tidal"} {
+	for _, p := range []string{"local", "podcast", "yt", "youtube", "ytmusic", "navidrome", "tidal"} {
 		cfg := config.Config{Provider: p}
 		hideProviders(&cfg)
 		if cfg.Provider != "" {
@@ -72,7 +73,7 @@ func TestSupportedOnly(t *testing.T) {
 	for _, e := range supportedOnly(entries) {
 		got = append(got, e.Key)
 	}
-	want := []string{"cliamp", "radio", "local", "spotify", "ytmusic"}
+	want := []string{"cliamp", "radio", "local", "spotify"}
 	if !slices.Equal(got, want) {
 		t.Errorf("supportedOnly kept %v, want %v", got, want)
 	}
@@ -119,5 +120,27 @@ func TestProviderFlagNarrowed(t *testing.T) {
 		if _, err := parse(v); err == nil {
 			t.Errorf("--provider %q accepted", v)
 		}
+	}
+	// YouTube's keys say why they are refused (the flag's error does not
+	// wrap the validator's).
+	for _, v := range []string{"yt", "youtube", "ytmusic", "YTMusic"} {
+		if _, err := parse(v); err == nil || !strings.Contains(err.Error(), v) || !strings.Contains(err.Error(), ytretired.ErrRetired.Error()) {
+			t.Errorf("--provider %s: err = %v, want the retirement", v, err)
+		}
+	}
+}
+
+// The YouTube settings config.toml still has are named once at startup, in
+// the status line; a config without them says nothing.
+func TestRetiredYouTubeNotice(t *testing.T) {
+	applog.Drain()
+	retiredYouTubeNotice(nil)
+	if got := applog.Drain(); len(got) != 0 {
+		t.Errorf("no retired settings, yet the status line got %q", got)
+	}
+	retiredYouTubeNotice([]string{"[ytmusic]", "youtube_refresh"})
+	got := applog.Drain()
+	if len(got) != 1 || got[0].Text != "config.toml: [ytmusic], youtube_refresh ignored: "+ytretired.ErrRetired.Error() {
+		t.Errorf("status line = %q", got)
 	}
 }

@@ -80,7 +80,7 @@ func TestDdsonicSetupOffersOnlyDdsonicSources(t *testing.T) {
 	for _, p := range newDdsonicSetupModel().provs {
 		keys = append(keys, p.key)
 	}
-	if want := []string{"spotify", "ytmusic", "local"}; !slices.Equal(keys, want) {
+	if want := []string{"spotify", "local"}; !slices.Equal(keys, want) {
 		t.Errorf("setup offers %v, want %v", keys, want)
 	}
 }
@@ -151,29 +151,23 @@ spotify_refresh = "1h"
 	}
 }
 
-// TestDdsonicSetupWritesIntoAliasSection: [yt] and [youtube] are YouTube
-// Music's section too; setup writes into it instead of adding [ytmusic].
-func TestDdsonicSetupWritesIntoAliasSection(t *testing.T) {
-	path := setupHome(t, "[yt]\ncookies_from = \"firefox\"\nexpand_playlist = false\n")
-	fillSetup(t, "ytmusic", "cookies", map[string]string{"cookies_from": "brave+gnomekeyring"})
-	got := readConfig(t, path)
-	if strings.Contains(got, "[ytmusic]") || strings.Count(got, "cookies_from") != 1 ||
-		!strings.Contains(got, `cookies_from = "brave+gnomekeyring"`) || !strings.Contains(got, "expand_playlist = false") {
-		t.Errorf("config =\n%s", got)
+// TestDdsonicSetupKeepsRetiredYouTubeSection: YouTube was retired, and the
+// wizard leaves the sections it no longer manages, [ytmusic] and its aliases
+// included, exactly as they were.
+func TestDdsonicSetupKeepsRetiredYouTubeSection(t *testing.T) {
+	const youtube = "[ytmusic]\nenabled = true\ncookies_from = \"firefox\"\n\n[yt]\nexpand_playlist = false\n"
+	path := setupHome(t, youtube)
+	if m := fillSetup(t, "spotify", "default", nil); m.saveFailed != nil || m.resultErr != nil {
+		t.Fatalf("save failed: %v %v", m.saveFailed, m.resultErr)
 	}
-}
-
-func TestDdsonicSetupYouTubeOAuthPointsToSignin(t *testing.T) {
-	setupHome(t, "")
-	m := fillSetup(t, "ytmusic", "custom", map[string]string{"client_id": "id", "client_secret": "secret"})
-	if !strings.Contains(m.resultText, "ddsonic youtube signin") {
-		t.Errorf("result %q doesn't say to sign in", m.resultText)
+	if got := readConfig(t, path); !strings.HasPrefix(got, youtube) {
+		t.Errorf("config =\n%s\nwant it to begin with the YouTube sections unchanged", got)
 	}
 }
 
 func TestDdsonicSetupMissingCredentials(t *testing.T) {
 	path := setupHome(t, "")
-	m := fillSetup(t, "ytmusic", "custom", map[string]string{"client_secret": "secret"})
+	m := fillSetup(t, "spotify", "custom", map[string]string{"bitrate": "320"})
 	if m.resultErr == nil || !strings.Contains(m.resultErr.Error(), "Client ID is required") {
 		t.Errorf("resultErr = %v", m.resultErr)
 	}
@@ -351,27 +345,6 @@ func TestSetTopLevelKey(t *testing.T) {
 	}
 }
 
-// TestDdsonicSetupClearsEveryAliasSection: config.Load reads [ytmusic], [yt]
-// and [youtube] in file order, so a later one would override the saved
-// choice; each loses the wizard's keys.
-func TestDdsonicSetupClearsEveryAliasSection(t *testing.T) {
-	for _, order := range [][2]string{{"yt", "youtube"}, {"youtube", "ytmusic"}, {"ytmusic", "yt"}} {
-		t.Run(order[0]+","+order[1], func(t *testing.T) {
-			path := setupHome(t, fmt.Sprintf("[%s]\nenabled = true\ncookies_from = \"firefox\"\n\n[%s]\nenabled = true\nexpand_playlist = false\n", order[0], order[1]))
-			fillSetup(t, "ytmusic", "off", nil)
-			cfg, err := config.Load()
-			if err != nil {
-				t.Fatal(err)
-			}
-			got := readConfig(t, path)
-			if !cfg.YouTubeMusic.Disabled || strings.Count(got, "enabled") != 1 || strings.Contains(got, "firefox") ||
-				!strings.Contains(got, "expand_playlist = false") {
-				t.Errorf("YouTube Music not disabled after Disable:\n%s", got)
-			}
-		})
-	}
-}
-
 // TestDdsonicSetupLocalRoundTrips: the saved folder, a quoted TOML string,
 // must read back unchanged.
 func TestDdsonicSetupLocalRoundTrips(t *testing.T) {
@@ -444,13 +417,11 @@ func TestDdsonicSetupLocalFailureIsFinal(t *testing.T) {
 func TestDdsonicSetupRefusesInlineTable(t *testing.T) {
 	for _, tt := range []struct{ name, initial, key, pick, table string }{
 		{"spotify", "theme = \"nord\"\nspotify = { bitrate = 160 } # mine\n", "spotify", "default", "spotify"},
-		{"yt alias", "yt = { cookies_from = \"firefox\" }\n", "ytmusic", "cookies", "yt"},
-		{"youtube in another case", "YouTube = { cookies_from = \"firefox\" }\n", "ytmusic", "cookies", "YouTube"},
-		{"ytmusic in another case", "YTMusic = { cookies_from = \"firefox\" }\n", "ytmusic", "cookies", "YTMusic"},
+		{"spotify in another case", "Spotify = { bitrate = 160 }\n", "spotify", "default", "Spotify"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			path := setupHome(t, tt.initial)
-			m := fillSetup(t, tt.key, tt.pick, map[string]string{"cookies_from": "brave+gnomekeyring"})
+			m := fillSetup(t, tt.key, tt.pick, nil)
 			line := strings.Count(tt.initial[:strings.Index(tt.initial, tt.table+" =")], "\n") + 1
 			var refused *config.InlineTableError
 			if m.stage != stageResult || !errors.As(m.saveFailed, &refused) ||

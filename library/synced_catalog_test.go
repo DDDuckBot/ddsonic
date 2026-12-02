@@ -427,7 +427,7 @@ func TestSyncedMenuFollowsCollections(t *testing.T) {
 		want []string
 	}{
 		{"everything", spotifySource(live), []string{"Albums", "Artists", "Playlists", "Liked Songs"}},
-		{"playlists and liked", SyncedSource{Provider: "youtube", Title: "YouTube Music", Player: live, LikedTitle: "Liked Music",
+		{"playlists and liked", SyncedSource{Provider: "beta", Title: "Beta Music", Player: live, LikedTitle: "Liked Music",
 			Collections: []string{catalog.CollectionLiked, catalog.CollectionPlaylists}}, []string{"Playlists", "Liked Music"}},
 		{"nothing synced", SyncedSource{Provider: "x", Title: "X", Player: live}, nil},
 	}
@@ -443,9 +443,9 @@ func TestSyncedMenuFollowsCollections(t *testing.T) {
 		})
 	}
 	// Each synced source is in Music; Spotify without a sync browses live.
-	yt := SyncedSource{Provider: "youtube", Title: "YouTube Music", Player: live, Collections: []string{catalog.CollectionPlaylists}}
-	root := Root(Sources{Spotify: live, Catalog: cat, Synced: []SyncedSource{yt}})
-	if got := titles(load(t, root)); !slices.Equal(got, []string{"All Music", "YouTube Music", "Spotify", "Search"}) {
+	beta := SyncedSource{Provider: "beta", Title: "Beta Music", Player: live, Collections: []string{catalog.CollectionPlaylists}}
+	root := Root(Sources{Spotify: live, Catalog: cat, Synced: []SyncedSource{beta}})
+	if got := titles(load(t, root)); !slices.Equal(got, []string{"All Music", "Beta Music", "Spotify", "Search"}) {
 		t.Errorf("Music = %v", got)
 	}
 	if _, ok := child(t, root, "Spotify").(CatalogLevel); ok {
@@ -557,11 +557,11 @@ func TestPlaylistRereadOfAnEmptiedPlaylist(t *testing.T) {
 	}
 }
 
-// An artist page without a live discography (YouTube) reads the catalog
+// An artist page without a live discography reads the catalog
 // alone, so a sync rereads it.
 func TestCatalogOnlyArtistPageIsRereadable(t *testing.T) {
 	cat, _, _ := newCatalogFixture()
-	b := &catalogBrowser{cat: cat, prov: &fakeProvider{name: "YouTube"}, provider: catalog.Spotify}
+	b := &catalogBrowser{cat: cat, prov: &fakeProvider{name: "Beta"}, provider: catalog.Spotify}
 	e := b.artistEntry(cat.artists[0])
 	cl, ok := e.Open.(CachedLevel)
 	if !ok {

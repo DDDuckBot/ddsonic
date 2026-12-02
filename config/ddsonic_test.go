@@ -5,6 +5,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 )
@@ -21,33 +22,6 @@ func TestLoadDdsonicSection(t *testing.T) {
 		{"invalid keeps the default", "[ddsonic]\nspotify_refresh = \"soon\"\n", DefaultSpotifyRefresh},
 		{"negative keeps the default", "[ddsonic]\nspotify_refresh = \"-5m\"\n", DefaultSpotifyRefresh},
 		{"top-level key is not the section's", "spotify_refresh = \"2h\"\n", DefaultSpotifyRefresh},
-	}
-	for _, tt := range []struct {
-		name string
-		toml string
-		want time.Duration
-	}{
-		{"youtube default", "", DefaultYouTubeRefresh},
-		{"youtube set", "[ddsonic]\nyoutube_refresh = \"6h\"\n", 6 * time.Hour},
-		{"youtube invalid", "[ddsonic]\nyoutube_refresh = \"often\"\n", DefaultYouTubeRefresh},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Setenv("HOME", t.TempDir())
-			path := filepath.Join(os.Getenv("HOME"), ".config", "ddsonic", "config.toml")
-			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(path, []byte(tt.toml), 0o644); err != nil {
-				t.Fatal(err)
-			}
-			cfg, err := Load()
-			if err != nil {
-				t.Fatal(err)
-			}
-			if cfg.Ddsonic.YouTubeRefresh != tt.want {
-				t.Errorf("YouTubeRefresh = %v, want %v", cfg.Ddsonic.YouTubeRefresh, tt.want)
-			}
-		})
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -90,23 +64,50 @@ func TestDdsonicSectionDoesNotLeak(t *testing.T) {
 	}
 }
 
-func TestLoadYouTubePlaylists(t *testing.T) {
+// TestLoadRecordsRetiredYouTube: the YouTube settings a config.toml still
+// has are read past and named, so startup can say they are ignored; the
+// rest of the file is read as before, and the file itself is not written.
+func TestLoadRecordsRetiredYouTube(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	path := filepath.Join(os.Getenv("HOME"), ".config", "ddsonic", "config.toml")
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	toml := "[ddsonic]\nyoutube_playlists = [\"https://music.youtube.com/playlist?list=PLa&si=x\", \"PLb\"]\n"
-	if err := os.WriteFile(path, []byte(toml), 0o644); err != nil {
+	const file = "provider = \"ytmusic\"\n\n[ytmusic]\nenabled = true\ncookies_from = \"firefox\"\nexpand_playlist = false\n\n" +
+		"[spotify]\nbitrate = 160\n\n[YouTube]\nclient_id = \"id\"\n\n[ddsonic]\nyoutube_refresh = \"6h\"\n" +
+		"youtube_playlists = [\"PLa\"]\nspotify_refresh = \"1h\"\n"
+	if err := os.WriteFile(path, []byte(file), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.Stat(path)
+	if err != nil {
 		t.Fatal(err)
 	}
 	cfg, err := Load()
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"https://music.youtube.com/playlist?list=PLa&si=x", "PLb"}
-	if len(cfg.Ddsonic.YouTubePlaylists) != 2 || cfg.Ddsonic.YouTubePlaylists[0] != want[0] || cfg.Ddsonic.YouTubePlaylists[1] != want[1] {
-		t.Errorf("YouTubePlaylists = %q, want %q", cfg.Ddsonic.YouTubePlaylists, want)
+	want := []string{`provider = "ytmusic"`, "[ytmusic]", "[youtube]", "youtube_refresh", "youtube_playlists"}
+	if !slices.Equal(cfg.Ddsonic.RetiredYouTube, want) {
+		t.Errorf("RetiredYouTube = %q, want %q", cfg.Ddsonic.RetiredYouTube, want)
+	}
+	if cfg.Spotify.Bitrate != 160 || cfg.Ddsonic.SpotifyRefresh != time.Hour {
+		t.Errorf("the other settings were not read: spotify %+v, ddsonic %+v", cfg.Spotify, cfg.Ddsonic)
+	}
+	after, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(path); string(got) != file || !after.ModTime().Equal(before.ModTime()) || after.Mode() != before.Mode() {
+		t.Errorf("Load changed config.toml:\n%s", got)
+	}
+
+	// A file without them names none.
+	if err := os.WriteFile(path, []byte("[spotify]\nbitrate = 160\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if cfg, err := Load(); err != nil || cfg.Ddsonic.RetiredYouTube != nil {
+		t.Errorf("RetiredYouTube = %q (err %v), want none", cfg.Ddsonic.RetiredYouTube, err)
 	}
 }
 
@@ -168,8 +169,8 @@ func TestLoadIgnoresOldDdmusSection(t *testing.T) {
 	}
 	want := defaultDdsonicConfig()
 	got := cfg.Ddsonic
-	if got.SpotifyRefresh != want.SpotifyRefresh || got.YouTubeRefresh != want.YouTubeRefresh ||
-		len(got.YouTubePlaylists) != 0 || got.Border != want.Border || got.Artwork != want.Artwork {
+	if got.SpotifyRefresh != want.SpotifyRefresh || len(got.RetiredYouTube) != 0 ||
+		got.Border != want.Border || got.Artwork != want.Artwork {
 		t.Errorf("a [ddmus] section changed the config: got %+v, want the defaults %+v", got, want)
 	}
 }

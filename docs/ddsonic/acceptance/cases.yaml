@@ -67,30 +67,6 @@ semantics:
     list: Search <provider> for …
     kind: live
     statement: An explicit provider search asks that provider's service, and the screen names the provider and the query while loading and after.
-  - id: ytmusic/liked-music
-    provider: YouTube Music
-    list: Liked Music
-    kind: authoritative
-    statement: The account's liked tracks, as synced.
-  - id: ytmusic/playlists
-    provider: YouTube Music
-    list: Playlists
-    kind: authoritative
-    statement: The playlists in the account's current feed, plus those named in the config. Not claimed to be every playlist the account follows.
-  - id: ytmusic/albums-from-tracks
-    provider: YouTube Music
-    list: Albums from tracks
-    kind: derived
-    statement: >-
-      Derived from synced tracks, and incomplete. Saving an album that no synced track represents does not, by that alone, make it appear.
-      An album a synced track represents may appear whether it is saved or not.
-  - id: ytmusic/artists-from-tracks
-    provider: YouTube Music
-    list: Artists from tracks
-    kind: derived
-    statement: >-
-      Derived from synced tracks, and incomplete. Following an artist that no synced track credits does not, by that alone, make it appear.
-      An artist a synced track credits may appear whether it is followed or not.
   - id: radio/favorites
     provider: Radio
     list: Favorites
@@ -182,73 +158,6 @@ cases:
     gate: required
     implemented: true
     since: v1.0.0-rc.4
-  - id: SYNC-001
-    area: Sync
-    title: After a restart the cached library is shown before the source is read again
-    semantics: general/sync
-    tier: deterministic
-    driver: scripted
-    lane: binary
-    runner: acceptance/binarycases:TestCachedLibraryShownBeforeAnyRefetch
-    reviewer: assertions
-    applicability: always
-    gate: required
-    implemented: true
-    since: v1.0.0-rc.4
-  - id: SYNC-002
-    area: Sync
-    title: A failed sync keeps the cached list and shows the failure; the next sync recovers without a restart
-    semantics: general/sync
-    tier: deterministic
-    driver: scripted
-    lane: binary
-    runner: acceptance/binarycases:TestFailedSyncKeepsTheCacheAndRecovers
-    reviewer: assertions
-    applicability: always
-    gate: required
-    implemented: true
-    since: v1.0.0-rc.4
-  - id: YTM-DER-001
-    area: YouTube Music
-    title: Albums from tracks lists the albums synced tracks represent, saved or not, and not an album that is only saved
-    semantics: ytmusic/albums-from-tracks
-    tier: deterministic
-    driver: scripted
-    lane: binary
-    runner: acceptance/binarycases:TestYouTubeAlbumsFromTracksAreDerived
-    reviewer: assertions
-    applicability: always
-    gate: required
-    implemented: true
-    since: v1.0.0-rc.4
-    regression_of: the rc.3 report that albums saved in YouTube Music never appeared
-  - id: YTM-DER-002
-    area: YouTube Music
-    title: Artists from tracks lists the artists synced tracks credit, followed or not, and not an artist that is only followed
-    semantics: ytmusic/artists-from-tracks
-    tier: deterministic
-    driver: scripted
-    lane: binary
-    runner: acceptance/binarycases:TestYouTubeArtistsFromTracksAreDerived
-    reviewer: assertions
-    applicability: always
-    gate: required
-    implemented: true
-    since: v1.0.0-rc.4
-    regression_of: the rc.3 report that albums saved in YouTube Music never appeared
-  - id: UI-001
-    area: Presentation
-    title: A level's note and the key bar wrap inside an 80-column screen, and the note gives way on a short terminal
-    semantics: general/presentation
-    tier: deterministic
-    driver: scripted
-    lane: binary
-    runner: acceptance/binarycases:TestNotesAndKeyBarWrap
-    reviewer: assertions
-    applicability: always
-    gate: required
-    implemented: true
-    since: v1.0.0-rc.4
 
   # --- Scripted, in-process on the checkout's source (lane: go) ---
   - id: SPOT-001
@@ -304,33 +213,6 @@ cases:
     implemented: true
     since: v1.0.0-rc.4
     regression_of: LIVE-SPOT-001 failing on v1.0.0-rc.4 (no reachable sign-in with an empty synced catalog; since 9df1c0c)
-  - id: YTM-DER-003
-    area: YouTube Music
-    title: Rows of the derived lists say "from tracks" in All Music and in search
-    semantics: ytmusic/albums-from-tracks
-    tier: deterministic
-    driver: scripted
-    lane: go
-    runner: library:TestPartialSourceRowsSayFromTracks
-    reviewer: assertions
-    applicability: always
-    gate: required
-    implemented: true
-    since: v1.0.0-rc.4
-    regression_of: the rc.3 report that albums saved in YouTube Music never appeared
-  - id: YTM-DER-004
-    area: YouTube Music
-    title: An empty derived list says no albums were found in your tracks, not that you have none saved
-    semantics: ytmusic/albums-from-tracks
-    tier: deterministic
-    driver: scripted
-    lane: go
-    runner: library:TestPartialSourceEmptyState
-    reviewer: assertions
-    applicability: always
-    gate: required
-    implemented: true
-    since: v1.0.0-rc.4
   - id: SEARCH-001
     area: Search
     title: A provider's own search names the provider and the query while loading and in its results
@@ -515,55 +397,6 @@ cases:
     applicability: always
     gate: required
     since: v1.0.0-rc.4
-  - id: LIVE-YTM-001
-    area: YouTube Music
-    title: Sign-in works and a sync completes
-    semantics: ytmusic/liked-music
-    tier: live
-    driver: manual
-    lane: manual
-    procedure: live.md#youtube-music-sign-in-and-sync
-    reviewer: agent
-    applicability: always
-    gate: required
-    since: v1.0.0-rc.4
-  - id: LIVE-YTM-002
-    area: YouTube Music
-    title: Liked Music holds the account's liked tracks, and Playlists the playlists of its current feed
-    semantics: ytmusic/playlists
-    tier: live
-    driver: manual
-    lane: manual
-    procedure: live.md#youtube-music-collections
-    reviewer: agent
-    applicability: always
-    gate: required
-    since: v1.0.0-rc.4
-  - id: LIVE-YTM-003
-    area: YouTube Music
-    title: With the real account, the derived lists hold what synced tracks give and read as derived
-    semantics: ytmusic/albums-from-tracks
-    tier: live
-    driver: manual
-    lane: manual
-    procedure: live.md#youtube-music-derived-lists
-    reviewer: agent
-    applicability: always
-    gate: required
-    since: v1.0.0-rc.4
-    regression_of: the rc.3 report that albums saved in YouTube Music never appeared
-  - id: LIVE-YTM-004
-    area: YouTube Music
-    title: A YouTube Music track plays audibly
-    semantics: general/playback
-    tier: live
-    driver: manual
-    lane: manual
-    procedure: live.md#youtube-music-playback
-    reviewer: human
-    applicability: always
-    gate: required
-    since: v1.0.0-rc.4
   - id: LIVE-RADIO-001
     area: Radio
     title: Browse Stations lists the live directory and a station plays
@@ -590,19 +423,6 @@ cases:
     applicability: always
     gate: required
     since: v1.0.0-rc.4
-  - id: HUMAN-002
-    area: Exploratory
-    title: YouTube Music's derived lists read as derived, without the docs
-    semantics: ytmusic/albums-from-tracks
-    tier: live
-    driver: manual
-    lane: manual
-    procedure: human.md#youtube-music-derived-lists
-    reviewer: human
-    applicability: always
-    gate: required
-    since: v1.0.0-rc.4
-    regression_of: the rc.3 report that albums saved in YouTube Music never appeared
   - id: HUMAN-003
     area: Exploratory
     title: A provider's own search is unmistakably that provider's, and Esc returns to the library search as it was

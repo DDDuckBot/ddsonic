@@ -1,9 +1,8 @@
 package main
 
 // ddsonic: the catalog runtime. It opens the SQLite catalog, runs the
-// background Spotify and YouTube Music syncs (with Spotify's album-track fill
-// and YouTube's enrichment), the local folder index and the radio stations'
-// sync, and reports them to the library UI. Kept out of main.go so upstream merges
+// background Spotify sync (with its album-track fill), the local folder index
+// and the radio stations' sync, and reports them to the library UI. Kept out of main.go so upstream merges
 // there stay conflict-free.
 
 import (
@@ -11,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 	"sync"
 	"time"
 
@@ -24,14 +22,11 @@ import (
 	"github.com/bjarneo/cliamp/catalogsync/localsrc"
 	"github.com/bjarneo/cliamp/catalogsync/radiosrc"
 	"github.com/bjarneo/cliamp/catalogsync/spotifysrc"
-	"github.com/bjarneo/cliamp/catalogsync/youtubesrc"
 	"github.com/bjarneo/cliamp/config"
 	"github.com/bjarneo/cliamp/external/local"
 	"github.com/bjarneo/cliamp/external/radio"
 	"github.com/bjarneo/cliamp/external/spotify"
-	"github.com/bjarneo/cliamp/external/ytmusic"
 	"github.com/bjarneo/cliamp/internal/appdir"
-	"github.com/bjarneo/cliamp/player"
 	"github.com/bjarneo/cliamp/ui/model"
 )
 
@@ -91,7 +86,7 @@ type source struct {
 	// syncs again; 0 syncs at every startup.
 	refresh time.Duration
 	// worker runs in the background after each sync and is paused during
-	// one: the Spotify album filler, the YouTube enricher.
+	// one: the Spotify album filler.
 	worker worker
 	// lists are menu lists the source offers beyond its sync's collections,
 	// such as albums and artists its worker derives.
@@ -103,10 +98,6 @@ type source struct {
 	// syncs or works in the background until a sync the user starts
 	// succeeds.
 	held bool
-	// recordHold (ddsonic, #170): the runtime itself records the
-	// provider's holds, observed in its sync's and worker's results, and
-	// stores them (YouTube). Spotify's gate records its own (keepRateLimit).
-	recordHold bool
 }
 
 // worker is a source's background job.
@@ -155,8 +146,6 @@ type providerSync struct {
 	// fence cancels the running background sync's context (nil when none
 	// runs, or the running one was asked for). Guarded by mu.
 	fence context.CancelCauseFunc
-	// recordHold: from source.recordHold.
-	recordHold bool
 	// work is the background worker's context, and stopWork cancels it:
 	// a quota observation (holdLocked) stops the worker's run where it is,
 	// so the album being filled sends no further page. Each hold ends the
@@ -180,8 +169,8 @@ const (
 	syncRequired
 )
 
-// openCatalog opens the catalog with a sync source for Spotify and YouTube
-// Music, when they are configured, for the music folder, when there is one,
+// openCatalog opens the catalog with a sync source for Spotify, when it is
+// configured, for the music folder, when there is one,
 // and for your radio stations. A catalog that cannot open is logged and left out.
 func openCatalog(sp *spotify.SpotifyProvider, rp *radio.Provider, cfg config.Config) *catalogRuntime {
 	rt := &catalogRuntime{providers: map[string]*providerSync{}, retryMin: syncRetryMin, retryMax: syncRetryMax}
@@ -203,19 +192,6 @@ func openCatalog(sp *spotify.SpotifyProvider, rp *radio.Provider, cfg config.Con
 		rt.filler = catalogsync.NewFiller(rt.store, src, catalogsync.DefaultPacing)
 		sources = append(sources, source{Source: src, refresh: cfg.Ddsonic.SpotifyRefresh, worker: rt.filler, held: held})
 	}
-	if client := youtubeClient(cfg.YouTubeMusic); client != nil {
-		// Tracks are enriched with their artist, album and year through
-		// yt-dlp: with the browser's cookies when set, else (OAuth-only
-		// sign-in) anonymously.
-		meta := ytmusic.NewCookieCatalog(strings.TrimSpace(cfg.YouTubeMusic.CookiesFrom))
-		enricher := catalogsync.NewEnricher(rt.store, meta, enrichPacing, func() {
-			rt.notify(catalogsync.Event{Kind: catalogsync.CollectionDone, Provider: catalog.YouTube, Collection: catalog.CollectionDerived})
-		})
-		sources = append(sources, source{Source: youtubesrc.New(client, cfg.Ddsonic.YouTubePlaylists...),
-			refresh: cfg.Ddsonic.YouTubeRefresh, worker: enricher,
-			lists: []string{catalog.CollectionAlbums, catalog.CollectionArtists},
-			held:  rt.restoreHold(catalog.YouTube), recordHold: true})
-	}
 	if dir, implicit := local.ResolveMusicDir(cfg.InitialDirectory); dir != "" {
 		// Indexed at every startup: it rereads only changed files and
 		// writes nothing when none changed.
@@ -236,30 +212,6 @@ func openCatalog(sp *spotify.SpotifyProvider, rp *radio.Provider, cfg config.Con
 	return rt
 }
 
-// ytdlpAvailable reports whether yt-dlp is installed; replaced in tests.
-var ytdlpAvailable = player.YTDLPAvailable
-
-// youtubeClient reads the YouTube Music account the way it is signed in:
-// cookies, an own OAuth client, or both (Liked Music through OAuth,
-// playlists through cookies). It returns nil when YouTube is disabled or
-// not signed in, or yt-dlp, which plays its tracks, is missing.
-func youtubeClient(yt config.YouTubeMusicConfig) youtubesrc.Client {
-	if yt.Disabled || !ytdlpAvailable() {
-		return nil
-	}
-	cookies := strings.TrimSpace(yt.CookiesFrom)
-	oauth := strings.TrimSpace(yt.ClientID) != "" && strings.TrimSpace(yt.ClientSecret) != ""
-	switch {
-	case oauth && cookies != "":
-		return youtubesrc.Mixed{OAuth: ytmusic.NewOAuthCatalog(yt.ClientID, yt.ClientSecret), Cookies: ytmusic.NewCookieCatalog(cookies)}
-	case oauth:
-		return ytmusic.NewOAuthCatalog(yt.ClientID, yt.ClientSecret)
-	case cookies != "":
-		return ytmusic.NewCookieCatalog(cookies)
-	}
-	return nil
-}
-
 // setSources creates the engine for sources and reads their stored status.
 // A source syncs at startup when incomplete or older than its refresh.
 func (rt *catalogRuntime) setSources(sources ...source) {
@@ -272,7 +224,7 @@ func (rt *catalogRuntime) setSources(sources ...source) {
 	}
 	rt.engine = catalogsync.New(rt.store, rt.notify, engineSources...)
 	for _, src := range sources {
-		ps := &providerSync{worker: src.worker, lists: src.lists, quiet: src.quiet, collections: src.Collections(), recordHold: src.recordHold}
+		ps := &providerSync{worker: src.worker, lists: src.lists, quiet: src.quiet, collections: src.Collections()}
 		if src.held {
 			rt.holdLocked(ps)
 		}
@@ -493,18 +445,10 @@ func (rt *catalogRuntime) request(provider string, kind syncKind) (ticket uint64
 			again := ps.quiet && err == nil && ps.requests != seen && !rt.closed
 			// The running sync, or quitting, owns what happens next.
 			owned := errors.Is(err, catalogsync.ErrRunning) || rt.ctx.Err() != nil
-			// ddsonic (#170): a recognized suspension in this run's result
-			// is held and stored whatever follows, an owed run included,
-			// and stored even when quitting has begun (owned): the limit
-			// was met. A run that only ended cancelled carries none.
-			record := ps.recordHold && quotaExceeded(err)
 			// An owed run follows this one, in the step that takes the debt,
 			// so one request owes one run. Its own result settles the retry;
 			// this run's does not.
 			if !again && ps.owed && !owned && !rt.closed {
-				if record {
-					rt.holdLocked(ps) // before the owed run, which may yet recover it
-				}
 				again, asked = true, true // owed runs are explicit or required
 				ps.announced, ps.serving = false, ps.requiredSeq
 			}
@@ -533,11 +477,6 @@ func (rt *catalogRuntime) request(provider string, kind syncKind) (ticket uint64
 				ps.running = false
 			}
 			rt.mu.Unlock()
-			if record {
-				// Stored now, before an owed run begins: stored after it, an
-				// old mark could recreate a hold that run cleared.
-				rt.storeHold(provider)
-			}
 			if !again {
 				break
 			}
@@ -782,9 +721,8 @@ func (rt *catalogRuntime) runWorker(provider string, w worker) {
 	if rt.closed {
 		return
 	}
-	ctx, record := rt.ctx, false
+	ctx := rt.ctx
 	if ps := rt.providers[provider]; ps != nil {
-		record = ps.recordHold
 		if ps.held {
 			return // ddsonic: held by an exhausted quota
 		}
@@ -802,42 +740,13 @@ func (rt *catalogRuntime) runWorker(provider string, w worker) {
 		if err != nil && !errors.Is(err, catalogsync.ErrRunning) && !errors.Is(err, context.Canceled) {
 			applog.Info("catalog %s background work: %v", provider, err)
 		}
-		// ddsonic (#170): a rate limit or challenge the worker met holds
-		// the provider: in memory first (a running background sync is
-		// fenced, no retry is armed), then stored for the next start.
-		if record && quotaExceeded(err) {
-			rt.observeQuota(provider)
-			rt.storeHold(provider)
-		}
 	}()
 }
 
-// restoreHold (ddsonic, #170) reads whether provider was held when ddsonic
-// last ran. A mark that cannot be read is taken as held, as Spotify's is.
-func (rt *catalogRuntime) restoreHold(provider string) bool {
-	held, err := rt.store.QuotaExceeded(rt.ctx, provider)
-	if err != nil {
-		applog.Warn("catalog: %v; holding %s's automatic work", err, provider)
-		return true
-	}
-	return held
-}
-
-// holdClock stamps a sync's start and a stored hold (ddsonic, #170); a
-// test replaces it to place both in chosen milliseconds.
+// holdClock stamps a sync's start, which decides the stored quota marks its
+// success clears (ddsonic, #170); a test replaces it to place them in chosen
+// milliseconds.
 var holdClock = time.Now
-
-// storeHold records provider's hold so the next start keeps it. A failed
-// write is logged; the hold is already taken in memory. Like Spotify's
-// mark, it is stamped when written (see keepRateLimit's limitation).
-func (rt *catalogRuntime) storeHold(provider string) {
-	st := rt.limits
-	if st == nil {
-		st = rt.store
-	}
-	at := holdClock()
-	rt.persist(func(ctx context.Context) error { return st.SetQuotaExceeded(ctx, provider, at) })
-}
 
 // persist runs one store write of something already observed (ddsonic,
 // #170) on a context that quitting does not cancel, bounded by
@@ -850,11 +759,6 @@ func (rt *catalogRuntime) persist(write func(ctx context.Context) error) {
 		applog.Warn("catalog: %v", err)
 	}
 }
-
-// enrichPacing paces YouTube enrichment: each read is a full yt-dlp run of
-// about 4 s. A failure waits long; a rate limit or bot check ends the run
-// and holds YouTube (ddsonic, #170).
-var enrichPacing = catalogsync.Pacing{Delay: time.Second, MinBackoff: time.Minute, MaxBackoff: 30 * time.Minute, MaxFailures: 3}
 
 // notify forwards engine events, in order, from the syncing goroutine.
 // start runs just before the program does, and prog.Send returns once the

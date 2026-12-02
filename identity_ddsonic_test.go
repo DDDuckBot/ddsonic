@@ -28,7 +28,7 @@ var nameLiterals = map[string]struct {
 }{
 	"internal/appdir/ddsonic.go":  {1, "the definition"},
 	"internal/appmeta/appmeta.go": {1, "the project's GitHub address, an external name that happens to match"},
-	"cmd/setup_ddsonic.go":        {5, "sentences of setup help, one naming docs/ddsonic/youtube.md"},
+	"cmd/setup_ddsonic.go":        {4, "sentences of setup help"},
 	"commands_ddsonic.go":         {1, "the path docs/ddsonic/youtube.md in an error"},
 	"catalog/sqlite/store.go":     {1, "an error's text; the catalog packages import no application identity"},
 	"acceptance/catalog.go":       {1, "the path docs/ddsonic/acceptance/cases.yaml"},

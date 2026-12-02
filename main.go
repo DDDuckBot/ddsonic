@@ -31,7 +31,6 @@ import (
 	"github.com/bjarneo/cliamp/external/spotify"
 	"github.com/bjarneo/cliamp/external/tidal"
 	"github.com/bjarneo/cliamp/external/yandex"
-	"github.com/bjarneo/cliamp/external/ytmusic"
 	"github.com/bjarneo/cliamp/internal/appdir"
 	"github.com/bjarneo/cliamp/internal/appmeta"
 	"github.com/bjarneo/cliamp/internal/playback"
@@ -136,6 +135,7 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 	} else {
 		applog.Info("%s starting (version=%s level=%s)", appmeta.ClientName(), appmeta.Version(), appliedLevel) // ddsonic
 	}
+	retiredYouTubeNotice(cfg.Ddsonic.RetiredYouTube) // ddsonic (providers_ddsonic.go)
 
 	// Public providers are always available; account providers register when configured.
 	radioFavorites := radio.LoadFavorites()
@@ -253,55 +253,6 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 		providers = append(providers, model.ProviderEntry{Key: "yandex", Name: "Yandex Music", Provider: yaProv})
 	}
 
-	var closeYouTube func()
-	ytWanted := cfg.YouTubeMusic.IsSetOrFallback(ytmusic.FallbackCredentials)
-	if !ytWanted {
-		switch cfg.Provider {
-		case "yt", "youtube", "ytmusic":
-			ytWanted = true
-		}
-	}
-	if ytWanted {
-		explicitOAuth := strings.TrimSpace(cfg.YouTubeMusic.ClientID) != "" && strings.TrimSpace(cfg.YouTubeMusic.ClientSecret) != ""
-		hasCookies := strings.TrimSpace(cfg.YouTubeMusic.CookiesFrom) != ""
-		if hasCookies {
-			for _, host := range []string{"youtube.com", "youtu.be", "music.youtube.com"} {
-				resolve.SetYTDLCookiesForHost(host, cfg.YouTubeMusic.CookiesFrom)
-			}
-		}
-
-		ytClientID, ytClientSecret := cfg.YouTubeMusic.ResolveCredentials(ytmusic.FallbackCredentials)
-		hasFallbackOAuth := !explicitOAuth && ytClientID != "" && ytClientSecret != ""
-
-		if !explicitOAuth && !hasCookies && !hasFallbackOAuth {
-			fmt.Fprintf(os.Stderr, "YouTube: no credentials available (configure client_id/client_secret or cookies_from in config.toml)\n")
-		} else {
-			if ytdlpReady(os.Stderr) { // ddsonic: instructions only, never an install (ytdlp_missing_ddsonic.go, #82)
-				var all, video, music playlist.Provider
-				if explicitOAuth {
-					oauthProviders := ytmusic.New(nil, ytClientID, ytClientSecret, hasCookies)
-					all, video, music = oauthProviders.All, oauthProviders.Video, oauthProviders.Music
-					closeYouTube = oauthProviders.Music.Close
-				} else if hasCookies {
-					cookieProviders := ytmusic.NewCookieProviders(cfg.YouTubeMusic.CookiesFrom)
-					all, video, music = cookieProviders.All, cookieProviders.Video, cookieProviders.Music
-					closeYouTube = cookieProviders.Music.Close
-				} else if hasFallbackOAuth {
-					oauthProviders := ytmusic.New(nil, ytClientID, ytClientSecret, false)
-					all, video, music = oauthProviders.All, oauthProviders.Video, oauthProviders.Music
-					closeYouTube = oauthProviders.Music.Close
-				}
-				if all != nil {
-					providers = append(providers,
-						model.ProviderEntry{Key: "yt", Name: "YouTube (All)", Provider: all},
-						model.ProviderEntry{Key: "youtube", Name: "YouTube", Provider: video},
-						model.ProviderEntry{Key: "ytmusic", Name: "YouTube Music", Provider: music},
-					)
-				}
-			}
-		}
-	}
-
 	if spotifyProv != nil {
 		defer spotifyProv.Close()
 	}
@@ -310,9 +261,6 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 	}
 	if tidalProv != nil {
 		defer tidalProv.Close()
-	}
-	if closeYouTube != nil {
-		defer closeYouTube()
 	}
 
 	if len(positional) > 0 && (positional[0] == "search" || positional[0] == "search-sc") {
@@ -325,10 +273,6 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 		}
 		query := strings.Join(positional[1:], " ")
 		positional = []string{prefix + query}
-	}
-
-	if cfg.YouTubeMusic.ExpandPlaylist != nil {
-		resolve.ExpandYTPlaylist = *cfg.YouTubeMusic.ExpandPlaylist
 	}
 
 	resolved, err := resolve.Args(positional)

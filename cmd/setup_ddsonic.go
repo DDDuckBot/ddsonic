@@ -2,8 +2,8 @@ package cmd
 
 // ddsonic: setup as ddsonic 1.0 ships it (docs/ddsonic/cli-audit.md). Upstream's
 // wizard and its provider list stay whole, so its tests and merges keep
-// working; ddsonic offers only what it uses: Spotify, YouTube Music and the
-// Local music folder. A rerun keeps the keys of a section the wizard doesn't
+// working; ddsonic offers only what it uses: Spotify and the Local music
+// folder. A rerun keeps the keys of a section the wizard doesn't
 // manage (owner, 2026-10-02), and every write replaces config.toml
 // atomically. setup.go calls in through tagged lines.
 
@@ -19,27 +19,23 @@ import (
 
 	"github.com/bjarneo/cliamp/config"
 	"github.com/bjarneo/cliamp/external/local"
-	"github.com/bjarneo/cliamp/internal/appdir"
 	"github.com/bjarneo/cliamp/internal/fileutil"
 )
 
-// newDdsonicSetupModel is upstream's wizard with ddsonic's three entries.
+// newDdsonicSetupModel is upstream's wizard with ddsonic's two entries.
 func newDdsonicSetupModel() *setupModel {
 	m := newSetupModel()
 	m.provs = ddsonicSetupProviders()
 	return m
 }
 
-// ddsonicSetupProviders lists what ddsonic sets up, Spotify and YouTube Music
-// reworded from upstream's specs.
+// ddsonicSetupProviders lists what ddsonic sets up, Spotify reworded from
+// upstream's spec.
 func ddsonicSetupProviders() []providerSpec {
-	var spotify, ytmusic providerSpec
+	var spotify providerSpec
 	for _, p := range providers() {
-		switch p.key {
-		case "spotify":
+		if p.key == "spotify" {
 			spotify = p
-		case "ytmusic":
-			ytmusic = p
 		}
 	}
 
@@ -60,27 +56,7 @@ func ddsonicSetupProviders() []providerSpec {
 	}
 	spotify.save = mergeSave(spotify)
 
-	ytmusic.intro = []string{
-		"Your YouTube Music playlists and liked music. Needs yt-dlp.",
-		"Saved Library Albums and followed artists are not synchronized:",
-		"\"Albums from tracks\" and \"Artists from tracks\" group what those",
-		"tracks name, and albums may be incomplete.",
-		"",
-		"Browser cookies need no setup beyond a browser signed in to",
-		"YouTube. On Linux, name a Chrome-family browser with its keyring,",
-		"e.g. brave+gnomekeyring (see docs/ddsonic/youtube.md).",
-		"Your own Google OAuth client is the other way; you can use both.",
-	}
-	ytSave := mergeSave(ytmusic)
-	ytmusic.save = func(v map[string]string) (string, error) {
-		text, err := ytSave(v)
-		if err == nil && v[keyYTMusicMode] == "custom" {
-			text += " Now run: " + appdir.Name + " youtube signin"
-		}
-		return text, err
-	}
-
-	return []providerSpec{spotify, ytmusic, localSetupSpec()}
+	return []providerSpec{spotify, localSetupSpec()}
 }
 
 // localSetupSpec sets the folder Local's Albums, Artists and Genres are
@@ -179,9 +155,6 @@ func readableFolder(dir string) error {
 	return nil
 }
 
-// sectionAliases are the other headers config.Load reads as a section.
-var sectionAliases = map[string][]string{"ytmusic": {"yt", "youtube"}}
-
 // mergeSave saves spec's section, managing only its own keys: the fields'
 // and the body's. A managed key the body leaves out (client_id after
 // switching to the shared one) is removed; every other line stays.
@@ -197,8 +170,7 @@ func mergeSave(spec providerSpec) func(map[string]string) (string, error) {
 				managed[st.Key] = true
 			}
 		}
-		names := append([]string{spec.section}, sectionAliases[spec.section]...)
-		header, err := mergeSection(names, body, managed)
+		header, err := mergeSection([]string{spec.section}, body, managed)
 		if err != nil {
 			return "", err
 		}
@@ -208,9 +180,8 @@ func mergeSave(spec providerSpec) func(map[string]string) (string, error) {
 
 // mergeSection writes body into the last section named any of names
 // (a new names[0] when there is none), keeping the rest of the file.
-// config.Load reads the sections in file order, and a header alone turns
-// YouTube Music on, so the last one decides; the others lose their managed
-// keys too, and keep their other lines. It returns the header it wrote
+// config.Load reads the sections in file order, so the last one decides;
+// the others lose their managed keys too, and keep their other lines. It returns the header it wrote
 // under.
 func mergeSection(names []string, body string, managed map[string]bool) (string, error) {
 	path, err := configFilePath()

@@ -53,8 +53,6 @@ func trackSource(t playlist.Track) string {
 		return ""
 	case strings.HasPrefix(t.Path, "spotify:"):
 		return catalog.Spotify
-	case playlist.IsYouTubeURL(t.Path) || playlist.IsYouTubeMusicURL(t.Path):
-		return catalog.YouTube
 	case t.Realtime:
 		return catalog.Radio
 	case !t.Stream && !t.Feed && !playlist.IsURL(t.Path):

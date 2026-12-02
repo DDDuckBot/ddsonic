@@ -85,8 +85,6 @@ var providerEmptyStateHint = map[string]string{
 	"emby":                "Verify [emby] url and token or username/password in config.toml.",
 	"audiobookshelf":      "Verify [audiobookshelf] url and token or username/password in config.toml.",
 	"plex":                "Verify [plex] server URL and token or library filter in config.toml.",
-	"youtube music":       "Run `cliamp ytmusic-login` to authorize, then refresh.",
-	"ytmusic":             "Run `cliamp ytmusic-login` to authorize, then refresh.",
 	"soundcloud":          "Set [soundcloud] user in config.toml to browse a profile.",
 	"netease cloud music": "Run `cliamp setup` and configure NetEase browser cookies.",
 }

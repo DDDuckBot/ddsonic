@@ -262,17 +262,17 @@ func TestSearchTrackNeverPlaysAPartialAlbum(t *testing.T) {
 // A playlist of any synced source opens from search, labelled with it.
 func TestSearchPlaylistOfAnySyncedSource(t *testing.T) {
 	cat, _, _ := newCatalogFixture()
-	mix := catalog.Playlist{ID: 90, Ref: lref3("youtube", "PLmix"), Name: "Road Trip", TrackCount: 1}
-	cat.plTracks[90] = []catalog.Track{{ID: 91, Title: "Song", PlayableURI: "https://music.youtube.com/watch?v=x"}}
-	cat.found = catalog.SearchResults{catalog.SearchPlaylist: {{Kind: catalog.SearchPlaylist, Provider: "youtube", Playlist: &mix}}}
-	yt := SyncedSource{Provider: "youtube", Title: "YouTube Music", Player: &fakeProvider{name: "YouTube Music"},
+	mix := catalog.Playlist{ID: 90, Ref: lref3("beta", "PLmix"), Name: "Road Trip", TrackCount: 1}
+	cat.plTracks[90] = []catalog.Track{{ID: 91, Title: "Song", PlayableURI: "https://beta.example/x"}}
+	cat.found = catalog.SearchResults{catalog.SearchPlaylist: {{Kind: catalog.SearchPlaylist, Provider: "beta", Playlist: &mix}}}
+	yt := SyncedSource{Provider: "beta", Title: "Beta Music", Player: &fakeProvider{name: "Beta Music"},
 		Collections: []string{catalog.CollectionPlaylists}}
 	search := child(t, Root(Sources{Catalog: cat, Synced: []SyncedSource{yt}}), "Search")
 	rows := searchFor(t, search, "road")
-	if len(rows) == 0 || rows[0].Title != "Road Trip" || rows[0].Detail != "YouTube · 1 tracks" {
+	if len(rows) == 0 || rows[0].Title != "Road Trip" || rows[0].Detail != "Beta · 1 tracks" {
 		t.Fatalf("rows = %+v", rows)
 	}
-	if got := load(t, rows[0].Open); len(got) != 1 || got[0].Track.Path != "https://music.youtube.com/watch?v=x" {
+	if got := load(t, rows[0].Open); len(got) != 1 || got[0].Track.Path != "https://beta.example/x" {
 		t.Errorf("playlist tracks = %+v", got)
 	}
 }
@@ -281,57 +281,16 @@ func TestSearchPlaylistOfAnySyncedSource(t *testing.T) {
 func TestSearchLiveRowPerSearchableSource(t *testing.T) {
 	cat, _, _ := newCatalogFixture()
 	cat.found = nil
-	yt := SyncedSource{Provider: "youtube", Title: "YouTube Music", Player: &searchable{liveSpotify{fakeProvider: fakeProvider{name: "YouTube Music"}}},
+	yt := SyncedSource{Provider: "beta", Title: "Beta Music", Player: &searchable{liveSpotify{fakeProvider: fakeProvider{name: "Beta Music"}}},
 		Collections: []string{catalog.CollectionPlaylists}}
 	quiet := SyncedSource{Provider: "other", Title: "Other", Player: &fakeProvider{name: "Other"}, Collections: []string{catalog.CollectionPlaylists}}
 	search := child(t, Root(Sources{Catalog: cat, Synced: []SyncedSource{yt, quiet}}), "Search")
 	rows := searchFor(t, search, "x")
-	if got := titles(rows); !slices.Equal(got, []string{noMatches, "Search YouTube Music for “x”"}) {
+	if got := titles(rows); !slices.Equal(got, []string{noMatches, "Search Beta Music for “x”"}) {
 		t.Errorf("rows = %v", got)
 	}
 	if last := rows[len(rows)-1]; last.Intent != IntentSearch || last.Provider != yt.Player || last.Query != "x" {
-		t.Errorf("YouTube row = %+v", last)
-	}
-}
-
-// neverFetch fails the test when an album fetch is attempted.
-type neverFetch struct {
-	*fakeCatalog
-	t *testing.T
-}
-
-func (n neverFetch) FetchAlbumTracks(context.Context, catalog.Album) ([]catalog.Track, error) {
-	n.t.Error("a partial source's album was fetched")
-	return nil, errors.New("no")
-}
-
-// A partial source's album (YouTube's: only your tracks of it) opens and
-// plays as it is, never fetched whole.
-func TestListsFromTracks(t *testing.T) {
-	cat, _, _ := newCatalogFixture()
-	album := catalog.Album{ID: 70, Ref: lref3("youtube", "album:chicago/best"), Title: "Best of Chicago", Artist: "Chicago"}
-	cat.albums = append(cat.albums, album)
-	beginnings := catalog.Track{ID: 71, Ref: lref3("youtube", "v1"), Title: "Beginnings", AlbumID: 70, PlayableURI: "https://music.youtube.com/watch?v=v1"}
-	smile := catalog.Track{ID: 72, Ref: lref3("youtube", "v2"), Title: "Make Me Smile", AlbumID: 70, PlayableURI: "https://music.youtube.com/watch?v=v2"}
-	cat.albumTracks[70] = []catalog.Track{beginnings, smile} // not "cached"
-	c := neverFetch{cat, t}
-	yt := SyncedSource{Provider: "youtube", Title: "YouTube Music", Player: &fakeProvider{name: "YouTube Music"},
-		Collections: []string{catalog.CollectionAlbums}, ListsFromTracks: true}
-
-	albums := load(t, child(t, SyncedMenu(c, yt), AlbumsFromTracks))
-	var row Entry
-	for _, e := range albums {
-		if e.Title == "Best of Chicago" {
-			row = e
-		}
-	}
-	if got := titles(load(t, row.Open)); !slices.Equal(got, []string{"Beginnings", "Make Me Smile"}) {
-		t.Errorf("album opens as %v", got)
-	}
-	s := newCatalogView(c, Sources{Catalog: c, Synced: []SyncedSource{yt}})
-	e, _ := s.entry(catalog.SearchResult{Kind: catalog.SearchTrack, Provider: "youtube", Track: &smile})
-	if got, i := playFrom(t, e); !slices.Equal(got, []string{"Beginnings", "Make Me Smile"}) || i != 1 {
-		t.Errorf("searched track plays %v from %d, want its known album from it", got, i)
+		t.Errorf("Beta row = %+v", last)
 	}
 }
 
@@ -385,8 +344,8 @@ func TestSearchMoreLoadsOverlap(t *testing.T) {
 }
 
 // sharedRecording is a search fixture in which one recording is held by
-// every kind of source at once: Local, Spotify and a source whose albums
-// come from its tracks (YouTube Music), with a radio station beside them.
+// every kind of source at once: Local, Spotify and another synced source,
+// with a radio station beside them.
 func sharedRecording(t *testing.T) (*fakeCatalog, Level) {
 	t.Helper()
 	cat, _, _ := newCatalogFixture()
@@ -398,16 +357,16 @@ func sharedRecording(t *testing.T) (*fakeCatalog, Level) {
 		catalog.SearchTrack: {
 			held(71, catalog.Local, "/m/echo/1.mp3"),
 			held(72, catalog.Spotify, "spotify:track:t72"),
-			held(73, catalog.YouTube, "https://music.youtube.com/watch?v=v73"),
+			held(73, "beta", "https://beta.example/v73"),
 		},
 		catalog.SearchStation: {{Kind: catalog.SearchStation, Provider: catalog.Radio,
 			Track: &catalog.Track{ID: 74, Ref: lref3(catalog.Radio, "https://echo"), Title: "Echo FM", PlayableURI: "https://echo"}}},
 	}
 	sp := &searchable{liveSpotify{fakeProvider: fakeProvider{name: "Spotify"}}}
-	yt := SyncedSource{Provider: catalog.YouTube, Title: "YouTube Music", Player: &fakeProvider{name: "YouTube Music"},
-		Collections: []string{catalog.CollectionLiked}, ListsFromTracks: true}
+	beta := SyncedSource{Provider: "beta", Title: "Beta Music", Player: &fakeProvider{name: "Beta Music"},
+		Collections: []string{catalog.CollectionLiked}}
 	root := Root(Sources{Spotify: sp, Local: &fakeProvider{name: "Local"}, Radio: &directoryRadio{fakeProvider{name: "Radio"}},
-		MusicDir: "/m", Catalog: cat, Synced: append(spotifySynced(sp), yt)})
+		MusicDir: "/m", Catalog: cat, Synced: append(spotifySynced(sp), beta)})
 	return cat, child(t, root, "Search")
 }
 
@@ -431,9 +390,7 @@ func TestSearchTrackRowsNameTheirSource(t *testing.T) {
 	want := []row{
 		{"Tracks", "Shared Song", catalog.Local, "Local"},
 		{"Tracks", "Shared Song", catalog.Spotify, "Spotify"},
-		// A track is a synced track: "from tracks" belongs to the albums
-		// and artists such a source derives, not to the track itself.
-		{"Tracks", "Shared Song", catalog.YouTube, "YouTube"},
+		{"Tracks", "Shared Song", "beta", "Beta"},
 		{"Stations", "Echo FM", catalog.Radio, "Radio"},
 	}
 	if !slices.Equal(got, want) {
@@ -463,7 +420,7 @@ func TestSearchMoreTrackRowsNameTheirSource(t *testing.T) {
 	cat, search := sharedRecording(t)
 	var many []catalog.SearchResult
 	for i := range 30 {
-		provider := []string{catalog.Local, catalog.Spotify, catalog.YouTube}[i%3]
+		provider := []string{catalog.Local, catalog.Spotify, "beta"}[i%3]
 		many = append(many, catalog.SearchResult{Kind: catalog.SearchTrack, Provider: provider, Track: &catalog.Track{
 			ID: int64(200 + i), Ref: lref3(provider, fmt.Sprint("t", i)), Title: fmt.Sprintf("Song %d", i), PlayableURI: fmt.Sprint("uri", i)}})
 	}
