@@ -50,16 +50,20 @@ func TestHideProvidersTurnsOffUnsupported(t *testing.T) {
 func TestHideProvidersKeepsSupportedDefault(t *testing.T) {
 	for _, p := range []string{"", "cliamp", "radio", "spotify"} {
 		cfg := config.Config{Provider: p}
-		hideProviders(&cfg)
-		if cfg.Provider != p {
-			t.Errorf("Provider %q became %q", p, cfg.Provider)
+		if hideProviders(&cfg) || cfg.Provider != p {
+			t.Errorf("Provider %q became %q, or was taken for YouTube's", p, cfg.Provider)
 		}
 	}
 	for _, p := range []string{"local", "podcast", "yt", "youtube", "ytmusic", "navidrome", "tidal"} {
-		cfg := config.Config{Provider: p}
-		hideProviders(&cfg)
+		cfg := config.Config{Provider: p, AutoPlay: true}
+		retired := hideProviders(&cfg)
 		if cfg.Provider != "" {
 			t.Errorf("Provider %q kept, want the default", p)
+		}
+		// Only YouTube's is reported: run then starts no channels in its
+		// place, auto_play or not.
+		if want := strings.HasPrefix(p, "y"); retired != want {
+			t.Errorf("Provider %q: retired start = %v, want %v", p, retired, want)
 		}
 	}
 }

@@ -1189,7 +1189,7 @@ func (m *Model) openProviderSearchWith(prov playlist.Provider) {
 		}
 		return
 	}
-	m.status.Warningf(statusTTLDefault, "No search here: %v", ytretired.ErrRetired)
+	m.status.Warningf(statusTTLDefault, "No search here")
 }
 
 func (m *Model) closeJumpMode() {

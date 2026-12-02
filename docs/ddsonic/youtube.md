@@ -19,7 +19,7 @@ YouTube Music did not fit that. It saw little use, its documented interfaces can
 
 ddsonic changes none of them:
 
-- **`config.toml`**: a `[ytmusic]`, `[yt]` or `[youtube]` section, `youtube_refresh`, `youtube_playlists` and `provider = "ytmusic"` are ignored. At startup ddsonic names them once, in the status line and the log, and never edits the file. Delete them when you like.
+- **`config.toml`**: a `[ytmusic]`, `[yt]` or `[youtube]` section, `youtube_refresh`, `youtube_playlists` and `provider = "ytmusic"` are ignored. At startup ddsonic names them once, in the status line and the log, and never edits the file. With `provider = "ytmusic"`, ddsonic opens as usual but starts no cliamp radio or other source in its place, even with `auto_play = true` or as a daemon; `--provider` and tracks given on the command line still start as asked. Delete the settings when you like.
 - **Sign-ins**: `~/.config/ddsonic/ytmusic_credentials.json` (your Google sign-in) and `ytmusic_classification.json` are no longer read, and are not deleted for you. Delete them yourself. If you created a Google Cloud OAuth client for ddsonic, you can delete it in the Google Cloud console, and you can remove its access to your account in your Google account's security settings.
 - **The catalog** (`~/.local/share/ddsonic/library.db`) keeps what YouTube Music synced, unused: it is not shown, searched or played, and it is not removed.
 - **Saved tracks**: audio you saved from YouTube is an ordinary file in your downloads folder (`~/Music/ddsonic` unless you chose another) and stays yours. It plays like any local file, and shows in Local when it is inside your music folder.

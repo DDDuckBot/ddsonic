@@ -29,8 +29,10 @@ var startProviders = []string{"cliamp", "radio", "spotify"}
 
 // hideProviders turns the unsupported providers off in cfg, in memory, so
 // main constructs none of them. A start provider ddsonic doesn't offer falls
-// back to the default.
-func hideProviders(cfg *config.Config) {
+// back to the default. It reports whether that start provider was YouTube's,
+// retired: ddsonic then opens its start view but plays nothing on its own,
+// so that no other provider's content takes YouTube's place.
+func hideProviders(cfg *config.Config) (retiredStart bool) {
 	cfg.Navidrome = config.NavidromeConfig{}
 	cfg.Lyrion = config.LyrionConfig{}
 	cfg.Plex = config.PlexConfig{}
@@ -44,8 +46,19 @@ func hideProviders(cfg *config.Config) {
 	cfg.NetEase = config.NetEaseConfig{}
 	cfg.Yandex = config.YandexConfig{}
 	if !slices.Contains(startProviders, cfg.Provider) {
+		retiredStart = retiredProvider(cfg.Provider)
 		cfg.Provider = ""
 	}
+	return retiredStart
+}
+
+// retiredProvider reports whether v names YouTube's start provider.
+func retiredProvider(v string) bool {
+	switch strings.ToLower(v) {
+	case "yt", "youtube", "ytmusic":
+		return true
+	}
+	return false
 }
 
 // supportedOnly drops the providers main builds whatever the config says:
@@ -70,8 +83,7 @@ func validProvider(v string) error {
 	if slices.Contains(startProviders, strings.ToLower(v)) {
 		return nil
 	}
-	switch strings.ToLower(v) {
-	case "yt", "youtube", "ytmusic":
+	if retiredProvider(v) {
 		return ytretired.ErrRetired // the flag's own error names the value
 	}
 	return fmt.Errorf("--provider must be %s (got %q)", strings.Join(startProviders, ", "), v)

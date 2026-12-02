@@ -115,7 +115,7 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 		return fmt.Errorf("config: %w", err)
 	}
 	overrides.Apply(&cfg)
-	hideProviders(&cfg) // ddsonic: only 1.0's providers (providers_ddsonic.go)
+	retiredStart := hideProviders(&cfg) // ddsonic: only 1.0's providers (providers_ddsonic.go)
 	// ddsonic: the plain-HTTP NetEase lyrics only when asked for (#136).
 	lyrics.SetNetEaseFallback(cfg.Ddsonic.NetEaseLyrics)
 
@@ -289,8 +289,10 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 	// The cliamp radio view waits for the listener to pick a channel. The
 	// daemon has no view, and auto-play expects sound without a keypress, so
 	// both start with the live channel streams instead.
+	// ddsonic: not when config.toml's start provider was YouTube's, retired:
+	// the channels would play in its place.
 	liveChannels := defaultRadio ||
-		(len(positional) == 0 && defaultProvider == "cliamp" && (daemon || cfg.AutoPlay))
+		(len(positional) == 0 && defaultProvider == "cliamp" && (daemon || cfg.AutoPlay) && !retiredStart)
 	resumeState := resume.Load()
 
 	pl := playlist.New()

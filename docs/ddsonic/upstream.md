@@ -31,7 +31,7 @@ git log --oneline refs/upstream-tags/<last-reviewed>..refs/upstream-tags/<tag>
 
 `<last-reviewed>` is the last upstream tag reviewed, as recorded on #107. When a review is finished, record the new tag there.
 
-The [pre-1.0 triage](upstream-triage.md) is a historical record; the leads it deferred are carried on #107. For each candidate worth taking:
+The [pre-1.0 triage](upstream-triage.md) is a historical record; the leads it deferred are carried on #107, apart from its YouTube Music ones, which ended with YouTube's retirement ([youtube.md](youtube.md)). For each candidate worth taking:
 
 1. Check that the defect or improvement exists in ddsonic's current code.
 2. Record a disposition on #107 with the upstream commit and that finding: port, rewrite, defer, or no action (for example, code ddsonic does not reach). When a port or rewrite fixes behavior, write a test that fails on ddsonic first.
