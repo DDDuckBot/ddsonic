@@ -148,7 +148,7 @@ func (m *Model) handleSpotSearchResultsKey(msg tea.KeyPressMsg) tea.Cmd {
 	case "S":
 		// ddsonic: save the album to the service's own library (#163). An
 		// album row only; distinct from p (a playlist) and Ctrl+S (a file).
-		if !m.spotSearchBusy() {
+		if !m.spotSearchBusy() && !m.spotSaving {
 			return m.saveSpotAlbum()
 		}
 	case "f":
@@ -214,16 +214,18 @@ func (m Model) spotSearchAlbumSaver() (provider.AlbumSaver, playlist.Track, bool
 }
 
 // saveSpotAlbum saves the selected album to the provider's library, once,
-// on the user's key press. The search stays open. ddsonic
+// on the user's key press. The search stays open and usable: the save is not
+// one of its requests, so Esc, a new search or closing the search neither
+// cancels it nor is cancelled by it, and its outcome is still reported. ddsonic
 func (m *Model) saveSpotAlbum() tea.Cmd {
 	s, album, ok := m.spotSearchAlbumSaver()
 	if !ok {
 		return nil
 	}
-	m.spotSearch.loading = true
+	m.spotSaving = true
 	m.spotSearch.err = ""
 	m.status.Showf(statusTTLMedium, "Saving %q to your %s library…", album.Title, m.spotSearch.prov.Name())
-	return saveSpotAlbumCmd(m.newSpotRequestContext(15*time.Second), s, album, m.spotSearch.prov.Name(), nextRequest(&m.requests.spotMutation))
+	return saveSpotAlbumCmd(s, album, m.spotSearch.prov.Name(), 15*time.Second, nextRequest(&m.requests.spotSave))
 }
 
 // spotSearchBusy reports whether a request for the results screen is in flight,

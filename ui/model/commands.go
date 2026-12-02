@@ -631,9 +631,13 @@ type spotAlbumSavedMsg struct {
 	gen          uint64
 }
 
-func saveSpotAlbumCmd(ctx context.Context, s provider.AlbumSaver, album playlist.Track, providerName string, gen uint64) tea.Cmd {
-	ctx = provider.ActionContext(ctx, s) // an action from the key press, before the command runs
+// saveSpotAlbumCmd owns its request's context: leaving the search or starting
+// another one does not cancel a save the user asked for. ddsonic
+func saveSpotAlbumCmd(s provider.AlbumSaver, album playlist.Track, providerName string, timeout time.Duration, gen uint64) tea.Cmd {
+	action := provider.ActionContext(context.Background(), s) // an action from the key press, before the command runs
 	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(action, timeout)
+		defer cancel()
 		err := s.SaveAlbum(ctx, album.AlbumID())
 		return spotAlbumSavedMsg{title: album.Title, err: err, providerName: providerName, gen: gen}
 	}

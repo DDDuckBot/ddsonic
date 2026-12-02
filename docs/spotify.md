@@ -78,18 +78,7 @@ Large playlists fill in as they load. Cliamp shows the first tracks, appends the
 
 The provider lists both playlists and saved albums in the Spotify library. Playlists include those you created and saved, or followed. If a public playlist is missing, open Spotify and click **Save** first. You do not need to copy tracks to a new playlist.
 
-Saved albums appear under a **Saved albums** section, labelled `Artist - Album` and sorted alphabetically by artist. These are the albums in **Your Library**. To add one, save it from a Spotify search (below), or open the album in Spotify and click **Save**. Selecting a saved album loads all of its tracks in disc and track order.
-
-### Saving an album to your library
-
-In Spotify's own search (<kbd>Ctrl+F</kbd>, or **Search Spotify for "…"** in the library's search), select an album and press `S`. ddsonic saves that one album to **Your Library** on Spotify with Spotify's [Save Items to Library](https://developer.spotify.com/documentation/web-api/reference/save-library-items) request (`PUT /v1/me/library`). The search stays open, and the status line says when the album is saved. Saving an album that is already in your library changes nothing.
-
-- Saving an album is not the same as adding its tracks to a playlist (`p`) or saving audio to disk (`Ctrl+S`). ddsonic does not remove albums from your library.
-- It uses the `user-library-modify` permission, which every ddsonic sign-in has asked for since 1.0, with the built-in client or your own `client_id`, so no new sign-in is needed. This request is the one Spotify's [February 2026 migration guide](https://developer.spotify.com/documentation/web-api/tutorials/february-2026-migration-guide) names for Development Mode apps, in place of the removed `PUT /v1/me/albums`.
-- The request is sent once, only when you press `S`, and is never repeated by itself. If Spotify is rate limiting ddsonic, the album is not saved and the message says so; while the wait lasts, nothing is sent. If the sign-in has expired or been revoked, the search asks you to sign in, and the album is not saved until you press `S` again.
-- If Spotify answers `403 Forbidden`, it did not allow this sign-in to change your library, and the album was not saved. Check that the account is allowed to use your developer app (Development Mode apps allow only the users listed in the dashboard).
-- If the request times out or Spotify answers with a server error, the album may or may not have been saved; check your library in Spotify.
-- The library's **Spotify > Albums** list shows the album after the next sync (`r`).
+Saved albums appear under a **Saved albums** section, labelled `Artist - Album` and sorted alphabetically by artist. These are the albums in **Your Library**. To add one, open the album in Spotify and click **Save**. Selecting a saved album loads all of its tracks in disc and track order.
 
 ## Podcasts
 

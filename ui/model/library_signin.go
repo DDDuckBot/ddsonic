@@ -337,6 +337,26 @@ func spotSaveAlbumOutcome(err error, providerName string) string {
 	return fmt.Sprintf("The album may or may not have been saved (check your %s library)", providerName)
 }
 
+// spotAlbumSaved reports the outcome of an album save. The save is not one of
+// the search's requests (saveSpotAlbum), so it touches none of them: a search
+// started since is left running. A failure is shown in the provider's search
+// when that is open (a sign-in it needs is asked for there, and nothing is
+// saved again), and on the status line otherwise.
+func (m *Model) spotAlbumSaved(msg spotAlbumSavedMsg) {
+	if msg.err == nil {
+		m.status.Showf(statusTTLDefault, "Saved %q to your %s library", msg.title, msg.providerName)
+		return
+	}
+	text := spotSaveAlbumOutcome(msg.err, msg.providerName) + ": " + msg.err.Error()
+	if !m.isCurrentSpotProvider(msg.providerName) {
+		m.status.Errorf(statusTTLDefault, "%s", text)
+		return
+	}
+	if !m.spotSearchNeedsSignIn(msg.err) {
+		m.setSpotSearchError(text)
+	}
+}
+
 // spotSearchCreateFailed reports a create-and-add that did not complete.
 // When the playlist was created, that is said first and stays on screen: it
 // exists, whatever became of the track, and a sign-in that is needed is
