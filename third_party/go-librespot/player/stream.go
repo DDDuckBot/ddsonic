@@ -1,7 +1,11 @@
+// Modified by ddsonic on 2026-12-02: a Stream carries its raw input, which
+// its caller closes (patches/go-librespot/0007-player-stream-owns-raw-input.patch).
+
 package player
 
 import (
 	"bytes"
+	"io"
 
 	librespot "github.com/devgianlu/go-librespot"
 	metadatapb "github.com/devgianlu/go-librespot/proto/spotify/metadata"
@@ -26,6 +30,14 @@ type Stream struct {
 	// have one: the lossy codecs decode to floats with no meaningful source
 	// depth, and report zero.
 	BitDepth int32
+
+	// Input is the encrypted input Source decodes, when it can be closed: the
+	// chunked HTTP reader or the cached file. NewStream hands it to its caller
+	// with the Stream and no longer closes it. Its owner closes it once, after
+	// Source is no longer read; for the HTTP reader that cancels its downloads
+	// and waits for its prefetch workers. Nil when there is nothing to close.
+	// (ddsonic)
+	Input io.Closer
 }
 
 func (s *Stream) Is(id librespot.SpotifyId) bool {

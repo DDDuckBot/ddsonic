@@ -31,6 +31,7 @@ type spotifyStreamer struct {
 	durationMs int64
 	err        error
 	cancel     func()
+	input      io.Closer // the stream's raw input (Stream.Input), closed by Close
 	closing    atomic.Bool
 	closed     bool
 }
@@ -48,6 +49,7 @@ func newSpotifyStreamer(stream *librespotPlayer.Stream, cancel func()) *spotifyS
 		source:     stream.Source,
 		durationMs: dur,
 		cancel:     cancel,
+		input:      stream.Input,
 	}
 }
 
@@ -168,6 +170,11 @@ func (s *spotifyStreamer) Close() error {
 	case *vorbis.Decoder:
 		closeAcceptedDecoder(acceptedVorbis{d})
 	}
+	// ddsonic: then the raw input the decoder read (patch 0007), once: for
+	// librespot's chunked reader this cancels it and joins its prefetch
+	// workers, which the cancel above has released.
+	releaseInput(s.input)
+	s.input = nil
 	s.source = nil
 	s.buf = nil
 	return nil

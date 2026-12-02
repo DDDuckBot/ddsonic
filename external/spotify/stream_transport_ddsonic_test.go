@@ -530,9 +530,9 @@ func TestOpenFailingAfterItsReaderFailsAtOnce(t *testing.T) {
 
 // An accepted stream, through Session.NewStream and the streamer: the
 // streamer's Close ends the stream's requests, and a Close of librespot's
-// reader joins its workers at once, in either order. Nothing in ddsonic
-// closes an accepted stream's reader (its decoder does not, and the streamer
-// does not reach it); the test does, standing in for that owner.
+// reader joins its workers at once, in either order. The stream here
+// carries no Input, so the test closes the reader, standing in for its owner
+// (the streamer closes a stream's Input: TestAcceptedStreamClosesItsInput).
 func TestAcceptedStreamEndsInEitherOrder(t *testing.T) {
 	for _, first := range []string{"the streamer", "the reader"} {
 		t.Run(first+" closed first", func(t *testing.T) {
