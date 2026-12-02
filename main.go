@@ -34,6 +34,7 @@ import (
 	"github.com/bjarneo/cliamp/external/ytmusic"
 	"github.com/bjarneo/cliamp/internal/appdir"
 	"github.com/bjarneo/cliamp/internal/appmeta"
+	"github.com/bjarneo/cliamp/internal/noise"
 	"github.com/bjarneo/cliamp/internal/playback"
 	"github.com/bjarneo/cliamp/internal/resume"
 	"github.com/bjarneo/cliamp/internal/ytdlp"
@@ -418,6 +419,7 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 	if spotifyProv != nil {
 		p.RegisterStreamerFactory("spotify:", spotifyProv.PlaybackStreamer) // ddsonic: decoded away from the speaker
 	}
+	p.RegisterStreamerFactory(noise.Scheme, noise.Factory(sampleRate)) // ddsonic: Sounds → Generated Noise (#47)
 
 	if yaProv != nil {
 		// Yandex tracks carry yandex:track: URIs; the provider resolves them

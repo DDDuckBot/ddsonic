@@ -9,6 +9,7 @@ Every other page in this folder is **cliamp's documentation**, kept as it is ups
 | Page | What it covers |
 | --- | --- |
 | [ddsonic/navigation.md](ddsonic/navigation.md) | The library, the queue, and every key |
+| [ddsonic/sounds.md](ddsonic/sounds.md) | Sounds: generated noise, how each color is made, and its level |
 | [ddsonic/search.md](ddsonic/search.md) | Search and its query language |
 | [ddsonic/catalog.md](ddsonic/catalog.md) | What the catalog stores, when it syncs, Spotify rate limits |
 | [ddsonic/youtube.md](ddsonic/youtube.md) | YouTube Music setup |

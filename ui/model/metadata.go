@@ -8,6 +8,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/bjarneo/cliamp/internal/noise"
 	"github.com/bjarneo/cliamp/playlist"
 )
 
@@ -76,7 +77,10 @@ func (m Model) metadataFields() []metadataField {
 	if bitrate := track.Meta("radio.bitrate"); bitrate != "" {
 		add("Bitrate", bitrate+" kbps")
 	}
-	if track.IsLive() {
+	if c, ok := noise.Parse(track.Path); ok { // ddsonic: Sounds (#47)
+		add("Type", "Generated noise")
+		add("About", c.Description())
+	} else if track.IsLive() {
 		if playlist.IsYTDL(track.Path) {
 			add("Type", "Live stream")
 		} else {
