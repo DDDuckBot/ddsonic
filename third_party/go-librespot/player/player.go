@@ -4,6 +4,9 @@
 // Modified by ddsonic on 2026-12-01: a CDN setup cancelled by its caller
 // quarantines no host and tries no further host
 // (patches/go-librespot/0006-player-cancelled-cdn-setup-not-quarantined.patch).
+// Modified by ddsonic on 2026-12-02: a stream that is set up hands its raw
+// input to its caller with it (Stream.Input), who closes it
+// (patches/go-librespot/0007-player-stream-owns-raw-input.patch).
 
 package player
 
@@ -971,7 +974,9 @@ func (p *Player) NewStream(ctx context.Context, client *http.Client, spotId libr
 		}
 	}
 
+	// ddsonic: from here the raw stream is the caller's, as Stream.Input.
 	streamHandedOff = true
+	input, _ := rawStream.(io.Closer)
 	return &Stream{
 		PlaybackId:  playbackId,
 		RequestedId: requestedId,
@@ -980,5 +985,6 @@ func (p *Player) NewStream(ctx context.Context, client *http.Client, spotId libr
 		File:        file,
 		SampleRate:  sampleRate,
 		BitDepth:    bitDepth,
+		Input:       input,
 	}, nil
 }

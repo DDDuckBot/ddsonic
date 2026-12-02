@@ -499,6 +499,11 @@ func TestDDSonicComposedI5Direct(t *testing.T) {
 		}
 		next := newSpotifyStreamer(st, sc)
 		h.KeepCloser(next)
+		// The SDK hands the set-up stream's chunked reader to its caller
+		// (patch 0007), which next's Close then closes.
+		if _, ok := st.Input.(*audio.HttpChunkedReader); !ok {
+			t.Errorf("I5-D L-next: the stream's Input is its chunked HTTP reader, got %T", st.Input)
+		}
 		// The actual next request, received on c2: the track's file and gid,
 		// a sequence other than the cancelled one, the only key request on
 		// c2; its answer matched its own record, so A's unknown-answer count

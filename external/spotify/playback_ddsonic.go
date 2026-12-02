@@ -249,8 +249,8 @@ func streamCodec(st *librespotPlayer.Stream) (codec, format string) {
 
 // disposeStream releases a stream that was never accepted. Its disposer is
 // its one owner, librespot's call has returned, and no reader was given it:
-// the HTTP context is ended and the decoder closed, once. (An accepted
-// stream's teardown is the streamer's, and is not this.)
+// the HTTP context is ended, then the decoder and the raw input are closed,
+// once. (An accepted stream's teardown is the streamer's, and is not this.)
 func disposeStream(stream *librespotPlayer.Stream, h *openHandle) {
 	h.end()
 	if h.seq != 0 {
@@ -261,6 +261,23 @@ func disposeStream(stream *librespotPlayer.Stream, h *openHandle) {
 		return
 	}
 	releaseDecoder(stream.Source)
+	releaseInput(stream.Input)
+}
+
+// releaseInput closes a stream's raw input, once, after its decoder is no
+// longer read and its HTTP lifetime has ended. librespot hands the input to
+// the stream's owner with the stream (Stream.Input, patch
+// patches/go-librespot/0007-player-stream-owns-raw-input.patch); for its
+// chunked HTTP reader the close cancels the reader and waits for its
+// prefetch workers, which the ended HTTP lifetime has already released, so
+// it does not wait on the network. Nil is nothing to close.
+func releaseInput(in io.Closer) {
+	if in == nil {
+		return
+	}
+	if err := in.Close(); err != nil {
+		applog.Warn("spotify: closing a stream's input: %v", err)
+	}
 }
 
 // releaseDecoder closes a decoder nobody reads, once.

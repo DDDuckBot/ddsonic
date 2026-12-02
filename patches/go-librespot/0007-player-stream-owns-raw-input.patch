@@ -1,0 +1,58 @@
+--- a/player/player.go
++++ b/player/player.go
+@@ -4,6 +4,9 @@
+ // Modified by ddsonic on 2026-12-01: a CDN setup cancelled by its caller
+ // quarantines no host and tries no further host
+ // (patches/go-librespot/0006-player-cancelled-cdn-setup-not-quarantined.patch).
++// Modified by ddsonic on 2026-12-02: a stream that is set up hands its raw
++// input to its caller with it (Stream.Input), who closes it
++// (patches/go-librespot/0007-player-stream-owns-raw-input.patch).
+ 
+ package player
+ 
+@@ -971,7 +974,9 @@
+ 		}
+ 	}
+ 
++	// ddsonic: from here the raw stream is the caller's, as Stream.Input.
+ 	streamHandedOff = true
++	input, _ := rawStream.(io.Closer)
+ 	return &Stream{
+ 		PlaybackId:  playbackId,
+ 		RequestedId: requestedId,
+@@ -980,5 +985,6 @@
+ 		File:        file,
+ 		SampleRate:  sampleRate,
+ 		BitDepth:    bitDepth,
++		Input:       input,
+ 	}, nil
+ }
+--- a/player/stream.go
++++ b/player/stream.go
+@@ -1,7 +1,11 @@
++// Modified by ddsonic on 2026-12-02: a Stream carries its raw input, which
++// its caller closes (patches/go-librespot/0007-player-stream-owns-raw-input.patch).
++
+ package player
+ 
+ import (
+ 	"bytes"
++	"io"
+ 
+ 	librespot "github.com/devgianlu/go-librespot"
+ 	metadatapb "github.com/devgianlu/go-librespot/proto/spotify/metadata"
+@@ -26,6 +30,14 @@
+ 	// have one: the lossy codecs decode to floats with no meaningful source
+ 	// depth, and report zero.
+ 	BitDepth int32
++
++	// Input is the encrypted input Source decodes, when it can be closed: the
++	// chunked HTTP reader or the cached file. NewStream hands it to its caller
++	// with the Stream and no longer closes it. Its owner closes it once, after
++	// Source is no longer read; for the HTTP reader that cancels its downloads
++	// and waits for its prefetch workers. Nil when there is nothing to close.
++	// (ddsonic)
++	Input io.Closer
+ }
+ 
+ func (s *Stream) Is(id librespot.SpotifyId) bool {
