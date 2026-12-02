@@ -75,7 +75,7 @@ func buildApp() *cli.Command {
 			historyCommand(),
 			radioCommand(),
 			setupCommand(),
-			youtubeCommand(), // ddsonic: YouTube Music sign-in (commands_ddsonic.go)
+			youtubeCommand(), // ddsonic: says YouTube Music was retired (commands_ddsonic.go)
 			spotifyCommand(),
 			qobuzCommand(),
 			tidalCommand(),

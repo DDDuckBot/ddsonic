@@ -6,12 +6,14 @@ package model
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/gopxl/beep/v2"
 
+	"github.com/bjarneo/cliamp/internal/ytretired"
 	"github.com/bjarneo/cliamp/playlist"
 	"github.com/bjarneo/cliamp/ui"
 )
@@ -152,5 +154,21 @@ func TestStreamPlayedNeedsAuthAsksForSignIn(t *testing.T) {
 	}
 	if m.err != nil {
 		t.Fatalf("err = %v, want nil so the prompt is not hidden", m.err)
+	}
+}
+
+// A YouTube track that reaches playback (from a playlist file or a saved
+// queue) fails saying YouTube was retired, not that the track is gated.
+func TestStreamPlayedRetiredYouTubeSaysSo(t *testing.T) {
+	player := &playbackFakeEngine{}
+	m := newCustomStreamModel(player)
+	track, _ := m.playlist.Current()
+	m.playTrack(track)
+
+	updated, _ := m.Update(streamPlayedMsg{path: track.Path, gen: m.requests.stream, err: ytretired.Refuse(track.Path)})
+	m = updated.(Model)
+
+	if !strings.Contains(m.status.text, ytretired.ErrRetired.Error()) || strings.Contains(m.status.text, "gated") {
+		t.Errorf("status = %q, want the retirement", m.status.text)
 	}
 }

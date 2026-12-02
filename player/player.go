@@ -35,7 +35,7 @@ type StreamerFactory func(uri string) (beep.StreamSeekCloser, beep.Format, time.
 type Player struct {
 	mu              sync.Mutex
 	lifecycleMu     sync.Mutex // serializes source commits without covering setup or process waits
-	ytdlLoads       ytdlLoads  // ddsonic: YouTube tracks still loading (ytdl_load_ddsonic.go)
+	ytdlLoads       ytdlLoads  // ddsonic: yt-dlp tracks still loading (ytdl_load_ddsonic.go)
 	sr              beep.SampleRate
 	gapless         *gaplessStreamer
 	current         *trackPipeline // active track's resources
@@ -505,7 +505,7 @@ func (p *Player) Stop() {
 	// so it cannot arm a next track on the stopped player.
 	p.preloadGen.Add(1)
 	p.lifecycleMu.Lock()
-	// ddsonic: a YouTube track still loading has no pipeline to stop yet.
+	// ddsonic: a yt-dlp track still loading has no pipeline to stop yet.
 	// Discarded under lifecycleMu, a load is either installed before this
 	// and stopped below, or refused when it is ready.
 	p.stopYTDLLoads()

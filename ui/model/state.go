@@ -47,7 +47,7 @@ type netSearchState struct {
 	active     bool
 	screen     netSearchScreenType
 	query      string
-	soundcloud bool // true = SoundCloud (scsearch), false = YouTube (ytsearch)
+	soundcloud bool // true = SoundCloud (scsearch); false was YouTube, retired (ddsonic)
 	loading    bool
 	results    []playlist.Track
 	cursor     int

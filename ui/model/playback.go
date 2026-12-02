@@ -450,7 +450,7 @@ func (m *Model) playTrack(track playlist.Track) tea.Cmd {
 	}
 	track, fetchCmd := m.beginPlaybackTrack(track)
 
-	// Stream yt-dlp URLs (YouTube, SoundCloud, Bandcamp, etc.) via pipe chain.
+	// Stream yt-dlp URLs (SoundCloud, Bandcamp, etc.) via pipe chain.
 	if playlist.IsYTDL(track.Path) {
 		m.buffering = true
 		m.bufferingAt = time.Now()

@@ -10,6 +10,7 @@ import (
 
 	"github.com/bjarneo/cliamp/history"
 	"github.com/bjarneo/cliamp/internal/playback"
+	"github.com/bjarneo/cliamp/internal/ytretired"
 	"github.com/bjarneo/cliamp/ipc"
 	"github.com/bjarneo/cliamp/library"
 	"github.com/bjarneo/cliamp/player"
@@ -812,7 +813,11 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		} else if msg.err != nil {
 			m.err = msg.err
 			if track, idx := m.currentPlaybackTrack(); idx >= 0 {
-				m.status.Errorf(statusTTLLong, "Couldn't play %s — track is gated, restricted, or unavailable.", track.DisplayName())
+				if errors.Is(msg.err, ytretired.ErrRetired) { // ddsonic: said as it is
+					m.status.Errorf(statusTTLLong, "Couldn't play %s: %v.", track.DisplayName(), ytretired.ErrRetired)
+				} else {
+					m.status.Errorf(statusTTLLong, "Couldn't play %s — track is gated, restricted, or unavailable.", track.DisplayName())
+				}
 			}
 		} else {
 			m.err = nil

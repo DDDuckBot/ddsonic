@@ -9,8 +9,8 @@ package ytdlp
 //     from the user's and the system's configuration. Those are written for
 //     the user's own downloads; here they could change the format, the output
 //     or the account a read uses, or run a command.
-//   - --no-mark-watched: ddsonic reads YouTube and never writes to the
-//     account's watch history. This is yt-dlp's default once no configuration
+//   - --no-mark-watched: ddsonic never writes to a site's watch history
+//     (it was asked for when ddsonic read YouTube, since retired). This is yt-dlp's default once no configuration
 //     is read; it is stated so that it does not rest on that.
 //
 // Cookies, when ddsonic uses them, are passed by the caller

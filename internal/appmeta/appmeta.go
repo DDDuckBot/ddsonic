@@ -35,7 +35,7 @@ func Version() string { return version }
 
 // CallbackPage is one of upstream's sign-in callback pages, titled with this
 // player's name instead of cliamp's: the browser tab a user sees after
-// signing in to Spotify or YouTube Music. ddsonic.
+// signing in to Spotify. ddsonic.
 func CallbackPage(html string) string {
 	return strings.Replace(html, "<title>cliamp</title>", "<title>"+clientName+"</title>", 1)
 }

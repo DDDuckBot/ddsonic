@@ -1,6 +1,6 @@
 package player
 
-// ddsonic: a YouTube track is loading from the moment yt-dlp is started for
+// ddsonic: a yt-dlp track is loading from the moment yt-dlp is started for
 // it until its first audio arrives and it is handed to the speaker. Upstream
 // has no handle on a track in that state: Stop and the next request reach
 // only what is already playing or queued, so an unwanted load ran on until
@@ -68,7 +68,7 @@ const (
 	ytdlSeekLoad
 )
 
-// ytdlLoad is one YouTube track being loaded.
+// ytdlLoad is one yt-dlp track being loaded.
 type ytdlLoad struct {
 	// ctx ends when the load is discarded, and at the latest when the
 	// pipeline it became is closed. yt-dlp, and the duration probe, run on
