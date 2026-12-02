@@ -9,10 +9,11 @@ func TestIsURL(t *testing.T) {
 	}{
 		{"http://example.com/stream.mp3", true},
 		{"https://example.com/stream.mp3", true},
-		// YouTube searches were retired with YouTube: not URLs to fetch.
-		{"ytsearch:lofi hip hop", false},
-		{"ytsearch1:some song", false},
-		{"ytsearch10:multi result query", false},
+		// Retired with YouTube, but still not file names (internal/ytretired
+		// refuses them).
+		{"ytsearch:lofi hip hop", true},
+		{"ytsearch1:some song", true},
+		{"ytsearch10:multi result query", true},
 		{"scsearch:artist name", true},
 		{"scsearch1:track name", true},
 		{"scsearch10:multi result query", true},

@@ -85,9 +85,12 @@ func TotalDurationSecs(tracks []Track) int {
 }
 
 // IsURL reports whether path is an HTTP or HTTPS URL, or a yt-dlp search protocol string.
+// ddsonic: a YouTube search (ytsearch:) still counts, though it is refused
+// (internal/ytretired), so that a playlist entry holding one stays as written
+// and is never taken for a file.
 func IsURL(path string) bool {
 	return strings.HasPrefix(path, "http://") || strings.HasPrefix(path, "https://") ||
-		IsYTSearch(path)
+		IsYTSearch(path) || matchSearchPrefix(path, "ytsearch")
 }
 
 // IsYTSearch reports whether path is a yt-dlp search expression ddsonic

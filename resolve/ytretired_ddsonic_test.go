@@ -96,3 +96,17 @@ func TestNonYouTubeYTDLRoutesStay(t *testing.T) {
 		}
 	}
 }
+
+// A YouTube search in a playlist file stays as written: it is not taken for
+// a file beside the playlist.
+func TestPlaylistFileKeepsAYouTubeSearch(t *testing.T) {
+	dir := t.TempDir()
+	m3u := filepath.Join(dir, "mix.m3u")
+	if err := os.WriteFile(m3u, []byte("ytsearch1:never gonna\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r, err := Args([]string{m3u})
+	if err != nil || len(r.Tracks) != 1 || r.Tracks[0].Path != "ytsearch1:never gonna" {
+		t.Errorf("Args = %+v, %v; want the entry as written", r, err)
+	}
+}
