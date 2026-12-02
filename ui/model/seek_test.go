@@ -150,35 +150,6 @@ func TestStaleSeekCompletionIgnored(t *testing.T) {
 	}
 }
 
-// The resume marker rides on one seek only. If a newer target chains onto it,
-// the marker must still be spent, or a later restart seeks back to it.
-func TestChainedSeekConsumesResumeMarker(t *testing.T) {
-	eng := &playbackFakeEngine{playing: true, seekable: true, duration: time.Hour}
-	m := streamSeekModel(eng)
-	m.resume.path = "https://nav/stream"
-	m.resume.secs = 300
-
-	resumeSeek := m.seekCmd(300*time.Second, true)
-	m.seek.active = true
-	m.seek.inFlight = true
-
-	// A newer seek arrives while the resume seek is running.
-	m.doSeek(30 * time.Second)
-	m.tickSeek(time.Duration(seekDebounceTicks) * ui.TickFast)
-	if !m.seek.pending {
-		t.Fatal("seek.pending = false, want the newer target queued")
-	}
-
-	updated, cmd := m.Update(resumeSeek())
-	m = updated.(Model)
-	if cmd == nil {
-		t.Fatal("Update returned nil, want the chained seek to fire")
-	}
-	if m.resume.path != "" || m.resume.secs != 0 {
-		t.Fatalf("resume state = %q/%ds, want it consumed", m.resume.path, m.resume.secs)
-	}
-}
-
 // A failed seek must not swallow the target the user queued behind it.
 func TestPendingSeekSurvivesFailedSeek(t *testing.T) {
 	eng := &playbackFakeEngine{playing: true, seekable: true, duration: time.Hour}

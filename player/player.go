@@ -9,8 +9,6 @@ import (
 	"time"
 
 	"github.com/gopxl/beep/v2"
-
-	"github.com/bjarneo/cliamp/internal/ytretired"
 )
 
 // Quality holds configurable audio output parameters.
@@ -35,7 +33,6 @@ type StreamerFactory func(uri string) (beep.StreamSeekCloser, beep.Format, time.
 type Player struct {
 	mu              sync.Mutex
 	lifecycleMu     sync.Mutex // serializes source commits without covering setup or process waits
-	ytdlLoads       ytdlLoads  // ddsonic: yt-dlp tracks still loading (ytdl_load_ddsonic.go)
 	sr              beep.SampleRate
 	gapless         *gaplessStreamer
 	current         *trackPipeline // active track's resources
@@ -64,7 +61,6 @@ type Player struct {
 	speakerBufferFrames int
 
 	gaplessAdvance atomic.Bool   // set when gapless transition fires
-	seekGen        atomic.Int64  // generation counter for yt-dlp seeks; incremented to cancel stale seeks
 	playGen        atomic.Uint64 // current UI playback request; rejects stale asynchronous starts
 	preloadGen     atomic.Uint64 // current preload request; rejects stale background preloads
 
@@ -202,7 +198,6 @@ func (p *Player) PlayAt(path string, knownDuration, offset time.Duration) error 
 func (p *Player) SetPlaybackGeneration(generation uint64) {
 	p.lifecycleMu.Lock()
 	p.playGen.Store(generation)
-	p.declareYTDLPlayback() // ddsonic: the request before this one is no longer wanted
 	p.lifecycleMu.Unlock()
 }
 
@@ -217,71 +212,13 @@ func (p *Player) playAt(path string, knownDuration, offset time.Duration, genera
 		return fmt.Errorf("play at %v: %w", offset, err)
 	}
 	tp.setKnownDuration(knownDuration)
-	if offset > 0 && tp.seekable && !tp.ytdlSeek {
+	if offset > 0 && tp.seekable {
 		if sample := relativeSeekSample(tp, offset); sample > 0 {
 			// Ignored deliberately: a failed seek should start the track from
 			// the beginning, not refuse to play it.
 			_ = tp.decoder.Seek(sample)
 		}
 	}
-	if requireCurrent {
-		return p.playPipelineForGeneration(tp, generation)
-	}
-	return p.playPipeline(tp)
-}
-
-// PlayYTDL starts playing a yt-dlp page URL via a piped yt-dlp | ffmpeg chain.
-// Playback starts as soon as the first PCM samples arrive (~1-3s). Not seekable.
-func (p *Player) PlayYTDL(pageURL string, knownDuration time.Duration) error {
-	return p.playYTDL(pageURL, knownDuration, 0, false)
-}
-
-// PlayYTDLForGeneration starts a yt-dlp stream only when generation is still current.
-func (p *Player) PlayYTDLForGeneration(pageURL string, knownDuration time.Duration, generation uint64) error {
-	return p.playYTDL(pageURL, knownDuration, generation, true)
-}
-
-func (p *Player) playYTDL(pageURL string, knownDuration time.Duration, generation uint64, requireCurrent bool) error {
-	if ytretired.Is(pageURL) { // ddsonic: YouTube was retired; nothing starts
-		return ytretired.Refuse(pageURL)
-	}
-	// ddsonic: the load is cancelled when its track is no longer wanted
-	// (ytdl_load_ddsonic.go). A request without a generation supersedes the
-	// loads before it itself.
-	if !requireCurrent {
-		p.discardYTDLLoads(ytdlPlayLoad)
-	}
-	load := p.beginYTDLLoad(ytdlPlayLoad, generation, requireCurrent)
-	defer p.endYTDLLoad(load) // ends the load, and its probe, unless it was installed
-	if load.unwanted() {
-		return ytdlLoadResult(load, requireCurrent, nil)
-	}
-	// Probe duration concurrently with pipeline setup so it doesn't delay playback.
-	probeCh := make(chan time.Duration, 1)
-	if knownDuration == 0 {
-		go func() { probeCh <- probeYTDLDuration(load.ctx, pageURL) }()
-	}
-	tp, err := p.buildYTDLPipeline(load, pageURL, 0)
-	if err != nil {
-		return ytdlLoadResult(load, requireCurrent, err)
-	}
-	if knownDuration == 0 {
-		// The probe ran concurrently with buildYTDLPipeline. Try to
-		// collect the result, but don't block playback for more than 2s.
-		// A hung probeYTDLDuration (e.g. yt-dlp zombie keeping pipes
-		// open) previously blocked here forever, leaving the UI stuck
-		// at "Buffering...".
-		select {
-		case d := <-probeCh:
-			if d > 0 {
-				knownDuration = d
-			}
-		case <-time.After(2 * time.Second):
-			// Probe still running — start playback without duration.
-			// The seek bar won't show progress but audio plays immediately.
-		}
-	}
-	tp.knownDuration = knownDuration
 	if requireCurrent {
 		return p.playPipelineForGeneration(tp, generation)
 	}
@@ -298,11 +235,6 @@ func (p *Player) playPipeline(tp *trackPipeline) error {
 func (p *Player) playPipelineForGeneration(tp *trackPipeline, generation uint64) error {
 	p.lifecycleMu.Lock()
 	if generation != 0 && p.playGen.Load() != generation {
-		p.lifecycleMu.Unlock()
-		go tp.close()
-		return nil
-	}
-	if !p.claimYTDLLoad(tp) { // ddsonic: its load was discarded
 		p.lifecycleMu.Unlock()
 		go tp.close()
 		return nil
@@ -405,15 +337,9 @@ func (p *Player) Preload(path string, knownDuration time.Duration) error {
 	return p.preloadPipeline(tp)
 }
 
-// PreloadYTDL builds a yt-dlp pipe pipeline and queues it for gapless transition.
-func (p *Player) PreloadYTDL(pageURL string, knownDuration time.Duration) error {
-	return p.preloadYTDL(pageURL, knownDuration, 0, false) // ddsonic
-}
-
 // BeginPreload invalidates older preload work and returns the current token.
 func (p *Player) BeginPreload() uint64 {
 	gen := p.preloadGen.Add(1)
-	p.discardYTDLLoads(ytdlPreloadLoad) // ddsonic: the preload before this one is no longer wanted
 	return gen
 }
 
@@ -427,11 +353,6 @@ func (p *Player) PreloadForGeneration(path string, knownDuration time.Duration, 
 	return p.preloadPipelineForGeneration(tp, generation)
 }
 
-// PreloadYTDLForGeneration queues a yt-dlp stream only when generation is still current.
-func (p *Player) PreloadYTDLForGeneration(pageURL string, knownDuration time.Duration, generation uint64) error {
-	return p.preloadYTDL(pageURL, knownDuration, generation, true) // ddsonic
-}
-
 // preloadPipeline queues a ready trackPipeline for gapless transition.
 func (p *Player) preloadPipeline(tp *trackPipeline) error {
 	return p.preloadPipelineForGeneration(tp, 0)
@@ -443,12 +364,6 @@ func (p *Player) preloadPipelineForGeneration(tp *trackPipeline, generation uint
 	speaker.Lock()
 	p.mu.Lock()
 	if generation != 0 && p.preloadGen.Load() != generation {
-		p.mu.Unlock()
-		speaker.Unlock()
-		go tp.close()
-		return nil
-	}
-	if !p.claimYTDLLoad(tp) { // ddsonic: its load was discarded
 		p.mu.Unlock()
 		speaker.Unlock()
 		go tp.close()
@@ -473,7 +388,6 @@ func (p *Player) preloadPipelineForGeneration(tp *trackPipeline, generation uint
 // pipeline we're about to close.
 func (p *Player) ClearPreload() {
 	p.preloadGen.Add(1)
-	p.discardYTDLLoads(ytdlPreloadLoad) // ddsonic
 	speaker.Lock()
 	p.gapless.SetNext(nil)
 	speaker.Unlock()
@@ -508,10 +422,6 @@ func (p *Player) Stop() {
 	// so it cannot arm a next track on the stopped player.
 	p.preloadGen.Add(1)
 	p.lifecycleMu.Lock()
-	// ddsonic: a yt-dlp track still loading has no pipeline to stop yet.
-	// Discarded under lifecycleMu, a load is either installed before this
-	// and stopped below, or refused when it is ready.
-	p.stopYTDLLoads()
 	p.mu.Lock()
 	active := p.current
 	p.mu.Unlock()
@@ -562,11 +472,6 @@ func (p *Player) Seek(d time.Duration) error {
 	p.mu.Unlock()
 	if cur == nil {
 		return nil
-	}
-
-	// yt-dlp seek-by-restart: handled outside the speaker lock via SeekYTDL.
-	if cur.ytdlSeek {
-		return p.SeekYTDL(d)
 	}
 
 	if seeker, ok := cur.decoder.(preparedFFmpegSeeker); ok {
@@ -676,146 +581,12 @@ func (p *Player) commitPreparedSeek(cur *trackPipeline, seeker preparedFFmpegSee
 	return nil
 }
 
-// CancelSeekYTDL increments the seek generation, causing any in-flight
-// SeekYTDL to discard its result instead of swapping streams.
-func (p *Player) CancelSeekYTDL() {
-	p.seekGen.Add(1)
-	p.discardYTDLLoads(ytdlSeekLoad) // ddsonic
-}
-
-// SeekYTDL seeks a yt-dlp stream by restarting the pipeline at the target
-// position. Must NOT be called with the speaker lock held.
-// If a newer seek is requested (via CancelSeekYTDL) while this one is
-// building, the result is discarded.
-func (p *Player) SeekYTDL(d time.Duration) error {
-	// ddsonic: what is playing and the count of Stops are noted together,
-	// under the lock Stop holds from counting itself to clearing what is
-	// playing. A seek sees a Stop either not at all, and is then discarded
-	// by it or refused when it registers, or completely, and finds nothing
-	// to seek in. Only the noting is under the lock; yt-dlp is not.
-	p.lifecycleMu.Lock()
-	gen := p.seekGen.Load()
-	seek := p.noteYTDLSeek(gen)
-	// Snapshot current state without speaker lock.
-	p.mu.Lock()
-	cur := p.current
-	p.mu.Unlock()
-	p.lifecycleMu.Unlock()
-	if cur == nil || !cur.ytdlSeek {
-		return nil
-	}
-	ytdlSeekNoted() // ddsonic: a seam for tests
-
-	// Read position, then mute the current stream so the speaker outputs
-	// silence while the new pipeline is being built (which blocks on Peek
-	// waiting for yt-dlp data). Without this, the old audio keeps playing
-	// at the pre-seek position during the rebuild.
-	speaker.Lock()
-	// ddsonic: only if cur is still what is playing and the seek is still
-	// wanted, judged under the locks a replacement is made under. Otherwise
-	// this would mute the track that replaced cur, which nothing would
-	// unmute: the seek's load is refused and its recovery leaves a track
-	// that is not its own alone.
-	p.mu.Lock()
-	overtaken := p.current != cur || !p.ytdlSeekWanted(seek)
-	p.mu.Unlock()
-	if overtaken {
-		speaker.Unlock()
-		return nil
-	}
-	curPos := ytdlPlayedPosition(cur) // ddsonic: upstream 70e5f79e (ytdl_ddsonic.go)
-	p.gapless.Replace(nil)
-	p.speeder.reset() // ddsonic (#214)
-	p.gaplessAdvance.Store(false)
-	speaker.Unlock()
-	p.markQueuedStale() // ddsonic: a seek while paused (#83)
-
-	newPos := max(curPos+d, 0)
-	if cur.knownDuration > 0 && newPos >= cur.knownDuration {
-		newPos = cur.knownDuration - time.Second
-	}
-	startSec := int(newPos.Seconds())
-
-	// Build pipeline WITHOUT speaker lock (this is the slow part — spawns yt-dlp).
-	ytdlSeekCaptured()                // ddsonic: a seam for tests
-	load := p.beginYTDLSeekLoad(seek) // ddsonic: discarded by Stop, another track and a newer seek
-	defer p.endYTDLLoad(load)
-	tp, err := p.buildYTDLPipeline(load, cur.path, startSec)
-	if err != nil {
-		p.restoreYTDLSeekSource(cur, gen)
-		return seekYTDLFailed(load, err) // ddsonic: a discarded seek is not a failure
-	}
-	tp.knownDuration = cur.knownDuration
-	tp.ytdlSeek = true
-
-	if !p.commitYTDLSeek(cur, tp, gen) {
-		// The seek was cancelled or another track started while the new pipeline
-		// was being built.
-		go closePipelines(tp)
-	}
-	return nil
-}
-
-// commitYTDLSeek swaps in a rebuilt seek pipeline only when it still belongs
-// to the active track. It must validate under the same locks used for the swap
-// because playback can change while yt-dlp is starting.
-func (p *Player) commitYTDLSeek(cur, replacement *trackPipeline, gen int64) bool {
-	speaker.Lock()
-	p.mu.Lock()
-	if p.seekGen.Load() != gen || p.current != cur || !p.claimYTDLLoad(replacement) { // ddsonic: or its load was discarded
-		p.mu.Unlock()
-		speaker.Unlock()
-		return false
-	}
-	p.gapless.Replace(replacement.stream)
-	p.speeder.reset() // ddsonic (#214)
-	p.gapless.SetNext(nil)
-	p.gaplessAdvance.Store(false)
-	old := p.current
-	oldNext := p.nextPipeline
-	p.current = replacement
-	p.nextPipeline = nil
-	p.mu.Unlock()
-	speaker.Unlock()
-	// Clean up old pipelines async to avoid blocking on process wait.
-	go closePipelines(old, oldNext)
-	return true
-}
-
-// restoreYTDLSeekSource puts the original stream back after a replacement
-// pipeline fails to start. The generation and current-pipeline checks prevent
-// an obsolete seek from overwriting a newer seek or track change.
-func (p *Player) restoreYTDLSeekSource(cur *trackPipeline, gen int64) {
-	if cur == nil || p.seekGen.Load() != gen {
-		return
-	}
-	speaker.Lock()
-	p.mu.Lock()
-	stillCurrent := p.current == cur && p.seekGen.Load() == gen
-	if stillCurrent {
-		p.gapless.Replace(cur.stream)
-		p.speeder.reset() // ddsonic (#214)
-		p.gaplessAdvance.Store(false)
-	}
-	p.mu.Unlock()
-	speaker.Unlock()
-}
-
-// IsYTDLSeek reports whether the current track uses yt-dlp seek-by-restart.
-func (p *Player) IsYTDLSeek() bool {
-	p.mu.Lock()
-	cur := p.current
-	p.mu.Unlock()
-	return cur != nil && cur.ytdlSeek
-}
-
 // IsStreamSeek reports whether seeking requires a slow HTTP reconnect.
 func (p *Player) IsStreamSeek() bool {
 	return false
 }
 
 // Position returns the current playback position.
-// streamOffset is added for yt-dlp streams restarted at a time offset.
 func (p *Player) Position() time.Duration {
 	speaker.Lock()
 	defer speaker.Unlock()
@@ -826,9 +597,9 @@ func (p *Player) Position() time.Duration {
 		return 0
 	}
 	if cur.livePrefetch != nil {
-		return cur.livePrefetch.Position() + cur.streamOffset
+		return cur.livePrefetch.Position()
 	}
-	return cur.format.SampleRate.D(cur.decoder.Position()) + cur.streamOffset
+	return cur.format.SampleRate.D(cur.decoder.Position())
 }
 
 // Duration returns the total duration of the current track.
@@ -872,9 +643,9 @@ func (p *Player) PositionAndDuration() (time.Duration, time.Duration) {
 		if dur <= 0 {
 			dur = cur.decodedDuration
 		}
-		return cur.livePrefetch.Position() + cur.streamOffset, dur
+		return cur.livePrefetch.Position(), dur
 	}
-	pos := cur.format.SampleRate.D(cur.decoder.Position()) + cur.streamOffset
+	pos := cur.format.SampleRate.D(cur.decoder.Position())
 	var dur time.Duration
 	if n := cur.decoder.Len(); n > 0 {
 		dur = cur.format.SampleRate.D(n)
@@ -1068,8 +839,7 @@ func (p *Player) pollStreamMetadata(ctx context.Context, fetch func(context.Cont
 }
 
 // Seekable reports whether the current track supports seeking.
-// Returns true for local files, buffered FFmpeg tracks, and yt-dlp streams
-// with a known duration.
+// Returns true for local files and buffered FFmpeg tracks.
 func (p *Player) Seekable() bool {
 	p.mu.Lock()
 	cur := p.current
@@ -1077,7 +847,7 @@ func (p *Player) Seekable() bool {
 	if cur == nil {
 		return false
 	}
-	return cur.seekable || (cur.ytdlSeek && cur.knownDuration > 0)
+	return cur.seekable
 }
 
 // StreamErr returns the current streamer error, if any (e.g., connection drops).

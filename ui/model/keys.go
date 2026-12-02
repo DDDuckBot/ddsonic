@@ -15,6 +15,7 @@ import (
 	"github.com/bjarneo/cliamp/favorites"
 	"github.com/bjarneo/cliamp/history"
 	"github.com/bjarneo/cliamp/internal/fileutil"
+	"github.com/bjarneo/cliamp/internal/pageretired"
 	"github.com/bjarneo/cliamp/internal/ytretired"
 	"github.com/bjarneo/cliamp/playlist"
 	"github.com/bjarneo/cliamp/provider"
@@ -26,10 +27,8 @@ func (m *Model) quit() tea.Cmd {
 	// Only save resume for seekable tracks:
 	// - local files (not stream)
 	// - HTTP streams with known duration (podcast MP3s, seek-by-reconnect)
-	// - finite Mixcloud shows (yt-dlp tracks with a counted PCM position)
-	// Other yt-dlp sites and real-time live streams remain excluded.
+	// Real-time live streams remain excluded.
 	if track, _ := m.currentPlaybackTrack(); track.Path != "" &&
-		(!playlist.IsYTDL(track.Path) || playlist.IsMixcloudURL(track.Path)) &&
 		!track.IsLive() &&
 		m.player.IsPlaying() && !m.buffering && !m.player.GaplessAdvanced() {
 		if secs := int(m.player.Position().Seconds()); secs > 0 {
@@ -1088,9 +1087,8 @@ func (m *Model) handleFullVisualizerKey(msg tea.KeyPressMsg) tea.Cmd {
 	return nil
 }
 
-// saveTrack saves the current track in the configured downloads directory.
-// For yt-dlp tracks (piped streams), triggers an async download via yt-dlp.
-// For local temp files, copies synchronously.
+// saveTrack copies the current track, a downloaded temporary file, into the
+// configured downloads directory.
 func (m *Model) saveTrack() tea.Cmd {
 	track, idx := m.currentPlaybackTrack()
 	if idx < 0 {
@@ -1098,9 +1096,14 @@ func (m *Model) saveTrack() tea.Cmd {
 		return nil
 	}
 
-	// ddsonic: YouTube's Save was retired with it; nothing is downloaded.
+	// ddsonic: YouTube's Save was retired with it, and the other pages' with
+	// yt-dlp; nothing is downloaded.
 	if ytretired.Is(track.Path) {
 		m.status.Errorf(statusTTLShort, "Save failed: %s", ytretired.ErrRetired)
+		return nil
+	}
+	if pageretired.Is(track.Path) {
+		m.status.Errorf(statusTTLShort, "Save failed: %s", pageretired.ErrRetired)
 		return nil
 	}
 
@@ -1115,14 +1118,7 @@ func (m *Model) saveTrack() tea.Cmd {
 		return nil
 	}
 
-	// yt-dlp tracks: download asynchronously into the selected directory.
-	if playlist.IsYTDL(track.Path) {
-		m.status.Clear()
-		m.save.startDownload()
-		return saveYTDLCmd(track.Path, saveDir)
-	}
-
-	// Only save local temp files (yt-dlp downloads), not streams or user's own files.
+	// Only save local temp files (downloaded tracks), not streams or user's own files.
 	if track.Stream || !strings.HasPrefix(track.Path, os.TempDir()) {
 		m.status.Warning("Only downloaded tracks can be saved", statusTTLShort)
 		return nil

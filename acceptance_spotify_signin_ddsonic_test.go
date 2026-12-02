@@ -63,7 +63,6 @@ func (idleEngine) Drained() bool                                       { return 
 func (idleEngine) HasPreload() bool                                    { return false }
 func (idleEngine) Seekable() bool                                      { return false }
 func (idleEngine) IsStreamSeek() bool                                  { return false }
-func (idleEngine) IsYTDLSeek() bool                                    { return false }
 func (idleEngine) GaplessAdvanced() bool                               { return false }
 func (idleEngine) LastPlayedDuration() time.Duration                   { return 0 }
 func (idleEngine) Position() time.Duration                             { return 0 }

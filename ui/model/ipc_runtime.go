@@ -134,7 +134,7 @@ func (m *Model) handleV2Request(msg V2RequestMsg) tea.Cmd {
 		return cmd
 	case "pause":
 		if m.player.IsPlaying() && !m.player.IsPaused() {
-			m.togglePlayerPause()
+			m.player.TogglePause()
 			m.notifyAll()
 		}
 		m.completeV2Job(msg.Jobs, msg.JobID, ipc.Response{OK: true})

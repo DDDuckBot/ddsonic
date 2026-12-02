@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/bjarneo/cliamp/internal/appdir"
+	"github.com/bjarneo/cliamp/internal/pageretired"
 	"github.com/bjarneo/cliamp/internal/ytretired"
 )
 
@@ -62,6 +63,9 @@ func Command(ctx context.Context, args ...string) (cmd *exec.Cmd, release func()
 	for _, a := range args {
 		if ytretired.Is(a) {
 			return nil, nil, ytretired.Refuse(a)
+		}
+		if pageretired.Is(a) {
+			return nil, nil, pageretired.Refuse(a)
 		}
 	}
 	dir, err := os.MkdirTemp("", appdir.Name+"-yt-dlp-")

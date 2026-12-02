@@ -9,9 +9,9 @@ import (
 
 	"github.com/bjarneo/cliamp/internal/appdir"
 	"github.com/bjarneo/cliamp/internal/fileutil"
+	"github.com/bjarneo/cliamp/internal/pageretired"
 	"github.com/bjarneo/cliamp/internal/ytretired"
 	"github.com/bjarneo/cliamp/playlist"
-	"github.com/bjarneo/cliamp/resolve"
 )
 
 // Save downloads or copies track into ~/Music/cliamp and returns its path.
@@ -43,11 +43,11 @@ func SaveTo(track playlist.Track, directory string) (string, error) {
 	if ytretired.Is(track.Path) { // ddsonic: YouTube's Save was retired with it
 		return "", ytretired.Refuse(track.Path)
 	}
+	if pageretired.Is(track.Path) { // ddsonic: and the other pages' Save with yt-dlp
+		return "", pageretired.Refuse(track.Path)
+	}
 	if err := os.MkdirAll(saveDir, 0o755); err != nil {
 		return "", err
-	}
-	if playlist.IsYTDL(track.Path) {
-		return resolve.DownloadYTDL(track.Path, saveDir)
 	}
 	if track.Stream || !insideTempDir(track.Path) {
 		return "", fmt.Errorf("only downloaded tracks can be saved")

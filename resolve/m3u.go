@@ -24,7 +24,7 @@ type m3uEntry struct {
 // Handles UTF-8 BOM, \r\n line endings, missing #EXTM3U header, and bare
 // entries without EXTINF lines.
 // scannerInitBufSize and scannerMaxLineSize configure bufio.Scanners
-// for parsing M3U playlists and yt-dlp JSON output.
+// for parsing M3U playlists.
 const (
 	scannerInitBufSize = 64 * 1024   // initial scanner buffer
 	scannerMaxLineSize = 1024 * 1024 // max line length — handles large EXTINF/JSON metadata

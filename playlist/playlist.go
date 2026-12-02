@@ -85,19 +85,13 @@ func TotalDurationSecs(tracks []Track) int {
 }
 
 // IsURL reports whether path is an HTTP or HTTPS URL, or a yt-dlp search protocol string.
-// ddsonic: a YouTube search (ytsearch:) still counts, though it is refused
-// (internal/ytretired), so that a playlist entry holding one stays as written
-// and is never taken for a file.
+// ddsonic: yt-dlp's YouTube (ytsearch:) and SoundCloud (scsearch:) searches
+// still count, though they are refused (internal/ytretired,
+// internal/pageretired), so that a playlist entry holding one stays as
+// written and is never taken for a file.
 func IsURL(path string) bool {
 	return strings.HasPrefix(path, "http://") || strings.HasPrefix(path, "https://") ||
-		IsYTSearch(path) || matchSearchPrefix(path, "ytsearch")
-}
-
-// IsYTSearch reports whether path is a yt-dlp search expression ddsonic
-// runs: SoundCloud's (scsearch:, scsearchN:). YouTube's (ytsearch:) was
-// retired with YouTube (internal/ytretired).
-func IsYTSearch(path string) bool {
-	return matchSearchPrefix(path, "scsearch")
+		matchSearchPrefix(path, "scsearch") || matchSearchPrefix(path, "ytsearch")
 }
 
 func matchSearchPrefix(path, name string) bool {
@@ -151,58 +145,6 @@ func IsPLS(path string) bool {
 // IsLocalPLS reports whether the path is a local (non-URL) PLS file.
 func IsLocalPLS(path string) bool {
 	return !IsURL(path) && IsPLS(path)
-}
-
-// IsMixcloudURL reports whether path is a Mixcloud website URL.
-func IsMixcloudURL(path string) bool {
-	if !IsURL(path) {
-		return false
-	}
-	u, err := url.Parse(path)
-	if err != nil {
-		return false
-	}
-	host := strings.ToLower(u.Hostname())
-	host = strings.TrimPrefix(host, "www.")
-	host = strings.TrimPrefix(host, "m.")
-	return host == "mixcloud.com"
-}
-
-// IsYTDL reports whether the URL points to a site ddsonic plays through
-// yt-dlp (SoundCloud, Bandcamp, Bilibili, scsearch:, etc.). YouTube is not
-// one: ddsonic retired it, and refuses its URLs (internal/ytretired).
-func IsYTDL(path string) bool {
-	if !IsURL(path) {
-		return false
-	}
-	if IsYTSearch(path) {
-		return true
-	}
-	u, err := url.Parse(path)
-	if err != nil {
-		return false
-	}
-	host := strings.ToLower(u.Hostname())
-	host = strings.TrimPrefix(host, "www.")
-	host = strings.TrimPrefix(host, "m.")
-	switch host {
-	case "soundcloud.com",
-		"mixcloud.com",
-		"bandcamp.com",
-		"music.163.com",
-		"bilibili.com",
-		"b23.tv":
-		return true
-	}
-	// Bilibili subdomains (e.g. space.bilibili.com)
-	if strings.HasSuffix(host, ".bilibili.com") {
-		return true
-	}
-	// Bandcamp artist subdomains (e.g. artist.bandcamp.com)
-	if strings.HasSuffix(host, ".bandcamp.com") {
-		return true
-	}
-	return false
 }
 
 // IsXiaoyuzhouEpisode reports whether the URL points to a Xiaoyuzhou episode page.

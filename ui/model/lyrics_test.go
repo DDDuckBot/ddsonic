@@ -22,26 +22,6 @@ func TestLyricsSyncable(t *testing.T) {
 			want:  true,
 		},
 		{
-			name:  "yt-dlp finite track (artist page)",
-			track: playlist.Track{Title: "Song", Path: "https://soundcloud.com/artist/abc", Stream: true, DurationSecs: 240},
-			want:  true,
-		},
-		{
-			name:  "yt-dlp finite track (user page)",
-			track: playlist.Track{Title: "Song", Path: "https://soundcloud.com/user/abc", Stream: true, DurationSecs: 240},
-			want:  true,
-		},
-		{
-			name:  "yt-dlp track (soundcloud) finite",
-			track: playlist.Track{Title: "SC", Path: "https://soundcloud.com/x/y", Stream: true, DurationSecs: 120},
-			want:  true,
-		},
-		{
-			name:  "yt-dlp live (no duration)",
-			track: playlist.Track{Title: "Live", Path: "https://soundcloud.com/artist/live", Stream: true, DurationSecs: 0},
-			want:  false,
-		},
-		{
 			name:  "icy radio stream without provider metadata",
 			track: playlist.Track{Title: "Radio", Path: "https://radio.example/stream", Stream: true},
 			want:  false,
@@ -58,7 +38,7 @@ func TestLyricsSyncable(t *testing.T) {
 		},
 		{
 			name:  "explicit live status overrides duration",
-			track: playlist.Track{Path: "https://soundcloud.com/user/live", Stream: true, Realtime: true, DurationSecs: 240},
+			track: playlist.Track{Path: "https://radio.example/show", Stream: true, Realtime: true, DurationSecs: 240},
 			want:  false,
 		},
 		{

@@ -17,11 +17,6 @@ import (
 // and any resulting early skip is imperceptible (≤3 s from the true end).
 const streamPreloadLeadTime = 3 * time.Second
 
-// ytdlPreloadLeadTime is the lead time used for yt-dlp (SoundCloud, Bandcamp, …)
-// URLs. These need longer because spinning up the yt-dlp | ffmpeg pipe chain
-// takes 3-10 seconds, so we start preloading much earlier.
-const ytdlPreloadLeadTime = 15 * time.Second
-
 // rearmPreload discards any armed gapless pipeline and re-arms from the
 // current playlist state. Call after any change that alters which track
 // plays next.
@@ -47,20 +42,6 @@ func (m *Model) preloadNext() tea.Cmd {
 	next, ok := m.preloadTarget()
 	if !ok || next.Path == m.preloadFailed {
 		return nil
-	}
-	isYTDL := playlist.IsYTDL(next.Path)
-	// Preload yt-dlp tracks with the same lead-time deferral as HTTP streams.
-	if isYTDL {
-		dur := m.player.Duration()
-		if dur > 0 {
-			remaining := dur - m.player.Position()
-			if remaining > ytdlPreloadLeadTime {
-				return nil
-			}
-		}
-		nextDur := time.Duration(next.DurationSecs) * time.Second
-		m.preloading, m.preloadFor = true, next.Path
-		return preloadYTDLStreamCmd(m.player, next.Path, nextDur, nextRequest(&m.requests.preload), m.player.BeginPreload())
 	}
 	if next.Stream {
 		// For streams, only arm gapless if we're within the lead-time window.
@@ -88,8 +69,8 @@ func (m *Model) preloadNext() tea.Cmd {
 }
 
 // preloadTarget returns the track the gapless pipeline should hold next. It is
-// false when nothing should be armed: a live stream is playing, the queue ends
-// here, or the next yt-dlp track is the one already playing.
+// false when nothing should be armed: a live stream is playing or the queue
+// ends here.
 func (m *Model) preloadTarget() (playlist.Track, bool) {
 	// Live streams do not have a track boundary. Preloading another station
 	// would turn a transient EOF into a gapless switch instead of reconnecting
@@ -107,7 +88,7 @@ func (m *Model) preloadTarget() (playlist.Track, bool) {
 	} else {
 		next, ok = m.playlist.PeekNext()
 	}
-	if !ok || (playlist.IsYTDL(next.Path) && currentIdx >= 0 && next.Path == current.Path) {
+	if !ok {
 		return playlist.Track{}, false
 	}
 	return next, true

@@ -81,11 +81,7 @@ func (m Model) metadataFields() []metadataField {
 		add("Type", "Generated noise")
 		add("About", c.Description())
 	} else if track.IsLive() {
-		if playlist.IsYTDL(track.Path) {
-			add("Type", "Live stream")
-		} else {
-			add("Type", "Live radio")
-		}
+		add("Type", "Live radio")
 		if playing, _ := m.currentPlaybackTrack(); m.player != nil && m.player.IsPlaying() && track.Path != "" && track.Path == playing.Path {
 			add("Playing", m.streamTitle)
 		}

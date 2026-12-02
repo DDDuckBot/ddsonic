@@ -55,7 +55,7 @@ p:on("playback.stop", function() p:publish("stopped", {}) end)`
 		t.Fatal("spy plugin did not register a playback.stop hook")
 	}
 
-	last := playlist.Track{Path: "https://soundcloud.com/user/abc", Title: "Last"}
+	last := playlist.Track{Path: "https://stream.example.com/last.mp3", Title: "Last", Stream: true}
 	newModel := func() Model {
 		pl := playlist.New()
 		pl.Add(playlist.Track{Path: "/music/first.flac"}, last)

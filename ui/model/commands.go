@@ -108,19 +108,6 @@ type streamPreloadedMsg struct {
 
 type attachNotifierMsg struct{ notifier playback.Notifier }
 
-// ytdlResolvedMsg carries a lazily resolved yt-dlp track (direct audio URL).
-type ytdlResolvedMsg struct {
-	index int
-	track playlist.Track
-	err   error
-}
-
-// ytdlSavedMsg signals that an async yt-dlp download-to-disk completed.
-type ytdlSavedMsg struct {
-	path string
-	err  error
-}
-
 // — Navidrome browser message types —
 
 // navArtistsLoadedMsg carries the full artist list from a provider browser.
@@ -286,26 +273,6 @@ func preloadLocalCmd(p player.Engine, path string, knownDuration time.Duration, 
 	return func() tea.Msg {
 		err := p.PreloadForGeneration(path, knownDuration, preloadGen)
 		return streamPreloadedMsg{path: path, gen: gen, err: err}
-	}
-}
-
-func playYTDLStreamCmd(p player.Engine, pageURL string, knownDuration time.Duration, gen uint64) tea.Cmd {
-	return func() tea.Msg {
-		return streamPlayedMsg{path: pageURL, gen: gen, err: p.PlayYTDLForGeneration(pageURL, knownDuration, gen)}
-	}
-}
-
-func preloadYTDLStreamCmd(p player.Engine, pageURL string, knownDuration time.Duration, gen, preloadGen uint64) tea.Cmd {
-	return func() tea.Msg {
-		err := p.PreloadYTDLForGeneration(pageURL, knownDuration, preloadGen)
-		return streamPreloadedMsg{path: pageURL, gen: gen, err: err}
-	}
-}
-
-func saveYTDLCmd(pageURL string, saveDir string) tea.Cmd {
-	return func() tea.Msg {
-		path, err := resolve.DownloadYTDL(pageURL, saveDir)
-		return ytdlSavedMsg{path: path, err: err}
 	}
 }
 

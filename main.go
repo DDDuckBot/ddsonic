@@ -552,13 +552,12 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 	}
 
 	if resumeState.Path != "" && resumeState.PositionSec > 0 {
-		// Jellyfin resumes the restored context above. Mixcloud is also commonly
-		// opened from its provider browser rather than a positional URL; preserve
-		// cliamp's existing positional-file behavior for other providers.
+		// Jellyfin resumes the restored context above; preserve cliamp's
+		// existing positional-file behavior for other providers.
 		switch {
 		case restoredResumePath != "":
 			m.SetResume(restoredResumePath, resumeState.PositionSec)
-		case playlist.IsMixcloudURL(resumeState.Path) || (!defaultRadio && len(positional) > 0):
+		case !defaultRadio && len(positional) > 0:
 			m.SetResume(resumeState.Path, resumeState.PositionSec)
 		}
 	}

@@ -442,9 +442,6 @@ func (m Model) renderTransient() string {
 	if m.err != nil {
 		return ui.FitRect(errorStyle.Render(library.CleanText(fmt.Sprintf("ERR: %s", m.err))), m.layout.panelWidth, 1) // ddsonic: errors quote untrusted text
 	}
-	if text := m.save.activityText(); text != "" {
-		return ui.FitRect(feedbackActivityStyle.Render(text), m.layout.panelWidth, 1)
-	}
 	if m.status.text != "" {
 		text := library.CleanText(m.status.text) // ddsonic: messages quote track titles
 		style := feedbackSuccessStyle

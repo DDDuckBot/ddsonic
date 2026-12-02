@@ -9,6 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/bjarneo/cliamp/history"
+	"github.com/bjarneo/cliamp/internal/pageretired"
 	"github.com/bjarneo/cliamp/internal/playback"
 	"github.com/bjarneo/cliamp/internal/ytretired"
 	"github.com/bjarneo/cliamp/ipc"
@@ -113,12 +114,6 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.seek.pending {
 			// Commit the newer target even when this seek failed: the failure
 			// belongs to a position the user has already moved on from.
-			if msg.resume {
-				// The chained seek carries no resume marker, so spend it here
-				// or a later restart seeks back to the resume position.
-				m.resume.path = ""
-				m.resume.secs = 0
-			}
 			// A newer target arrived while this seek was running; land on it
 			// rather than reporting this now-stale position as final.
 			cmd := m.commitPendingSeek()
@@ -132,43 +127,15 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// Grace period: suppress reconnect for a few ticks after seek completes.
 		m.seek.grace = 10
 		m.seek.graceFor = 0
-		if msg.resume {
-			// A failed resume must not be retried every time the track is opened
-			// during this session. The original pipeline remains playable.
-			m.resume.path = ""
-			m.resume.secs = 0
-		}
 		if msg.err != nil {
-			if msg.resume {
-				m.status.Warningf(statusTTLLong, "Couldn't resume this show; playing from the previous position: %s", msg.err)
-			} else {
-				m.status.Warningf(statusTTLMedium, "Seek failed; playback continues from the previous position: %s", msg.err)
-			}
+			m.status.Warningf(statusTTLMedium, "Seek failed; playback continues from the previous position: %s", msg.err)
 			m.notifyAll()
 			cmd := m.preloadNext()
 			return m, cmd
 		}
-		if msg.resume {
-			m.status.Showf(statusTTLDefault, "Resumed at %s", formatJumpClock(msg.target))
-		}
 		m.finishSeek()
 		cmd := m.preloadNext()
 		return m, cmd
-
-	case ytdlUnpauseReconnectMsg:
-		m.seek.active = false
-		m.seek.timer = 0
-		m.seek.timerFor = 0
-		m.seek.grace = 10
-		m.seek.graceFor = 0
-		if msg.err != nil {
-			m.err = msg.err
-		} else {
-			m.err = nil
-			m.pausedAt = time.Time{}
-		}
-		m.notifyAll()
-		return m, nil
 
 	case tickMsg:
 		now := time.Time(msg)
@@ -197,7 +164,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.tickVisualizer(now)
 		m.tickProgressReport(now)
-		// Process debounced yt-dlp seek.
+		// Process a debounced seek.
 		var seekCmd tea.Cmd
 		if cmd := m.tickSeek(dt); cmd != nil {
 			seekCmd = cmd
@@ -223,11 +190,11 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// Decrement seek grace period.
 		advanceTickUnits(&m.seek.grace, &m.seek.graceFor, dt, ui.TickFast)
 		// Surface stream errors (e.g., connection drops) and auto-reconnect streams.
-		// Suppress during yt-dlp seek and grace period — killing the old pipeline
+		// Suppress during a seek and its grace period — killing the old pipeline
 		// triggers a transient error that can persist for a few ticks.
 		if err := m.player.StreamErr(); err != nil && !m.seek.active && m.seek.grace == 0 {
 			track, idx := m.currentPlaybackTrack()
-			isStream := idx >= 0 && (track.Stream || playlist.IsYTDL(track.Path))
+			isStream := idx >= 0 && track.Stream
 			if isStream && m.reconnect.attempts < 5 {
 				m.scheduleReconnect(now)
 			} else {
@@ -285,13 +252,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			track, idx := m.currentPlaybackTrack()
 			m.player.Stop()
 			if idx >= 0 {
-				// playTrack resets reconnect state for every new start, so carry
-				// the live-drain marker and its attempt count across this restart.
-				ytdlLiveDrain, attempts := m.reconnect.ytdlLiveDrain, m.reconnect.attempts
 				playCmd := m.playTrack(track)
-				if ytdlLiveDrain {
-					m.reconnect.ytdlLiveDrain, m.reconnect.attempts = true, attempts
-				}
 				// Preserve any seek/lyric commands already queued this tick
 				// rather than dropping them on the early return.
 				batch := []tea.Cmd{playCmd, tickCmdAt(ui.TickFast)}
@@ -366,15 +327,14 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.tickResumeSave(now)
 		// Check if gapless drained (end of playlist, no preloaded next).
-		// Skip if already buffering a yt-dlp download to avoid advancing
-		// the playlist on every tick while waiting for the resolve.
+		// Skip while a stream is still buffering, to avoid advancing the
+		// playlist on every tick while it connects.
 		if !gaplessAdvanced && m.player.IsPlaying() && !m.player.IsPaused() && m.player.Drained() && !m.buffering && m.reconnect.at.IsZero() {
 			finishedTrack, idx := m.currentPlaybackTrack()
 			if idx >= 0 && m.currentPlaybackIsLive(finishedTrack) {
 				// A live stream has no natural end. A clean decoder EOF is a
 				// disconnect, so retry this station instead of advancing.
 				m.scheduleReconnect(now)
-				m.reconnect.ytdlLiveDrain = playlist.IsYTDL(finishedTrack.Path)
 			} else {
 				// Track drained to end — always ≥ 50%. The player is still on
 				// the finished track here, so its live duration is authoritative
@@ -389,7 +349,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 				// Stop the player before dispatching the async nextTrack command.
 				// This clears the gapless streamer so the finished track cannot
-				// replay while waiting for a yt-dlp pipe chain to spin up.
+				// replay while waiting for the next stream to connect.
 				m.player.Stop()
 				cmds = append(cmds, m.nextTrack())
 			}
@@ -762,24 +722,6 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.buffering = false
-		ytdlLiveDrain := m.reconnect.ytdlLiveDrain
-		m.reconnect.ytdlLiveDrain = false
-		if msg.err != nil && ytdlLiveDrain {
-			// The drained live stream did not restart. The cause may be a
-			// network outage or the end of the broadcast, so retry with
-			// backoff before giving up on it and advancing.
-			m.player.Stop()
-			if m.reconnect.attempts < ytdlLiveDrainRestarts {
-				m.scheduleReconnect(time.Now())
-				m.reconnect.ytdlLiveDrain = true
-				m.notifyAll()
-				return m, nil
-			}
-			m.reconnect.attempts = 0
-			cmd := m.nextTrack()
-			m.notifyAll()
-			return m, cmd
-		}
 		var resumeCmd tea.Cmd
 		if errors.Is(msg.err, playlist.ErrNeedsAuth) {
 			// ddsonic: upstream 095a56ec. The provider session went stale, for
@@ -801,6 +743,8 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if track, idx := m.currentPlaybackTrack(); idx >= 0 {
 				if errors.Is(msg.err, ytretired.ErrRetired) { // ddsonic: said as it is
 					m.status.Errorf(statusTTLLong, "Couldn't play %s: %v.", track.DisplayName(), ytretired.ErrRetired)
+				} else if errors.Is(msg.err, pageretired.ErrRetired) {
+					m.status.Errorf(statusTTLLong, "Couldn't play %s: %v.", track.DisplayName(), pageretired.ErrRetired)
 				} else {
 					m.status.Errorf(statusTTLLong, "Couldn't play %s — track is gated, restricted, or unavailable.", track.DisplayName())
 				}
@@ -827,28 +771,6 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.preloadFailed = msg.path
 		}
 		return m, nil
-
-	case ytdlSavedMsg:
-		m.save.finishDownload()
-		if msg.err != nil {
-			m.status.Errorf(statusTTLMedium, "Download failed: %s", msg.err)
-		} else {
-			m.status.Showf(statusTTLMedium, "Saved to %s", msg.path)
-		}
-		return m, nil
-
-	case ytdlResolvedMsg:
-		m.buffering = false
-		if msg.err != nil {
-			m.err = msg.err
-			return m, nil
-		}
-		// Update the track with the downloaded local file and metadata.
-		m.playlist.SetTrack(msg.index, msg.track)
-		// Play the local file (seekable).
-		cmd := m.playTrack(msg.track)
-		m.notifyAll()
-		return m, cmd
 
 	case error:
 		if errors.Is(msg, playlist.ErrNeedsAuth) {
@@ -1051,7 +973,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case playback.PauseMsg:
 		if m.player.IsPlaying() && !m.player.IsPaused() {
-			m.togglePlayerPause()
+			m.player.TogglePause()
 			m.notifyAll()
 		}
 		return m, nil

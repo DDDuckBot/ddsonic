@@ -34,10 +34,6 @@ func (f *daemonPlaybackFake) Play(path string, _ time.Duration) error {
 	return nil
 }
 
-func (f *daemonPlaybackFake) PlayYTDL(path string, d time.Duration) error {
-	return f.Play(path, d)
-}
-
 func (f *daemonPlaybackFake) Stop() {
 	f.stopCalls++
 	f.playing = false
@@ -124,50 +120,14 @@ func TestDaemonDrainedLiveStationDoesNotAdvance(t *testing.T) {
 	}
 }
 
-// A yt-dlp live flag is set at listing time. While the stream is live the
-// player has no duration and a drain restarts it; once the URL serves the
-// finished recording the player reports a duration and the drain advances.
-func TestDaemonDrainedYTDLLiveFlagFollowsPlayerDuration(t *testing.T) {
-	tests := []struct {
-		name      string
-		duration  time.Duration
-		wantIndex int
-	}{
-		{name: "still live restarts in place", wantIndex: 0},
-		{name: "ended recording advances", duration: 90 * time.Minute, wantIndex: 1},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			fake := &daemonPlaybackFake{playing: true, drained: true, duration: tt.duration}
-			pl := playlist.New()
-			pl.Add(
-				playlist.Track{Path: "https://soundcloud.com/artist/live1", Stream: true, Realtime: true},
-				playlist.Track{Path: "https://soundcloud.com/artist/next1", Stream: true, DurationSecs: 100},
-			)
-			pl.SetIndex(0)
-			d := &daemon{player: fake, playlist: pl}
-
-			d.tick()
-
-			if got := pl.Index(); got != tt.wantIndex {
-				t.Fatalf("playlist index = %d, want %d", got, tt.wantIndex)
-			}
-		})
-	}
-}
-
-// cliamp.track.is_live() and the daemon share this rule, so a plugin sees a
-// finished recording with a stale yt-dlp live flag as the finite track it is.
+// cliamp.track.is_live() and the daemon share this rule.
 func TestPlaysLive(t *testing.T) {
-	ytdl := "https://soundcloud.com/artist/live1"
 	tests := []struct {
 		name  string
 		track playlist.Track
 		fake  daemonPlaybackFake
 		want  bool
 	}{
-		{"yt-dlp live stream", playlist.Track{Path: ytdl, Stream: true, Realtime: true}, daemonPlaybackFake{}, true},
-		{"yt-dlp recording with a stale live flag", playlist.Track{Path: ytdl, Stream: true, Realtime: true}, daemonPlaybackFake{duration: 90 * time.Minute}, false},
 		{"radio station", playlist.Track{Path: "https://example.com/radio", Stream: true, Realtime: true}, daemonPlaybackFake{duration: time.Minute}, true},
 		{"stream the player detected as live", playlist.Track{Path: "https://example.com/stream", Stream: true}, daemonPlaybackFake{runtimeLive: true}, true},
 		{"ordinary track", playlist.Track{Path: "/music/song.flac"}, daemonPlaybackFake{duration: 3 * time.Minute}, false},
