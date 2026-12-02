@@ -41,9 +41,6 @@ func hideProviders(cfg *config.Config) (retiredStart bool) {
 	cfg.Audiobookshelf = config.AudiobookshelfConfig{}
 	cfg.Qobuz = config.QobuzConfig{}
 	cfg.Tidal = config.TidalConfig{}
-	cfg.SoundCloud = config.SoundCloudConfig{}
-	cfg.Mixcloud = config.MixcloudConfig{}
-	cfg.NetEase = config.NetEaseConfig{}
 	cfg.Yandex = config.YandexConfig{}
 	if !slices.Contains(startProviders, cfg.Provider) {
 		retiredStart = retiredProvider(cfg.Provider)

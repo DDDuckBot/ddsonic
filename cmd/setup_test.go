@@ -224,32 +224,6 @@ func TestPasteIntoActiveField(t *testing.T) {
 	}
 }
 
-func TestNetEaseSetupBody(t *testing.T) {
-	spec := providerSpec{}
-	for _, p := range providers() {
-		if p.section == "netease" {
-			spec = p
-			break
-		}
-	}
-	if spec.section == "" {
-		t.Fatal("netease spec missing")
-	}
-	body := spec.body(map[string]string{
-		keyNetEaseBrowser: "chrome",
-		"user_id":         "42",
-	})
-	for _, want := range []string{
-		"enabled      = true",
-		`cookies_from = "chrome"`,
-		`user_id      = "42"`,
-	} {
-		if !strings.Contains(body, want) {
-			t.Fatalf("body missing %q: %q", want, body)
-		}
-	}
-}
-
 // TestSaveAnywayClearsStaleValidationError covers a regression where
 // choosing "Save anyway" after a failed validation probe saved the config
 // correctly but left the stale connection error in place, so the result
@@ -433,106 +407,6 @@ func TestPlexSetupBody(t *testing.T) {
 	noFilter := spec.body(map[string]string{"url": "http://x", "token": "tok"})
 	if strings.Contains(noFilter, "libraries") {
 		t.Fatalf("blank libraries field must not write a libraries key: %q", noFilter)
-	}
-}
-
-func TestMixcloudSetupBody(t *testing.T) {
-	var spec providerSpec
-	for _, p := range providers() {
-		if p.section == "mixcloud" {
-			spec = p
-			break
-		}
-	}
-	if spec.section == "" {
-		t.Fatal("mixcloud spec missing")
-	}
-	values := map[string]string{
-		keyMixcloudBrowser: "firefox",
-		"username":         "alice",
-		"access_token":     "token",
-		"styles":           "ambient, deep-house",
-		"max_items":        " 75 ",
-		"stream_creators":  "15",
-	}
-	if err := spec.extraValidate(values); err != nil {
-		t.Fatalf("extraValidate: %v", err)
-	}
-	body := spec.body(values)
-	for _, want := range []string{
-		"enabled = true", `username = "alice"`, `access_token = "token"`,
-		`cookies_from = "firefox"`, `styles = ["ambient", "deep-house"]`,
-		"max_items = 75", "stream_creators = 15",
-	} {
-		if !strings.Contains(body, want) {
-			t.Fatalf("body missing %q: %q", want, body)
-		}
-	}
-	publicOnly := spec.body(map[string]string{
-		keyMixcloudBrowser: "none",
-		"max_items":        "100",
-		"stream_creators":  "20",
-	})
-	if strings.Contains(publicOnly, "cookies_from") {
-		t.Fatalf("public-only session must not write cookies_from: %q", publicOnly)
-	}
-	custom := spec.body(map[string]string{
-		keyMixcloudBrowser: "custom",
-		"cookies_from":     "chrome:Profile 1",
-		"max_items":        "100",
-		"stream_creators":  "20",
-	})
-	if !strings.Contains(custom, `cookies_from = "chrome:Profile 1"`) {
-		t.Fatalf("custom browser/profile was not written: %q", custom)
-	}
-	if spec.validate != nil {
-		t.Fatal("mixcloud setup should not claim a live validation probe")
-	}
-
-	err := spec.extraValidate(map[string]string{"max_items": "bad", "stream_creators": "also bad"})
-	if err == nil || !strings.Contains(err.Error(), "items per view") {
-		t.Fatalf("validation order error = %v, want items per view first", err)
-	}
-}
-
-func TestNetEasePickerSelectionFiltersFields(t *testing.T) {
-	base := newSetupModel()
-	neteaseIdx := -1
-	for i, p := range base.provs {
-		if p.section == "netease" {
-			neteaseIdx = i
-			break
-		}
-	}
-	if neteaseIdx < 0 {
-		t.Fatal("netease spec missing")
-	}
-
-	tests := []struct {
-		name        string
-		browser     string
-		wantVisible int
-		wantKey     string
-	}{
-		{"chrome hides cookies_from", "chrome", 0, ""},
-		{"custom shows cookies_from", "custom", 1, "cookies_from"},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			m := newSetupModel()
-			m.pidx = neteaseIdx
-			m.values = map[string]string{keyNetEaseBrowser: tc.browser}
-			m.refreshVisibleFields()
-			if len(m.visible) != tc.wantVisible {
-				t.Fatalf("visible fields = %d, want %d", len(m.visible), tc.wantVisible)
-			}
-			if tc.wantVisible == 1 {
-				field := m.provs[neteaseIdx].fields[m.visible[0]]
-				if field.key != tc.wantKey {
-					t.Fatalf("field = %q, want %q", field.key, tc.wantKey)
-				}
-			}
-		})
 	}
 }
 

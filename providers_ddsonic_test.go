@@ -25,9 +25,6 @@ func TestHideProvidersTurnsOffUnsupported(t *testing.T) {
 		Audiobookshelf: config.AudiobookshelfConfig{URL: "http://abs", Token: "t"},
 		Qobuz:          config.QobuzConfig{Enabled: true},
 		Tidal:          config.TidalConfig{Enabled: true},
-		SoundCloud:     config.SoundCloudConfig{Enabled: true},
-		Mixcloud:       config.MixcloudConfig{Enabled: true},
-		NetEase:        config.NetEaseConfig{Enabled: true},
 		Yandex:         config.YandexConfig{Enabled: true, Token: "t"},
 		Plugins:        map[string]map[string]string{"now-playing": {"enabled": "true"}},
 		Spotify:        config.SpotifyConfig{Enabled: true},
@@ -36,7 +33,7 @@ func TestHideProvidersTurnsOffUnsupported(t *testing.T) {
 
 	if cfg.Navidrome.IsSet() || cfg.Lyrion.IsSet() || cfg.Plex.IsSet() || cfg.Jellyfin.IsSet() ||
 		cfg.Emby.IsSet() || cfg.Audiobookshelf.IsSet() || cfg.Qobuz.IsSet() || cfg.Tidal.IsSet() ||
-		cfg.SoundCloud.IsSet() || cfg.Mixcloud.Enabled || cfg.NetEase.Enabled || cfg.Yandex.Enabled {
+		cfg.Yandex.Enabled {
 		t.Errorf("an unsupported provider is still configured: %+v", cfg)
 	}
 	if cfg.Provider != "" {

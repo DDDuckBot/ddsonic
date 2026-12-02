@@ -180,50 +180,6 @@ type PodcastConfig struct {
 	Country string // two-letter country code for Apple charts (default "us")
 }
 
-// SoundCloudConfig holds settings for the SoundCloud provider.
-// SoundCloud is opt-in: requires enabled = true in [soundcloud] before the
-// provider registers. Setting User exposes that profile's Tracks/Likes/Reposts
-// in the browse view. Setting CookiesFrom (browser name) lets yt-dlp use the
-// user's signed-in session for subscriber-gated tracks.
-type SoundCloudConfig struct {
-	Enabled     bool   // true only when user explicitly sets enabled = true
-	User        string // SoundCloud username for browse (optional)
-	CookiesFrom string // browser name for yt-dlp --cookies-from-browser (optional)
-}
-
-// IsSet reports whether the SoundCloud provider should be shown.
-func (s SoundCloudConfig) IsSet() bool { return s.Enabled }
-
-// MixcloudConfig holds settings for the Mixcloud provider. Public discovery
-// works with only enabled=true. Username adds public account views; an access
-// token adds /me and Listen Later; browser cookies are used only by yt-dlp for
-// playback that needs the listener's signed-in Mixcloud session.
-type MixcloudConfig struct {
-	Enabled        bool
-	Username       string
-	AccessToken    string
-	CookiesFrom    string
-	Styles         []string
-	StylesSet      bool // distinguishes omitted styles (defaults) from an explicit empty list
-	MaxItems       int
-	StreamCreators int
-}
-
-// IsSet reports whether the Mixcloud provider should be shown.
-func (m MixcloudConfig) IsSet() bool { return m.Enabled }
-
-// NetEaseConfig holds settings for the NetEase Cloud Music provider.
-// The provider is opt-in and can reuse an existing browser session through
-// yt-dlp's --cookies-from-browser support.
-type NetEaseConfig struct {
-	Enabled     bool   // true only when user explicitly sets enabled = true
-	CookiesFrom string // browser name for account APIs and playback (e.g. "chrome")
-	UserID      string // optional account user id; setup can discover this from cookies
-}
-
-// IsSet reports whether the NetEase provider should be shown.
-func (n NetEaseConfig) IsSet() bool { return n.Enabled }
-
 // YandexConfig holds settings for the Yandex Music provider.
 // The provider is opt-in and authenticates with a personal OAuth token
 // obtained from https://oauth.yandex.ru/authorize?response_type=token&client_id=23cabbbdc6cd418abb4b39c32c41195d
@@ -344,9 +300,6 @@ type Config struct {
 	Audiobookshelf   AudiobookshelfConfig         // optional Audiobookshelf server credentials
 	Radio            RadioConfig                  // built-in Radio provider settings
 	Podcast          PodcastConfig                // built-in podcast directory settings
-	SoundCloud       SoundCloudConfig             // SoundCloud provider (opt-in via enabled = true)
-	Mixcloud         MixcloudConfig               // Mixcloud provider (opt-in via enabled = true)
-	NetEase          NetEaseConfig                // NetEase Cloud Music provider (opt-in via enabled = true)
 	Yandex           YandexConfig                 // Yandex Music provider (opt-in via enabled = true)
 	Plugins          map[string]map[string]string // per-plugin config from [plugins.*] sections
 	LogLevel         string                       // log level: debug, info, warn, error (default "info")
@@ -519,46 +472,6 @@ func Load() (Config, error) {
 		case "podcast":
 			if key == "country" {
 				cfg.Podcast.Country = strings.TrimSpace(parseString(val))
-			}
-		case "soundcloud":
-			switch key {
-			case "enabled":
-				cfg.SoundCloud.Enabled = strings.ToLower(val) == "true"
-			case "user":
-				cfg.SoundCloud.User = parseString(val)
-			case "cookies_from":
-				cfg.SoundCloud.CookiesFrom = strings.TrimSpace(parseString(val))
-			}
-		case "mixcloud":
-			switch key {
-			case "enabled":
-				cfg.Mixcloud.Enabled = strings.ToLower(val) == "true"
-			case "username":
-				cfg.Mixcloud.Username = strings.TrimSpace(parseString(val))
-			case "access_token":
-				cfg.Mixcloud.AccessToken = strings.TrimSpace(parseString(val))
-			case "cookies_from":
-				cfg.Mixcloud.CookiesFrom = strings.TrimSpace(parseString(val))
-			case "styles":
-				cfg.Mixcloud.Styles = e.stringSlice()
-				cfg.Mixcloud.StylesSet = true
-			case "max_items":
-				if v, err := strconv.Atoi(val); err == nil {
-					cfg.Mixcloud.MaxItems = v
-				}
-			case "stream_creators":
-				if v, err := strconv.Atoi(val); err == nil {
-					cfg.Mixcloud.StreamCreators = v
-				}
-			}
-		case "netease":
-			switch key {
-			case "enabled":
-				cfg.NetEase.Enabled = strings.ToLower(val) == "true"
-			case "cookies_from":
-				cfg.NetEase.CookiesFrom = strings.TrimSpace(parseString(val))
-			case "user_id":
-				cfg.NetEase.UserID = parseString(val)
 			}
 		case "yandex":
 			switch key {
@@ -791,16 +704,6 @@ func SaveRadioCountry(code string) error {
 		code = "none"
 	}
 	return saveSectionValue("radio", "country", strconv.Quote(code))
-}
-
-// SaveMixcloudStyles persists the selected discovery styles in the [mixcloud]
-// section without disturbing other provider settings or comments.
-func SaveMixcloudStyles(styles []string) error {
-	quoted := make([]string, 0, len(styles))
-	for _, style := range styles {
-		quoted = append(quoted, strconv.Quote(style))
-	}
-	return saveSectionValue("mixcloud", "styles", "["+strings.Join(quoted, ", ")+"]")
 }
 
 func saveSectionValue(section, key, value string) error {

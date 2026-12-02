@@ -112,6 +112,36 @@ func TestLoadRecordsRetiredYouTube(t *testing.T) {
 }
 
 // border and artwork are both on by default and read the same way.
+// TestLoadReadsPastRetiredPageProviders: a config.toml written for the
+// SoundCloud, Mixcloud or NetEase providers, which were retired with yt-dlp,
+// still loads. Their sections are read past like any section ddsonic does
+// not use, the rest of the file is read as before, and the file is not
+// written.
+func TestLoadReadsPastRetiredPageProviders(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	path := filepath.Join(os.Getenv("HOME"), ".config", "ddsonic", "config.toml")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	const file = "[soundcloud]\nenabled = true\nuser = \"me\"\ncookies_from = \"firefox\"\n\n" +
+		"[mixcloud]\nenabled = true\nstyles = [\n  \"house\",\n]\nmax_items = 40\n\n" +
+		"[netease]\nenabled = true\ncookies_from = \"chrome\"\nuser_id = \"1\"\n\n" +
+		"[spotify]\nbitrate = 160\n\n[ddsonic]\nspotify_refresh = \"1h\"\n"
+	if err := os.WriteFile(path, []byte(file), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Spotify.Bitrate != 160 || cfg.Ddsonic.SpotifyRefresh != time.Hour || cfg.Ddsonic.RetiredYouTube != nil {
+		t.Errorf("spotify %+v, ddsonic %+v", cfg.Spotify, cfg.Ddsonic)
+	}
+	if got, _ := os.ReadFile(path); string(got) != file {
+		t.Errorf("Load changed config.toml:\n%s", got)
+	}
+}
+
 func TestLoadDdsonicBooleans(t *testing.T) {
 	for _, key := range []string{"border", "artwork"} {
 		for _, tt := range []struct {
