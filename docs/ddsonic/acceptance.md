@@ -53,27 +53,27 @@ Waits poll for a condition with a time limit and check that the player is still 
 
 Every scripted case is offline and fake-backed, and **runs only where the kernel isolates it from the network.** Linux is the platform the rc.4 automated run is made on.
 
-- The runner starts each lane's test process in a new, empty network namespace (`unshare --user --map-current-user --net`): a loopback interface that is down, and nothing else. The player, the fake `yt-dlp` and everything else the case starts are its children and inherit it.
+- The runner starts each lane's test process in a new, empty network namespace (`unshare --user --map-current-user --net`): a loopback interface that is down, and nothing else. The player and everything else the case starts are its children and inherit it.
 - **It is verified, not assumed.** The process that runs the cases writes down the namespace it is in and the interfaces it can see before it does anything else, and the runner checks that record for every run: not the host's namespace, loopback only. Each binary case checks again from the inside (its namespace, its interfaces, and that reaching an outside address fails with "network is unreachable"), and once more that the running player's process is in that same namespace.
 - **Where it cannot be established, the cases are `blocked`.** No `unshare`, user namespaces switched off, another operating system: the scripted cases are not run, and are never reported passed or not applicable.
 - Proxy variables that point nowhere are also set, as a second line. They are not the isolation, and neither are DNS settings or environment variables.
 - **Live Spotify cases run outside it,** on purpose: they need the real service.
 - **macOS** has no equivalent here. Runs there are supplemental: they cannot claim isolation, their scripted cases are blocked, and they do not stand in for the Linux run.
 
-### The fake `yt-dlp`
+### No `yt-dlp`
 
-`acceptance/fakeytdlp` is the only `yt-dlp` on the player's `PATH` of a case that installs it. No case does since YouTube Music was retired ([youtube.md](youtube.md)), which took the cases it served; it stays for any case that needs a `yt-dlp`. It **fails closed**:
+ddsonic no longer runs `yt-dlp` ([yt-dlp.md](yt-dlp.md)), so the harness has no fake one. No case had installed it since YouTube Music was retired ([youtube.md](youtube.md)), which took the cases it served. What went with it:
 
-- it answers only invocations whose arguments are, exactly and in order, ones the case scripted;
-- anything else exits with an error and is recorded as rejected;
-- **every invocation is recorded as one of three things:** answered, rejected, or a failure of the fake itself (its script missing or unreadable). It is recorded before anything else happens, so a broken fake leaves a trace too;
-- **the harness accounts for all of it** once the player has stopped, for every case that installs the fake, whatever the case checked and even if the screen looked right. A rejection fails the case. So does a failure of the fake, a request log that cannot be read, and a script that is gone or malformed at the end: a broken fake is never taken for the provider outage a case scripted. A failure the case did script was answered, and is none of these;
-- **the harness hears of every invocation directly.** Before it does anything, and again before it answers, the fake reports to a supervisor the harness runs, over an abstract Unix socket: not a file, in no directory, so nothing done to the file system can stop a report or remove one. If the fake cannot report, it answers nothing. An invocation that ended in a failure of the fake's own, one that began and never reported its end, and one the supervisor heard of that the log does not hold each fail the case, whatever the files look like by then;
-- the files are kept beside that, as evidence: a marker left when an invocation starts and removed once it is in the log, and a note of each failure of the fake's own in a file nothing rewrites;
-- the log goes into the evidence;
-- it never runs the real `yt-dlp` and never uses the network.
+- `acceptance/fakeytdlp`, the fail-closed fake that answered only the invocations a case scripted;
+- the harness's `InstallFakeYTDLP` and the fixtures a case drove it with (`Script`, `Requests`, `Count`, `Rejected`, `RequireNoRejections`);
+- its supervisor over an abstract Unix socket, and the accounting that failed a case for any invocation rejected, failed or unaccounted for;
+- the marker it left for an invocation in progress;
+- its request log and failure notes among a case's captures;
+- the host's `yt-dlp` version in a run's identity.
 
-What it does not show: that the real `yt-dlp` or a service behind it behaves as the fixtures say.
+Network isolation is unchanged: every scripted case still runs offline, in its own network namespace, as above.
+
+The web pages yt-dlp played are refused before any request is made. The Go tests of each route cover that ([yt-dlp.md](yt-dlp.md)); no binary case drives it.
 
 ## The case catalog
 
@@ -160,7 +160,7 @@ So **the expected release commit, the manifest's commit and the binary's own com
 
 If the manifest is missing or unreadable, or anything disagrees, the run does not start and **nothing is tested in its place.** There is no fallback to a local build "of the same source".
 
-Recorded for every run: the three commits, the archive's checksum, the binary's checksum, the expected and the reported version, the harness revision (the checkout's commit, marked when it has uncommitted changes), the case catalog's checksum, whether network isolation was established, the OS, kernel and terminal, and the versions of Go, tmux, ffmpeg and the host's `yt-dlp`.
+Recorded for every run: the three commits, the archive's checksum, the binary's checksum, the expected and the reported version, the harness revision (the checkout's commit, marked when it has uncommitted changes), the case catalog's checksum, whether network isolation was established, the OS, kernel and terminal, and the versions of Go, tmux and ffmpeg.
 
 The lifecycle around it is in [releasing.md](releasing.md): the tag and the workflow fix the candidate, acceptance runs on the draft's archive, and the summary is committed to the release record afterwards. A tag is never moved and a candidate never rebuilt; a failed candidate is abandoned and the fix ships as the next number.
 
@@ -213,7 +213,7 @@ Two things come out of a run.
 **The evidence bundle** is the raw material, and it stays out of git:
 
 - the structured results, the identity, the gate's reasons, the catalog as it was;
-- every scripted case's captures: the screen, standard error, the player's log, the remote state, the fake `yt-dlp`'s request log;
+- every scripted case's captures: the screen, standard error, the player's log, the remote state;
 - the full test output of each lane;
 - the manual results and the triage file, if given.
 

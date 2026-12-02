@@ -7,7 +7,7 @@ ddsonic is a fork of [cliamp](https://github.com/bjarneo/cliamp) (Go + Bubbletea
 ddsonic ports cliamp changes selectively through [#107](https://github.com/DaphnisDuck/ddsonic/issues/107); it no longer merges upstream releases. Before changing inherited code, read [upstream.md](upstream.md#ownership-and-conventions): the behavior a change touches decides its conventions, from ordinary Go for ddsonic-owned behavior to small diffs in shared foundations.
 
 - The module path stays `github.com/bjarneo/cliamp`. The binary, UI branding and on-disk identity are ddsonic's, derived from `internal/appdir.Name` and `internal/appmeta` ([files.md](files.md)).
-- ddsonic docs live in `docs/ddsonic/`; upstream's `docs/` is not edited for ddsonic-only changes. ddsonic removed upstream's `site/`, Nix files and branding assets, and, with YouTube's retirement, its YouTube and YouTube Music code (`external/ytmusic`, the `kkdai/youtube` resolver, the YouTube Radio batch loader); a port never brings them back ([youtube.md](youtube.md)).
+- ddsonic docs live in `docs/ddsonic/`; upstream's `docs/` is not edited for ddsonic-only changes. ddsonic removed upstream's `site/`, Nix files and branding assets, and, with YouTube's retirement, its YouTube and YouTube Music code (`external/ytmusic`, the `kkdai/youtube` resolver, the YouTube Radio batch loader); a port never brings them back ([youtube.md](youtube.md)). The same holds for yt-dlp, retired after it: its player and resolver paths, `internal/ytdlp`, the SoundCloud, Mixcloud and NetEase providers and `search-sc` ([yt-dlp.md](yt-dlp.md)).
 
 ## What cliamp is
 
@@ -26,7 +26,7 @@ Top-level layout (each subdirectory below is a Go package):
 |------|----------------|
 | `main.go`, `commands.go` | Entry point, CLI definition, subcommands (IPC clients: play/pause/next/seek/…) |
 | `config/` | TOML config load/save, CLI overrides, provider-specific config blocks |
-| `player/` | Audio engine. Decoding (FFmpeg, yt-dlp), DSP pipeline, 10-band EQ, ICY, gapless, platform audio devices (`audio_device_*.go`) |
+| `player/` | Audio engine. Decoding (native, FFmpeg), DSP pipeline, 10-band EQ, ICY, gapless, platform audio devices (`audio_device_*.go`) |
 | `playlist/` | Playlist model, shuffle/repeat, M3U/PLS encoding, tag reading, queue navigation |
 | `provider/` | `interfaces.go` + `types.go`: the `Provider` contract every source implements |
 | `external/<name>/` | One Go package per provider: `local`, `radio`, `navidrome`, `plex`, `jellyfin`, `spotify`, … |
@@ -87,7 +87,7 @@ make install      # installs binary into ~/.local/bin
 - Go version: **1.27.4**, pinned in `mise.toml` (bumped deliberately; `go.mod` keeps upstream's minimum, 1.26).
 - Linux build needs `libasound2-dev` / `alsa-lib` at build time.
 - For audio at runtime on PipeWire or PulseAudio, install `pipewire-alsa` or `pulseaudio-alsa` (README, Troubleshooting).
-- Optional runtime deps: `ffmpeg` (AAC/ALAC/Opus/WMA), `yt-dlp` (SoundCloud, Bandcamp, Bilibili and other page URLs; not YouTube, which is refused).
+- Optional runtime dep: `ffmpeg` (AAC/ALAC/Opus/WMA, HLS). ddsonic does not use yt-dlp: web page URLs are refused ([yt-dlp.md](yt-dlp.md)).
 
 Tests are colocated with sources (`*_test.go`). Favor table-driven tests — the codebase already uses them heavily in `player/`, `playlist/`, `config/`, `ui/model/`, and `luaplugin/`.
 
