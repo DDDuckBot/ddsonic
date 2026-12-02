@@ -24,12 +24,13 @@ const vorbisCloseRepeats = 5
 
 // sineStereoOgg is upstream go-librespot's own synthetic Vorbis test file
 // (testdata/FIXTURES.md): 3 s of a 440 Hz sine, 14,429 bytes, its pages
-// 200 ms long, so its first three 4096-byte chunks, all this pinned SDK
-// decodes (it drops a last, short chunk), hold about 2 s of audio.
+// 200 ms long. Its last page declares 132,352 frames, all of which the
+// decoder delivers with SDK patch 0005, the last short chunk's included
+// (vorbis_tail_ddsonic_test.go).
 const (
 	sineStereoOgg      = "sine_stereo.ogg.bin"
-	sineStereoMinPairs = 44100 // 1 s at 44.1 kHz; the pinned SDK yields about 2 s
-	sineStereoMaxPulls = 3 * 44100 / 512
+	sineStereoPairs    = 132352
+	sineStereoMaxPulls = 2 * sineStereoPairs / 512
 )
 
 // orderedVorbis is the real decoder; it notes, at its Close, whether the
@@ -194,8 +195,8 @@ func TestAcceptedVorbisDecoderIsClosedOnce(t *testing.T) {
 			if err := s.Err(); err != nil {
 				t.Fatalf("play #%d: the stream ended with %v, want a clean end", i+1, err)
 			}
-			if pairs < sineStereoMinPairs || nonZero < sineStereoMinPairs/2 {
-				t.Fatalf("play #%d: %d pairs decoded, %d non-zero; want at least %d, mostly non-zero", i+1, pairs, nonZero, sineStereoMinPairs)
+			if pairs != sineStereoPairs || nonZero < sineStereoPairs/2 {
+				t.Fatalf("play #%d: %d pairs decoded, %d non-zero; want the %d the stream declares, mostly non-zero", i+1, pairs, nonZero, sineStereoPairs)
 			}
 			if i == 0 {
 				t.Logf("decoded %d pairs, %d non-zero, in %d pulls, to a clean end", pairs, nonZero, pulls)
