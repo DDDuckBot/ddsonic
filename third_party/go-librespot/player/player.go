@@ -7,6 +7,9 @@
 // Modified by ddsonic on 2026-12-02: a stream that is set up hands its raw
 // input to its caller with it (Stream.Input), who closes it
 // (patches/go-librespot/0007-player-stream-owns-raw-input.patch).
+// Modified by ddsonic on 2026-12-02: a decoder NewStream constructs and then
+// rejects, by its format or a failed seek, is closed before the rejection is
+// returned (patches/go-librespot/0008-player-close-rejected-decoder.patch).
 
 package player
 
@@ -924,10 +927,8 @@ func (p *Player) NewStream(ctx context.Context, client *http.Client, spotId libr
 			return nil, fmt.Errorf("failed initializing ogg vorbis stream: %w", err)
 		}
 
-		if vorbisStream.SampleRate != SampleRate {
-			return nil, fmt.Errorf("unsupported sample rate: %d", vorbisStream.SampleRate)
-		} else if vorbisStream.Channels != Channels {
-			return nil, fmt.Errorf("unsupported channels: %d", vorbisStream.Channels)
+		if err := settleDecoder(vorbisStream, vorbisStream.Close, vorbisStream.SampleRate, vorbisStream.Channels, mediaPosition, int64(media.Duration())); err != nil {
+			return nil, err
 		}
 
 		stream = vorbisStream
@@ -939,10 +940,8 @@ func (p *Player) NewStream(ctx context.Context, client *http.Client, spotId libr
 			return nil, fmt.Errorf("failed initializing flac stream: %w", err)
 		}
 
-		if flacStream.SampleRate != SampleRate {
-			return nil, fmt.Errorf("unsupported sample rate: %d", flacStream.SampleRate)
-		} else if flacStream.Channels != Channels {
-			return nil, fmt.Errorf("unsupported channels: %d", flacStream.Channels)
+		if err := settleDecoder(flacStream, func() { _ = flacStream.Close() }, flacStream.SampleRate, flacStream.Channels, mediaPosition, int64(media.Duration())); err != nil {
+			return nil, err
 		}
 
 		stream = flacStream
@@ -955,23 +954,14 @@ func (p *Player) NewStream(ctx context.Context, client *http.Client, spotId libr
 			return nil, fmt.Errorf("failed initializing mp3 stream: %w", err)
 		}
 
-		if mp3Stream.SampleRate != SampleRate {
-			return nil, fmt.Errorf("unsupported sample rate: %d", mp3Stream.SampleRate)
-		} else if mp3Stream.Channels != Channels {
-			return nil, fmt.Errorf("unsupported channels: %d", mp3Stream.Channels)
+		if err := settleDecoder(mp3Stream, func() { _ = mp3Stream.Close() }, mp3Stream.SampleRate, mp3Stream.Channels, mediaPosition, int64(media.Duration())); err != nil {
+			return nil, err
 		}
 
 		stream = mp3Stream
 		sampleRate = mp3Stream.SampleRate
 	} else {
 		return nil, fmt.Errorf("unsupported audio format: %s", *file.Format)
-	}
-
-	// Seek to the correct position if needed.
-	if mediaPosition > 0 {
-		if err := stream.SetPositionMs(max(0, min(mediaPosition, int64(media.Duration())))); err != nil {
-			return nil, fmt.Errorf("failed seeking stream: %w", err)
-		}
 	}
 
 	// ddsonic: from here the raw stream is the caller's, as Stream.Input.
@@ -987,4 +977,35 @@ func (p *Player) NewStream(ctx context.Context, client *http.Client, spotId libr
 		BitDepth:    bitDepth,
 		Input:       input,
 	}, nil
+}
+
+// settleDecoder checks a decoder NewStream has constructed against the
+// player's output format, then seeks it to the correct position if needed.
+//
+// ddsonic: a decoder it rejects is closed with closeDec, once, before the
+// rejection is returned (and before NewStream closes the raw stream it
+// reads): its native state is released, and the rejection stays the error.
+// closeDec is the decoder's own Close: Vorbis's returns nothing, and FLAC's
+// and MP3's error, always nil, is dropped. An accepted decoder is not closed.
+func settleDecoder(dec librespot.AudioSource, closeDec func(), sampleRate, channels int32, mediaPosition, durationMs int64) (err error) {
+	defer func() {
+		if err != nil {
+			closeDec()
+		}
+	}()
+
+	if sampleRate != SampleRate {
+		return fmt.Errorf("unsupported sample rate: %d", sampleRate)
+	} else if channels != Channels {
+		return fmt.Errorf("unsupported channels: %d", channels)
+	}
+
+	// Seek to the correct position if needed.
+	if mediaPosition > 0 {
+		if err := dec.SetPositionMs(max(0, min(mediaPosition, durationMs))); err != nil {
+			return fmt.Errorf("failed seeking stream: %w", err)
+		}
+	}
+
+	return nil
 }

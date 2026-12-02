@@ -70,6 +70,10 @@ var contractTests = []string{
 	"TestDDSonicContractCDNCancelledSetupQuarantinesNothing",
 	"TestDDSonicContractCDNSetupAfterCancelAsksNothing",
 	"TestDDSonicContractCDNGenuineFailureStillQuarantined",
+	// ddsonic: patch 0008, a decoder NewStream rejects is closed
+	// (player_decoder_dispose_test.go.txt).
+	"TestDDSonicContractRejectedDecoderIsClosed",
+	"TestDDSonicContractSettledDecoderIsNotClosed",
 	// Patch 0002's access point: generations, publication and the
 	// announcer slot (ap_keylink_contract_test.go.txt).
 	"TestDDSonicContractGenerationZeroBeforeConnect",
@@ -160,6 +164,8 @@ var overlayFiles = map[string]string{
 	"player_cdn_lockprobe_test.go.txt": "player/zz_ddsonic_cdn_lockprobe_test.go",
 	// ddsonic: patch 0006's contract; it compiles against the base too.
 	"player_cdn_cancel_test.go.txt": "player/zz_ddsonic_cdn_cancel_test.go",
+	// ddsonic: patch 0008's contract (active tree only).
+	"player_decoder_dispose_test.go.txt": "player/zz_ddsonic_decoder_dispose_test.go",
 	// ddsonic: patch 0002's contract files.
 	"ap_keylink_helper.go.txt":           "ap/zz_ddsonic_keylink_helper.go",
 	"ap_keylink_contract_test.go.txt":    "ap/zz_ddsonic_keylink_contract_test.go",
@@ -183,6 +189,7 @@ var activeOnly = map[string]bool{
 	"audio_keylife_contract_test.go.txt": true,
 	"aged_key_contract_test.go.txt":      true,
 	"audio_probe_adapter_active.go.txt":  true,
+	"player_decoder_dispose_test.go.txt": true,
 }
 
 // baseOnly are the contract files compiled into the base only: the base
@@ -852,7 +859,7 @@ func compareTrees(a, b string) (string, error) {
 }
 
 // TestSDKContract is the gate: the whole sequence, from empty private caches
-// and an offline, verified module source, to the eighty-four contract tests shown
+// and an offline, verified module source, to the eighty-six contract tests shown
 // to have run and passed under the race detector against a staged copy of
 // the pinned SDK, the symbols gate, and the behavioural mutations shown red.
 func TestSDKContract(t *testing.T) {
