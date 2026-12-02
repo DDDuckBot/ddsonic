@@ -102,6 +102,22 @@ func (ss *speedStreamer) passthrough(samples [][2]float64) (int, bool) {
 	return total, ok || total > 0
 }
 
+// reset discards the buffered source and output frames, so that after a
+// track switch, a seek or a Stop the next frame comes from the new source or
+// position (#214). The caller holds the speaker lock. A gapless advance does
+// not reset: its audio is continuous. ddsonic: the reset of upstream cliamp
+// 6b04bc8 (Bjarne Oeverli), without that commit's other changes.
+func (ss *speedStreamer) reset() {
+	if ss == nil {
+		return
+	}
+	ss.inN = 0
+	ss.inPos = 0
+	ss.outRd = 0
+	ss.outWr = 0
+	ss.tailValid = false
+}
+
 func (ss *speedStreamer) drainOut(dst [][2]float64) int {
 	avail := ss.outWr - ss.outRd
 	n := min(len(dst), avail)
