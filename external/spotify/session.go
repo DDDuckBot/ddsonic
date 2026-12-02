@@ -92,19 +92,10 @@ type streamContextTransport struct {
 
 // RoundTrip attaches the stream lifetime to librespot's context-free chunk requests.
 //
-// ddsonic: once the stream is cancelled its requests fail with net.ErrClosed,
-// the one error librespot's chunk reader does not retry: otherwise a closed
-// stream's read went on retrying for seconds, and its Close with it. Any
-// other error is returned as it is.
+// ddsonic: the request keeps librespot's own context too, and its errors are
+// classified there (stream_transport_ddsonic.go).
 func (t streamContextTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	if err := t.ctx.Err(); err != nil {
-		return nil, fmt.Errorf("spotify: stream closed: %w: %w", net.ErrClosed, err)
-	}
-	resp, err := t.base.RoundTrip(req.Clone(t.ctx))
-	if err != nil && t.ctx.Err() != nil {
-		return nil, fmt.Errorf("spotify: stream closed: %w: %w", net.ErrClosed, err)
-	}
-	return resp, err
+	return t.roundTripBoth(req)
 }
 
 func newSpotifyStreamHTTPClient(ctx context.Context, transport http.RoundTripper) *http.Client {

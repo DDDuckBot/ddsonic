@@ -104,7 +104,7 @@ check: fmt vet test
 # empty private caches, offline, and runs eighty-one contract tests in it under
 # the race detector, then the symbols gate (tools/sdkgate), two behavioural
 # mutations and patch 0003's three negative controls that must each turn their
-# test red, the composed stage (sixty-one tests and six child controls) and the
+# test red, the composed stage (sixty-two tests and six child controls) and the
 # stock stage (two probes of rc.4). It is mandatory for a
 # full validation, for a release candidate, and for any change at the
 # boundary with go-librespot or to its version. It needs the pinned Go
