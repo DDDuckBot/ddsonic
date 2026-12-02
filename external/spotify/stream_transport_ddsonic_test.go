@@ -420,6 +420,49 @@ func TestStreamTransportKeepsItsClassification(t *testing.T) {
 	}
 }
 
+// Every request of one stream names that stream (streamKey), though each is
+// sent on a context of its own; another stream's requests name another. The
+// SDK contract's composed gate attributes chunk requests by it.
+func TestStreamRequestsNameTheirStream(t *testing.T) {
+	var mu sync.Mutex
+	var sent []context.Context
+	base := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		mu.Lock()
+		sent = append(sent, req.Context())
+		mu.Unlock()
+		return &http.Response{StatusCode: http.StatusPartialContent, Body: http.NoBody, Request: req}, nil
+	})
+	streamA, cancelA := context.WithCancel(context.Background())
+	defer cancelA()
+	streamB, cancelB := context.WithCancel(context.Background())
+	defer cancelB()
+	a := newSpotifyStreamHTTPClient(streamA, base).Transport
+	b := newSpotifyStreamHTTPClient(streamB, base).Transport
+	for _, rt := range []http.RoundTripper{a, a, b} {
+		req, _ := sdkRequest(t)
+		resp, err := rt.RoundTrip(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+	}
+	if len(sent) != 3 {
+		t.Fatalf("%d requests sent, want 3", len(sent))
+	}
+	if sent[0] == sent[1] {
+		t.Error("two requests of one stream were sent on one context, want one each")
+	}
+	if got := sent[0].Value(streamKey{}); got != streamA {
+		t.Errorf("the first request names stream %v, want its own", got)
+	}
+	if got := sent[1].Value(streamKey{}); got != streamA {
+		t.Errorf("the second request of the same stream names stream %v, want its own", got)
+	}
+	if got := sent[2].Value(streamKey{}); got != streamB || got == streamA {
+		t.Errorf("another stream's request names stream %v, want the other stream", got)
+	}
+}
+
 // The production route of a reader closed before ddsonic has the stream:
 // librespot's Player.NewStream closes the reader it made when a later step of
 // the setup fails (its streamHandedOff defer). Through Session.NewStream and

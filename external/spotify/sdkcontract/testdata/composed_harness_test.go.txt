@@ -289,12 +289,24 @@ func phaseForbids(phase, class string) bool {
 	return false
 }
 
+// composedCtxID is a request context's identity. When the stage's adapter
+// names the stream the request was sent for (composedStageStream), it is
+// that stream context's: the same for every request of one stream, though
+// each is sent on a context of its own (#71), and different for another
+// stream's. Otherwise it is the request context's own.
+func composedCtxID(ctx context.Context) string {
+	if s, ok := composedStageStream(ctx); ok {
+		return fmt.Sprintf("stream %p", s)
+	}
+	return fmt.Sprintf("%p", ctx)
+}
+
 func (r *composedRouter) RoundTrip(req *http.Request) (resp *http.Response, err error) {
 	// The entry observation (plan v9 §2.2): the request context's state and
-	// identity, read before anything else. For a C-cap client this is the
-	// stream's own context (S/session.go:91-92).
+	// identity, read before anything else. For a C-cap client the identity
+	// is the stream's own context (composedCtxID).
 	ctx := req.Context()
-	rec := composedRecord{Method: req.Method, Host: req.URL.Hostname(), Path: req.URL.Path, Query: req.URL.RawQuery, Time: time.Now(), Stack: string(stackOfCaller()), CtxID: fmt.Sprintf("%p", ctx)}
+	rec := composedRecord{Method: req.Method, Host: req.URL.Hostname(), Path: req.URL.Path, Query: req.URL.RawQuery, Time: time.Now(), Stack: string(stackOfCaller()), CtxID: composedCtxID(ctx)}
 	if e := ctx.Err(); e != nil {
 		rec.CtxErr = e.Error()
 	}

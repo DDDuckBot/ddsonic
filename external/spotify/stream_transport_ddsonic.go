@@ -22,6 +22,10 @@ package spotify
 //     and retries the rest as it always did;
 //   - a body is read on the same context, which lasts until the body is
 //     closed; its read errors are returned as they are.
+//
+// Each request's context is its own, so it no longer names its stream; the
+// stream's context is kept in it as a value (streamKey) instead. The SDK
+// contract's composed gate attributes chunk requests to their stream by it.
 
 import (
 	"context"
@@ -38,7 +42,7 @@ func (t streamContextTransport) roundTripBoth(req *http.Request) (*http.Response
 	if err := t.ctx.Err(); err != nil {
 		return nil, streamClosed(err)
 	}
-	ctx, cancel := context.WithCancelCause(req.Context())
+	ctx, cancel := context.WithCancelCause(context.WithValue(req.Context(), streamKey{}, t.ctx))
 	stop := context.AfterFunc(t.ctx, func() { cancel(context.Cause(t.ctx)) })
 	release := func() {
 		stop()
@@ -59,6 +63,10 @@ func (t streamContextTransport) roundTripBoth(req *http.Request) (*http.Response
 	resp.Body = &streamBody{ReadCloser: resp.Body, release: release}
 	return resp, nil
 }
+
+// streamKey is the context key of a chunk request's stream: its value is
+// the stream's context, the same for every request of one stream.
+type streamKey struct{}
 
 // streamClosed is the error of a request whose stream has ended.
 func streamClosed(err error) error {

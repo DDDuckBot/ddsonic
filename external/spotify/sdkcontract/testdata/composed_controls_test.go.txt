@@ -82,6 +82,15 @@ func (h *composedHarness) Detaches(point string) int {
 	return h.detaches[point]
 }
 
+// composedStageStream is the ACTIVE adapter's stream attribution
+// (composedCtxID): the stream context a C-cap client's chunk request keeps
+// as its streamKey value (stream_transport_ddsonic.go, #71). The stock
+// adapter names none: rc.4 sends on the stream's own context.
+func composedStageStream(ctx context.Context) (context.Context, bool) {
+	s, ok := ctx.Value(streamKey{}).(context.Context)
+	return s, ok
+}
+
 // installStageRecoveryHooks is the ACTIVE adapter's part of installSeams
 // (M3B2-S3 split): D6's decisionHook and detachHook, counted and dispatched,
 // and recoveryTimeout saved and restored, moved verbatim from
@@ -1426,6 +1435,64 @@ func TestDDSonicComposedFC14CutBoundary(t *testing.T) {
 		case <-time.After(10 * time.Second):
 			t.Fatal("FC14 precondition: the GET did not complete within 10 s of the release")
 		}
+	})
+}
+
+// TestDDSonicComposedFC15CutAttribution: the checked cut's attribution (i)
+// over the real stream client (#71). Two requests of one stream, each sent
+// on a context of its own, carry one identity and the cut is taken; a
+// request of another stream for the same file carries another identity and
+// the cut is refused (the negative control).
+func TestDDSonicComposedFC15CutAttribution(t *testing.T) {
+	tr := composedTrackFrom(0x3f, metadatapb.AudioFile_MP3_320, bytes.Repeat([]byte{0x3f}, 2*composedChunk))
+	withComposed(t, composedOptions{}, func(h *composedHarness) {
+		h.fx.Add(tr)
+		file := tr.FileHex()
+		get := func(client *http.Client, first int) {
+			t.Helper()
+			req, err := http.NewRequest("GET", "https://cdn.composed.invalid/audio/"+file, nil)
+			if err != nil {
+				t.Fatalf("FC15 precondition: %v", err)
+			}
+			req.Header.Set("Range", fmt.Sprintf("bytes=%d-%d", first, first+composedChunk-1))
+			resp, err := client.Do(req)
+			if err != nil {
+				t.Fatalf("FC15 precondition: the GET at %d failed: %v", first, err)
+			}
+			_, _ = io.Copy(io.Discard, resp.Body)
+			_ = resp.Body.Close()
+			if resp.StatusCode != http.StatusPartialContent {
+				t.Fatalf("FC15 precondition: the GET at %d was not 206: %d", first, resp.StatusCode)
+			}
+		}
+		ctxA, _ := h.Context()
+		ctxB, _ := h.Context()
+		streamA := newSpotifyStreamHTTPClient(ctxA, http.DefaultTransport)
+		streamB := newSpotifyStreamHTTPClient(ctxB, http.DefaultTransport)
+		// (1) One stream, two requests: one identity, the cut is taken.
+		get(streamA, 0)
+		get(streamA, composedChunk)
+		var ids []string
+		for _, a := range h.router.Attempts() {
+			if a.Host == composedCDNHost && a.Path == "/audio/"+file {
+				ids = append(ids, a.CtxID)
+			}
+		}
+		if len(ids) != 2 || ids[0] != ids[1] {
+			t.Fatalf("FC15 (1): two requests of one stream carry one identity: %q", ids)
+		}
+		if _, err := h.Cut(file, -1, 5*time.Second); err != nil {
+			t.Fatalf("FC15 (1): the checked cut over one stream's two requests is taken: refused: %v", err)
+		}
+		t.Log("FC15-SAME-STREAM-CUT-OK")
+		// (2) Another stream for the same file: the cut is refused at (i),
+		// which is checked for each attempt before (ii) and (iii).
+		get(streamB, 0)
+		_, err := h.TryCut(file, -1)
+		if err == nil || !strings.HasPrefix(err.Error(), "(i) ") {
+			t.Fatalf("FC15 (2): the checked cut is refused at (i) after another stream used the file: %v", err)
+		}
+		t.Logf("FC15-OTHER-STREAM-REFUSED %v", err)
 	})
 }
 
