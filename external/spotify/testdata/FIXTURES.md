@@ -33,8 +33,9 @@ seconds of a 440 Hz sine, stereo, 44.1 kHz, made upstream by:
     ffmpeg -f lavfi -i sine=frequency=440:duration=3:sample_rate=44100 -ac 2 -c:a vorbis -strict -2 -b:a 160k -page_duration 200000 vorbis/testdata/sine_stereo.ogg
 
 14,429 bytes, SHA-256
-`31be8f70f952940702bb11a8c261c69c25c078cf20c619a4217ddce7feb3f79a`. The
-pinned SDK (v0.9.1) drops the pages of a last, short 4096-byte chunk, so
-`tone.ogg.bin` (5,072 bytes, almost all headers in its first chunk) decodes
-to nothing there; this file's 200 ms pages put about two seconds of audio
-in its three full chunks.
+`31be8f70f952940702bb11a8c261c69c25c078cf20c619a4217ddce7feb3f79a`. Its
+last page declares 132,352 frames. Unpatched v0.9.1 drops the pages of a
+last, short 4096-byte chunk: it decodes 100,352 of this file's frames and
+none of `tone.ogg.bin`'s 13,230 (5,072 bytes, almost all headers in its
+first chunk). SDK patch 0005 (#107) decodes them all; the
+`vorbis_tail_ddsonic_test.go` tests count them.

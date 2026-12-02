@@ -1,0 +1,60 @@
+--- a/vorbis/decoder.go
++++ b/vorbis/decoder.go
+@@ -2,6 +2,11 @@
+ // order libvorbis needs, a backport of upstream go-librespot
+ // 522adcae8d65974352ed8c3f9c8676c33642e6aa
+ // (patches/go-librespot/0004-vorbis-teardown-order.patch).
++//
++// Modified by ddsonic on 2026-12-02: the pages of the last, short input chunk
++// are decoded before the stream ends, a backport of upstream go-librespot
++// d96f5601708a7b3e25abe7ae378e912cc325ec47
++// (patches/go-librespot/0005-vorbis-short-final-chunk.patch).
+ 
+ package vorbis
+ 
+@@ -75,6 +80,10 @@
+ 	closed   bool
+ 	started  bool
+ 
++	// inputEnded is set once the input has no more bytes to give. What is
++	// already in the sync state still holds pages to decode.
++	inputEnded bool
++
+ 	lastGranulepos vorbis.OggInt64
+ }
+ 
+@@ -314,8 +323,16 @@
+ 			continue
+ 		} else if ret == 0 {
+ 			// need more data
+-			_, err = d.readChunk()
+-			if err != nil {
++			if d.inputEnded {
++				return io.EOF
++			}
++
++			// The last chunk is short, and reported with the end of the input
++			// along with its bytes: those still hold the final pages, which
++			// are decoded before the stream is over.
++			if _, err = d.readChunk(); errors.Is(err, io.EOF) {
++				d.inputEnded = true
++			} else if err != nil {
+ 				return err
+ 			}
+ 		} else {
+@@ -380,6 +397,7 @@
+ 	// empty the read buffer here, if we found the correct offset
+ 	// the buffer will contain the correct page data
+ 	d.buf = nil
++	d.inputEnded = false
+ 
+ 	// we trust that the bytes offset we were given is accurate and process the data at this point
+ 	if _, err = d.readChunk(); err != nil {
+@@ -390,6 +408,7 @@
+ 			// of seeking close to the end, not a failure. Leave the decoder
+ 			// positioned at EOF; the next Read will correctly report the
+ 			// track as finished.
++			d.inputEnded = true
+ 			return nil
+ 		}
+ 		return fmt.Errorf("failed reading chunk: %w", err)
