@@ -95,14 +95,18 @@ type streamContextTransport struct {
 // ddsonic: once the stream is cancelled its requests fail with net.ErrClosed,
 // the one error librespot's chunk reader does not retry: otherwise a closed
 // stream's read went on retrying for seconds, and its Close with it. Any
-// other error is returned as it is.
+// other error is returned as it is, except that a cancellation reports the
+// stream's own cause (stream_cause_ddsonic.go).
 func (t streamContextTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if err := t.ctx.Err(); err != nil {
 		return nil, fmt.Errorf("spotify: stream closed: %w: %w", net.ErrClosed, err)
 	}
 	resp, err := t.base.RoundTrip(req.Clone(t.ctx))
 	if err != nil && t.ctx.Err() != nil {
-		return nil, fmt.Errorf("spotify: stream closed: %w: %w", net.ErrClosed, err)
+		return nil, fmt.Errorf("spotify: stream closed: %w: %w", net.ErrClosed, t.streamCause(err))
+	}
+	if err == nil && resp.Body != nil {
+		resp.Body = causeBody{ReadCloser: resp.Body, t: t} // stream_cause_ddsonic.go
 	}
 	return resp, err
 }
