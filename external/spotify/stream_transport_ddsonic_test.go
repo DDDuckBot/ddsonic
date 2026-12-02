@@ -354,8 +354,9 @@ func TestStreamTransportKeepsItsClassification(t *testing.T) {
 		s := within(t, "the send", sends)
 		endStream()
 		err := within(t, "the request to end", out)
-		if !errors.Is(err, net.ErrClosed) || !errors.Is(err, context.Canceled) {
-			t.Errorf("error = %v, want net.ErrClosed with the request's error", err)
+		// #81: a cancellation reports the stream's own cause (streamCause).
+		if !errors.Is(err, net.ErrClosed) || !errors.Is(err, errStreamGone) {
+			t.Errorf("error = %v, want net.ErrClosed with the stream's cause", err)
 		}
 		if c := context.Cause(s.ctx); c != errStreamGone {
 			t.Errorf("the request's cause = %v, want the stream's", c)
@@ -405,10 +406,16 @@ func TestStreamTransportKeepsItsClassification(t *testing.T) {
 			}
 			select {
 			case err := <-read:
-				// As before: a body's read error is the request's own, and
-				// librespot's reader does not retry a body.
-				if !errors.Is(err, context.Canceled) || errors.Is(err, net.ErrClosed) {
-					t.Errorf("body error = %v, want the request's context error as it is", err)
+				// As before: a body's read error is not net.ErrClosed, and
+				// librespot's reader does not retry a body. #81: the stream's
+				// ending reports its cause (streamCause); librespot's own is
+				// its context error as it is.
+				want := context.Canceled
+				if ender == "the stream" {
+					want = errStreamGone
+				}
+				if !errors.Is(err, want) || errors.Is(err, net.ErrClosed) {
+					t.Errorf("body error = %v, want %v, not net.ErrClosed", err, want)
 				}
 			case <-time.After(promptly):
 				t.Fatal("the read did not end")
