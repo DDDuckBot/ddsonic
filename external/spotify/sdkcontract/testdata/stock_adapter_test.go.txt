@@ -23,6 +23,11 @@ func (h *composedHarness) installStageRecoveryHooks() {}
 // installStageService installs nothing at rc.4.
 func (h *composedHarness) installStageService() {}
 
+// composedStageStream names no stream at rc.4: its stream client sends
+// each chunk request on the stream's own context (S/session.go:91-92), so
+// the request context's identity is the stream's (composedCtxID).
+func composedStageStream(context.Context) (context.Context, bool) { return nil, false }
+
 // stockD9Format is the stock key provider's own warning for an answer that
 // finds no live request (v0.9.1 audio/provider.go:77). Only this exact
 // format is counted: the mercury client logs "received mercury response with

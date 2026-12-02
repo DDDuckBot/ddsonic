@@ -842,8 +842,8 @@ func TestSDKContractStockStage(t *testing.T) {
 // the active stage compiles; the ACTIVE controls, cases and key probe are
 // never in it. O is never written into P: it is overlaid, and only O.
 var stockOverlay = []struct{ src, sha, dst string }{
-	{"composed_harness_test.go.txt", "5ae07dbd0c8479bc72a4f53cfdc4d5548f7b30e2743d5b6317dec5d7d43614a8", "app:zz_ddsonic_composed_harness_test.go"},
-	{"stock_adapter_test.go.txt", "fe33332fb487a6a278141683819a21f457f0759bb68740d0b357069f455638e9", "app:zz_ddsonic_composed_stock_adapter_test.go"},
+	{"composed_harness_test.go.txt", "66779b93e2a6692c2c01efb5b59eabf0cc0a70801a2e7680a080dfc91cd0dae9", "app:zz_ddsonic_composed_harness_test.go"},
+	{"stock_adapter_test.go.txt", "236b7743fc8a621722d54bc0579dcecf4a0818d09c73ef19946ce2b389fbb387", "app:zz_ddsonic_composed_stock_adapter_test.go"},
 	{"composed_bypass_test.go.txt", bypassSHA256, "app:composed_bypass_ddsonic_test.go"},
 	{"stock_probes_test.go.txt", "42274cda0a5794823464e700ceba7a988af63f2af5a590c5b5898aebf1af062f", "app:zz_ddsonic_composed_stock_probes_test.go"},
 	{"ap_fake_helper.go.txt", "40f7baedee3a3ff9ff27ce98190b13e699d86edb74bb488057de8eeb1565da33", "sdk:ap/zz_ddsonic_contract_fake.go"},

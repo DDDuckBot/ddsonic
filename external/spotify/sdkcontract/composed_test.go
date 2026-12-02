@@ -52,7 +52,7 @@ var composedFiles = map[string]string{
 // composedParentTests is the exact required parent list (plan v9 §9): step
 // 14's parent run must start each of these once and see it pass, and start
 // no other top-level test but the conditional composedE1
-// (checkComposedParents). 61 names.
+// (checkComposedParents). 62 names: plan v9 §9's 61 and FC15 (#71).
 var composedParentTests = []string{
 	"TestDDSonicComposedSmokeP0",
 	"TestDDSonicComposedFC1UnknownHost",
@@ -64,6 +64,7 @@ var composedParentTests = []string{
 	"TestDDSonicComposedFC8BypassBinding",
 	"TestDDSonicComposedFC13ReaderTail",
 	"TestDDSonicComposedFC14CutBoundary",
+	"TestDDSonicComposedFC15CutAttribution", // #71: the cut's attribution (i)
 	// The step-1 assurance tests (plan v9 §2.8, R31-5).
 	"TestDDSonicComposedI26bFeasibility",
 	"TestDDSonicComposedFixtureSharedHold",
@@ -779,7 +780,7 @@ func TestComposedAllowedLogsAreNotAssertions(t *testing.T) {
 }
 
 // TestComposedParentSetIsExact is checkComposedParents' fail-closed control
-// (plan v9 §8 I12, §9; review 75 §1): the 61 listed parents, each started
+// (plan v9 §8 I12, §9; review 75 §1): the 62 listed parents, each started
 // once and passed, are accepted with E1 NOT COVERED, and with an admitted
 // E1 that passed; a missing, extra (the mutant-only I1Ordered, an
 // unlisted name), skipped, failed, incomplete or duplicated parent, and a
@@ -795,8 +796,8 @@ func TestComposedParentSetIsExact(t *testing.T) {
 		}
 		return childJSON(append(ev, extra...)...)
 	}
-	if len(composedParentTests) != 61 {
-		t.Fatalf("the parent list has %d names, plan v9 §9 has 61", len(composedParentTests))
+	if len(composedParentTests) != 62 {
+		t.Fatalf("the parent list has %d names, want plan v9 §9's 61 and FC15 (#71)", len(composedParentTests))
 	}
 	note, err := checkComposedParents(run(""))
 	if err != nil || !strings.Contains(note, "E1 NOT COVERED") {
