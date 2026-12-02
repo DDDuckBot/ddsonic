@@ -471,6 +471,9 @@ func (m *Model) playTrack(track playlist.Track) tea.Cmd {
 		m.err = nil
 		return tea.Batch(playStreamCmd(m.player, track.Path, dur, m.startPosition(track), m.requests.stream), fetchCmd)
 	}
+	// ddsonic: #107. beginPlaybackTrack made any stream start still connecting
+	// stale, so its result will be dropped and can no longer clear this.
+	m.buffering = false
 	if err := m.player.PlayAt(track.Path, dur, m.startPosition(track)()); err != nil {
 		// Provider session went stale (e.g. Spotify auth expired and
 		// silent reconnect failed). Surface the standard sign-in
