@@ -42,6 +42,15 @@ type countedFLAC struct {
 
 func (d *countedFLAC) Close() error { d.closes.Add(1); return d.Decoder.Close() }
 
+// countedVorbis is librespot's real Vorbis decoder, its Close counted. Close
+// returns nothing, as the decoder's own does.
+type countedVorbis struct {
+	*vorbis.Decoder
+	closes atomic.Int32
+}
+
+func (d *countedVorbis) Close() { d.closes.Add(1); d.Decoder.Close() }
+
 // realDecoder builds one of librespot's decoders over a synthetic file, as
 // its player would for a stream, and says how often it has been closed.
 func realDecoder(t *testing.T, format string) (source librespot.AudioSource, closes func() int32) {
@@ -61,6 +70,13 @@ func realDecoder(t *testing.T, format string) (source librespot.AudioSource, clo
 			t.Fatal(err)
 		}
 		c := &countedFLAC{Decoder: d}
+		return c, c.closes.Load
+	case "vorbis": // safe only with SDK patch 0004 (#168)
+		d, err := vorbis.New(log, fixture(t, "tone.ogg.bin"), nil, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c := &countedVorbis{Decoder: d}
 		return c, c.closes.Load
 	}
 	t.Fatalf("no decoder for %q", format)
@@ -99,12 +115,13 @@ func notAccepted(t *testing.T, how string, source librespot.AudioSource) error {
 }
 
 // A stream that is never accepted has its decoder closed, once, with
-// librespot's real MP3 and FLAC decoders: built by their own constructors
+// librespot's real MP3, FLAC and (with SDK patch 0004, #168) Vorbis
+// decoders: built by their own constructors
 // over real (synthetic) audio, never read, and closed through the open's own
 // disposal, however the open ended, time after time. The process survives
 // it, which a stand-in cannot show.
 func TestRealDecodersAreClosedWhenAnOpenIsNotAccepted(t *testing.T) {
-	for _, format := range []string{"mp3", "flac"} {
+	for _, format := range []string{"mp3", "flac", "vorbis"} {
 		for _, how := range []string{"cancelled", "retired"} {
 			t.Run(format+", "+how, func(t *testing.T) {
 				want := map[string]error{"cancelled": context.Canceled, "retired": errSessionChanged}[how]
@@ -122,36 +139,16 @@ func TestRealDecodersAreClosedWhenAnOpenIsNotAccepted(t *testing.T) {
 	}
 }
 
-// A real Ogg Vorbis decoder that is never accepted is NOT closed (review
-// round 9, R9-4; accepted by the owner on 2026-10-13 as a 1.0 limitation),
-// because go-librespot v0.9.1's Close of it can
-// abort the process (releaseDecoder says why). This test holds that:
-// the open's disposal, repeated with real decoders, does not bring the
-// process down. It does not show that the decoder's memory is given back;
-// it is not, and the test is no proof of release. It changes when the SDK's
-// Close is safe to call.
-func TestRealVorbisDecoderIsNotClosedByDisposal(t *testing.T) {
-	for _, how := range []string{"cancelled", "retired"} {
-		t.Run(how, func(t *testing.T) {
-			for range 100 {
-				d, err := vorbis.New(&librespot.NullLogger{}, fixture(t, "tone.ogg.bin"), nil, 1)
-				if err != nil {
-					t.Fatal(err)
-				}
-				notAccepted(t, how, d)
-			}
-		})
-	}
-}
-
 // Which decoders the disposal closes, by what librespot's player hands out.
 func TestReleaseDecoderByKind(t *testing.T) {
 	mp3Source, mp3Closes := realDecoder(t, "mp3")
 	releaseDecoder(mp3Source)
 	flacSource, flacCloses := realDecoder(t, "flac")
 	releaseDecoder(flacSource)
-	if mp3Closes() != 1 || flacCloses() != 1 {
-		t.Errorf("closes: mp3 %d, flac %d; want 1 and 1", mp3Closes(), flacCloses())
+	vorbisSource, vorbisCloses := realDecoder(t, "vorbis")
+	releaseDecoder(vorbisSource)
+	if mp3Closes() != 1 || flacCloses() != 1 || vorbisCloses() != 1 {
+		t.Errorf("closes: mp3 %d, flac %d, vorbis %d; want 1, 1 and 1", mp3Closes(), flacCloses(), vorbisCloses())
 	}
 	plain := &plainCloser{}
 	releaseDecoder(plain)
