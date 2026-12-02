@@ -339,21 +339,19 @@ func spotSaveAlbumOutcome(err error, providerName string) string {
 
 // spotAlbumSaved reports the outcome of an album save. The save is not one of
 // the search's requests (saveSpotAlbum), so it touches none of them: a search
-// started since is left running. A failure is shown in the provider's search
-// when that is open (a sign-in it needs is asked for there, and nothing is
-// saved again), and on the status line otherwise.
+// started since is left running. The outcome goes on the status line, which
+// every screen of the search shows (the playlist picker hides the search's own
+// errors) and which leaves a playlist add's message alone. When the provider's
+// search is open and the save needs a sign-in, the search also asks for it, as
+// it does for its own requests; nothing is saved again.
 func (m *Model) spotAlbumSaved(msg spotAlbumSavedMsg) {
 	if msg.err == nil {
 		m.status.Showf(statusTTLDefault, "Saved %q to your %s library", msg.title, msg.providerName)
 		return
 	}
-	text := spotSaveAlbumOutcome(msg.err, msg.providerName) + ": " + msg.err.Error()
-	if !m.isCurrentSpotProvider(msg.providerName) {
-		m.status.Errorf(statusTTLDefault, "%s", text)
-		return
-	}
-	if !m.spotSearchNeedsSignIn(msg.err) {
-		m.setSpotSearchError(text)
+	m.status.Errorf(statusTTLLong, "%s: %s", spotSaveAlbumOutcome(msg.err, msg.providerName), msg.err)
+	if m.isCurrentSpotProvider(msg.providerName) {
+		m.spotSearchNeedsSignIn(msg.err)
 	}
 }
 

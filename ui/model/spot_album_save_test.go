@@ -131,8 +131,8 @@ func TestSaveAlbumFailureSaysWhatIsKnown(t *testing.T) {
 	} {
 		prov := &albumSaverProvider{commandsTestProvider: commandsTestProvider{name: "Spotify"}, err: tc.err}
 		m := pressSave(t, albumSaveModel(prov, albumResult("abc123")))
-		if !strings.HasPrefix(m.spotSearch.err, tc.want) {
-			t.Errorf("%v: error = %q, want it to start %q", tc.err, m.spotSearch.err, tc.want)
+		if !strings.HasPrefix(m.status.text, tc.want) || m.status.kind != feedbackError {
+			t.Errorf("%v: status = %q (kind %v), want an error starting %q", tc.err, m.status.text, m.status.kind, tc.want)
 		}
 		if len(prov.saved) != 1 {
 			t.Errorf("%v: sent %d times, want once", tc.err, len(prov.saved))
@@ -245,5 +245,91 @@ func TestStaleSaveAlbumResultIsIgnored(t *testing.T) {
 	m = updated.(Model)
 	if m.spotSearch.err != "" || !m.spotSaving {
 		t.Fatalf("a stale save result was taken: err %q, saving %v", m.spotSearch.err, m.spotSaving)
+	}
+}
+
+// pickerSaver is a provider that saves album abc123 with err and lists one
+// playlist, "Road Mix".
+func pickerSaver(err error) *albumSaverProvider {
+	return &albumSaverProvider{
+		commandsTestProvider: commandsTestProvider{name: "Spotify", lists: []playlist.PlaylistInfo{{ID: "pl1", Name: "Road Mix"}}},
+		err:                  err,
+	}
+}
+
+// signingAlbumSaver is a pickerSaver that also signs in from the library.
+type signingAlbumSaver struct{ *albumSaverProvider }
+
+func (signingAlbumSaver) Authenticate() error { return nil }
+
+// pickerDuringSave is a search of prov drawn at 120×30 with a save of album
+// abc123 in flight (its command returned unrun) and the playlist picker
+// opened since, by its keys, for the track below it.
+func pickerDuringSave(t *testing.T, m Model) (Model, tea.Cmd) {
+	t.Helper()
+	m.player = &playbackFakeEngine{}
+	m = resized(t, m, 120, 30)
+	m, save := pressKey(m, "S")
+	if save == nil || !m.spotSaving {
+		t.Fatal("S did not start the save")
+	}
+	m = libPress(t, m, "j")
+	m, lists := pressKey(m, "p")
+	if lists == nil {
+		t.Fatal("p during the save did not fetch the playlists")
+	}
+	updated, _ := m.Update(lists())
+	m = updated.(Model)
+	if m.spotSearch.screen != spotSearchPlaylist {
+		t.Fatalf("p during the save: screen %v, want the playlist picker", m.spotSearch.screen)
+	}
+	wantInView(t, viewText(m), []string{"Road Mix"}, nil)
+	return m, save
+}
+
+// A save that fails while the playlist picker is open is said on the status
+// line, which the picker shows, and the message outlasts leaving the picker.
+func TestSaveAlbumFailureShowsWhileThePickerIsOpen(t *testing.T) {
+	prov := pickerSaver(context.DeadlineExceeded)
+	m, save := pickerDuringSave(t, albumSaveModel(prov, albumResult("abc123"), playlist.Track{Title: "A track"}))
+	const uncertain = "ERR: The album may or may not have been saved"
+
+	updated, _ := m.Update(save())
+	m = updated.(Model)
+	if fmt.Sprint(prov.saved) != "[abc123]" || m.spotSaving {
+		t.Fatalf("saved %v, still in flight %v; want [abc123] once, done", prov.saved, m.spotSaving)
+	}
+	if m.spotSearch.screen != spotSearchPlaylist || m.spotSearch.selTrack.Title != "A track" {
+		t.Fatalf("the save's result changed the picker: screen %v, track %q", m.spotSearch.screen, m.spotSearch.selTrack.Title)
+	}
+	wantInView(t, viewText(m), []string{uncertain, "Road Mix"}, []string{"Saving"})
+
+	m = libPress(t, m, "esc")
+	if m.spotSearch.screen != spotSearchResults {
+		t.Fatalf("Esc in the picker: screen %v, want the results", m.spotSearch.screen)
+	}
+	wantInView(t, viewText(m), []string{uncertain}, nil)
+	if len(prov.saved) != 1 {
+		t.Fatalf("sent %d saves, want 1", len(prov.saved))
+	}
+}
+
+// A save that needs the sign-in, with the picker open, asks for it there as
+// the search does for its own requests, says the album was not saved, and
+// sends nothing again.
+func TestSaveAlbumNeedsSignInWhileThePickerIsOpen(t *testing.T) {
+	prov := signingAlbumSaver{pickerSaver(fmt.Errorf("spotify: save album: %w", playlist.ErrNeedsAuth))}
+	m := albumSaveModel(prov, albumResult("abc123"), playlist.Track{Title: "A track"})
+	m.SetLibrarySignIn("spotify", prov)
+	m, save := pickerDuringSave(t, m)
+
+	updated, _ := m.Update(save())
+	m = updated.(Model)
+	if m.spotSearch.err != libSignInPrompt || !m.libSyncState("spotify").needsAuth {
+		t.Fatalf("search error = %q, needs sign-in %v; want the prompt", m.spotSearch.err, m.libSyncState("spotify").needsAuth)
+	}
+	wantInView(t, viewText(m), []string{libSignInPrompt, "ERR: The album was not saved"}, nil)
+	if len(prov.saved) != 1 {
+		t.Fatalf("sent %d saves, want 1", len(prov.saved))
 	}
 }
