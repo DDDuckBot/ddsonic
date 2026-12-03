@@ -11,6 +11,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/bjarneo/cliamp/favorites"
+	"github.com/bjarneo/cliamp/internal/noise"
 	"github.com/bjarneo/cliamp/library"
 	"github.com/bjarneo/cliamp/playlist"
 	"github.com/bjarneo/cliamp/provider"
@@ -546,6 +547,8 @@ func (m Model) renderTimeStatus() string {
 	track, _ := m.currentPlaybackTrack()
 	if track.Stream && !m.player.Seekable() {
 		timeStr = fmt.Sprintf("%02d:%02d / LIVE", posMin, posSec)
+	} else if _, ok := noise.Parse(track.Path); ok { // ddsonic: noise has no length (#47)
+		timeStr = fmt.Sprintf("%02d:%02d", posMin, posSec)
 	}
 
 	var status string

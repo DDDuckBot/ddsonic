@@ -36,6 +36,8 @@ type Sources struct {
 	// Synced are the providers the catalog syncs, each with its own menu
 	// built from what its sync provides. They need Catalog.
 	Synced []SyncedSource
+	// Sounds shows Sounds: Generated Noise and Ambient Sounds (#47).
+	Sounds bool
 }
 
 // Root returns the top of the hierarchy: Music.
@@ -64,6 +66,9 @@ func Root(src Sources) Level {
 	}
 	if src.Radio != nil || src.Channels != nil {
 		entries = append(entries, Entry{Title: "Radio", Open: radio(src.Radio, src.Channels, src.ChannelFavorites), Source: catalog.Radio})
+	}
+	if src.Sounds {
+		entries = append(entries, Entry{Title: "Sounds", Open: sounds(), Source: SoundsSource})
 	}
 	// With a catalog, Search is the unified search screen; without, the
 	// provider's own search.

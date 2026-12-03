@@ -605,3 +605,11 @@ func TestYouTubeClientFollowsSignIn(t *testing.T) {
 		t.Errorf("without yt-dlp: client = %T, want none", c)
 	}
 }
+
+// Sounds (#47) needs no configuration: it is on the Music root with or
+// without a catalog or any provider.
+func TestLibrarySourcesShowSounds(t *testing.T) {
+	if src := librarySources(nil, "", &catalogRuntime{providers: map[string]*providerSync{}}); !src.Sounds {
+		t.Error("Sounds is not shown")
+	}
+}

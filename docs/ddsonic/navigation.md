@@ -9,9 +9,9 @@ Music
 ├── YouTube Music  Albums from tracks · Artists from tracks · Playlists · Liked Music
 ├── Local          Albums · Artists · Genres · Folders · Playlists
 ├── Radio          Favorites · Browse Stations (cliamp radio · Countries · Genres & Tags)
+├── Sounds         Generated Noise · Ambient Sounds
 └── Search
 ```
-
 - **All Music:** Albums and Artists from Spotify, YouTube Music and Local in one list each, every row labelled with its source (YouTube Music's albums and artists as `YouTube · from tracks`). The same album or artist in both stays two rows, side by side. Opening a row goes to that source's own album or artist.
 - **Spotify:**
   - **Albums** are your saved albums.
@@ -128,3 +128,7 @@ During the fade, turning the timer off or choosing another time brings the sound
 The fade's length is `sleep_fade_seconds` in the `[ddsonic]` section of config.toml: whole seconds from 0 (pause without a fade) to 3600, 30 by default; another value keeps the default. The timer is not kept when ddsonic quits.
 
 The presets are `sleep_timer_presets_minutes` in the same section, an array of whole minutes from 1 to 1440 (a day), in increasing order without repeats, for example `sleep_timer_presets_minutes = [1, 2, 5]`. Any other value, an empty array included, keeps the default presets, as does leaving the key out; to restore the defaults, delete or comment out the line, or set `[15, 30, 45, 60, 90]`. The fade works the same with any preset: a fade longer than the time left starts at once and still ends at the moment playback pauses. To try the timer out quickly, set `[1, 2, 5]` with `sleep_fade_seconds = 30`: the first press of `Z` pauses playback a minute later, after a 30-second fade.
+
+## Sounds
+
+**Sounds** holds **Generated Noise**, which plays white, pink, brown or gray noise until you stop it, and **Ambient Sounds**, which has no recordings yet. Noise plays like a track, with the same keys, volume, EQ and sleep timer; see [sounds.md](sounds.md).
