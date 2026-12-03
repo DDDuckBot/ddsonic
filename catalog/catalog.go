@@ -181,10 +181,11 @@ type Catalog interface {
 	// PlaylistTracks returns a playlist's tracks in playlist order.
 	PlaylistTracks(ctx context.Context, playlistID int64) ([]Track, error)
 	// Genres returns the genres of provider's library albums' tracks, by
-	// name, ignoring case.
+	// name, ignoring case and surrounding whitespace: spellings that differ
+	// only so are one genre, named by one of them.
 	Genres(ctx context.Context, provider string) ([]Genre, error)
 	// GenreAlbums returns provider's library albums with a track of genre
-	// (ignoring case), by title.
+	// (ignoring case and surrounding whitespace), by title.
 	GenreAlbums(ctx context.Context, provider, genre string) ([]Album, error)
 	// LikedTracks returns provider's liked tracks, most recently liked first.
 	LikedTracks(ctx context.Context, provider string) ([]Track, error)
