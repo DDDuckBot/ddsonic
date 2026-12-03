@@ -19,6 +19,7 @@ func TestParseQuery(t *testing.T) {
 		{`Album:"the planets"`, Query{Terms: []Term{{Field: FieldAlbum, Text: "the planets", Phrase: true}}}},
 		{"title:x genre:jazz", Query{Terms: []Term{{Field: FieldTitle, Text: "x"}, {Field: FieldGenre, Text: "jazz"}}}},
 		{"source:local provider:Spotify holst", Query{Terms: []Term{word("holst")}, Providers: []string{Local, Spotify}}},
+		{"source:sounds rain", Query{Terms: []Term{word("rain")}, Providers: []string{Sounds}}},
 		{"type:albums type:station x", Query{Terms: []Term{word("x")}, Kinds: []SearchKind{SearchAlbum, SearchStation}}},
 		// A pasted NUL or other control character separates words.
 		{"mah\x00ler\x1b", Query{Terms: []Term{word("mah"), word("ler")}}},

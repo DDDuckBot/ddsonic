@@ -4,7 +4,9 @@ package model
 // track does: Enter replaces the queue and plays it alone.
 
 import (
+	"context"
 	"errors"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -12,6 +14,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/bjarneo/cliamp/catalog/sqlite"
 	"github.com/bjarneo/cliamp/internal/ambient"
 	"github.com/bjarneo/cliamp/internal/noise"
 	"github.com/bjarneo/cliamp/library"
@@ -19,7 +22,7 @@ import (
 
 func TestSoundsPlaysNoiseLikeATrack(t *testing.T) {
 	m := newLibraryModel(library.Root(library.Sources{Sounds: true}))
-	for _, k := range []string{"enter", "enter", "j", "enter"} { // Sounds, Generated Noise, Pink noise
+	for _, k := range []string{"enter", "j", "enter", "j", "enter"} { // Sounds, Generated Noise, Pink noise
 		m = libPress(t, m, k)
 	}
 	if got := libCrumb(m); got != "Music / Sounds / Generated Noise" {
@@ -58,7 +61,7 @@ func TestSoundsPlaysNoiseLikeATrack(t *testing.T) {
 // duration of 00:00.
 func TestSoundsTimeHasNoLength(t *testing.T) {
 	m := newLibraryModel(library.Root(library.Sources{Sounds: true}))
-	for _, k := range []string{"enter", "enter", "enter"} { // White noise
+	for _, k := range []string{"enter", "j", "enter", "enter"} { // White noise
 		m = libPress(t, m, k)
 	}
 	m.cachedPos = 83 * time.Second
@@ -73,7 +76,7 @@ func TestSoundsTimeHasNoLength(t *testing.T) {
 // starts. It is a Sound with no length, and the info view says what it is.
 func TestSoundsPlaysAmbientRecordingOffUpdate(t *testing.T) {
 	m := newLibraryModel(library.Root(library.Sources{Sounds: true, AmbientSounds: ambient.Recordings}))
-	for _, k := range []string{"enter", "j", "enter", "j"} { // Sounds, Ambient Sounds, Boat
+	for _, k := range []string{"enter", "enter", "j"} { // Sounds, Ambient Sounds, Boat
 		m = libPress(t, m, k)
 	}
 	m, cmd := libPlay(t, m)
@@ -117,7 +120,7 @@ func TestSoundsPlaysAmbientRecordingOffUpdate(t *testing.T) {
 // A recording that cannot play says why.
 func TestSoundsAmbientFailureIsShown(t *testing.T) {
 	m := newLibraryModel(library.Root(library.Sources{Sounds: true, AmbientSounds: ambient.Recordings}))
-	for _, k := range []string{"enter", "j", "enter"} { // Sounds, Ambient Sounds
+	for _, k := range []string{"enter", "enter"} { // Sounds, Ambient Sounds
 		m = libPress(t, m, k)
 	}
 	m, cmd := libPlay(t, m) // Birds
@@ -136,4 +139,53 @@ func libPlay(t *testing.T, m Model) (Model, tea.Cmd) {
 	t.Helper()
 	updated, cmd := m.Update(libKey("enter"))
 	return updated.(Model), cmd
+}
+
+// Search finds a recording in Sounds' tab before it is ever downloaded,
+// starting nothing, and Enter plays it as browsing does: the recordings
+// queued from it, started off Update, with Sounds as its source and its
+// description in track info.
+func TestSoundsSearchPlaysARecording(t *testing.T) {
+	store, err := sqlite.Open(context.Background(), filepath.Join(t.TempDir(), "library.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { store.Close() })
+	m := newLibraryModel(library.Root(library.Sources{Radio: &plainProv{}, Catalog: store, Sounds: true, AmbientSounds: ambient.Recordings}))
+	m = libPress(t, m, "/")
+	m = typeText(t, m, "cockpit")
+	eng := m.player.(*playbackFakeEngine)
+	if got := libRowTitles(m); !slices.Equal(got, []string{"Spaceship 1", "Spaceship 2"}) || m.lib.searchTab != library.SoundsSource {
+		t.Fatalf("results %v in tab %q, want the spaceships in Sounds", got, m.lib.searchTab)
+	}
+	if tabs := m.libSearchTabLine(); !strings.Contains(tabs, "Radio") || strings.Index(tabs, "Radio") > strings.Index(tabs, "[Sounds]") {
+		t.Errorf("tab strip %q, want Radio, then Sounds shown", tabs)
+	}
+	m = libPress(t, m, "enter")
+	m = libPress(t, m, "j")
+	if len(eng.playCalls) != 0 || m.buffering {
+		t.Fatalf("play calls %v, buffering %v; search started something", eng.playCalls, m.buffering)
+	}
+
+	m, cmd := libPlay(t, m)
+	updated, cmd := m.Update(cmd())
+	m = updated.(Model)
+	spaceship := ambient.URI(ambient.Recordings[7])
+	if msg := streamPlayedFrom(t, cmd); msg.path != spaceship || !slices.Equal(eng.playCalls, []string{spaceship}) {
+		t.Fatalf("started %q, play calls %v; want Spaceship 2", msg.path, eng.playCalls)
+	}
+	if m.playlist.Len() != len(ambient.Recordings) || m.playlist.Index() != 7 {
+		t.Errorf("queue %d at %d, want the recordings at Spaceship 2", m.playlist.Len(), m.playlist.Index())
+	}
+	if row := m.libSourceRow(40); !strings.Contains(row, "Sounds") {
+		t.Errorf("SRC row %q, want Sounds", row)
+	}
+	m.plCursor = m.playlist.Index()
+	info := map[string]string{}
+	for _, f := range m.metadataFields() {
+		info[f.label] = f.value
+	}
+	if info["Title"] != "Spaceship 2" || info["Type"] != "Ambient recording" || info["About"] != "Low spacecraft cockpit machinery and air rumble" || info["Credit"] != "Tim Verberne, CC0 1.0" {
+		t.Errorf("info %v", info)
+	}
 }

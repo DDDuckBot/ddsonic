@@ -1,6 +1,6 @@
 # Search
 
-Press `/` anywhere in the library to search everything the catalog holds: your Spotify library, your local music and your radio stations. Results appear as you type, and search works offline. On a library of 26,000 local tracks and 4,800 albums, typing a query took about 2 ms per keystroke typically and under 30 ms at worst (for two-letter prefixes such as "th").
+Press `/` anywhere in the library to search everything the catalog holds: your Spotify library, your local music and your radio stations, and with them the Sounds. Results appear as you type, and search works offline. On a library of 26,000 local tracks and 4,800 albums, typing a query took about 2 ms per keystroke typically and under 30 ms at worst (for two-letter prefixes such as "th").
 
 ## Keys
 
@@ -21,10 +21,10 @@ Results show one source at a time, each source in its own tab. The tabs sit unde
 
 ```
   Search: beethoven sym
-  [Local]  Spotify  Radio
+  [Local]  Spotify  Radio  Sounds
 ```
 
-Every source you have set up has a tab, in a fixed order: Local first, Radio last, and the others, such as Spotify, between them. The tabs stay put while you type: a tab with no matches is dimmed, not hidden. The first time you search, the first tab with matches is shown; after that, search keeps showing the tab you are on, whatever you type, until you choose another with `1`–`9` in the results. A `source:` query shows that source's tab. Each tab remembers its cursor while you look at another, and keeps it on the same result when the library syncs; a new query starts every tab at the top. On a window too narrow for every tab, the line shows the shown tab and its place, such as `◂ Spotify 2/3 ▸`. With a single source set up there are no tabs, and search looks as it always has.
+Every source you have set up has a tab, in a fixed order: Local first, then the others, such as Spotify, then Radio and Sounds, as the Music root lists them. The tabs stay put while you type: a tab with no matches is dimmed, not hidden. The first time you search, the first tab with matches is shown; after that, search keeps showing the tab you are on, whatever you type, until you choose another with `1`–`9` in the results. A `source:` query shows that source's tab. Each tab remembers its cursor while you look at another, and keeps it on the same result when the library syncs; a new query starts every tab at the top. On a window too narrow for every tab, the line shows the shown tab and its place, such as `◂ Spotify 2/3 ▸`. With a single source set up there are no tabs, and search looks as it always has.
 
 Each source finds its own best matches: a large local library cannot crowd another source's matches out of its tab. Within a tab, results come in sections, best match first:
 
@@ -35,6 +35,7 @@ Each source finds its own best matches: a large local library cannot crowd anoth
 | Tracks | 20 | Liked, playlist, cached-album and local tracks |
 | Playlists | 5 | Spotify playlists you own or follow |
 | Stations | 5 | In the Radio tab: your favorite cliamp radio channels whose saved name matches, then your favorite radio stations, then the built-in and `radios.toml` stations |
+| Ambient Sounds, Generated Noise | All | In the Sounds tab: the sounds whose name or description matches, or the name of their list (`ambient`, `generated`), in the order Sounds lists them |
 
 The tab names the source, so rows do not. A recording held in several sources is a row in each source's tab.
 
@@ -42,11 +43,13 @@ A full section ends in **More…**, which lists up to 200 of that source's match
 
 Opening a result works exactly as it does while browsing: an album opens its tracks, an artist their albums, a playlist its tracks. **Enter on a track plays its album from that track.** A Spotify album whose tracks aren't cached yet is fetched first. Offline, or for a track with no album, only the track plays. A station plays as a live stream. On a starred station, and on a station in the radio directory's results, `f` adds it to Radio → Favorites or takes it out; the results follow. A favorite cliamp radio channel, marked `cliamp radio`, queues its songs, and `f` on it takes it out. Channels match by their saved name only: an `artist:`, `album:` or `genre:` term, a `type:` other than stations, or a `source:` other than radio leaves them out.
 
+A sound plays as it does in Sounds, with the rest of its list queued after it. The Sounds tab lists every recording Sounds offers, whether or not it has been downloaded, and searching downloads nothing: a recording is downloaded only when it first plays ([sounds.md](sounds.md)). Its descriptions are the ones track info shows. A sound is a track with a name and a description: `title:` matches the name, `album:` the list, and an `artist:` or `genre:` term, a `type:` other than tracks, or a `source:` other than sounds finds none.
+
 Album track lists keep the album order and show track numbers and known durations. For local albums, ddsonic uses `ffprobe` when available to read missing durations for the album you open.
 
 ## Beyond your library
 
-Search reads only the catalog, so it never waits on the network. A row at the end of a source's tab reaches outside it when you choose it:
+Search reads only the catalog, and the Sounds that ddsonic holds itself, so it never waits on the network. A row at the end of a source's tab reaches outside it when you choose it:
 
 - **Search Spotify for "…"**, in the Spotify tab, opens that service's own search with your query already running, in place of the library's results. The screen names the service and the query ("Searching Spotify for …", then "Spotify results for …"), since a recording you have locally is often on the service too and its rows carry no source label. There you can find music you haven't saved, and add it to a playlist. On a Spotify album, `S` saves the album to your Spotify library ([below](#saving-a-spotify-album-to-your-library)). `Enter` on an album opens its tracks and leaves playback and the queue alone. `Esc` returns to the same result. From the results, `Esc` goes back to the query, and `Esc` again to your library's results. `Enter` on a track replaces the queue and plays it; inside an album, it plays the album from that track, as the library does. Use `a` to append a track or album, or `q` to queue it next. Stopping playback while an album is still loading cancels the load.
 - **Search the radio directory for "…"**, in the Radio tab, lists matching stations from the Radio Browser directory (about 58,000 stations).
@@ -72,7 +75,7 @@ In Spotify's own search (`Ctrl+F`, or **Search Spotify for "…"** above), selec
 | `"new world"` | The words in order |
 | `artist:ozawa` | Only in the artist field (also `album:`, `title:`, `genre:`) |
 | `album:"the planets"` | A phrase in one field |
-| `source:local` | Only one source, and its tab: `spotify`, `local` or `radio` (also `provider:`) |
+| `source:local` | Only one source, and its tab: `spotify`, `local`, `radio` or `sounds` (also `provider:`) |
 | `type:album` | Only one kind: `artist`, `album`, `track`, `playlist` or `station` |
 
 Everything must match. A single letter matches only a whole word: prefix matching starts at the second letter, where the results become useful. An operator you type half-way (`artist:`) is ignored until it has a value, and anything that isn't an operator is searched as text.

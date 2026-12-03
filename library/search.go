@@ -7,6 +7,7 @@ import (
 	"sync/atomic"
 
 	"github.com/bjarneo/cliamp/catalog"
+	"github.com/bjarneo/cliamp/internal/ambient"
 	"github.com/bjarneo/cliamp/playlist"
 	"github.com/bjarneo/cliamp/provider"
 )
@@ -86,6 +87,10 @@ type catalogView struct {
 	// ddsonic: the favorite cliamp radio channels search lists (#135).
 	channels    playlist.Provider
 	channelFavs func() []ChannelRef
+	// ddsonic: Sounds' tab, searched in memory (#47), and the ambient
+	// recordings it offers.
+	sounds        bool
+	ambientSounds []ambient.Recording
 	// albumOrder is the Library Albums list's order, a catalog.AlbumOrder.
 	albumOrder atomic.Int32
 }
@@ -94,7 +99,7 @@ func newCatalogView(cat catalog.Catalog, src Sources) *catalogView {
 	s := &catalogView{cat: cat, synced: map[string]*catalogBrowser{},
 		local: localBrowser(cat, src.Local, src.MusicDir), radioProv: src.Radio,
 		channels: src.Channels, channelFavs: src.ChannelFavorites, // ddsonic: #135
-		localTab: src.MusicDir != ""}
+		localTab: src.MusicDir != "", sounds: src.Sounds, ambientSounds: src.AmbientSounds}
 	for _, ss := range src.Synced {
 		s.synced[ss.Provider] = syncedBrowser(cat, ss)
 		s.addLiveSearch(ss.Provider, ss.Title, ss.Player)
@@ -118,8 +123,8 @@ func (s *catalogView) addLiveSearch(source, name string, prov playlist.Provider)
 	}
 }
 
-// searchSources are search's tabs: Local first, Radio last, and between
-// them the other sources, by name.
+// searchSources are search's tabs: Local first, then the other sources by
+// name, then Radio and Sounds, as the Music root lists them.
 func (s *catalogView) searchSources() []string {
 	var out []string
 	add := func(p string) {
@@ -139,6 +144,9 @@ func (s *catalogView) searchSources() []string {
 	}
 	if s.radioProv != nil || s.channels != nil && s.channelFavs != nil {
 		add(catalog.Radio)
+	}
+	if s.sounds {
+		add(SoundsSource)
 	}
 	return out
 }
@@ -194,6 +202,12 @@ func (s *catalogView) results(ctx context.Context, query string) ([]Entry, error
 
 // tab is source's rows of the search screen, from all sources' results.
 func (s *catalogView) tab(q catalog.Query, source string, found catalog.SearchResults, channels []Entry) []Entry {
+	if source == SoundsSource { // ddsonic: #47
+		if rows := soundMatches(q, s.ambientSounds); len(rows) > 0 {
+			return rows
+		}
+		return []Entry{{Title: noMatches}}
+	}
 	if source != catalog.Radio {
 		channels = nil
 	}

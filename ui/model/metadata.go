@@ -84,6 +84,7 @@ func (m Model) metadataFields() []metadataField {
 	} else if ambient.IsPath(track.Path) {
 		add("Type", "Ambient recording")
 		if r, ok := ambient.Parse(track.Path, ambient.Recordings); ok {
+			add("About", r.Description)
 			add("Credit", r.Credit)
 		}
 	} else if track.IsLive() {

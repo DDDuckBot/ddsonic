@@ -5,9 +5,11 @@
 ```
 Music
 └── Sounds
-    ├── Generated Noise   White noise · Pink noise · Brown noise · Gray noise
-    └── Ambient Sounds    (not available yet)
+    ├── Ambient Sounds    (not available yet)
+    └── Generated Noise   White noise · Pink noise · Brown noise · Gray noise
 ```
+
+Search (`/`) has a **Sounds** tab, after Radio, that finds a sound by its name or its description, and lists every recording offered whether or not it has been downloaded. Searching and browsing read only what ddsonic holds and download nothing. Enter on a result plays it with the rest of its list queued, as in the menu. See [search.md](search.md).
 
 ## Generated Noise
 
@@ -57,17 +59,24 @@ No existing Go library was a fit. `gopxl/beep`, which ddsonic already uses, gene
 
 ## Ambient Sounds
 
-Ambient Sounds is a fixed collection of twelve recordings from [Blanket](https://github.com/rafaelmardojai/blanket) 0.8.0: Birds, Boat, City, Coffee Shop, Fireplace, Rain, Storm, Stream, Summer Night, Train, Waves and Wind. They are not available yet: ddsonic has no place to download them from until one is approved, so the list is empty and says so.
+Ambient Sounds is a fixed collection of fourteen recordings: twelve from [Blanket](https://github.com/rafaelmardojai/blanket) 0.8.0 and two by Tim Verberne, listed in this order: Birds, Boat, City, Coffee Shop, Fireplace, Rain, Spaceship 1, Spaceship 2, Storm, Stream, Summer Night, Train, Waves and Wind. They are not available yet: ddsonic has no place to download them from until one is approved, so the list is empty and says so.
+
+| Recording | |
+|---|---|
+| Spaceship 1 | Steady spacecraft cockpit hum |
+| Spaceship 2 | Low spacecraft cockpit machinery and air rumble |
+
+The other recordings' names say what they are, and they have no description.
 
 Once they are available, a recording plays like a track, as noise does, and loops until you stop it: its first frame follows its last with nothing added or taken away, so the join sounds as the recording does there. A recording is not mixed with anything, and keeps its own level; set it with the volume.
 
 The first play of a recording downloads that recording alone (the largest is 5 MB), showing Buffering meanwhile; choosing something else or stopping ends the download. Nothing is downloaded ahead of time: a recording next in the queue is not fetched while the track before it plays, but when the queue reaches it, so it starts after a moment of Buffering rather than gaplessly. ddsonic keeps a file only if its size and SHA-256 match the ones built into ddsonic, writes it whole into `sounds/` in the cache folder (see [files.md](files.md)), and checks it again at each play. Later plays use that copy and need no network; a copy that was removed or damaged is downloaded again. A failed download says why on the error line, keeps nothing, and the next play tries again.
 
-Track info (`i` in the queue) shows each recording's credit in brief. The full credits follow.
+Track info (`i` in the queue) shows each recording's description, where it has one, and its credit in brief. The full credits follow.
 
 ### Ambient Sounds credits
 
-The twelve recordings are the finished Ogg Vorbis files of [Blanket](https://github.com/rafaelmardojai/blanket) [0.8.0](https://github.com/rafaelmardojai/blanket/releases/tag/0.8.0) (commit [`a961c1f`](https://github.com/rafaelmardojai/blanket/tree/a961c1faeab69a61605b8733692b709ab5d2f09f)), as curated, edited or excerpted by **Blanket and its contributors**, and republished by ddsonic byte for byte, unchanged. Each is credited below to its original creator, under the original's license, and to whoever prepared it for Blanket; where Blanket names no one, "Blanket" stands for the project that prepared it. Sources are as listed in Blanket's [SOUNDS_LICENSING.md](https://github.com/rafaelmardojai/blanket/blob/a961c1faeab69a61605b8733692b709ab5d2f09f/SOUNDS_LICENSING.md).
+The twelve Blanket recordings are the finished Ogg Vorbis files of [Blanket](https://github.com/rafaelmardojai/blanket) [0.8.0](https://github.com/rafaelmardojai/blanket/releases/tag/0.8.0) (commit [`a961c1f`](https://github.com/rafaelmardojai/blanket/tree/a961c1faeab69a61605b8733692b709ab5d2f09f)), as curated, edited or excerpted by **Blanket and its contributors**, and republished by ddsonic byte for byte, unchanged. Each is credited below to its original creator, under the original's license, and to whoever prepared it for Blanket; where Blanket names no one, "Blanket" stands for the project that prepared it. Sources are as listed in Blanket's [SOUNDS_LICENSING.md](https://github.com/rafaelmardojai/blanket/blob/a961c1faeab69a61605b8733692b709ab5d2f09f/SOUNDS_LICENSING.md).
 
 | Sound | Original recording | Creator | License | Prepared for Blanket by |
 |---|---|---|---|---|
@@ -85,5 +94,16 @@ The twelve recordings are the finished Ogg Vorbis files of [Blanket](https://git
 | Wind | [Wind blowing in a field in Texas, USA](https://freesound.org/people/felix.blume/sounds/217506/) | felix.blume | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | Porrumentzio |
 
 Changes: each file was edited or excerpted for Blanket as credited above (for Summer Night and Train, in the Blanket commits linked); ddsonic makes no further change. Train is the replacement clip from Blanket's history, not the differently authored and licensed recording that earlier Blanket versions used. Storm credits both the remix and the field recording it is made from.
+
+#### Spaceship recordings
+
+These two recordings are by **Tim Verberne** (Tim_Verberne on Freesound), from his [Turbine 2 Sounds](https://freesound.org/people/Tim_Verberne/packs/27538/) collection. Verberne describes creating these soundscapes for a science-fiction game project using synthesis and field recordings.
+
+| ddsonic title | Original recording | Creator | License |
+|---|---|---|---|
+| Spaceship 1 | [Spaceship Cockpit Ambience 01.wav](https://freesound.org/people/Tim_Verberne/sounds/487416/) | Tim Verberne | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| Spaceship 2 | [Spaceship Cockpit Ambience 02.wav](https://freesound.org/people/Tim_Verberne/sounds/487442/) | Tim Verberne | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+
+ddsonic converted the original WAVs directly to Ogg Vorbis, preserving the original gain, timing, stereo channels and sample rate.
 
 This section is complete in itself, so that it can accompany the published recordings as their credits file.

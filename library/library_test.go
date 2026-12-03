@@ -253,8 +253,12 @@ func TestRadioLevels(t *testing.T) {
 	r := &fakeRadio{fakeProvider{name: "Radio"}}
 	channels := &fakeProvider{name: "cliamp radio", lists: []playlist.PlaylistInfo{{ID: "ch1", Name: "Chill"}}}
 	root := radio(r, channels, nil)
-	if got := titles(load(t, root)); !slices.Equal(got, []string{"Favorites", "Browse Stations"}) {
+	if got := titles(load(t, root)); !slices.Equal(got, []string{"Browse Stations", "Favorites"}) {
 		t.Fatalf("radio menu = %v", got)
+	}
+	// Without favorites to keep, Browse Stations is the one row.
+	if got := titles(load(t, radio(&fakeProvider{name: "Radio"}, channels, nil))); !slices.Equal(got, []string{"Browse Stations"}) {
+		t.Fatalf("radio menu without favorites = %v", got)
 	}
 
 	favs := load(t, child(t, root, "Favorites"))

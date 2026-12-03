@@ -128,17 +128,19 @@ func channelFavoriteMatches(q catalog.Query, channels playlist.Provider, channel
 // whole word.
 // Case, accents and punctuation are ignored.
 func channelNameMatches(name string, terms []catalog.Term) bool {
-	words := searchWords(name)
 	for _, t := range terms {
-		if t.Field != catalog.FieldAny && t.Field != catalog.FieldTitle {
-			return false
-		}
-		want := searchWords(t.Text)
-		if len(want) == 0 || !wordsMatch(words, want, len(want) > 1 || len([]rune(want[0])) > 1) {
+		if t.Field != catalog.FieldAny && t.Field != catalog.FieldTitle || !termMatches(name, t) {
 			return false
 		}
 	}
 	return len(terms) > 0
+}
+
+// termMatches reports whether t's text occurs in text by search's word
+// rules (above), whatever t's field.
+func termMatches(text string, t catalog.Term) bool {
+	want := searchWords(t.Text)
+	return len(want) > 0 && wordsMatch(searchWords(text), want, len(want) > 1 || len([]rune(want[0])) > 1)
 }
 
 // searchWords splits s into the words the catalog's tokenizer keeps: runs

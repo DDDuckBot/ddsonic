@@ -24,6 +24,10 @@ var SearchKinds = []SearchKind{SearchArtist, SearchAlbum, SearchTrack, SearchPla
 // Radio is the provider name of catalogued radio stations.
 const Radio = "radio"
 
+// Sounds names ddsonic's Sounds in a source: query. Nothing of it is
+// catalogued: search finds its sounds in memory.
+const Sounds = "sounds"
+
 // Search fields a term can be limited to. FieldAny matches any field.
 const (
 	FieldAny    = ""
@@ -78,7 +82,7 @@ func (q Query) Text() string {
 //	"new world"           a phrase
 //	artist:ozawa          a word or phrase limited to a field
 //	                      (artist, album, title, genre)
-//	source:local          only one provider (spotify, local, radio); also provider:
+//	source:local          only one provider (spotify, local, radio, sounds); also provider:
 //	type:album            only one kind (artist, album, track, playlist, station)
 //
 // An unknown operator, or a known one with a value it does not know, is
@@ -171,7 +175,7 @@ func termField(name string) (string, bool) {
 
 func provider(v string) (string, bool) {
 	switch p := strings.ToLower(v); p {
-	case Spotify, Local, Radio:
+	case Spotify, Local, Radio, Sounds:
 		return p, true
 	}
 	return "", false

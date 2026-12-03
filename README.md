@@ -15,7 +15,7 @@ Music
 ├── All Music      Albums · Artists (Spotify and Local together)
 ├── Spotify        Albums · Artists · Playlists · Liked Songs
 ├── Local          Albums · Artists · Genres · Folders · Playlists
-├── Radio          Favorites · Browse Stations (cliamp radio · Countries · Genres & Tags)
+├── Radio          Browse Stations (cliamp radio · Countries · Genres & Tags) · Favorites
 └── Search
 ```
 
