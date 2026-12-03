@@ -4,6 +4,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/bjarneo/cliamp/internal/ambient"
 	"github.com/bjarneo/cliamp/internal/noise"
 )
 
@@ -48,5 +49,25 @@ func TestSoundsMenu(t *testing.T) {
 
 	if got := titles(load(t, Root(Sources{Local: &fakeProvider{name: "Local"}}))); slices.Contains(got, "Sounds") {
 		t.Errorf("Music without Sounds = %v", got)
+	}
+}
+
+// With recordings to offer, Ambient Sounds lists them, each a playable
+// endless track that plays its recording.
+func TestAmbientSoundsList(t *testing.T) {
+	root := Root(Sources{Sounds: true, AmbientSounds: ambient.Recordings})
+	rows := load(t, child(t, child(t, root, "Sounds"), "Ambient Sounds"))
+	if len(rows) != len(ambient.Recordings) {
+		t.Fatalf("Ambient Sounds = %v", titles(rows))
+	}
+	for i, e := range rows {
+		r := ambient.Recordings[i]
+		if e.Track == nil {
+			t.Fatalf("%s is not playable", e.Title)
+		}
+		got, ok := ambient.Parse(e.Track.Path, ambient.Recordings)
+		if !ok || got != r || e.Title != r.Title || e.Track.Title != r.Title || !e.Track.Realtime || e.Track.Album != "Ambient Sounds" {
+			t.Errorf("%s plays %+v", e.Title, *e.Track)
+		}
 	}
 }

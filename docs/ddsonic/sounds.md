@@ -6,7 +6,7 @@
 Music
 └── Sounds
     ├── Generated Noise   White noise · Pink noise · Brown noise · Gray noise
-    └── Ambient Sounds    (none yet)
+    └── Ambient Sounds    (not available yet)
 ```
 
 ## Generated Noise
@@ -57,4 +57,33 @@ No existing Go library was a fit. `gopxl/beep`, which ddsonic already uses, gene
 
 ## Ambient Sounds
 
-Ambient recordings (rain, waves, wind and the like) are not part of ddsonic yet; the list is empty and says so. A small, chosen collection may follow, downloaded on first use and played from a local copy after that.
+Ambient Sounds is a fixed collection of twelve recordings from [Blanket](https://github.com/rafaelmardojai/blanket) 0.8.0: Birds, Boat, City, Coffee Shop, Fireplace, Rain, Storm, Stream, Summer Night, Train, Waves and Wind. They are not available yet: ddsonic has no place to download them from until one is approved, so the list is empty and says so.
+
+Once they are available, a recording plays like a track, as noise does, and loops until you stop it: its first frame follows its last with nothing added or taken away, so the join sounds as the recording does there. A recording is not mixed with anything, and keeps its own level; set it with the volume.
+
+The first play of a recording downloads that recording alone (the largest is 5 MB), showing Buffering meanwhile; choosing something else or stopping ends the download. Nothing is downloaded ahead of time: a recording next in the queue is not fetched while the track before it plays, but when the queue reaches it, so it starts after a moment of Buffering rather than gaplessly. ddsonic keeps a file only if its size and SHA-256 match the ones built into ddsonic, writes it whole into `sounds/` in the cache folder (see [files.md](files.md)), and checks it again at each play. Later plays use that copy and need no network; a copy that was removed or damaged is downloaded again. A failed download says why on the error line, keeps nothing, and the next play tries again.
+
+Track info (`i` in the queue) shows each recording's credit in brief. The full credits follow.
+
+### Ambient Sounds credits
+
+The twelve recordings are the finished Ogg Vorbis files of [Blanket](https://github.com/rafaelmardojai/blanket) [0.8.0](https://github.com/rafaelmardojai/blanket/releases/tag/0.8.0) (commit [`a961c1f`](https://github.com/rafaelmardojai/blanket/tree/a961c1faeab69a61605b8733692b709ab5d2f09f)), as curated, edited or excerpted by **Blanket and its contributors**, and republished by ddsonic byte for byte, unchanged. Each is credited below to its original creator, under the original's license, and to whoever prepared it for Blanket; where Blanket names no one, "Blanket" stands for the project that prepared it. Sources are as listed in Blanket's [SOUNDS_LICENSING.md](https://github.com/rafaelmardojai/blanket/blob/a961c1faeab69a61605b8733692b709ab5d2f09f/SOUNDS_LICENSING.md).
+
+| Sound | Original recording | Creator | License | Prepared for Blanket by |
+|---|---|---|---|---|
+| Birds | [WoodThrushinMorningShawneeForestMay272012.wav](https://freesound.org/people/kvgarlic/sounds/156826/) | kvgarlic | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | Porrumentzio |
+| Boat | [Ambience_Sea_Boat_Night_Ropes_4.wav](https://freesound.org/s/439365/) | Falcet | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | Porrumentzio |
+| City | [NYC_street leve02l.wav](https://freesound.org/people/gezortenplotz/sounds/44796/) | gezortenplotz | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) | Porrumentzio |
+| Coffee Shop | [Restaurant Ambiance](https://soundbible.com/1664-Restaurant-Ambiance.html) | stephan | Public domain | Blanket |
+| Fireplace | [Fireplace](https://soundbible.com/1543-Fireplace.html) | ezwa | Public domain | Blanket |
+| Rain | [rain ambience](https://freesound.org/people/alex36917/sounds/524605/) | alex36917 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Porrumentzio |
+| Storm | [Infinite Storm.wav](https://freesound.org/people/digifishmusic/sounds/41739/), a crossfade remix of [16707donder 02.mp3](https://freesound.org/people/Charel%20Sytze/sounds/37608/) | digifishmusic (remix); Charel Sytze (original field recording) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) (remix); [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) (original) | Porrumentzio |
+| Stream | [stream2.wav](https://freesound.org/people/gluckose/sounds/333987/) | gluckose | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | Blanket |
+| Summer Night | [Crickets Chirping At Night](https://soundbible.com/2083-Crickets-Chirping-At-Night.html) | Lisa Redfern | Public domain | Porrumentzio, who [fitted the clip](https://github.com/rafaelmardojai/blanket/commit/f6606f952afedc7968524c30f263d1c11eaa64d0) |
+| Train | [Trains of the Yamanote Line](https://freesound.org/people/SDLx/sounds/259988/) | SDLx | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) | Rafael Mardojai CM, who [added this replacement clip](https://github.com/rafaelmardojai/blanket/commit/391379d1e496da3674b82f11b966f74c140209b3) |
+| Waves | [oceanwavescrushing.wav](https://freesound.org/people/Luftrum/sounds/48412/) | Luftrum | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), on the source Blanket links | Porrumentzio |
+| Wind | [Wind blowing in a field in Texas, USA](https://freesound.org/people/felix.blume/sounds/217506/) | felix.blume | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | Porrumentzio |
+
+Changes: each file was edited or excerpted for Blanket as credited above (for Summer Night and Train, in the Blanket commits linked); ddsonic makes no further change. Train is the replacement clip from Blanket's history, not the differently authored and licensed recording that earlier Blanket versions used. Storm credits both the remix and the field recording it is made from.
+
+This section is complete in itself, so that it can accompany the published recordings as their credits file.

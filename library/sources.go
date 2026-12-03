@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/bjarneo/cliamp/catalog"
+	"github.com/bjarneo/cliamp/internal/ambient"
 	"github.com/bjarneo/cliamp/playlist"
 	"github.com/bjarneo/cliamp/provider"
 )
@@ -38,6 +39,9 @@ type Sources struct {
 	Synced []SyncedSource
 	// Sounds shows Sounds: Generated Noise and Ambient Sounds (#47).
 	Sounds bool
+	// AmbientSounds are the ambient recordings Sounds offers; none while
+	// they cannot be downloaded.
+	AmbientSounds []ambient.Recording
 }
 
 // Root returns the top of the hierarchy: Music.
@@ -68,7 +72,7 @@ func Root(src Sources) Level {
 		entries = append(entries, Entry{Title: "Radio", Open: radio(src.Radio, src.Channels, src.ChannelFavorites), Source: catalog.Radio})
 	}
 	if src.Sounds {
-		entries = append(entries, Entry{Title: "Sounds", Open: sounds(), Source: SoundsSource})
+		entries = append(entries, Entry{Title: "Sounds", Open: sounds(src.AmbientSounds), Source: SoundsSource})
 	}
 	// With a catalog, Search is the unified search screen; without, the
 	// provider's own search.

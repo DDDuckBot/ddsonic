@@ -8,6 +8,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/bjarneo/cliamp/internal/ambient"
 	"github.com/bjarneo/cliamp/internal/noise"
 	"github.com/bjarneo/cliamp/playlist"
 )
@@ -80,6 +81,11 @@ func (m Model) metadataFields() []metadataField {
 	if c, ok := noise.Parse(track.Path); ok { // ddsonic: Sounds (#47)
 		add("Type", "Generated noise")
 		add("About", c.Description())
+	} else if ambient.IsPath(track.Path) {
+		add("Type", "Ambient recording")
+		if r, ok := ambient.Parse(track.Path, ambient.Recordings); ok {
+			add("Credit", r.Credit)
+		}
 	} else if track.IsLive() {
 		add("Type", "Live radio")
 		if playing, _ := m.currentPlaybackTrack(); m.player != nil && m.player.IsPlaying() && track.Path != "" && track.Path == playing.Path {

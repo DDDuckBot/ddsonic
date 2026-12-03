@@ -4,11 +4,15 @@ package model
 // track does: Enter replaces the queue and plays it alone.
 
 import (
+	"errors"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/bjarneo/cliamp/internal/ambient"
 	"github.com/bjarneo/cliamp/internal/noise"
 	"github.com/bjarneo/cliamp/library"
 )
@@ -62,4 +66,74 @@ func TestSoundsTimeHasNoLength(t *testing.T) {
 	if !strings.Contains(line, "01:23") || strings.Contains(line, "/") {
 		t.Errorf("time line %q, want 01:23 alone", line)
 	}
+}
+
+// An ambient recording plays the way a stream does: off the Update
+// goroutine, since its first play downloads it, showing Buffering until it
+// starts. It is a Sound with no length, and the info view says what it is.
+func TestSoundsPlaysAmbientRecordingOffUpdate(t *testing.T) {
+	m := newLibraryModel(library.Root(library.Sources{Sounds: true, AmbientSounds: ambient.Recordings}))
+	for _, k := range []string{"enter", "j", "enter", "j"} { // Sounds, Ambient Sounds, Boat
+		m = libPress(t, m, k)
+	}
+	m, cmd := libPlay(t, m)
+	if got := libCrumb(m); got != "Music / Sounds / Ambient Sounds" {
+		t.Fatalf("breadcrumb %q", got)
+	}
+	eng := m.player.(*playbackFakeEngine)
+	boat := ambient.URI(ambient.Recordings[1])
+	if len(eng.playCalls) != 0 || !m.buffering {
+		t.Fatalf("play calls %v, buffering %v; want the start left to a command", eng.playCalls, m.buffering)
+	}
+	msg := streamPlayedFrom(t, cmd)
+	if msg.path != boat || !slices.Equal(eng.playCalls, []string{boat}) {
+		t.Fatalf("started %q, play calls %v; want Boat", msg.path, eng.playCalls)
+	}
+	updated, _ := m.Update(msg)
+	m = updated.(Model)
+	if m.buffering || m.err != nil {
+		t.Fatalf("after start: buffering %v, err %v", m.buffering, m.err)
+	}
+	if m.playlist.Len() != len(ambient.Recordings) || m.playlist.Index() != 1 {
+		t.Errorf("queue %d at %d, want the recordings at Boat", m.playlist.Len(), m.playlist.Index())
+	}
+	if row := m.libSourceRow(40); !strings.Contains(row, "Sounds") {
+		t.Errorf("SRC row %q, want Sounds", row)
+	}
+	m.plCursor = m.playlist.Index()
+	info := map[string]string{}
+	for _, f := range m.metadataFields() {
+		info[f.label] = f.value
+	}
+	if info["Title"] != "Boat" || info["Type"] != "Ambient recording" || info["Credit"] != "Falcet, CC0 1.0; edited by Porrumentzio for Blanket" {
+		t.Errorf("info %v", info)
+	}
+	m.cachedPos = 83 * time.Second
+	if line := m.renderTimeStatus(); !strings.Contains(line, "01:23") || strings.Contains(line, "/") {
+		t.Errorf("time line %q, want 01:23 alone", line)
+	}
+}
+
+// A recording that cannot play says why.
+func TestSoundsAmbientFailureIsShown(t *testing.T) {
+	m := newLibraryModel(library.Root(library.Sources{Sounds: true, AmbientSounds: ambient.Recordings}))
+	for _, k := range []string{"enter", "j", "enter"} { // Sounds, Ambient Sounds
+		m = libPress(t, m, k)
+	}
+	m, cmd := libPlay(t, m) // Birds
+	msg := streamPlayedFrom(t, cmd)
+	msg.err = errors.New("Birds: download failed: the server answered 404 Not Found")
+	updated, _ := m.Update(msg)
+	m = updated.(Model)
+	if m.buffering || m.err == nil || !strings.Contains(m.err.Error(), "download failed") {
+		t.Fatalf("buffering %v, err %v; want the failure shown", m.buffering, m.err)
+	}
+}
+
+// libPlay presses Enter on a track and returns, unrun, the command its
+// play leaves.
+func libPlay(t *testing.T, m Model) (Model, tea.Cmd) {
+	t.Helper()
+	updated, cmd := m.Update(libKey("enter"))
+	return updated.(Model), cmd
 }
