@@ -329,6 +329,32 @@ func spotAddOutcome(err error) string {
 	return "The track may or may not have been added (check the playlist)"
 }
 
+// spotSaveAlbumOutcome is spotAddOutcome for an album save. ddsonic
+func spotSaveAlbumOutcome(err error, providerName string) string {
+	if provider.NotApplied(err) {
+		return "The album was not saved"
+	}
+	return fmt.Sprintf("The album may or may not have been saved (check your %s library)", providerName)
+}
+
+// spotAlbumSaved reports the outcome of an album save. The save is not one of
+// the search's requests (saveSpotAlbum), so it touches none of them: a search
+// started since is left running. The outcome goes on the status line, which
+// every screen of the search shows (the playlist picker hides the search's own
+// errors) and which leaves a playlist add's message alone. When the provider's
+// search is open and the save needs a sign-in, the search also asks for it, as
+// it does for its own requests; nothing is saved again.
+func (m *Model) spotAlbumSaved(msg spotAlbumSavedMsg) {
+	if msg.err == nil {
+		m.status.Showf(statusTTLDefault, "Saved %q to your %s library", msg.title, msg.providerName)
+		return
+	}
+	m.status.Errorf(statusTTLLong, "%s: %s", spotSaveAlbumOutcome(msg.err, msg.providerName), msg.err)
+	if m.isCurrentSpotProvider(msg.providerName) {
+		m.spotSearchNeedsSignIn(msg.err)
+	}
+}
+
 // spotSearchCreateFailed reports a create-and-add that did not complete.
 // When the playlist was created, that is said first and stays on screen: it
 // exists, whatever became of the track, and a sign-in that is needed is

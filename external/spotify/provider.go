@@ -33,6 +33,7 @@ var (
 	_ provider.CustomStreamer  = (*SpotifyProvider)(nil)
 	_ provider.Closer          = (*SpotifyProvider)(nil)
 	_ provider.TrackPager      = (*SpotifyProvider)(nil)
+	_ provider.AlbumSaver      = (*SpotifyProvider)(nil) // ddsonic: library_save_ddsonic.go
 )
 
 // maxResponseBody limits JSON API responses to 10 MB.

@@ -344,6 +344,7 @@ type Model struct {
 	plManager      plManagerState
 	plPicker       playlistPickerState
 	spotSearch     spotSearchState
+	spotSaving     bool // ddsonic: an album save (#163) is in flight; it outlives the search
 	fileBrowser    fileBrowserState
 	navBrowser     navBrowserState
 	catalogBatch   catalogBatchState
