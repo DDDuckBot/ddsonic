@@ -217,6 +217,10 @@ var commandRegistry = []commandSpec{
 		}
 		return true
 	}},
+	{Mode: commandModeSpotSearch, Keys: []string{"S"}, KeyLabel: "S", Label: "Save album to library", ContextHelp: true, Prominent: true, Enabled: func(m Model) bool { // ddsonic (#163)
+		_, _, ok := m.spotSearchAlbumSaver()
+		return ok && !m.spotSearchBusy() && !m.spotSaving
+	}},
 	{Mode: commandModeSpotSearch, Keys: []string{"f"}, KeyLabel: "f", Label: "Favorite", ContextHelp: true, Prominent: true, Enabled: func(m Model) bool {
 		_, ok := m.spotSearch.prov.(provider.FavoriteToggler)
 		return ok && m.spotSearch.screen == spotSearchResults && !m.spotSearchBusy() &&

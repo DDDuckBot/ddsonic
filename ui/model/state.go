@@ -263,6 +263,7 @@ type requestState struct {
 	spotAlbum    uint64
 	spotLists    uint64
 	spotMutation uint64
+	spotSave     uint64 // ddsonic: an album save; only a new save replaces it
 	auth         uint64
 	catalog      uint64
 	stream       uint64

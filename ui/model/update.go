@@ -965,6 +965,14 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.closeSpotSearch()
 		return m, nil
 
+	case spotAlbumSavedMsg: // ddsonic
+		if msg.gen != m.requests.spotSave {
+			return m, nil
+		}
+		m.spotSaving = false
+		m.spotAlbumSaved(msg)
+		return m, nil
+
 	case spotCreatedMsg:
 		if !m.isCurrentSpotMutation(msg.gen, msg.providerName) {
 			return m, nil

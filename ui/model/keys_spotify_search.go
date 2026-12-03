@@ -145,6 +145,12 @@ func (m *Model) handleSpotSearchResultsKey(msg tea.KeyPressMsg) tea.Cmd {
 			m.spotSearch.err = ""
 			return fetchSpotPlaylistsCmd(m.spotSearch.prov, nextRequest(&m.requests.spotLists))
 		}
+	case "S":
+		// ddsonic: save the album to the service's own library (#163). An
+		// album row only; distinct from p (a playlist) and Ctrl+S (a file).
+		if !m.spotSearchBusy() && !m.spotSaving {
+			return m.saveSpotAlbum()
+		}
 	case "f":
 		if !m.spotSearchBusy() && m.spotSearch.cursor >= 0 && m.spotSearch.cursor < count {
 			track := m.spotSearch.results[m.spotSearch.cursor]
@@ -190,6 +196,36 @@ func (m *Model) handleSpotSearchResultsKey(msg tea.KeyPressMsg) tea.Cmd {
 		m.spotSearchResultsMaybeAdjustScroll(m.spotSearchResultsVisible())
 	}
 	return nil
+}
+
+// spotSearchAlbumSaver returns the provider's album saver and the selected
+// album, when the selection is an album row the provider can save. ddsonic
+func (m Model) spotSearchAlbumSaver() (provider.AlbumSaver, playlist.Track, bool) {
+	s, ok := m.spotSearch.prov.(provider.AlbumSaver)
+	if !ok || m.spotSearch.screen != spotSearchResults || m.spotSearch.album != nil ||
+		m.spotSearch.cursor < 0 || m.spotSearch.cursor >= len(m.spotSearch.results) {
+		return nil, playlist.Track{}, false
+	}
+	album := m.spotSearch.results[m.spotSearch.cursor]
+	if !album.IsAlbum() || album.AlbumID() == "" {
+		return nil, playlist.Track{}, false
+	}
+	return s, album, true
+}
+
+// saveSpotAlbum saves the selected album to the provider's library, once,
+// on the user's key press. The search stays open and usable: the save is not
+// one of its requests, so Esc, a new search or closing the search neither
+// cancels it nor is cancelled by it, and its outcome is still reported. ddsonic
+func (m *Model) saveSpotAlbum() tea.Cmd {
+	s, album, ok := m.spotSearchAlbumSaver()
+	if !ok {
+		return nil
+	}
+	m.spotSaving = true
+	m.spotSearch.err = ""
+	m.status.Showf(statusTTLMedium, "Saving %q to your %s library…", album.Title, m.spotSearch.prov.Name())
+	return saveSpotAlbumCmd(s, album, m.spotSearch.prov.Name(), 15*time.Second, nextRequest(&m.requests.spotSave))
 }
 
 // spotSearchBusy reports whether a request for the results screen is in flight,
