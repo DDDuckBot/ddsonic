@@ -109,6 +109,7 @@ func (m *Model) handleLibrarySearchInput(msg tea.KeyPressMsg, sl library.SearchL
 	}
 	m.lib.lastQuery = query
 	f.level = sl.WithQuery(query)
+	f.libSearchNewQuery(query)
 	if f.cancel != nil {
 		f.cancel()
 		f.cancel = nil

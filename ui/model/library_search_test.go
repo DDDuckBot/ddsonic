@@ -17,6 +17,7 @@ type fakeSearch struct {
 	query   string
 	loads   *[]string
 	results func(query string) []library.Entry
+	sources []string // its tabs; none for a single source
 }
 
 func (s fakeSearch) Title() string { return "Search" }
@@ -25,6 +26,7 @@ func (s fakeSearch) WithQuery(q string) library.SearchLevel {
 	s.query = q
 	return s
 }
+func (s fakeSearch) Sources() []string { return s.sources }
 func (s fakeSearch) Load(context.Context) ([]library.Entry, error) {
 	*s.loads = append(*s.loads, s.query)
 	return s.results(s.query), nil

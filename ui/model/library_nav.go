@@ -65,6 +65,9 @@ type libraryState struct {
 	lastQuery     string
 	searchGen     uint64
 	searchPending bool // a typed query is waiting for its debounce tick
+	// searchTab is the source whose search tab shows, once one is chosen
+	// (library_search_tabs.go).
+	searchTab string
 
 	// barRows is how many rows the layout gave the key bar (0 before any).
 	barRows int
@@ -199,6 +202,9 @@ type libFrame struct {
 	cols    libCols // the fields of its browsable rows
 	// trackCols are the fields of its track rows.
 	trackCols libCols
+	// tabs, on search, are every source tab's rows, of which entries are
+	// the shown tab's (library_search_tabs.go).
+	tabs *libSearchTabs
 }
 
 func (f *libFrame) loading() bool { return f.cancel != nil }
@@ -426,13 +432,15 @@ func (m *Model) handleLibraryMsg(msg tea.Msg) (tea.Cmd, bool) {
 		}
 		f.err = msg.err
 		if msg.err == nil {
-			f.setEntries(msg.entries)
-			f.cursor = min(f.cursor, max(len(f.entries)-1, 0))
-			if f.keepID != "" {
-				for i, e := range f.entries {
-					if e.ID == f.keepID {
-						f.cursor = i
-						break
+			if !m.libSearchLoaded(f, msg.entries) { // search's tabs keep their own cursors
+				f.setEntries(msg.entries)
+				f.cursor = min(f.cursor, max(len(f.entries)-1, 0))
+				if f.keepID != "" {
+					for i, e := range f.entries {
+						if e.ID == f.keepID {
+							f.cursor = i
+							break
+						}
 					}
 				}
 			}
@@ -558,6 +566,12 @@ func (m *Model) handleLibraryKey(msg tea.KeyPressMsg) (cmd tea.Cmd, handled bool
 			return nil, true
 		case "r":
 			return nil, true // sync belongs to the browse views, not results
+		}
+		if n, ok := libSearchTabKey(key); ok {
+			if m.libSearchSwitch(n) {
+				m.libAdjustScroll()
+			}
+			return nil, true
 		}
 	}
 

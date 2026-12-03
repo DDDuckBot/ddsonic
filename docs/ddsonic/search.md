@@ -13,20 +13,32 @@ Press `/` anywhere in the library to search everything the catalog holds: your S
 | `Ctrl+U` | Query | Clear the query |
 | `/` `Esc` `h` | Results | Back to the query |
 | `Enter` | Results | Open or play the highlighted result |
+| `1`–`9` | Results | Show a source's tab: `1` the first, `2` the second, and so on |
 
 ## Results
 
-Results come in sections, best match first:
+Results show one source at a time, each source in its own tab. The tabs sit under the query:
+
+```
+  Search: beethoven sym
+  [Local]  Spotify  Radio
+```
+
+Every source you have set up has a tab, in a fixed order: Local first, Radio last, and the others, such as Spotify, between them. The tabs stay put while you type: a tab with no matches is dimmed, not hidden. The first time you search, the first tab with matches is shown; after that, search keeps showing the tab you are on, whatever you type, until you choose another with `1`–`9` in the results. A `source:` query shows that source's tab. Each tab remembers its cursor while you look at another, and keeps it on the same result when the library syncs; a new query starts every tab at the top. On a window too narrow for every tab, the line shows the shown tab and its place, such as `◂ Spotify 2/3 ▸`. With a single source set up there are no tabs, and search looks as it always has.
+
+Each source finds its own best matches: a large local library cannot crowd another source's matches out of its tab. Within a tab, results come in sections, best match first:
 
 | Section | Shown | What |
 |---|---|---|
 | Artists | 5 | Followed Spotify artists, local artists, and artists credited on your albums and tracks |
-| Albums | 8 | Saved Spotify albums and local albums, labelled with their source |
-| Tracks | 20 | Liked, playlist, cached-album and local tracks, each labelled with its source after its name (`Local`, `Spotify`) |
+| Albums | 8 | Saved Spotify albums and local albums |
+| Tracks | 20 | Liked, playlist, cached-album and local tracks |
 | Playlists | 5 | Spotify playlists you own or follow |
-| Stations | 5 | Your favorite cliamp radio channels whose saved name matches, then your favorite radio stations, then the built-in and `radios.toml` stations, labelled `Radio` |
+| Stations | 5 | In the Radio tab: your favorite cliamp radio channels whose saved name matches, then your favorite radio stations, then the built-in and `radios.toml` stations |
 
-A full section ends in **More…**, which lists up to 200 matches of that kind.
+The tab names the source, so rows do not. A recording held in several sources is a row in each source's tab.
+
+A full section ends in **More…**, which lists up to 200 of that source's matches of that kind, titled with the source (for example, "Spotify tracks").
 
 Opening a result works exactly as it does while browsing: an album opens its tracks, an artist their albums, a playlist its tracks. **Enter on a track plays its album from that track.** A Spotify album whose tracks aren't cached yet is fetched first. Offline, or for a track with no album, only the track plays. A station plays as a live stream. On a starred station, and on a station in the radio directory's results, `f` adds it to Radio → Favorites or takes it out; the results follow. A favorite cliamp radio channel, marked `cliamp radio`, queues its songs, and `f` on it takes it out. Channels match by their saved name only: an `artist:`, `album:` or `genre:` term, a `type:` other than stations, or a `source:` other than radio leaves them out.
 
@@ -34,10 +46,10 @@ Album track lists keep the album order and show track numbers and known duration
 
 ## Beyond your library
 
-Search reads only the catalog, so it never waits on the network. Two rows at the end reach outside it when you choose them:
+Search reads only the catalog, so it never waits on the network. A row at the end of a source's tab reaches outside it when you choose it:
 
-- **Search Spotify for "…"** opens that service's own search with your query already running, in place of the library's results. The screen names the service and the query ("Searching Spotify for …", then "Spotify results for …"), since a recording you have locally is often on the service too and its rows carry no source label. There you can find music you haven't saved, and add it to a playlist. On a Spotify album, `S` saves the album to your Spotify library ([below](#saving-a-spotify-album-to-your-library)). `Enter` on an album opens its tracks and leaves playback and the queue alone. `Esc` returns to the same result. From the results, `Esc` goes back to the query, and `Esc` again to your library's results. `Enter` on a track replaces the queue and plays it; inside an album, it plays the album from that track, as the library does. Use `a` to append a track or album, or `q` to queue it next. Stopping playback while an album is still loading cancels the load.
-- **Search the radio directory for "…"** lists matching stations from the Radio Browser directory (about 58,000 stations).
+- **Search Spotify for "…"**, in the Spotify tab, opens that service's own search with your query already running, in place of the library's results. The screen names the service and the query ("Searching Spotify for …", then "Spotify results for …"), since a recording you have locally is often on the service too and its rows carry no source label. There you can find music you haven't saved, and add it to a playlist. On a Spotify album, `S` saves the album to your Spotify library ([below](#saving-a-spotify-album-to-your-library)). `Enter` on an album opens its tracks and leaves playback and the queue alone. `Esc` returns to the same result. From the results, `Esc` goes back to the query, and `Esc` again to your library's results. `Enter` on a track replaces the queue and plays it; inside an album, it plays the album from that track, as the library does. Use `a` to append a track or album, or `q` to queue it next. Stopping playback while an album is still loading cancels the load.
+- **Search the radio directory for "…"**, in the Radio tab, lists matching stations from the Radio Browser directory (about 58,000 stations).
 
 ### Saving a Spotify album to your library
 
@@ -60,14 +72,14 @@ In Spotify's own search (`Ctrl+F`, or **Search Spotify for "…"** above), selec
 | `"new world"` | The words in order |
 | `artist:ozawa` | Only in the artist field (also `album:`, `title:`, `genre:`) |
 | `album:"the planets"` | A phrase in one field |
-| `source:local` | Only one source: `spotify`, `local` or `radio` (also `provider:`) |
+| `source:local` | Only one source, and its tab: `spotify`, `local` or `radio` (also `provider:`) |
 | `type:album` | Only one kind: `artist`, `album`, `track`, `playlist` or `station` |
 
 Everything must match. A single letter matches only a whole word: prefix matching starts at the second letter, where the results become useful. An operator you type half-way (`artist:`) is ignored until it has a value, and anything that isn't an operator is searched as text.
 
 ## Ranking
 
-Within each section, a match in the title outweighs one in the artist, which outweighs one in the album, then the genre. Items in your library (saved albums, followed artists, liked and local tracks) rank above ones the catalog only knows of, and an exact title match ranks higher still. Among stations, favorites always come first: favorite channels, A–Z, then favorite stations.
+Each tab ranks its own results. Within each section, a match in the title outweighs one in the artist, which outweighs one in the album, then the genre. Items in your library (saved albums, followed artists, liked and local tracks) rank above ones the catalog only knows of, and an exact title match ranks higher still. Among stations, favorites always come first: favorite channels, A–Z, then favorite stations.
 
 ## Without a catalog
 

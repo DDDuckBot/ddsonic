@@ -30,7 +30,7 @@ func (s *catalogView) allAlbums(ctx context.Context) ([]Entry, error) {
 	}
 	var entries []Entry
 	for _, a := range albums {
-		if e, ok := s.albumRow(a); ok {
+		if e, ok := s.albumRow(a, true); ok {
 			entries = append(entries, e)
 		}
 	}
@@ -44,7 +44,7 @@ func (s *catalogView) allArtists(ctx context.Context) ([]Entry, error) {
 	}
 	var entries []Entry
 	for _, a := range artists {
-		if e, ok := s.artistRow(a); ok {
+		if e, ok := s.artistRow(a, true); ok {
 			entries = append(entries, e)
 		}
 	}

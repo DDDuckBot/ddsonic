@@ -189,3 +189,45 @@ func TestRetainedSearchTrackSurvivesIDReuse(t *testing.T) {
 		t.Errorf("retained Song A plays %q from %d, %v; want only /m/A.flac", paths, at, err)
 	}
 }
+
+// A large local library's matches cannot crowd another source's out of
+// search: Local's many strong matches for "sym" fill more than the
+// catalog's candidate pool, yet Spotify's one weaker match is in its tab.
+func TestSearchLargeSourceStarvesNoOther(t *testing.T) {
+	ctx := context.Background()
+	store, err := sqlite.Open(ctx, filepath.Join(t.TempDir(), "library.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	local := catalog.Snapshot{Provider: catalog.Local, Collection: "files"}
+	for i := range 250 {
+		path := fmt.Sprintf("/m/%d.flac", i)
+		local.Tracks = append(local.Tracks, catalog.TrackRecord{Ref: catalog.Ref{Provider: catalog.Local, ProviderID: path},
+			Title: fmt.Sprintf("Symphony %d", i), PlayableURI: path})
+	}
+	liked := catalog.Snapshot{Provider: catalog.Spotify, Collection: catalog.CollectionLiked, Tracks: []catalog.TrackRecord{{
+		Ref: catalog.Ref{Provider: catalog.Spotify, ProviderID: "t1"}, Title: "Movement from a longer symphonic suite",
+		PlayableURI: "spotify:track:t1"}}}
+	for _, snap := range []catalog.Snapshot{local, liked} {
+		if err := store.ApplySnapshot(ctx, snap); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sp := &liveSpotify{fakeProvider: fakeProvider{name: "Spotify"}}
+	search := child(t, Root(Sources{Spotify: sp, Local: &fakeProvider{name: "Local"}, MusicDir: "/m",
+		Catalog: store, Synced: spotifySynced(sp)}), "Search")
+	var spotify, localTracks []string
+	for _, e := range searchFor(t, search, "sym") {
+		switch {
+		case e.Track == nil:
+		case e.Source == catalog.Spotify:
+			spotify = append(spotify, e.Title)
+		case e.Source == catalog.Local:
+			localTracks = append(localTracks, e.Title)
+		}
+	}
+	if !slices.Equal(spotify, []string{"Movement from a longer symphonic suite"}) || len(localTracks) != 20 {
+		t.Errorf("Spotify tracks = %q, Local tracks = %d; want Spotify's match and a full Local section", spotify, len(localTracks))
+	}
+}

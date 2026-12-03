@@ -207,7 +207,7 @@ func trackRows(t *testing.T, entries []Entry) []string {
 
 func directorySearch(t *testing.T, prov playlist.Provider) Level {
 	t.Helper()
-	for _, e := range (&catalogView{radioProv: prov}).beyond(catalog.ParseQuery("jazz")) {
+	for _, e := range (&catalogView{radioProv: prov}).beyond(catalog.ParseQuery("jazz"), catalog.Radio) {
 		if e.Open != nil {
 			return e.Open
 		}

@@ -28,10 +28,12 @@ const (
 // scan), then those are joined to their rows, boosted and re-ranked.
 type searchKind struct {
 	table string // its FTS table, ranked by bm25 with weights set in 002_search.sql
+	base  string // the table the FTS table indexes, whose id is its rowid
 	// cols maps a query field to its column; a kind lacking a field a term
 	// names cannot match that query.
 	cols map[string]string
-	// where limits the FTS scan beyond the provider filter.
+	// where limits the FTS scan beyond the provider filter: a condition on
+	// the provider column, named by its %s.
 	where string
 	// selects reads the kind's columns and a score from hits (id, rank),
 	// joined to the kind's table; ?2 is the exact-title text.
@@ -44,6 +46,7 @@ type searchKind struct {
 var searchKinds = map[catalog.SearchKind]searchKind{
 	catalog.SearchArtist: {
 		table: "artists_fts",
+		base:  "artists",
 		cols:  map[string]string{catalog.FieldTitle: "name", catalog.FieldArtist: "name"},
 		selects: `SELECT ar.id, ar.provider, ar.provider_id, ar.name, ar.image_url,
 				hits.rank * (1 + ` + boost("ar.id", catalog.KindArtist) + ` + ` + exact("ar.name") + `) AS score
@@ -57,6 +60,7 @@ var searchKinds = map[catalog.SearchKind]searchKind{
 	},
 	catalog.SearchAlbum: {
 		table: "albums_fts",
+		base:  "albums",
 		cols: map[string]string{catalog.FieldTitle: "title", catalog.FieldAlbum: "title",
 			catalog.FieldArtist: "artist"},
 		selects: `SELECT ` + albumColumns + `,
@@ -72,6 +76,7 @@ var searchKinds = map[catalog.SearchKind]searchKind{
 	catalog.SearchStation: stationKind(),
 	catalog.SearchPlaylist: {
 		table: "playlists_fts",
+		base:  "playlists",
 		cols:  map[string]string{catalog.FieldTitle: "name"},
 		selects: `SELECT p.id, p.provider, p.provider_id, p.name, p.own, p.track_count,
 				hits.rank * (1 + ` + exact("p.name") + `) AS score
@@ -89,8 +94,9 @@ var searchKinds = map[catalog.SearchKind]searchKind{
 func trackKind() searchKind {
 	return searchKind{
 		table:   "tracks_fts",
+		base:    "tracks",
 		cols:    trackCols,
-		where:   `provider <> '` + catalog.Radio + `'`,
+		where:   `%s <> '` + catalog.Radio + `'`,
 		selects: trackSelect(`hits.rank * (1 + ` + boost("t.id", catalog.KindTrack) + ` + ` + exact("t.title") + `)`),
 		scan:    scanTrackResult,
 	}
@@ -100,8 +106,9 @@ func trackKind() searchKind {
 func stationKind() searchKind {
 	return searchKind{
 		table:   "tracks_fts",
+		base:    "tracks",
 		cols:    trackCols,
-		where:   `provider = '` + catalog.Radio + `'`,
+		where:   `%s = '` + catalog.Radio + `'`,
 		selects: trackSelect(`hits.rank * (1 + ` + exact("t.title") + `)`),
 		favorite: `EXISTS (SELECT 1 FROM library_items li WHERE li.kind = '` + string(catalog.KindTrack) + `'
 			AND li.item_id = t.id AND li.provider = '` + catalog.Radio + `' AND li.collection = 'favorites')`,
@@ -187,9 +194,17 @@ func (s *Store) searchKind(ctx context.Context, kind catalog.SearchKind, q catal
 	// Numbered parameters: ?1 the match, ?2 the plain text, then providers,
 	// the candidate pool and the limit.
 	args := []any{match, exactTitleText(q)}
+	// One provider's own best results are those of a plain search.
+	bySource := q.BySource && len(q.Providers) != 1
+	// The provider column: the FTS table's, or, searching by source, its
+	// base table's, which is much quicker to read for every match.
+	provider := "provider"
+	if bySource {
+		provider = "b.provider"
+	}
 	where := ""
 	if spec.where != "" {
-		where = " AND " + spec.where
+		where = " AND " + fmt.Sprintf(spec.where, provider)
 	}
 	if len(q.Providers) > 0 {
 		marks := make([]string, len(q.Providers))
@@ -197,27 +212,47 @@ func (s *Store) searchKind(ctx context.Context, kind catalog.SearchKind, q catal
 			args = append(args, p)
 			marks[i] = fmt.Sprintf("?%d", len(args))
 		}
-		where += " AND provider IN (" + strings.Join(marks, ", ") + ")"
+		where += " AND " + provider + " IN (" + strings.Join(marks, ", ") + ")"
 	}
 	args = append(args, max(candidates, limit))
 	pool := len(args)
-	args = append(args, limit)
+	// The best text matches: of all providers together, or of each.
+	hits := fmt.Sprintf(`SELECT rowid AS id, rank FROM %[1]s
+			WHERE %[1]s MATCH ?1%[2]s
+			ORDER BY rank LIMIT ?%[3]d`, spec.table, where, pool)
+	if bySource {
+		// Every match is ranked, rather than as few as fill the pool.
+		hits = fmt.Sprintf(`SELECT id, rank FROM (
+				SELECT f.rowid AS id, f.rank AS rank,
+					row_number() OVER (PARTITION BY b.provider ORDER BY f.rank) AS n
+				FROM %[1]s f JOIN %[4]s b ON b.id = f.rowid
+				WHERE %[1]s MATCH ?1%[2]s)
+			WHERE n <= ?%[3]d`, spec.table, where, pool, spec.base)
+		args = append(args, -1) // each provider's limit is kept below
+	} else {
+		args = append(args, limit)
+	}
 	order := "score"
 	if spec.favorite != "" {
 		order = spec.favorite + " DESC, score"
 	}
-	query := fmt.Sprintf(`WITH hits AS (
-			SELECT rowid AS id, rank FROM %[1]s
-			WHERE %[1]s MATCH ?1%[2]s
-			ORDER BY rank LIMIT ?%[3]d)
-		%[4]s
-		ORDER BY %[5]s LIMIT ?%[6]d`, spec.table, where, pool, spec.selects, order, len(args))
+	query := fmt.Sprintf(`WITH hits AS (%[1]s)
+		%[2]s
+		ORDER BY %[3]s LIMIT ?%[4]d`, hits, spec.selects, order, len(args))
 	results, err := queryAll(ctx, s.db, spec.scan, query, args...)
-	for i := range results {
-		results[i].Kind = kind
-		results[i].Provider = resultProvider(results[i])
+	if err != nil {
+		return nil, err
 	}
-	return results, err
+	kept := results[:0]
+	per := map[string]int{}
+	for _, r := range results {
+		r.Kind = kind
+		r.Provider = resultProvider(r)
+		if per[r.Provider]++; per[r.Provider] <= limit {
+			kept = append(kept, r)
+		}
+	}
+	return kept, nil
 }
 
 func resultProvider(r catalog.SearchResult) string {
