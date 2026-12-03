@@ -146,8 +146,21 @@ func (f *fakeCatalog) Search(_ context.Context, q catalog.Query, limit int) (cat
 	f.queriesMu.Unlock()
 	out := catalog.SearchResults{}
 	for kind, rs := range f.found {
-		if q.Wants(kind) {
-			out[kind] = rs[:min(len(rs), limit)]
+		if !q.Wants(kind) {
+			continue
+		}
+		per := map[string]int{}
+		for _, r := range rs {
+			if len(q.Providers) > 0 && !slices.Contains(q.Providers, r.Provider) {
+				continue
+			}
+			key := ""
+			if q.BySource {
+				key = r.Provider
+			}
+			if per[key]++; per[key] <= limit {
+				out[kind] = append(out[kind], r)
+			}
 		}
 	}
 	return out, nil

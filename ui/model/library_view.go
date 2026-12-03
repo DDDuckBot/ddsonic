@@ -108,6 +108,9 @@ func (m *Model) libListBudget() int {
 	_, budget := m.bodySize()
 	if _, ok := m.libSearchLevel(); ok {
 		budget--
+		if libSearchSources(m.libTop()) != nil {
+			budget-- // the tab strip
+		}
 	}
 	budget -= len(m.libNote())
 	return max(budget, 1)
@@ -232,6 +235,9 @@ func (m *Model) renderLibraryBody() string {
 				lines[i] = dimStyle.Render(truncate(h, ui.PanelWidth))
 			}
 			body = bodyLines(lines, budget)
+		}
+		if tabs := m.libSearchTabLine(); tabs != "" {
+			body = tabs + "\n" + body
 		}
 		return m.libSearchPrompt(sl) + "\n" + body
 	}

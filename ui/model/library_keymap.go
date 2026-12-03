@@ -136,7 +136,7 @@ func (m Model) libraryKeyView() libKeyView {
 		if m.lib.searchInput { // the input takes every other key as text
 			return libKeyView{title: "Library Search", own: libSearchInputKeys}
 		}
-		return libKeyView{title: "Search Results", own: slices.Concat(own, libResultBackKeys), pass: libPlayerKeys}
+		return libKeyView{title: "Search Results", own: slices.Concat(own, m.libSearchTabsKey(), libResultBackKeys), pass: libPlayerKeys}
 	}
 	if len(m.lib.stack) > 1 {
 		own = append(own, libBackKey)

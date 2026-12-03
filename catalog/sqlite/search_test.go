@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"path/filepath"
 	"slices"
+	"sync"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -198,6 +199,39 @@ func TestSearchRanking(t *testing.T) {
 	}
 }
 
+// BySource gives each provider its own limit, keeping each one's ranking:
+// with a limit of one, each source's best artist rather than the best of
+// all.
+func TestSearchBySource(t *testing.T) {
+	s := seedSearch(t)
+	q := catalog.ParseQuery("holst")
+	q.Providers = []string{catalog.Local, catalog.Spotify}
+	q.BySource = true
+	res, err := s.Search(context.Background(), q, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, r := range res[catalog.SearchTrack] {
+		got = append(got, r.Provider+":"+r.Track.Title)
+	}
+	slices.Sort(got)
+	if want := []string{"local:Jupiter", "spotify:Mars, the Bringer of War"}; !slices.Equal(got, want) {
+		t.Errorf("holst tracks by source = %q, want %q", got, want)
+	}
+	// Each source's results keep their order: Spotify's two "Greatest
+	// Hits", the saved one first, as without BySource.
+	q = catalog.ParseQuery("greatest hits")
+	q.Providers = []string{catalog.Local, catalog.Spotify}
+	q.BySource = true
+	if res, err = s.Search(context.Background(), q, 10); err != nil {
+		t.Fatal(err)
+	}
+	if albums := res[catalog.SearchAlbum]; len(albums) != 2 || albums[0].Album.Ref.ProviderID != "hits-saved" {
+		t.Errorf("greatest hits albums by source = %+v, want the saved one first", albums)
+	}
+}
+
 func TestSearchStationsFavoritesFirst(t *testing.T) {
 	s := openTemp(t)
 	station := func(id, name, tags string) catalog.TrackRecord {
@@ -324,11 +358,27 @@ func TestSearchEmptyQuery(t *testing.T) {
 // BenchmarkSearch searches a 100k-track catalog. Run with
 // go test ./catalog/sqlite -run '^$' -bench Search -benchtime 200x.
 func BenchmarkSearch(b *testing.B) {
+	s := benchStore(b)
+	for _, query := range []string{"s", "sym", "symphony mahler", "dvorak con", "artist:ravel suite", `"string quartet"`, "noct 4242"} {
+		b.Run(query, func(b *testing.B) {
+			q := catalog.ParseQuery(query)
+			for i := 0; i < b.N; i++ {
+				if _, err := s.Search(context.Background(), q, 20); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}
+
+// benchStore is BenchmarkSearch's catalog: 100k local tracks.
+func benchStore(b *testing.B) *Store {
+	b.Helper()
 	s, err := Open(context.Background(), filepath.Join(b.TempDir(), "library.db"))
 	if err != nil {
 		b.Fatal(err)
 	}
-	defer s.Close()
+	b.Cleanup(func() { s.Close() })
 	words := []string{"symphony", "concerto", "sonata", "quartet", "suite", "overture", "prelude", "nocturne", "etude", "fugue"}
 	names := []string{"Holst", "Dvořák", "Mahler", "Ravel", "Respighi", "Sibelius", "Bruckner", "Elgar", "Brahms", "Bartók"}
 	start := time.Now()
@@ -347,14 +397,108 @@ func BenchmarkSearch(b *testing.B) {
 		}
 	}
 	b.Logf("indexed 100k tracks in %v", time.Since(start))
-	for _, query := range []string{"s", "sym", "symphony mahler", "dvorak con", "artist:ravel suite", `"string quartet"`, "noct 4242"} {
-		b.Run(query, func(b *testing.B) {
-			q := catalog.ParseQuery(query)
-			for i := 0; i < b.N; i++ {
-				if _, err := s.Search(context.Background(), q, 20); err != nil {
-					b.Fatal(err)
+	return s
+}
+
+// BenchmarkSearchBySource adds a small Spotify library and some radio
+// stations to BenchmarkSearch's 100k local tracks, and compares one search
+// of every source (one candidate pool and limit shared by all) with a
+// search of each source on its own, run at the same time, as the search
+// screen's source tabs do. It reports how many Spotify results each finds.
+// Run with
+// go test ./catalog/sqlite -run '^$' -bench SearchBySource -benchtime 100x.
+func BenchmarkSearchBySource(b *testing.B) {
+	s := benchStore(b)
+	ctx := context.Background()
+	var liked []catalog.TrackRecord
+	var albums []catalog.AlbumRecord
+	for n := range 2000 {
+		album := catalog.AlbumRecord{Ref: sref(fmt.Sprintf("al%d", n/10)), Title: fmt.Sprintf("Symphonic Works Vol. %d", n/10),
+			Artists: []catalog.ArtistRecord{{Ref: sref("orch"), Name: "Symphony Orchestra of the Air"}}}
+		if n%10 == 0 {
+			albums = append(albums, album)
+		}
+		liked = append(liked, catalog.TrackRecord{Ref: sref(fmt.Sprintf("t%d", n)), Title: fmt.Sprintf("Movement %d of a longer symphonic suite", n),
+			Artists: album.Artists, Album: &album, PlayableURI: fmt.Sprintf("spotify:track:t%d", n)})
+	}
+	for _, snap := range []catalog.Snapshot{
+		{Provider: catalog.Spotify, Collection: "liked", Tracks: liked},
+		{Provider: catalog.Spotify, Collection: "albums", Albums: albums},
+	} {
+		if err := s.ApplySnapshot(ctx, snap); err != nil {
+			b.Fatal(err)
+		}
+	}
+	var stations []catalog.TrackRecord
+	for n := range 200 {
+		stations = append(stations, catalog.TrackRecord{Ref: ref(catalog.Radio, fmt.Sprintf("st%d", n)),
+			Title: fmt.Sprintf("Symphony Radio %d", n), Genre: "classical", PlayableURI: fmt.Sprintf("https://stream/%d", n)})
+	}
+	if err := s.ApplySnapshot(ctx, catalog.Snapshot{Provider: catalog.Radio, Collection: "custom", Tracks: stations}); err != nil {
+		b.Fatal(err)
+	}
+	sources := []string{catalog.Local, catalog.Radio, catalog.Spotify}
+	spotify := func(res catalog.SearchResults) (n int) {
+		for _, rs := range res {
+			for _, r := range rs {
+				if r.Provider == catalog.Spotify {
+					n++
 				}
 			}
+		}
+		return n
+	}
+	const limit = 21 // the search screen's fetch: its largest section and one more
+	for _, query := range []string{"s", "sym", "symphony mahler", "dvorak con", `"string quartet"`, "noct 4242"} {
+		q := catalog.ParseQuery(query)
+		q.Providers = sources
+		b.Run(query+"/pooled", func(b *testing.B) {
+			var found int
+			for i := 0; i < b.N; i++ {
+				res, err := s.Search(ctx, q, limit)
+				if err != nil {
+					b.Fatal(err)
+				}
+				found = spotify(res)
+			}
+			b.ReportMetric(float64(found), "spotify-results")
+		})
+		b.Run(query+"/partitioned", func(b *testing.B) {
+			one := q
+			one.BySource = true
+			var found int
+			for i := 0; i < b.N; i++ {
+				res, err := s.Search(ctx, one, limit)
+				if err != nil {
+					b.Fatal(err)
+				}
+				found = spotify(res)
+			}
+			b.ReportMetric(float64(found), "spotify-results")
+		})
+		b.Run(query+"/by-source", func(b *testing.B) {
+			var found int
+			for i := 0; i < b.N; i++ {
+				all := make([]catalog.SearchResults, len(sources))
+				errs := make([]error, len(sources))
+				var wg sync.WaitGroup
+				for j, p := range sources {
+					wg.Go(func() {
+						one := q
+						one.Providers = []string{p}
+						all[j], errs[j] = s.Search(ctx, one, limit)
+					})
+				}
+				wg.Wait()
+				found = 0
+				for j := range sources {
+					if errs[j] != nil {
+						b.Fatal(errs[j])
+					}
+					found += spotify(all[j])
+				}
+			}
+			b.ReportMetric(float64(found), "spotify-results")
 		})
 	}
 }

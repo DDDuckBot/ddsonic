@@ -14,10 +14,22 @@ import (
 // SearchLevel is the search screen: its rows are the results for Query. The
 // UI swaps in WithQuery's level as the user types, so a level never changes
 // while it loads.
+//
+// Results are shown a source at a time, each source in its own tab. Sources
+// are the tabs, in order: every source set up, whether or not it has
+// matches, so the tabs stay put while the user types. Each row's Source
+// names its tab, and the rows of each tab come together, in tab order.
 type SearchLevel interface {
 	Level
 	Query() string
 	WithQuery(query string) SearchLevel
+	Sources() []string
+}
+
+// SearchMatched reports whether a tab's rows hold a result, rather than
+// only the "no matches" row and the rows that search beyond the catalog.
+func SearchMatched(rows []Entry) bool {
+	return slices.ContainsFunc(rows, func(e Entry) bool { return e.Section != "" && e.Section != beyondSection })
 }
 
 // Search sections, in the order they are shown, and how many results each
@@ -67,7 +79,10 @@ type catalogView struct {
 	// Beyond the catalog: the providers with their own live search, by
 	// name, and the radio directory.
 	liveSearch []liveSearcher
-	radioProv  playlist.Provider
+	// localTab is set when Local is indexed (it has a music folder): a
+	// source search can find.
+	localTab  bool
+	radioProv playlist.Provider
 	// ddsonic: the favorite cliamp radio channels search lists (#135).
 	channels    playlist.Provider
 	channelFavs func() []ChannelRef
@@ -78,27 +93,54 @@ type catalogView struct {
 func newCatalogView(cat catalog.Catalog, src Sources) *catalogView {
 	s := &catalogView{cat: cat, synced: map[string]*catalogBrowser{},
 		local: localBrowser(cat, src.Local, src.MusicDir), radioProv: src.Radio,
-		channels: src.Channels, channelFavs: src.ChannelFavorites} // ddsonic: #135
+		channels: src.Channels, channelFavs: src.ChannelFavorites, // ddsonic: #135
+		localTab: src.MusicDir != ""}
 	for _, ss := range src.Synced {
 		s.synced[ss.Provider] = syncedBrowser(cat, ss)
-		s.addLiveSearch(ss.Title, ss.Player)
+		s.addLiveSearch(ss.Provider, ss.Title, ss.Player)
 	}
 	if s.synced[catalog.Spotify] == nil {
-		s.addLiveSearch("Spotify", src.Spotify) // browsed live, searched live
+		s.addLiveSearch(catalog.Spotify, "Spotify", src.Spotify) // browsed live, searched live
 	}
 	return s
 }
 
 // liveSearcher is a provider that searches its own service live.
 type liveSearcher struct {
-	name string
-	prov playlist.Provider
+	source string // its catalog provider name: its search tab
+	name   string
+	prov   playlist.Provider
 }
 
-func (s *catalogView) addLiveSearch(name string, prov playlist.Provider) {
+func (s *catalogView) addLiveSearch(source, name string, prov playlist.Provider) {
 	if _, ok := prov.(provider.Searcher); ok {
-		s.liveSearch = append(s.liveSearch, liveSearcher{name, prov})
+		s.liveSearch = append(s.liveSearch, liveSearcher{source, name, prov})
 	}
+}
+
+// searchSources are search's tabs: Local first, Radio last, and between
+// them the other sources, by name.
+func (s *catalogView) searchSources() []string {
+	var out []string
+	add := func(p string) {
+		if !slices.Contains(out, p) {
+			out = append(out, p)
+		}
+	}
+	for p := range s.synced {
+		add(p)
+	}
+	for _, ls := range s.liveSearch {
+		add(ls.source)
+	}
+	slices.Sort(out)
+	if s.localTab {
+		out = slices.Insert(out, 0, catalog.Local)
+	}
+	if s.radioProv != nil || s.channels != nil && s.channelFavs != nil {
+		add(catalog.Radio)
+	}
+	return out
 }
 
 func (s *catalogView) level(query string) SearchLevel { return &searchLevel{s: s, query: query} }
@@ -115,12 +157,14 @@ func (l *searchLevel) CatalogProvider() string { return "" }
 func (l *searchLevel) Title() string                      { return "Search" }
 func (l *searchLevel) Query() string                      { return l.query }
 func (l *searchLevel) WithQuery(query string) SearchLevel { return l.s.level(query) }
+func (l *searchLevel) Sources() []string                  { return l.s.searchSources() }
 func (l *searchLevel) Load(ctx context.Context) ([]Entry, error) {
 	return l.s.results(ctx, l.query)
 }
 
-// results is the search screen for query: each kind's best results under
-// its heading, then rows that search beyond the catalog.
+// results is the search screen for query: each source's tab of rows, in
+// which each kind's best results are under its heading, then rows that
+// search beyond the catalog.
 func (s *catalogView) results(ctx context.Context, query string) ([]Entry, error) {
 	q := catalog.ParseQuery(query)
 	if q.Empty() {
@@ -128,15 +172,39 @@ func (s *catalogView) results(ctx context.Context, query string) ([]Entry, error
 	}
 	channels := channelFavoriteMatches(q, s.channels, s.channelFavs) // ddsonic: #135
 	var found catalog.SearchResults
-	if s.restrict(&q) {
+	if scoped := q; s.restrict(&scoped) {
+		// Each source's own best results: a large library's many matches
+		// cannot take the places of another source's.
+		scoped.BySource = true
 		var err error
-		if found, err = s.cat.Search(ctx, q, searchFetch); err != nil {
+		if found, err = s.cat.Search(ctx, scoped, searchFetch); err != nil {
 			return nil, err
 		}
 	}
 	var entries []Entry
+	for _, source := range s.searchSources() {
+		tab := s.tab(q, source, found, channels)
+		for i := range tab {
+			tab[i].Source = source
+		}
+		entries = append(entries, tab...)
+	}
+	return entries, nil
+}
+
+// tab is source's rows of the search screen, from all sources' results.
+func (s *catalogView) tab(q catalog.Query, source string, found catalog.SearchResults, channels []Entry) []Entry {
+	if source != catalog.Radio {
+		channels = nil
+	}
+	var entries []Entry
 	for _, sec := range searchSections {
-		rs := found[sec.kind]
+		var rs []catalog.SearchResult
+		for _, r := range found[sec.kind] {
+			if r.Provider == source {
+				rs = append(rs, r)
+			}
+		}
 		ch := sectionChannels(sec.kind, channels) // ddsonic: #135
 		shown := slices.Clip(ch[:min(len(ch), sec.limit)])
 		for _, e := range append(shown, s.rows(rs[:min(len(rs), sec.limit-len(shown))])...) {
@@ -144,16 +212,20 @@ func (s *catalogView) results(ctx context.Context, query string) ([]Entry, error
 			entries = append(entries, e)
 		}
 		if len(ch)+len(rs) > sec.limit { // ddsonic: #135
+			one := q
+			one.Providers = []string{source}
+			// Its list is titled with the source, which its rows do not name.
 			entries = append(entries, Entry{
 				ID: "more:" + string(sec.kind), Section: sec.heading,
-				Title: "More " + strings.ToLower(sec.heading) + "…", Open: s.more(q, sec.kind, sec.heading),
+				Title: "More " + strings.ToLower(sec.heading) + "…",
+				Open:  s.more(one, sec.kind, SourceLabel(source)+" "+strings.ToLower(sec.heading)),
 			})
 		}
 	}
 	if len(entries) == 0 {
 		entries = append(entries, Entry{Title: noMatches})
 	}
-	return append(entries, s.beyond(q)...), nil
+	return append(entries, s.beyond(q, source)...)
 }
 
 // more lists up to moreLimit results of one kind.
@@ -190,9 +262,14 @@ func (s *catalogView) restrict(q *catalog.Query) bool {
 }
 
 // sources are the catalog providers whose rows can open or play: the
-// synced ones, Local, and Radio when the radio provider is set up.
+// synced ones, Local when it has a music folder, and Radio when the radio
+// provider is set up. Without a folder Local is not indexed, and the Local
+// rows the catalog holds, from a folder set up before, are stale.
 func (s *catalogView) sources() []string {
-	out := []string{catalog.Local}
+	var out []string
+	if s.localTab {
+		out = append(out, catalog.Local)
+	}
 	for p := range s.synced {
 		out = append(out, p)
 	}
@@ -214,20 +291,21 @@ func (s *catalogView) rows(results []catalog.SearchResult) []Entry {
 	return entries
 }
 
-// beyond is the rows that search outside the catalog: each provider's own
-// live search (Spotify) and the radio
-// directory, run only when chosen.
-func (s *catalogView) beyond(q catalog.Query) []Entry {
+// beyond is source's rows that search outside the catalog: its own live
+// search (Spotify's) or the radio directory, run only when chosen.
+func (s *catalogView) beyond(q catalog.Query, source string) []Entry {
 	text := q.Text()
 	if text == "" {
 		return nil
 	}
 	var entries []Entry
 	for _, ls := range s.liveSearch {
-		entries = append(entries, Entry{Section: beyondSection, Title: "Search " + ls.name + " for “" + text + "”",
-			Intent: IntentSearch, Provider: ls.prov, Query: text})
+		if ls.source == source {
+			entries = append(entries, Entry{Section: beyondSection, Title: "Search " + ls.name + " for “" + text + "”",
+				Intent: IntentSearch, Provider: ls.prov, Query: text})
+		}
 	}
-	if st, ok := s.radioProv.(stationSearcher); ok {
+	if st, ok := s.radioProv.(stationSearcher); ok && source == catalog.Radio {
 		entries = append(entries, Entry{Section: beyondSection, Title: "Search the radio directory for “" + text + "”",
 			Open: directoryStationsLevel("Radio directory", s.radioProv, func() ([]playlist.Track, error) {
 				return st.SearchStationTracks(text)
@@ -236,17 +314,17 @@ func (s *catalogView) beyond(q catalog.Query) []Entry {
 	return entries
 }
 
-// entry builds a result's row with its source's builder, labelled with the
-// source. ok is false for a result whose source is not configured.
+// entry builds a result's row with its source's builder. Its source's tab
+// names the source, so the row does not. ok is false for a result whose
+// source is not configured.
 func (s *catalogView) entry(r catalog.SearchResult) (e Entry, ok bool) {
 	switch {
 	case r.Artist != nil:
-		e, ok = s.artistRow(*r.Artist)
+		e, ok = s.artistRow(*r.Artist, false)
 	case r.Album != nil:
-		e, ok = s.albumRow(*r.Album)
+		e, ok = s.albumRow(*r.Album, false)
 	case r.Playlist != nil && s.synced[r.Playlist.Ref.Provider] != nil:
 		e, ok = s.synced[r.Playlist.Ref.Provider].playlistEntry(*r.Playlist), true
-		e.Detail = joinDetail(SourceLabel(r.Playlist.Ref.Provider), e.Detail)
 		e.Source = r.Playlist.Ref.Provider
 	case r.Track != nil:
 		e, ok = s.trackRow(*r.Track, r.Kind == catalog.SearchStation), slices.Contains(s.sources(), r.Track.Ref.Provider)
@@ -256,14 +334,11 @@ func (s *catalogView) entry(r catalog.SearchResult) (e Entry, ok bool) {
 	return e, ok
 }
 
-// trackRow is a searched track's row, labelled with its source: Enter plays
-// its album from it, or plays a station alone as a live stream. The label
-// is the row's, not the track's: what plays and what is queued is the track
-// as its source holds it.
+// trackRow is a searched track's row: Enter plays its album from it, or
+// plays a station alone as a live stream.
 func (s *catalogView) trackRow(t catalog.Track, station bool) Entry {
 	track := PlayableTrack(t)
-	e := Entry{ID: catalogID(t.ID), Title: t.Title, Detail: SourceLabel(t.Ref.Provider), Track: &track,
-		PlayFrom: s.albumFrom(t), Source: t.Ref.Provider}
+	e := Entry{ID: catalogID(t.ID), Title: t.Title, Track: &track, PlayFrom: s.albumFrom(t), Source: t.Ref.Provider}
 	if station {
 		track.Stream, track.Realtime = true, true
 		track.ProviderMeta = s.starredStationMeta(track.Path)
@@ -292,9 +367,9 @@ func (s *catalogView) starredStationMeta(url string) map[string]string {
 	return nil
 }
 
-// artistRow is an artist's row, built by its source and labelled with it.
-// ok is false when the source is not configured.
-func (s *catalogView) artistRow(a catalog.Artist) (Entry, bool) {
+// artistRow is an artist's row, built by its source, and labelled with it
+// when named is set. ok is false when the source is not configured.
+func (s *catalogView) artistRow(a catalog.Artist, named bool) (Entry, bool) {
 	var e Entry
 	switch b := s.synced[a.Ref.Provider]; {
 	case b != nil:
@@ -304,14 +379,23 @@ func (s *catalogView) artistRow(a catalog.Artist) (Entry, bool) {
 	default:
 		return Entry{}, false
 	}
-	e.Detail = SourceLabel(a.Ref.Provider)
+	e.Detail = s.sourceLabel(a.Ref.Provider, named)
 	e.Source = a.Ref.Provider
 	return e, true
 }
 
-// albumRow is an album's row, built by its source and labelled with it.
-// ok is false when the source is not configured.
-func (s *catalogView) albumRow(a catalog.Album) (Entry, bool) {
+// sourceLabel labels an album's or artist's row with its source, when named
+// is set.
+func (s *catalogView) sourceLabel(provider string, named bool) string {
+	if !named {
+		return ""
+	}
+	return SourceLabel(provider)
+}
+
+// albumRow is an album's row, built by its source, and labelled with it
+// when named is set. ok is false when the source is not configured.
+func (s *catalogView) albumRow(a catalog.Album, named bool) (Entry, bool) {
 	var e Entry
 	switch b := s.synced[a.Ref.Provider]; {
 	case b != nil:
@@ -322,7 +406,7 @@ func (s *catalogView) albumRow(a catalog.Album) (Entry, bool) {
 		return Entry{}, false
 	}
 	// The source comes first so a long credit cannot truncate it away.
-	e.Detail = joinDetail(SourceLabel(a.Ref.Provider), e.Detail)
+	e.Detail = joinDetail(s.sourceLabel(a.Ref.Provider, named), e.Detail)
 	e.Source = a.Ref.Provider
 	return e, true
 }

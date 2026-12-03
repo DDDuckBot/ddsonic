@@ -71,7 +71,7 @@ Three things about timing. If you ask to sign in while ddsonic is still setting 
 
 An empty Spotify list says which of four things it is: "Sign-in required. Press Enter to sign in."; "Syncing your library…" while the first sync runs; "Couldn't sync Spotify. Press r to retry." when the sync failed for another reason (the heading then reads `sync failed`, or `sync failed · cached` when there is a cache to browse); and "Nothing here." when the account has nothing in that list.
 
-In search results, `/`, `Esc` and `h` return to the query; while typing, Enter or Tab moves to the results, `Esc` closes search and `Ctrl+U` clears the query. See [search.md](search.md).
+In search results, `/`, `Esc` and `h` return to the query, and `1`–`9` show a source's tab; while typing, Enter or Tab moves to the results, `Esc` closes search and `Ctrl+U` clears the query. See [search.md](search.md).
 
 ### Queue
 

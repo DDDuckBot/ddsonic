@@ -55,7 +55,7 @@ Pass when all four hold. Quote the station's name and the Favorites rows you saw
 *Case SEARCH-006. Runbook, isolated home, with at least Local and one synced provider's cached catalog.*
 
 1. Press `/` and type a word that matches a local track and, where you have one, a synced provider's track.
-2. Every row says which source it is from. A recording held in two sources appears once per source, each labelled.
+2. Results show one source at a time, in tabs named for their sources, and the tabs stay put while you type. A recording held in two sources appears in each source's tab.
 3. Nothing is fetched: the results come from the cached catalog (they appear with the network off).
 4. The results do not claim to be the provider's own search. That is a separate screen, reached from the "Search <provider> for …" row.
 

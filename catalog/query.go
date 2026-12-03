@@ -48,6 +48,10 @@ type Query struct {
 	Terms     []Term
 	Providers []string
 	Kinds     []SearchKind
+	// BySource asks for each provider's own best results: the limit is
+	// each provider's, of each kind, so a provider with many matches (a
+	// large local library) cannot take the places of another's.
+	BySource bool
 }
 
 // Empty reports whether the query has nothing to match.
