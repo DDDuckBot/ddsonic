@@ -164,6 +164,74 @@ func TestFillerSkipsRefusedAlbums(t *testing.T) {
 	}
 }
 
+// #178: the runtime starts a fill after every sync (startup, retries, "r"),
+// so a refusal forgotten at the end of a run would cost one request per
+// refused album per sync. The Filler asks Spotify once a session; an open
+// the user makes still asks, and caches the album when Spotify answers.
+func TestFillerAsksForARefusedAlbumOncePerSession(t *testing.T) {
+	store, src, f, waits := fillerSetup(t, "A", "B")
+	src.errs["A"] = []error{catalog.ErrForbidden, catalog.ErrForbidden}
+	for range 3 {
+		if err := f.Run(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := src.callList(); !slices.Equal(got, []string{"A", "B"}) {
+		t.Errorf("background requests over 3 runs = %v, want A and B once each", got)
+	}
+	if want := []time.Duration{testPacing.Delay, testPacing.Delay}; !slices.Equal(*waits, want) {
+		t.Errorf("waits = %v, want one delay per request", *waits)
+	}
+	albums, err := store.Albums(context.Background(), catalog.Spotify, catalog.ByTitle)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.FetchAlbumTracks(context.Background(), albums[0]); !errors.Is(err, catalog.ErrForbidden) {
+		t.Fatalf("open of refused A = %v, want the refusal", err)
+	}
+	if _, err := f.FetchAlbumTracks(context.Background(), albums[0]); err != nil {
+		t.Fatalf("second open of A = %v, want its tracks", err)
+	}
+	if got := src.callList(); !slices.Equal(got, []string{"A", "B", "fg:A", "fg:A"}) {
+		t.Errorf("requests = %v, want the opens sent", got)
+	}
+	if left := uncached(t, store); len(left) != 0 {
+		t.Errorf("uncached = %v, want A cached by the open", left)
+	}
+}
+
+// goneOnce is a store in which the first album cached has just left.
+type goneOnce struct {
+	AlbumStore
+	gone bool
+}
+
+func (g *goneOnce) CacheAlbumTracks(ctx context.Context, album catalog.Ref, tracks []catalog.TrackRecord) error {
+	if !g.gone {
+		g.gone = true
+		return catalog.ErrNotFound
+	}
+	return g.AlbumStore.CacheAlbumTracks(ctx, album, tracks)
+}
+
+// An album missing from the store is not a provider refusal: a later run
+// still fills it.
+func TestFillerRemembersOnlyProviderRefusals(t *testing.T) {
+	store, src, f, _ := fillerSetup(t, "A")
+	f.store = &goneOnce{AlbumStore: store}
+	for range 2 {
+		if err := f.Run(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := src.callList(); !slices.Equal(got, []string{"A", "A"}) {
+		t.Errorf("requests = %v, want A asked again by the second run", got)
+	}
+	if left := uncached(t, store); len(left) != 0 {
+		t.Errorf("uncached = %v", left)
+	}
+}
+
 func TestFillerGivesUpAfterRepeatedFailures(t *testing.T) {
 	store, src, f, _ := fillerSetup(t, "A", "B")
 	offline := errors.New("dial tcp: no route to host")
