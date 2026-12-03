@@ -557,6 +557,12 @@ func (m *Model) handleLibraryKey(msg tea.KeyPressMsg) (cmd tea.Cmd, handled bool
 	}
 
 	if sl, ok := m.libSearchLevel(); ok {
+		// Shift+Left/Right step through the source tabs, from the query too,
+		// ahead of the text editor and of cliamp's far seek.
+		if step, ok := libSearchStepKey(key); ok && m.libSearchStep(step) {
+			m.libAdjustScroll()
+			return nil, true
+		}
 		if m.lib.searchInput {
 			return m.handleLibrarySearchInput(msg, sl), true
 		}
@@ -566,12 +572,6 @@ func (m *Model) handleLibraryKey(msg tea.KeyPressMsg) (cmd tea.Cmd, handled bool
 			return nil, true
 		case "r":
 			return nil, true // sync belongs to the browse views, not results
-		}
-		if n, ok := libSearchTabKey(key); ok {
-			if m.libSearchSwitch(n) {
-				m.libAdjustScroll()
-			}
-			return nil, true
 		}
 	}
 
