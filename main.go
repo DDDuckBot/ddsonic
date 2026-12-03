@@ -27,6 +27,7 @@ import (
 	"github.com/bjarneo/cliamp/external/spotify"
 	"github.com/bjarneo/cliamp/external/tidal"
 	"github.com/bjarneo/cliamp/external/yandex"
+	"github.com/bjarneo/cliamp/internal/ambient"
 	"github.com/bjarneo/cliamp/internal/appdir"
 	"github.com/bjarneo/cliamp/internal/appmeta"
 	"github.com/bjarneo/cliamp/internal/noise"
@@ -316,6 +317,8 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 		p.RegisterStreamerFactory("spotify:", spotifyProv.PlaybackStreamer) // ddsonic: decoded away from the speaker
 	}
 	p.RegisterStreamerFactory(noise.Scheme, noise.Factory(sampleRate)) // ddsonic: Sounds → Generated Noise (#47)
+	// ddsonic: Sounds → Ambient Sounds (#47), downloaded on first play
+	p.RegisterLoadingStreamerFactory(ambient.Scheme, ambient.Factory(ambientStore(), ambient.Recordings))
 
 	if yaProv != nil {
 		// Yandex tracks carry yandex:track: URIs; the provider resolves them

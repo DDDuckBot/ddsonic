@@ -6,7 +6,7 @@ DaphnisDuck's Music Player (`ddsonic`) keeps its own files and runtime names, so
 |---|---|---|
 | Config (config.toml, playlists, history, resume, radio favorites (`radio_favorites.toml`) and channel favorites (`radio_channel_favorites.toml`), credentials, log, IPC socket) | `~/.config/ddsonic` | `~/.config/cliamp` |
 | Data (music catalog `library.db`, embedded album art extracted for MPRIS) | `~/.local/share/ddsonic` | `~/.local/share/cliamp` |
-| Downloaded album artwork for the info view (`artwork/`, trimmed past 100 MB; safe to delete) | `$XDG_CACHE_HOME/ddsonic`, else `~/.cache/ddsonic` | — |
+| Downloaded album artwork for the info view (`artwork/`, trimmed past 100 MB) and ambient recordings for Sounds (`sounds/`, about 17 MB for all twelve; downloaded again when played next); safe to delete | `$XDG_CACHE_HOME/ddsonic`, else `~/.cache/ddsonic` | — |
 | Default downloads (`Ctrl+S`) | `~/Music/ddsonic` | `~/Music/cliamp` |
 | Launcher entry and icon (from the AUR package, `make install`, or the release archive's `share/`; remove them to uninstall) | `applications/ddsonic.desktop` and `icons/hicolor/<size>/apps/ddsonic.png`, under `~/.local/share` or, from the package, `/usr/share` | `cliamp.desktop` and cliamp's icon |
 | MPRIS (media keys; its `DesktopEntry` is `ddsonic`, the launcher entry above) | `org.mpris.MediaPlayer2.ddsonic` | `org.mpris.MediaPlayer2.cliamp` |

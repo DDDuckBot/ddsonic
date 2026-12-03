@@ -38,6 +38,10 @@ type trackPipeline struct {
 	// livePrefetch is set when stream is wrapped in a livePrefetchStreamer
 	// (live/non-seekable HTTP sources). close() stops its fill goroutine.
 	livePrefetch *livePrefetchStreamer
+
+	// ddsonic: the load a LoadingStreamerFactory pipeline came from
+	// (loading_factory_ddsonic.go); nil for every other source.
+	load *trackLoad
 }
 
 // countingReader wraps an io.ReadCloser and atomically counts bytes read.
@@ -66,6 +70,9 @@ func (tp *trackPipeline) close() {
 	}
 	if tp.livePrefetch != nil {
 		tp.livePrefetch.Wait()
+	}
+	if tp.load != nil {
+		tp.load.end() // ddsonic: ends the load's context
 	}
 }
 
@@ -133,6 +140,18 @@ func (p *Player) decodeFFmpegURLStream(path string) (*ffmpegPipeStreamer, beep.F
 	return decoder, format, nil
 }
 
+// customPipeline is the pipeline of a decoder a StreamerFactory opened.
+func (p *Player) customPipeline(decoder beep.StreamSeekCloser, format beep.Format, dur time.Duration) *trackPipeline {
+	s := resampleWithHeadroom(p.resampleQuality, format.SampleRate, p.sr, decoder)
+	return &trackPipeline{
+		decoder:       decoder,
+		stream:        s,
+		format:        format,
+		seekable:      true, // StreamerFactory returns beep.StreamSeekCloser — Seek() is supported
+		knownDuration: dur,
+	}
+}
+
 // buildPipeline opens and decodes a track, returning a ready-to-play pipeline.
 func (p *Player) buildPipeline(path string) (*trackPipeline, error) {
 	// Clear stream title on each new pipeline build.
@@ -155,14 +174,7 @@ func (p *Player) buildPipeline(path string) (*trackPipeline, error) {
 		if err != nil {
 			return nil, fmt.Errorf("custom streamer: %w", err)
 		}
-		s := resampleWithHeadroom(p.resampleQuality, format.SampleRate, p.sr, decoder)
-		return &trackPipeline{
-			decoder:       decoder,
-			stream:        s,
-			format:        format,
-			seekable:      true, // StreamerFactory returns beep.StreamSeekCloser — Seek() is supported
-			knownDuration: dur,
-		}, nil
+		return p.customPipeline(decoder, format, dur), nil
 	}
 
 	// Custom URIs with a registered SourceResolver (e.g. tidal://track/123)

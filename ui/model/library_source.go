@@ -5,7 +5,8 @@ package model
 // the library replaced. The library records the source on each track it
 // plays; a track queued by cliamp's own paths (a file or URL argument, the
 // file browser, a provider's search) shows what its path tells, or nothing;
-// replayed noise has no record but its path tells Sounds.
+// replayed noise or ambient recordings have no record but their paths tell
+// Sounds.
 
 import (
 	"maps"
@@ -14,6 +15,7 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/bjarneo/cliamp/catalog"
+	"github.com/bjarneo/cliamp/internal/ambient"
 	"github.com/bjarneo/cliamp/internal/appdir"
 	"github.com/bjarneo/cliamp/internal/noise"
 	"github.com/bjarneo/cliamp/library"
@@ -55,7 +57,7 @@ func trackSource(t playlist.Track) string {
 		return ""
 	case strings.HasPrefix(t.Path, "spotify:"):
 		return catalog.Spotify
-	case isNoise(t.Path): // ddsonic: Sounds (#47), before Realtime
+	case isNoise(t.Path) || ambient.IsPath(t.Path): // ddsonic: Sounds (#47), before Realtime
 		return library.SoundsSource
 	case t.Realtime:
 		return catalog.Radio

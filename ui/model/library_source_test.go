@@ -11,6 +11,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/bjarneo/cliamp/catalog"
+	"github.com/bjarneo/cliamp/internal/ambient"
 	"github.com/bjarneo/cliamp/internal/noise"
 	"github.com/bjarneo/cliamp/library"
 	"github.com/bjarneo/cliamp/playlist"
@@ -29,6 +30,7 @@ func TestTrackSource(t *testing.T) {
 		{"youtube music", playlist.Track{Path: "https://music.youtube.com/watch?v=x", Stream: true}, ""},
 		{"live stream", playlist.Track{Path: "https://wbgo/stream", Stream: true, Realtime: true}, catalog.Radio},
 		{"noise replayed", playlist.Track{Path: noise.URI(noise.Pink), Realtime: true}, library.SoundsSource},
+		{"ambient replayed", playlist.Track{Path: ambient.URI(ambient.Recordings[0]), Realtime: true}, library.SoundsSource},
 		{"local file", playlist.Track{Path: "/m/a.flac"}, catalog.Local},
 		{"other url", playlist.Track{Path: "https://example.com/a.mp3", Stream: true}, ""},
 		{"feed", playlist.Track{Path: "https://example.com/feed.xml", Feed: true}, ""},

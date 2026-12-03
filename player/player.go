@@ -33,6 +33,7 @@ type StreamerFactory func(uri string) (beep.StreamSeekCloser, beep.Format, time.
 type Player struct {
 	mu              sync.Mutex
 	lifecycleMu     sync.Mutex // serializes source commits without covering setup or process waits
+	loads           trackLoads // ddsonic: tracks still loading, guarded by lifecycleMu (loading_factory_ddsonic.go)
 	sr              beep.SampleRate
 	gapless         *gaplessStreamer
 	current         *trackPipeline // active track's resources
@@ -70,6 +71,9 @@ type Player struct {
 	customFactories  map[string]StreamerFactory // URI scheme prefix -> factory (e.g. "spotify:" -> fn)
 	bufferedURLMatch func(string) bool          // optional: returns true for URLs needing navBuffer pipeline
 	sourceResolvers  map[string]SourceResolver  // URI scheme prefix -> play-time source resolver (e.g. "tidal://")
+
+	// ddsonic: as customFactories, for sources that load first (loading_factory_ddsonic.go)
+	loadingFactories map[string]LoadingStreamerFactory
 
 	streamMetaResolver StreamMetadataResolver // optional: API-based now-playing for streams without ICY
 	metaCancel         context.CancelFunc     // cancels the active metadata poller; guarded by mu
@@ -198,6 +202,7 @@ func (p *Player) PlayAt(path string, knownDuration, offset time.Duration) error 
 func (p *Player) SetPlaybackGeneration(generation uint64) {
 	p.lifecycleMu.Lock()
 	p.playGen.Store(generation)
+	p.declarePlaybackLocked() // ddsonic: the request before this one is no longer wanted
 	p.lifecycleMu.Unlock()
 }
 
@@ -207,9 +212,13 @@ func (p *Player) PlayAtForGeneration(path string, knownDuration, offset time.Dur
 }
 
 func (p *Player) playAt(path string, knownDuration, offset time.Duration, generation uint64, requireCurrent bool) error {
-	tp, err := p.buildPipeline(path)
+	tp, load, err := p.buildPlayPipeline(path, generation, requireCurrent) // ddsonic: loading_factory_ddsonic.go
+	defer p.endLoad(load)
 	if err != nil {
 		return fmt.Errorf("play at %v: %w", offset, err)
+	}
+	if tp == nil {
+		return nil // its load was discarded; the caller's generation check drops this request
 	}
 	tp.setKnownDuration(knownDuration)
 	if offset > 0 && tp.seekable {
@@ -235,6 +244,11 @@ func (p *Player) playPipeline(tp *trackPipeline) error {
 func (p *Player) playPipelineForGeneration(tp *trackPipeline, generation uint64) error {
 	p.lifecycleMu.Lock()
 	if generation != 0 && p.playGen.Load() != generation {
+		p.lifecycleMu.Unlock()
+		go tp.close()
+		return nil
+	}
+	if !p.claimLoadLocked(tp) { // ddsonic: its load was discarded (loading_factory_ddsonic.go)
 		p.lifecycleMu.Unlock()
 		go tp.close()
 		return nil
@@ -329,7 +343,7 @@ func (p *Player) playPipelineForGeneration(tp *trackPipeline, generation uint64)
 // Preload builds a pipeline for the next track and queues it for gapless transition.
 // knownDuration is the metadata duration (use 0 if unknown).
 func (p *Player) Preload(path string, knownDuration time.Duration) error {
-	tp, err := p.buildPipeline(path)
+	tp, err := p.buildPreloadPipeline(path) // ddsonic: loading_factory_ddsonic.go
 	if err != nil {
 		return err
 	}
@@ -345,7 +359,7 @@ func (p *Player) BeginPreload() uint64 {
 
 // PreloadForGeneration queues a stream only when generation is still current.
 func (p *Player) PreloadForGeneration(path string, knownDuration time.Duration, generation uint64) error {
-	tp, err := p.buildPipeline(path)
+	tp, err := p.buildPreloadPipeline(path) // ddsonic: loading_factory_ddsonic.go
 	if err != nil {
 		return err
 	}
@@ -422,6 +436,10 @@ func (p *Player) Stop() {
 	// so it cannot arm a next track on the stopped player.
 	p.preloadGen.Add(1)
 	p.lifecycleMu.Lock()
+	// ddsonic: a track still loading has no pipeline to stop yet. Discarded
+	// under lifecycleMu, a load is either installed before this and stopped
+	// below, or refused when it is ready (loading_factory_ddsonic.go).
+	p.stopLoadsLocked()
 	p.mu.Lock()
 	active := p.current
 	p.mu.Unlock()

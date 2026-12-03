@@ -15,6 +15,7 @@ import (
 	"github.com/bjarneo/cliamp/catalog"
 	"github.com/bjarneo/cliamp/external/local"
 	"github.com/bjarneo/cliamp/external/radio"
+	"github.com/bjarneo/cliamp/internal/ambient"
 	"github.com/bjarneo/cliamp/internal/appdir"
 	"github.com/bjarneo/cliamp/internal/httpclient"
 	"github.com/bjarneo/cliamp/library"
@@ -27,7 +28,7 @@ import (
 // providers stay constructed (playback, resume and IPC still use them) but
 // have no root entry until each gets its own release.
 func librarySources(providers []model.ProviderEntry, initialDir string, rt *catalogRuntime) library.Sources {
-	src := library.Sources{MusicDir: local.MusicDir(initialDir), Catalog: rt.catalog(), Sounds: true}
+	src := library.Sources{MusicDir: local.MusicDir(initialDir), Catalog: rt.catalog(), Sounds: true, AmbientSounds: offeredAmbientSounds(ambient.Endpoint)}
 	for _, p := range providers {
 		switch p.Key {
 		case "spotify":
@@ -75,6 +76,28 @@ func artworkLoader(enabled bool) func(context.Context, artwork.Ref) (image.Image
 		Client: &http.Client{Timeout: artworkFetchTimeout, Transport: httpclient.Streaming.Transport, CheckRedirect: artwork.NoDowngrade},
 	}
 	return l.Load
+}
+
+// ambientStore keeps Sounds' ambient recordings (#47) in the cache
+// directory, downloaded from ambient.Endpoint on first play.
+func ambientStore() *ambient.Store {
+	s := &ambient.Store{
+		Endpoint: ambient.Endpoint,
+		Client:   &http.Client{Transport: httpclient.Streaming.Transport, CheckRedirect: artwork.NoDowngrade},
+	}
+	if dir, err := appdir.CacheDir(); err == nil {
+		s.Dir = filepath.Join(dir, "sounds")
+	}
+	return s
+}
+
+// offeredAmbientSounds are the ambient recordings the library lists: none
+// while there is no endpoint to download them from.
+func offeredAmbientSounds(endpoint string) []ambient.Recording {
+	if endpoint == "" {
+		return nil
+	}
+	return ambient.Recordings
 }
 
 // artworkFetchTimeout bounds one artwork download.

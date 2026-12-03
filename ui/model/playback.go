@@ -8,6 +8,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/bjarneo/cliamp/internal/ambient"
 	"github.com/bjarneo/cliamp/playlist"
 	"github.com/bjarneo/cliamp/provider"
 )
@@ -441,7 +442,8 @@ func (m *Model) playTrack(track playlist.Track) tea.Cmd {
 	// ddsonic: upstream 095a56ec (this part only). Custom URIs such as spotify:
 	// open over the network, which can take seconds. Start them off the
 	// Update goroutine like streams.
-	if track.Stream || m.isCustomStreamURI(track.Path) {
+	// An ambient recording (#47) may download first.
+	if track.Stream || m.isCustomStreamURI(track.Path) || ambient.IsPath(track.Path) {
 		m.buffering = true
 		m.bufferingAt = time.Now()
 		m.err = nil
