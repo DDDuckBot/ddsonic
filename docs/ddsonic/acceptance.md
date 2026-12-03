@@ -18,9 +18,9 @@ This is the first slice. Read the three columns as three different things.
 
 | | State |
 |---|---|
-| **Executed by the tooling** | The scripted cases: 11 on the binary under test, 13 in-process. `make acceptance` runs them on a local build |
-| **Tooling built, not yet used on a release** | Release mode: identifying a draft release's archive and running the cases on the binary extracted from it. It is covered by tests on synthetic archives. **No release run has been made**; the first is rc.4's |
-| **Cataloged, executed by hand** | 2 manual deterministic cases, 10 live-provider cases, 4 human cases. Runbooks exist. **None has been executed** as part of building this |
+| **Executed by the tooling** | The scripted cases: 6 on the binary under test, 11 in-process, since YouTube Music's retirement (v1.1.0's catalog had 11 and 13). `make acceptance` runs them on a local build |
+| **Release mode** | Identifying a draft release's archive and running the cases on the binary extracted from it; also covered by tests on synthetic archives. **For v1.1.0** (T4 in [its release record](releases/v1.1.0.md#evidence-and-scopes)), on v1.1.0's catalog: the 11 binary cases passed on the final Linux binary, with the independent limits; the 13 in-process cases rest on package-level CI at the final commit, with no per-test PASS and no stock runner exit. **No release has been run on the current catalog** |
+| **Cataloged, executed by hand** | 2 manual deterministic cases, 6 live-provider cases, 3 human cases since YouTube Music's retirement (v1.1.0's catalog had 2, 10 and 4). Runbooks exist. **For v1.1.0** (T5), the 16 hold only at the scopes its release record lists, not as 16 final-binary PASS; LIVE-SPOT-005 was not run, and no gate run exited 0 (T8, an owner exception for v1.1.0 only). **None has been executed on the current catalog** for a release |
 
 A development run (`make acceptance`) proves the cases and the harness work. It is never release evidence, and its summary says so in its first line.
 
