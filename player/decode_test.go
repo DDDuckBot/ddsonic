@@ -3,6 +3,8 @@ package player
 import (
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -81,5 +83,28 @@ func TestOpenSourceClassifiesHTTPResponse(t *testing.T) {
 				t.Fatalf("prefetch/live = %v/%v, want %v/%v (Content-Length %d)", src.prefetch, src.live, tt.prefetch, tt.live, src.contentLength)
 			}
 		})
+	}
+}
+
+// AIFF is admitted unconditionally and decoded only through optional FFmpeg,
+// like the other FFmpeg formats, so it is refused over SSH (#58).
+func TestAIFFIsAnFFmpegFormat(t *testing.T) {
+	for _, ext := range []string{".aif", ".aiff", ".aifc"} {
+		if !SupportedExts[ext] {
+			t.Errorf("SupportedExts[%q] = false, want true", ext)
+		}
+		if !needsFFmpeg(ext) {
+			t.Errorf("needsFFmpeg(%q) = false, want true", ext)
+		}
+	}
+}
+
+// Without FFmpeg a listed AIFF file fails with the same clear message as the
+// other optional formats (#58).
+func TestAIFFWithoutFFmpegSaysFFmpegIsRequired(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	_, _, err := decodeFFmpegLocal(filepath.Join(t.TempDir(), "song.aiff"), 44100, 16)
+	if err == nil || !strings.Contains(err.Error(), "ffmpeg is required to play .aiff files") {
+		t.Fatalf("decodeFFmpegLocal error = %v, want the ffmpeg-required message", err)
 	}
 }

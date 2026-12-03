@@ -38,7 +38,7 @@ Each source has its own entry. All Music lists the albums and artists of Spotify
 | --- | --- | --- |
 | **Spotify** | Saved albums, followed artists, playlists, Liked Songs, and Spotify's own search | A Spotify Premium account |
 | **YouTube Music** | Your playlists and Liked Music, and **Albums from tracks** and **Artists from tracks**: the albums and artists read from those tracks (albums may be incomplete). Saved Library Albums and followed artists are not synchronized ([details](docs/ddsonic/youtube.md#albums-from-tracks-and-artists-from-tracks-enrichment)). Live search of YouTube Music works only when it signs in with browser cookies alone; with an OAuth client configured, YouTube Music has no live search | [yt-dlp](https://github.com/yt-dlp/yt-dlp), installed by you (ddsonic does not install it; without it, YouTube is off), and a browser you are signed in to or your own Google OAuth client |
-| **Local files** | Albums, artists and genres from the tags in your music folder, a folder browser that lists playable audio files (`f` shows every file), and saved playlists | Nothing; [ffmpeg](https://ffmpeg.org/) for AAC, ALAC, Opus and WMA files |
+| **Local files** | Albums, artists and genres from the tags in your music folder, a folder browser that lists playable audio files (`f` shows every file), and saved playlists | Nothing; [ffmpeg](https://ffmpeg.org/) for AAC, ALAC, Opus, WMA and AIFF files |
 | **Internet radio** | Your favorite stations, the [Radio Browser](https://www.radio-browser.info/) directory by country or tag (its 200 most-voted stations), cliamp's radio channels, and stations you add yourself; Favorites, the channels and the directory's lists sort A–Z | Nothing |
 
 Local files and radio need no account at all. cliamp's other sources (Navidrome, Plex, Jellyfin, SoundCloud, podcasts and more) and its Lua plugins are not part of ddsonic 1.1.
@@ -184,7 +184,7 @@ Their pages on other providers, plugins, headless mode and keybindings describe 
 ## Troubleshooting
 
 - **"audio output unavailable":** ALSA cannot reach your sound server. Install `pipewire-alsa` or `pulseaudio-alsa`.
-- **Some local files won't play:** AAC, ALAC, Opus and WMA need `ffmpeg`.
+- **Some local files won't play:** AAC, ALAC, Opus, WMA and AIFF need `ffmpeg`.
 - **YouTube Music is empty or won't play:** it needs `yt-dlp`, which you install yourself, and a working sign-in; [docs/ddsonic/youtube.md](docs/ddsonic/youtube.md) covers the usual causes.
 - **Spotify says "rate limited until …":** Spotify has asked ddsonic to wait. Until that time ddsonic sends Spotify's Web API nothing, so syncs, searches and album opens fail at once; a failed sync retries when the wait ends, and the wait is kept across restarts. "quota exceeded (no reset time given)" pauses automatic sync until a sync you start with `r` (or signing in) succeeds. See [docs/ddsonic/catalog.md](docs/ddsonic/catalog.md).
 - **The log** is `~/.config/ddsonic/ddsonic.log`; `--log-level debug` says more.

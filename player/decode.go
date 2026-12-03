@@ -39,6 +39,9 @@ var SupportedExts = map[string]bool{
 	".wma":  true,
 	".opus": true,
 	".webm": true,
+	".aif":  true, // ddsonic: AIFF through optional FFmpeg (#58)
+	".aiff": true,
+	".aifc": true,
 }
 
 // httpClient is the shared streaming HTTP client. See internal/httpclient
@@ -301,7 +304,8 @@ func formatExt(path string) string {
 // needsFFmpeg reports whether the given extension requires ffmpeg to decode.
 func needsFFmpeg(ext string) bool {
 	switch ext {
-	case ".m4a", ".aac", ".aacp", ".m4b", ".alac", ".wma", ".opus", ".webm":
+	case ".m4a", ".aac", ".aacp", ".m4b", ".alac", ".wma", ".opus", ".webm",
+		".aif", ".aiff", ".aifc": // ddsonic: AIFF (#58)
 		return true
 	}
 	return false

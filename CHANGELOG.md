@@ -6,6 +6,9 @@ ddsonic is a fork of [cliamp](https://github.com/bjarneo/cliamp). Versions befor
 
 ## [Unreleased]
 
+### Added
+- Local music now includes AIFF and AIFF-C files (`.aif`, `.aiff`, `.aifc`). They play through the optional `ffmpeg`, like AAC, ALAC, Opus and WMA; without it they are listed and say that `ffmpeg` is required. Their title, artist, album and genre come from the ID3 tag in the file's `ID3 ` chunk, as written by iTunes and macOS; a file without one is named from its file name. Other AIFF text chunks (`NAME`, `AUTH`) are not read ([#58](https://github.com/DaphnisDuck/ddsonic/issues/58)).
+
 ### Changed
 - `THIRD_PARTY_NOTICES` now reproduces the MIT license of `github.com/xlab/vorbis-go`, the Go bindings to the Vorbis decoder that Spotify playback uses. The pinned version's module archive has no license file; its author has since confirmed MIT and published that license upstream ([#118](https://github.com/DaphnisDuck/ddsonic/issues/118#issuecomment-6726561511)). The notices also say that this license covers only the bindings: Xiph.Org's libvorbis and libogg keep their own BSD-3-Clause licenses. Earlier releases' notices say the module ships no license file.
 
