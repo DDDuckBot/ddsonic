@@ -145,7 +145,9 @@ func newPlaybackSession(ctx context.Context, clientID string, creds storedCreds)
 
 // ensureSession makes sure the provider has a session, building one from the
 // stored credential when it has none (no browser). It returns
-// playlist.ErrNeedsAuth if interactive sign-in is needed.
+// playlist.ErrNeedsAuth if interactive sign-in is needed. A caller with a
+// context of its own (the catalog sync) calls storedBuild with it instead, so
+// it stops waiting when that context ends.
 func (p *SpotifyProvider) ensureSession() error {
 	return p.storedBuild(context.Background())
 }
