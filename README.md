@@ -38,7 +38,7 @@ Each source has its own entry. All Music lists the albums and artists of Spotify
 | --- | --- | --- |
 | **Spotify** | Saved albums, followed artists, playlists, Liked Songs, and Spotify's own search | A Spotify Premium account |
 | **YouTube Music** | Retired: nothing is synced or played, and YouTube addresses are refused ([why, and your files](docs/ddsonic/youtube.md)) | — |
-| **Local files** | Albums, artists and genres from the tags in your music folder, a folder browser that lists playable audio files (`f` shows every file), and saved playlists | Nothing; [ffmpeg](https://ffmpeg.org/) for AAC, ALAC, Opus and WMA files |
+| **Local files** | Albums, artists and genres from the tags in your music folder, a folder browser that lists playable audio files (`f` shows every file), and saved playlists | Nothing; [ffmpeg](https://ffmpeg.org/) for AAC, ALAC, Opus, WMA and AIFF files |
 | **Internet radio** | Your favorite stations, the [Radio Browser](https://www.radio-browser.info/) directory by country or tag (its 200 most-voted stations), cliamp's radio channels, and stations you add yourself; Favorites, the channels and the directory's lists sort A–Z | Nothing |
 
 Local files and radio need no account at all. cliamp's other sources (Navidrome, Plex, Jellyfin, SoundCloud, podcasts and more) and its Lua plugins are not part of ddsonic 1.1. ddsonic no longer uses yt-dlp: web page addresses such as SoundCloud or Bandcamp pages are refused, while direct audio and stream addresses still play ([why, and your files](docs/ddsonic/yt-dlp.md)).
@@ -184,7 +184,7 @@ Their pages on other providers, plugins, headless mode and keybindings describe 
 ## Troubleshooting
 
 - **"audio output unavailable":** ALSA cannot reach your sound server. Install `pipewire-alsa` or `pulseaudio-alsa`.
-- **Some local files won't play:** AAC, ALAC, Opus and WMA need `ffmpeg`.
+- **Some local files won't play:** AAC, ALAC, Opus, WMA and AIFF need `ffmpeg`.
 - **"YouTube and YouTube Music were retired from ddsonic":** a YouTube address or setting reached ddsonic; see [docs/ddsonic/youtube.md](docs/ddsonic/youtube.md).
 - **Spotify says "rate limited until …":** Spotify has asked ddsonic to wait. Until that time ddsonic sends Spotify's Web API nothing, so syncs, searches and album opens fail at once; a failed sync retries when the wait ends, and the wait is kept across restarts. "quota exceeded (no reset time given)" pauses automatic sync until a sync you start with `r` (or signing in) succeeds. See [docs/ddsonic/catalog.md](docs/ddsonic/catalog.md).
 - **The log** is `~/.config/ddsonic/ddsonic.log`; `--log-level debug` says more.

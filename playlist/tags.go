@@ -62,7 +62,15 @@ func readTagsWithOptions(path string, cacheArt bool) (Track, bool) {
 	}
 	defer f.Close()
 
-	m, err := tag.ReadFrom(f)
+	var m tag.Metadata
+	if isAIFFPath(path) { // ddsonic: AIFF ID3 chunk (#58)
+		var fi os.FileInfo
+		if fi, err = f.Stat(); err == nil {
+			m, err = readAIFFTags(f, fi.Size())
+		}
+	} else {
+		m, err = tag.ReadFrom(f)
+	}
 	if err != nil || m == nil {
 		return TrackFromFilename(path), true
 	}
