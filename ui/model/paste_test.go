@@ -26,16 +26,6 @@ func TestHandlePasteRoutesToActiveInput(t *testing.T) {
 			},
 		},
 		{
-			name:    "net search",
-			model:   Model{netSearch: netSearchState{active: true, query: "hello "}},
-			content: "world",
-			check: func(t *testing.T, m *Model) {
-				if m.netSearch.query != "hello world" {
-					t.Fatalf("netSearch.query = %q, want %q", m.netSearch.query, "hello world")
-				}
-			},
-		},
-		{
 			name:    "search appends and filters",
 			model:   Model{search: searchState{active: true, query: "ja"}, playlist: playlist.New()},
 			content: "zz",
@@ -142,13 +132,13 @@ func TestHandlePasteRoutesToActiveInput(t *testing.T) {
 }
 
 func TestHandlePasteEmptyContentIsNoop(t *testing.T) {
-	m := Model{netSearch: netSearchState{active: true, query: "before"}}
+	m := Model{urlInputting: true, urlInput: "before"}
 
 	if cmd := m.handlePaste(""); cmd != nil {
 		t.Fatalf("handlePaste(\"\") returned non-nil cmd")
 	}
-	if m.netSearch.query != "before" {
-		t.Fatalf("query changed on empty paste: got %q", m.netSearch.query)
+	if m.urlInput != "before" {
+		t.Fatalf("input changed on empty paste: got %q", m.urlInput)
 	}
 }
 
@@ -162,14 +152,14 @@ func TestHandlePasteNoInputActiveIsNoop(t *testing.T) {
 
 func TestHandlePastePriorityOrder(t *testing.T) {
 	// When multiple input states are active, the highest-priority one wins.
-	// Nav browser search has higher priority than net search.
+	// Nav browser search has higher priority than URL input.
 	m := Model{
 		navBrowser: navBrowserState{
 			visible:   true,
 			mode:      navBrowseModeByAlbum,
 			searching: true,
 		},
-		netSearch: netSearchState{active: true},
+		urlInputting: true,
 	}
 
 	m.handlePaste("test")
@@ -177,13 +167,13 @@ func TestHandlePastePriorityOrder(t *testing.T) {
 	if m.navBrowser.search != "test" {
 		t.Fatalf("navBrowser.search = %q, want %q", m.navBrowser.search, "test")
 	}
-	if m.netSearch.query != "" {
-		t.Fatalf("netSearch.query = %q, want empty (lower priority)", m.netSearch.query)
+	if m.urlInput != "" {
+		t.Fatalf("urlInput = %q, want empty (lower priority)", m.urlInput)
 	}
 }
 
 func TestUpdateRoutesPasteMsg(t *testing.T) {
-	m := Model{netSearch: netSearchState{active: true}}
+	m := Model{urlInputting: true}
 
 	next, cmd := m.Update(tea.PasteMsg{Content: "pasted"})
 	got := next.(Model)
@@ -191,7 +181,7 @@ func TestUpdateRoutesPasteMsg(t *testing.T) {
 	if cmd != nil {
 		t.Fatalf("Update(PasteMsg) cmd = %v, want nil", cmd)
 	}
-	if got.netSearch.query != "pasted" {
-		t.Fatalf("netSearch.query = %q, want %q", got.netSearch.query, "pasted")
+	if got.urlInput != "pasted" {
+		t.Fatalf("urlInput = %q, want %q", got.urlInput, "pasted")
 	}
 }

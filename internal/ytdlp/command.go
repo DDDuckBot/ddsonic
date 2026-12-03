@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/bjarneo/cliamp/internal/appdir"
+	"github.com/bjarneo/cliamp/internal/ytretired"
 )
 
 // Grace is how long a yt-dlp run that was told to stop has to do so before
@@ -54,7 +55,15 @@ var running = struct {
 // Without that directory there is no run: Command fails rather than let
 // yt-dlp copy the cookies somewhere a kill would leave them. release
 // reports a directory it could not remove, and can be called again.
+//
+// A YouTube address or search among args (internal/ytretired) makes no run
+// either: YouTube was retired, and no route reaches it through yt-dlp.
 func Command(ctx context.Context, args ...string) (cmd *exec.Cmd, release func() error, err error) {
+	for _, a := range args {
+		if ytretired.Is(a) {
+			return nil, nil, ytretired.Refuse(a)
+		}
+	}
 	dir, err := os.MkdirTemp("", appdir.Name+"-yt-dlp-")
 	if err != nil {
 		return nil, nil, fmt.Errorf("yt-dlp: no temporary directory of its own, so it is not run: %w", err)

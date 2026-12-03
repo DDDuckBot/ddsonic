@@ -55,8 +55,6 @@ func trackSource(t playlist.Track) string {
 		return ""
 	case strings.HasPrefix(t.Path, "spotify:"):
 		return catalog.Spotify
-	case playlist.IsYouTubeURL(t.Path) || playlist.IsYouTubeMusicURL(t.Path):
-		return catalog.YouTube
 	case isNoise(t.Path): // ddsonic: Sounds (#47), before Realtime
 		return library.SoundsSource
 	case t.Realtime:

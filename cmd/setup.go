@@ -2,7 +2,7 @@
 // setup.go contains the provider onboarding wizard reachable via
 // `cliamp setup`. It walks the user through configuring each remote
 // provider (Navidrome, Plex, Jellyfin, Spotify, Qobuz, Tidal, Mixcloud,
-// NetEase, YouTube Music),
+// NetEase),
 // validates the connection where possible, and writes the resulting
 // TOML section to ~/.config/cliamp/config.toml.
 //
@@ -101,7 +101,6 @@ const (
 	keyEmbyAuth        = "_emby_auth"
 	keyABSAuth         = "_abs_auth"
 	keyNetEaseBrowser  = "_netease_browser"
-	keyYTMusicMode     = "_mode"
 	keySpotifyMode     = "_spotify_mode"
 	keyQobuzQuality    = "_qobuz_quality"
 	keyTidalQuality    = "_tidal_quality"
@@ -578,56 +577,6 @@ func providers() []providerSpec {
 				return strings.Join(lines, "\n")
 			},
 		},
-		{
-			key:     "ytmusic",
-			name:    "YouTube Music",
-			section: "ytmusic",
-			intro: []string{
-				"Browse playlists and liked music with browser cookies (zero OAuth setup),",
-				"or provide your own Google Cloud OAuth client credentials.",
-			},
-			picker: &pickerSpec{
-				key:   keyYTMusicMode,
-				label: "Mode",
-				options: []pickerOption{
-					{value: "cookies", label: "Browser cookies (recommended — zero OAuth setup)"},
-					{value: "custom", label: "Provide my own OAuth credentials"},
-					{value: "off", label: "Disable YouTube Music"},
-				},
-			},
-			fields: []fieldSpec{
-				{key: "cookies_from", label: "Browser for cookies (optional with OAuth)", help: "e.g. chrome, firefox, brave, chromium; blank uses Chrome in cookie mode",
-					onlyIf: func(v map[string]string) bool { return v[keyYTMusicMode] != "off" }},
-				{key: "client_id", label: "OAuth Client ID", required: true,
-					onlyIf: func(v map[string]string) bool { return v[keyYTMusicMode] == "custom" }},
-				{key: "client_secret", label: "OAuth Client Secret", secret: true, required: true,
-					onlyIf: func(v map[string]string) bool { return v[keyYTMusicMode] == "custom" }},
-			},
-			body: func(v map[string]string) string {
-				switch v[keyYTMusicMode] {
-				case "off":
-					return "enabled = false"
-				case "custom":
-					lines := []string{"enabled = true"}
-					if v["client_id"] != "" {
-						lines = append(lines, fmt.Sprintf("client_id     = %q", v["client_id"]))
-					}
-					if v["client_secret"] != "" {
-						lines = append(lines, fmt.Sprintf("client_secret = %q", v["client_secret"]))
-					}
-					if v["cookies_from"] != "" {
-						lines = append(lines, fmt.Sprintf("cookies_from  = %q", v["cookies_from"]))
-					}
-					return strings.Join(lines, "\n")
-				default:
-					browser := strings.TrimSpace(v["cookies_from"])
-					if browser == "" {
-						browser = "chrome"
-					}
-					return fmt.Sprintf("enabled      = true\ncookies_from = %q", browser)
-				}
-			},
-		},
 	}
 }
 
@@ -878,7 +827,7 @@ func (m *setupModel) pickerKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 	case "enter":
 		m.values[p.key] = p.options[m.pickerCursor].value
-		// Pickers can short-circuit with no fields (e.g. ytmusic "default" / "off").
+		// Pickers can short-circuit with no fields.
 		m.refreshVisibleFields()
 		if len(m.visible) == 0 {
 			return m.submitForm()

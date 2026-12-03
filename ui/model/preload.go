@@ -17,7 +17,7 @@ import (
 // and any resulting early skip is imperceptible (≤3 s from the true end).
 const streamPreloadLeadTime = 3 * time.Second
 
-// ytdlPreloadLeadTime is the lead time used for yt-dlp (YouTube/SoundCloud)
+// ytdlPreloadLeadTime is the lead time used for yt-dlp (SoundCloud, Bandcamp, …)
 // URLs. These need longer because spinning up the yt-dlp | ffmpeg pipe chain
 // takes 3-10 seconds, so we start preloading much earlier.
 const ytdlPreloadLeadTime = 15 * time.Second

@@ -1,6 +1,6 @@
 package player
 
-// ddsonic: the last guard of a cancelled YouTube load.
+// ddsonic: the last guard of a cancelled yt-dlp load.
 
 import (
 	"strings"

@@ -13,6 +13,7 @@ import (
 
 	"github.com/bjarneo/cliamp/internal/ytdlp"
 	"github.com/bjarneo/cliamp/internal/ytdlp/ytdlptest"
+	"github.com/bjarneo/cliamp/internal/ytretired"
 )
 
 // What the fix is for, and that the fake shows it: a yt-dlp killed or
@@ -63,6 +64,26 @@ func TestCommandRunsYTDLPWithArgs(t *testing.T) {
 	}
 	fake.RequireNoCopy(t)
 	fake.RequireOwnTemp(t)
+}
+
+// A YouTube address or search, however it reached Command, starts no
+// yt-dlp and makes no temporary directory: YouTube was retired.
+func TestCommandRefusesYouTube(t *testing.T) {
+	fake := ytdlptest.InstallCopier(t, ytdlptest.Finish, "out\n")
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp)
+	for _, ref := range []string{"https://www.youtube.com/watch?v=x", "HTTPS://YOUTU.BE/x", "https://music.youtube.com/playlist?list=PLx", "ytsearch10:x"} {
+		cmd, release, err := ytdlp.Command(context.Background(), "-j", "--", ref)
+		if !errors.Is(err, ytretired.ErrRetired) || cmd != nil || release != nil {
+			t.Errorf("Command(%q) = %v, %v; want the retirement and no run", ref, cmd, err)
+		}
+	}
+	if runs := fake.Runs(t); len(runs) != 0 {
+		t.Errorf("yt-dlp ran: %q", runs)
+	}
+	if entries, _ := os.ReadDir(tmp); len(entries) != 0 {
+		t.Errorf("temporary storage holds %d entries, want none", len(entries))
+	}
 }
 
 // However a run ends, nothing of it stays in temporary storage, and nothing

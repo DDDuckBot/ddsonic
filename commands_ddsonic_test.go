@@ -4,15 +4,20 @@ package main
 
 import (
 	"context"
-	"strings"
+	"errors"
 	"testing"
+
+	"github.com/bjarneo/cliamp/internal/ytretired"
 )
 
-// Signing in to YouTube needs an OAuth client configured first.
-func TestYouTubeSignInNeedsClient(t *testing.T) {
-	t.Setenv("CLIAMP_CONFIG_DIR", t.TempDir()) // an empty config
-	err := youtubeCommand().Run(context.Background(), []string{"youtube", "signin"})
-	if err == nil || !strings.Contains(err.Error(), "client_id and client_secret") {
-		t.Errorf("signin without a client = %v, want a pointer to the setup", err)
+// "ddsonic youtube", with whatever followed it when it signed in, says that
+// YouTube was retired, and reads no config.
+func TestYouTubeCommandSaysRetired(t *testing.T) {
+	t.Setenv("DDSONIC_CONFIG_DIR", t.TempDir()+"/missing")
+	for _, args := range [][]string{{"youtube"}, {"youtube", "signin"}, {"youtube", "signin", "--force"}} {
+		err := youtubeCommand().Run(context.Background(), args)
+		if !errors.Is(err, ytretired.ErrRetired) {
+			t.Errorf("%q = %v, want the retirement", args, err)
+		}
 	}
 }

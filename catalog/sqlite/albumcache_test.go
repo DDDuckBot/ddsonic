@@ -207,3 +207,11 @@ func TestAlbumTracksMigrationBackfills(t *testing.T) {
 		t.Errorf("album_tracks rows = %d, want only the cached album's 2", n)
 	}
 }
+
+func titlesOf(tracks []catalog.Track) []string {
+	var out []string
+	for _, t := range tracks {
+		out = append(out, t.Title)
+	}
+	return out
+}

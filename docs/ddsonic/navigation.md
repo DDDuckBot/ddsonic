@@ -1,26 +1,26 @@
 # Library navigation
 
-ddsonic opens on **Music**, a library hierarchy that sits above cliamp's playback chrome. Now playing, progress, volume, EQ and the visualizer stay where they were.
+ddsonic opens on **Music**, a library hierarchy that sits above cliamp's playback chrome.
+Now playing, progress, volume, EQ and the visualizer stay where they were.
 
 ```
 Music
 ├── All Music      Albums · Artists (every source together)
 ├── Spotify        Albums · Artists · Playlists · Liked Songs
-├── YouTube Music  Albums from tracks · Artists from tracks · Playlists · Liked Music
 ├── Local          Albums · Artists · Genres · Folders · Playlists
 ├── Radio          Favorites · Browse Stations (cliamp radio · Countries · Genres & Tags)
 ├── Sounds         Generated Noise · Ambient Sounds
 └── Search
 ```
-- **All Music:** Albums and Artists from Spotify, YouTube Music and Local in one list each, every row labelled with its source (YouTube Music's albums and artists as `YouTube · from tracks`). The same album or artist in both stays two rows, side by side. Opening a row goes to that source's own album or artist.
+- **All Music:** Albums and Artists from Spotify and Local in one list each, every row labelled with its source. The same album or artist in both stays two rows, side by side. Opening a row goes to that source's own album or artist.
 - **Spotify:**
   - **Albums** are your saved albums.
   - **Artists** are the artists you follow. Each one opens the albums of theirs the catalog knows, with no wait, and a **Full discography…** row that loads all their albums and singles from Spotify. An artist with no albums in the catalog opens the full discography directly.
   - **Playlists** are the ones you own or follow.
   - **Liked Songs** is your saved tracks.
-- **YouTube Music:** your music playlists and Liked Music. **Albums from tracks** and **Artists from tracks** are read from those tracks in the background: saved YouTube Music Library Albums and followed artists are not synchronized, and an album there holds only the tracks of it you have. See [youtube.md](youtube.md).
 - **Local:**
-  - **Albums**, **Artists** and **Genres** come from an index of your music directory: `initial_directory` from config, else `$XDG_MUSIC_DIR`, else `~/Music`. Files are grouped into albums by album tag within a folder (per-disc folders like `CD1` stay one album); an album with several track artists is credited to Various Artists and listed under each of them.
+  - **Albums**, **Artists** and **Genres** come from an index of your music directory: `initial_directory` from config, else `$XDG_MUSIC_DIR`, else `~/Music`. Files are grouped into albums by album tag within a folder (per-disc folders like `CD1` stay one album);
+    an album with several track artists is credited to Various Artists and listed under each of them.
   - **Folders** opens the file browser. It lists folders and the audio files ddsonic can play, and leaves out other files such as covers, logs and cue sheets; the header says how many it left out. `f` lists every file, and `f` again only audio, for the rest of the session. Files whose names start with a dot stay hidden either way.
   - **Playlists** are your saved local playlists.
 - **Radio:**
@@ -34,7 +34,7 @@ Enter on a track replaces the queue with the list it's in and starts at that tra
 
 ## The catalog and sync
 
-Spotify, YouTube Music and Local browsing read from a local catalog (`~/.local/share/ddsonic/library.db`), so lists open instantly and work offline; your radio stations are in it too, for search. Spotify and YouTube Music sync at startup when their last sync is older than their refresh setting, Local re-indexes changed files at every startup, and `r` syncs the source you're browsing. The header shows each source's status (`↻ syncing`, `✓ synced 2m ago`, `sync failed · cached`). See [catalog.md](catalog.md) for what's cached, failure safety, and the `[ddsonic]` settings.
+Spotify and Local browsing read from a local catalog (`~/.local/share/ddsonic/library.db`), so lists open instantly and work offline; your radio stations are in it too, for search. Spotify syncs at startup when its last sync is older than its refresh setting, Local re-indexes changed files at every startup, and `r` syncs the source you're browsing. The header shows each source's status (`↻ syncing`, `✓ synced 2m ago`, `sync failed · cached`). See [catalog.md](catalog.md) for what's cached, failure safety, and the `[ddsonic]` settings.
 
 ## Keys
 
@@ -109,7 +109,7 @@ Track info, lyrics, Up next and Jump open over the queue; `Esc` returns to it.
 
 Mono has no key while the library is enabled, and 1.0 removed `--mono` and `ddsonic mono`; `mono = true` in config.toml still turns it on, and the settings line shows `[M]` while it is.
 
-The settings panel shows the queue's settings: **SRC** is the playing track's source (`[Spotify]`, `[YouTube]`, `[Local]`, `[Radio]`), then volume, EQ, shuffle, repeat and speed. It is display only; the keys above change it. For a track the library didn't start (a file or URL given on the command line, the file browser, a provider's own search), SRC shows what the track's path tells, or nothing.
+The settings panel shows the queue's settings: **SRC** is the playing track's source (`[Spotify]`, `[Local]`, `[Radio]`), then volume, EQ, shuffle, repeat and speed. It is display only; the keys above change it. For a track the library didn't start (a file or URL given on the command line, the file browser, a provider's own search), SRC shows what the track's path tells, or nothing.
 
 ## Disabled cliamp keys
 

@@ -18,7 +18,6 @@ func TestLoadListSettings(t *testing.T) {
 		{"plex", "libraries", func(c Config) []string { return c.Plex.Libraries }},
 		{"audiobookshelf", "libraries", func(c Config) []string { return c.Audiobookshelf.Libraries }},
 		{"mixcloud", "styles", func(c Config) []string { return c.Mixcloud.Styles }},
-		{"ddsonic", "youtube_playlists", func(c Config) []string { return c.Ddsonic.YouTubePlaylists }},
 	}
 	forms := []struct {
 		name, value string

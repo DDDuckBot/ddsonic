@@ -1,10 +1,13 @@
 package tracksave
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
 
+	"github.com/bjarneo/cliamp/internal/ytdlp/ytdlptest"
+	"github.com/bjarneo/cliamp/internal/ytretired"
 	"github.com/bjarneo/cliamp/playlist"
 )
 
@@ -40,6 +43,24 @@ func TestSaveRejectsUserLibraryFile(t *testing.T) {
 	setTestHome(t)
 	if _, err := Save(playlist.Track{Path: "/var/lib/music/song.flac"}); err == nil {
 		t.Fatal("Save accepted a non-temporary library file")
+	}
+}
+
+// YouTube was retired: saving one of its tracks downloads nothing and
+// makes no folder.
+func TestSaveRefusesYouTube(t *testing.T) {
+	home := setTestHome(t)
+	fake := ytdlptest.Install(t, "")
+	for _, ref := range []string{"https://www.youtube.com/watch?v=x", "https://music.youtube.com/watch?v=x"} {
+		if _, err := Save(playlist.Track{Path: ref, Stream: true}); !errors.Is(err, ytretired.ErrRetired) {
+			t.Errorf("Save(%q) = %v, want the retirement", ref, err)
+		}
+	}
+	if runs := fake.Runs(t); len(runs) != 0 {
+		t.Errorf("yt-dlp ran: %q", runs)
+	}
+	if _, err := os.Stat(filepath.Join(home, "Music")); !os.IsNotExist(err) {
+		t.Errorf("a refused Save made the downloads folder: %v", err)
 	}
 }
 

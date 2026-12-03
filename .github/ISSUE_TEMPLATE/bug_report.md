@@ -21,4 +21,4 @@ labels: bug
 - ddsonic version (`ddsonic --version`):
 - OS and terminal:
 - Audio backend (PipeWire / PulseAudio / ALSA):
-- Source(s) involved (Spotify, YouTube Music, Local, Radio):
+- Source(s) involved (Spotify, Local, Radio):

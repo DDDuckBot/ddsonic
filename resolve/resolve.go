@@ -25,16 +25,10 @@ import (
 	"github.com/bjarneo/cliamp/internal/appmeta" // ddsonic
 	"github.com/bjarneo/cliamp/internal/ytdlcookies"
 	"github.com/bjarneo/cliamp/internal/ytdlp"
+	"github.com/bjarneo/cliamp/internal/ytretired"
 	"github.com/bjarneo/cliamp/player"
 	"github.com/bjarneo/cliamp/playlist"
-
-	"github.com/kkdai/youtube/v2"
 )
-
-// ExpandYTPlaylist controls whether YouTube (Music) URLs with a list=
-// parameter expand the full playlist or resolve as a single video.
-// Default true preserves backward compatibility.
-var ExpandYTPlaylist = true
 
 // SetYTDLCookiesForHost configures yt-dlp to use browser cookies when
 // resolving or playing URLs for host. Passing an empty browser disables it.
@@ -76,13 +70,22 @@ type Result struct {
 
 // Args separates CLI arguments into immediately-resolved local tracks
 // and pending remote URLs (feeds, M3U) that require HTTP fetching.
+//
+// ddsonic: a YouTube address or search among args (internal/ytretired)
+// refuses the whole call, before anything is read or fetched: YouTube was
+// retired, and nothing is played in its place.
 func Args(args []string) (Result, error) {
 	var r Result
 	var files []string
 
 	for _, arg := range args {
+		if ytretired.Is(arg) {
+			return Result{}, ytretired.Refuse(arg)
+		}
+	}
+	for _, arg := range args {
 		if playlist.IsURL(arg) {
-			if playlist.IsFeed(arg) || playlist.IsM3U(arg) || playlist.IsPLS(arg) || playlist.IsYouTubeURL(arg) || playlist.IsYTDL(arg) || playlist.IsXiaoyuzhouEpisode(arg) || sniffFeedURL(arg) {
+			if playlist.IsFeed(arg) || playlist.IsM3U(arg) || playlist.IsPLS(arg) || playlist.IsYTDL(arg) || playlist.IsXiaoyuzhouEpisode(arg) || sniffFeedURL(arg) {
 				r.Pending = append(r.Pending, arg)
 			} else {
 				files = append(files, arg)
@@ -127,60 +130,18 @@ func Args(args []string) (Result, error) {
 // Callers must pass URLs that have already been classified as remote
 // playlists, as Args does: a URL matching none of the cases below falls
 // through to resolveFeed. Use URL for input that has not been classified yet,
-// such as an address typed interactively.
+// such as an address typed interactively. A YouTube address (ddsonic) is
+// refused, whoever passed it.
 func Remote(urls []string) ([]playlist.Track, error) {
 	var tracks []playlist.Track
 	for _, u := range urls {
 		switch {
+		case ytretired.Is(u):
+			return nil, ytretired.Refuse(u)
 		case playlist.IsXiaoyuzhouEpisode(u):
 			t, err := resolveXiaoyuzhouEpisode(u)
 			if err != nil {
 				return nil, fmt.Errorf("resolving xiaoyuzhou episode %s: %w", u, err)
-			}
-			tracks = append(tracks, t...)
-		case playlist.IsYouTubeMusicURL(u):
-			// YouTube Music requires yt-dlp; the native YouTube API client
-			// does not support music.youtube.com playlists.
-			//
-			// When the URL has a playlist (list=), fetch only the first
-			// YTDLRadioInitialItems tracks so the UI can start playing
-			// quickly. The UI's incremental batch loader will fetch the
-			// remaining tracks in the background. If the playlist fetch
-			// fails (e.g. auto-generated mix timed out), fall back to
-			// the single video.
-			target := u
-			if !ExpandYTPlaylist {
-				target = stripPlaylistParam(u)
-				t, err := resolveYTDL(target)
-				if err != nil {
-					return nil, fmt.Errorf("resolving youtube music %s: %w", u, err)
-				}
-				tracks = append(tracks, t...)
-			} else if hasListParam(u) {
-				t, err := resolveYTDL(target, YTDLRadioInitialItems)
-				if err != nil {
-					target = stripPlaylistParam(u)
-					t, err = resolveYTDL(target)
-				}
-				if err != nil {
-					return nil, fmt.Errorf("resolving youtube music %s: %w", u, err)
-				}
-				tracks = append(tracks, t...)
-			} else {
-				t, err := resolveYTDL(target)
-				if err != nil {
-					return nil, fmt.Errorf("resolving youtube music %s: %w", u, err)
-				}
-				tracks = append(tracks, t...)
-			}
-		case playlist.IsYouTubeURL(u):
-			target := u
-			if !ExpandYTPlaylist {
-				target = stripPlaylistParam(u)
-			}
-			t, err := resolveYouTube(target)
-			if err != nil {
-				return nil, fmt.Errorf("resolving youtube %s: %w", u, err)
 			}
 			tracks = append(tracks, t...)
 		case playlist.IsYTDL(u):
@@ -235,32 +196,6 @@ func URL(rawURL string) ([]playlist.Track, error) {
 		tracks = append(tracks, remote...)
 	}
 	return tracks, nil
-}
-
-// stripPlaylistParam removes the list= query parameter from a URL, returning
-// the original URL unchanged if no list parameter is present. Used when
-// ExpandYTPlaylist is false to resolve a single video instead of the playlist.
-func stripPlaylistParam(rawURL string) string {
-	u, err := url.Parse(rawURL)
-	if err != nil {
-		return rawURL
-	}
-	q := u.Query()
-	if q.Get("list") == "" {
-		return rawURL
-	}
-	q.Del("list")
-	u.RawQuery = q.Encode()
-	return u.String()
-}
-
-// hasListParam reports whether the URL contains a non-empty list= query parameter.
-func hasListParam(rawURL string) bool {
-	u, err := url.Parse(rawURL)
-	if err != nil {
-		return false
-	}
-	return u.Query().Get("list") != ""
 }
 
 // sniffFeedURL does a HEAD request and returns true if the Content-Type
@@ -507,71 +442,6 @@ type ytdlFullEntry struct {
 	Filename string `json:"_filename"`
 }
 
-// YTDLRadioInitialItems is the number of tracks fetched in the first pass
-// for YouTube Radio/Mix playlists. The UI uses this as the batch offset
-// when starting incremental loading.
-const YTDLRadioInitialItems = 20
-
-// resolveYouTube uses the kkdai/youtube library to resolve YouTube URLs.
-// For playlist URLs it enumerates all entries natively; for single video URLs
-// it returns a single track with metadata from the YouTube API.
-func resolveYouTube(pageURL string) ([]playlist.Track, error) {
-	client := youtube.Client{}
-
-	// Only attempt playlist resolution if the URL contains a "list=" parameter,
-	// avoiding a wasted API call for single-video URLs (the common case).
-	u, _ := url.Parse(pageURL)
-	isList := u != nil && u.Query().Get("list") != ""
-
-	// YouTube Radio/Mix playlists (list=RD...) are dynamically generated and
-	// unsupported by the native library. Route them directly to yt-dlp.
-	listID := ""
-	if u != nil {
-		listID = u.Query().Get("list")
-	}
-	if isList && strings.HasPrefix(listID, "RD") {
-		if tracks, err := resolveYTDL(pageURL, YTDLRadioInitialItems); err == nil && len(tracks) > 0 {
-			return tracks, nil
-		}
-	}
-
-	if isList {
-		pl, err := client.GetPlaylist(pageURL)
-		if err == nil && len(pl.Videos) > 0 {
-			tracks := make([]playlist.Track, 0, len(pl.Videos))
-			for _, entry := range pl.Videos {
-				tracks = append(tracks, playlist.Track{
-					Path:         "https://www.youtube.com/watch?v=" + entry.ID,
-					Title:        entry.Title,
-					Artist:       entry.Author,
-					Stream:       true,
-					DurationSecs: int(entry.Duration.Seconds()),
-				})
-			}
-			return tracks, nil
-		}
-		// Native library failed (e.g. YouTube Radio/Mix playlists are dynamic
-		// and unsupported). Fall back to yt-dlp which handles them.
-		if tracks, err := resolveYTDL(pageURL); err == nil && len(tracks) > 0 {
-			return tracks, nil
-		}
-	}
-
-	// Single video.
-	video, err := client.GetVideo(pageURL)
-	if err != nil {
-		return nil, fmt.Errorf("youtube resolve: %w", err)
-	}
-
-	return []playlist.Track{{
-		Path:         "https://www.youtube.com/watch?v=" + video.ID,
-		Title:        video.Title,
-		Artist:       video.Author,
-		Stream:       true,
-		DurationSecs: int(video.Duration.Seconds()),
-	}}, nil
-}
-
 // ResolveYTDLBatch is like resolveYTDL but fetches a specific range
 // [start, start+count) from the playlist. Exported for UI incremental loading.
 // ResolveYTDLBatch fetches tracks starting at offset `start`.
@@ -635,6 +505,9 @@ func resolveYTDLRangeContext(ctx context.Context, pageURL string, start, end int
 }
 
 func resolveYTDLRangePageContext(ctx context.Context, pageURL string, start, end int, browser ...string) (_ []playlist.Track, _ int, err error) {
+	if ytretired.Is(pageURL) { // ddsonic: before yt-dlp is looked for
+		return nil, 0, ytretired.Refuse(pageURL)
+	}
 	if _, err := exec.LookPath("yt-dlp"); err != nil {
 		return nil, 0, fmt.Errorf("yt-dlp not found in PATH — see https://github.com/yt-dlp/yt-dlp#installation")
 	}
@@ -729,6 +602,9 @@ func parseYTDLTracks(r io.Reader) ([]playlist.Track, int, error) {
 // DownloadYTDL downloads a single track via yt-dlp to the given directory
 // and returns the output file path. Uses yt-dlp's default naming template.
 func DownloadYTDL(pageURL, saveDir string) (_ string, err error) {
+	if ytretired.Is(pageURL) { // ddsonic: YouTube's Save was retired with it
+		return "", ytretired.Refuse(pageURL)
+	}
 	if _, err := exec.LookPath("yt-dlp"); err != nil {
 		return "", fmt.Errorf("yt-dlp not found in PATH")
 	}

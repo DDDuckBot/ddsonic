@@ -180,7 +180,7 @@ func (m Model) libraryQuitsOnQ() bool {
 		return false
 	}
 	switch {
-	case m.keymap.searching, m.jumping, m.urlInputting, m.search.active, m.netSearch.active, m.provSearch.active,
+	case m.keymap.searching, m.jumping, m.urlInputting, m.search.active, m.provSearch.active,
 		m.devicePicker.visible, m.plPicker.visible, m.fileBrowser.visible, m.spotSearch.visible,
 		m.navBrowser.visible, m.themePicker.visible, m.visPicker.visible, m.plManager.visible, m.subs.visible:
 		return false

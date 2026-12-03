@@ -93,8 +93,6 @@ func TestPlayTrackEmitsPluginTrackChange(t *testing.T) {
 	for _, path := range []string{
 		"/music/local.flac",
 		"https://example.com/stream.mp3",
-		"https://www.youtube.com/watch?v=GBRAnuT48qo",
-		"https://music.youtube.com/watch?v=GBRAnuT48qo",
 		"https://soundcloud.com/artist/track",
 	} {
 		for _, outcome := range []string{"started", "failed", "buffering", "superseded"} {
@@ -175,8 +173,6 @@ func TestPlayTrackFiresNowPlayingForEverySource(t *testing.T) {
 	for _, path := range []string{
 		"/music/local.flac",
 		"https://example.com/stream.mp3",
-		"https://www.youtube.com/watch?v=GBRAnuT48qo",
-		"https://music.youtube.com/watch?v=GBRAnuT48qo",
 		"https://soundcloud.com/artist/track",
 	} {
 		t.Run(path, func(t *testing.T) {

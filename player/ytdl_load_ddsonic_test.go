@@ -1,6 +1,6 @@
 package player
 
-// ddsonic: a YouTube track that is still loading (yt-dlp has produced no
+// ddsonic: a yt-dlp track that is still loading (yt-dlp has produced no
 // audio yet) is stopped when it is no longer wanted: by Stop, by the next
 // request, by a newer preload or seek.
 
@@ -19,7 +19,7 @@ import (
 	"github.com/bjarneo/cliamp/internal/ytdlp/ytdlptest"
 )
 
-const loadURL = "https://www.youtube.com/watch?v=loading"
+const loadURL = "https://soundcloud.com/user/loading"
 
 // stopsWithin is how long an unwanted load's yt-dlp may stay alive. Stopping
 // it takes a kill and a reap; the load used to run on for 30 s.
@@ -255,7 +255,7 @@ func TestStopLeavesOtherYTDLRunsAlone(t *testing.T) {
 	fake.RequireNoCopy(t)
 }
 
-// A seek in a YouTube track restarts yt-dlp at the new position. While that
+// A seek in a yt-dlp track restarts yt-dlp at the new position. While that
 // one is loading, Stop and a newer seek make it unwanted.
 func TestAYTDLSeekStillLoadingIsCancelledWithItsRequest(t *testing.T) {
 	tests := []struct {

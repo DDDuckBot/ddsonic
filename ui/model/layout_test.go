@@ -407,29 +407,6 @@ func TestSimplifiedLayoutDisablesHiddenPlaybackChrome(t *testing.T) {
 	}
 }
 
-func TestAsyncSearchResultLayoutUsesContentFirstRows(t *testing.T) {
-	m := newLayoutTestModel(80, 24)
-	m.netSearch.active = true
-	m.netSearch.screen = netSearchInput
-	m.netSearch.request = "ambient"
-	m.requests.netSearch = 1
-	m.recomputeLayout()
-	inputRows := m.layout.bodyRows
-
-	updated, _ := m.Update(netSearchResultsMsg{
-		gen:    1,
-		query:  "ambient",
-		tracks: []playlist.Track{{Title: "Result"}},
-	})
-	m = updated.(Model)
-	if !m.usesContentFirstLayout() {
-		t.Fatal("search results must use the content-first layout")
-	}
-	if m.layout.bodyRows <= inputRows {
-		t.Fatalf("result body rows = %d, want more than input rows %d", m.layout.bodyRows, inputRows)
-	}
-}
-
 func TestLayoutClampsConfiguredPadding(t *testing.T) {
 	previousStyle := ui.FrameStyle
 	previousPanelWidth := ui.PanelWidth
@@ -546,7 +523,6 @@ func TestInlineOverlaysFitResponsiveTerminal(t *testing.T) {
 		{name: "jump", set: func(m *Model) { m.jumping = true }},
 		{name: "url", set: func(m *Model) { m.urlInputting = true }},
 		{name: "search", set: func(m *Model) { m.search.active = true }},
-		{name: "online search", set: func(m *Model) { m.netSearch.active = true }},
 	}
 
 	for _, size := range []struct{ width, height int }{{40, 10}, {56, 16}, {80, 24}} {

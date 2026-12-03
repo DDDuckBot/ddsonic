@@ -2,7 +2,7 @@
 
 Every acceptance case is written against a row here. A case that expects more than a row promises is wrong, and so is a case that expects less. The same rows, with their IDs, are the `semantics:` section of [cases.yaml](cases.yaml), which `make acceptance-validate` checks every case against.
 
-This describes what ddsonic 1.0 shows today. It is not a contract for future providers.
+This describes what ddsonic shows today. It is not a contract for future providers. YouTube Music, whose Albums from tracks and Artists from tracks were the derived lists, was retired with its cases ([youtube.md](../youtube.md)).
 
 ## Three kinds of list
 
@@ -19,23 +19,8 @@ This describes what ddsonic 1.0 shows today. It is not a contract for future pro
 | Spotify | Albums | Authoritative | The account's saved albums | — |
 | Spotify | Artists | Authoritative | The artists the account follows | — |
 | Spotify | Playlists | Authoritative | The playlists the account owns or follows | — |
-| YouTube Music | Liked Music | Authoritative | The account's liked tracks, as synced | — |
-| YouTube Music | Playlists | Authoritative for what it reads | The playlists in the account's current feed, plus those named in `youtube_playlists` | **Not** claimed to be every playlist the account follows |
-| YouTube Music | Albums from tracks | **Derived** | The albums named by the details of synced tracks | Incomplete by nature; see below |
-| YouTube Music | Artists from tracks | **Derived** | The artists credited on synced tracks | Incomplete by nature; see below |
 | Radio | Favorites | Authoritative | The stations starred on this machine | — |
 | Radio | Browse Stations | Live | The station directory | Needs the network |
-
-## YouTube Music's derived lists
-
-These four statements are what the cases check, and what the rc.3 report got us to write down:
-
-1. Saving an album that no synced track represents does **not**, by that alone, make it appear in Albums from tracks.
-2. An album that a synced track represents **may** appear whether or not it is saved.
-3. Following an artist that no synced track credits does **not**, by that alone, make it appear in Artists from tracks.
-4. An artist that a synced track credits **may** appear whether or not it is followed.
-
-A check of these is only worth something if it is not vacuous. "The saved album is absent" proves nothing on an empty list, or before the sync and the reading of track details have finished. So every such case pairs the album that must be absent with one that must be present, and asserts after a known completion point.
 
 ## Search
 

@@ -141,8 +141,8 @@ func TestDaemonDrainedYTDLLiveFlagFollowsPlayerDuration(t *testing.T) {
 			fake := &daemonPlaybackFake{playing: true, drained: true, duration: tt.duration}
 			pl := playlist.New()
 			pl.Add(
-				playlist.Track{Path: "https://music.youtube.com/watch?v=live1", Stream: true, Realtime: true},
-				playlist.Track{Path: "https://music.youtube.com/watch?v=next1", Stream: true, DurationSecs: 100},
+				playlist.Track{Path: "https://soundcloud.com/artist/live1", Stream: true, Realtime: true},
+				playlist.Track{Path: "https://soundcloud.com/artist/next1", Stream: true, DurationSecs: 100},
 			)
 			pl.SetIndex(0)
 			d := &daemon{player: fake, playlist: pl}
@@ -159,7 +159,7 @@ func TestDaemonDrainedYTDLLiveFlagFollowsPlayerDuration(t *testing.T) {
 // cliamp.track.is_live() and the daemon share this rule, so a plugin sees a
 // finished recording with a stale yt-dlp live flag as the finite track it is.
 func TestPlaysLive(t *testing.T) {
-	ytdl := "https://music.youtube.com/watch?v=live1"
+	ytdl := "https://soundcloud.com/artist/live1"
 	tests := []struct {
 		name  string
 		track playlist.Track

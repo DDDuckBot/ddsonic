@@ -10,6 +10,7 @@ import (
 
 	"github.com/bjarneo/cliamp/history"
 	"github.com/bjarneo/cliamp/internal/playback"
+	"github.com/bjarneo/cliamp/internal/ytretired"
 	"github.com/bjarneo/cliamp/ipc"
 	"github.com/bjarneo/cliamp/library"
 	"github.com/bjarneo/cliamp/player"
@@ -226,7 +227,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// triggers a transient error that can persist for a few ticks.
 		if err := m.player.StreamErr(); err != nil && !m.seek.active && m.seek.grace == 0 {
 			track, idx := m.currentPlaybackTrack()
-			isStream := idx >= 0 && (track.Stream || playlist.IsYouTubeURL(track.Path) || playlist.IsYTDL(track.Path))
+			isStream := idx >= 0 && (track.Stream || playlist.IsYTDL(track.Path))
 			if isStream && m.reconnect.attempts < 5 {
 				m.scheduleReconnect(now)
 			} else {
@@ -643,33 +644,6 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
-	case ytdlBatchMsg:
-		// Discard stale responses from a previous batch session.
-		if msg.gen != m.ytdlBatch.gen {
-			return m, nil
-		}
-		m.ytdlBatch.loading = false
-		if msg.err != nil {
-			m.ytdlBatch.done = true
-			m.status.Errorf(statusTTLBatch, "Radio batch load failed: %v", msg.err)
-			return m, nil
-		}
-		if len(msg.tracks) == 0 {
-			m.ytdlBatch.done = true
-			return m, nil
-		}
-		m.playlist.Add(msg.tracks...)
-		m.loadedPlaylist = ""
-		m.addToHeaderState(msg.tracks)
-		m.ytdlBatch.offset += len(msg.tracks)
-		if len(msg.tracks) < ytdlBatchSize {
-			m.ytdlBatch.done = true
-			return m, nil
-		}
-		// Immediately fetch the next batch.
-		m.ytdlBatch.loading = true
-		return m, fetchYTDLBatchCmd(m.ytdlBatch.gen, m.ytdlBatch.url, m.ytdlBatch.offset, ytdlBatchSize)
-
 	case feedTrackResolvedMsg:
 		m.feedLoading = false
 		if len(msg.tracks) == 0 {
@@ -705,44 +679,11 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		} else {
 			m.status.Warning("No tracks found at URL.", statusTTLDefault)
 		}
-		if len(msg.tracks) > 0 {
-			// Set up incremental loading for YouTube Radio playlists.
-			// The source URLs are carried in the message so we don't
-			// need to re-scan pendingURLs (which misses interactive loads).
-			batchCmd := m.initYTDLBatch(msg.urls)
-			if msg.autoPlay && m.playlist.Len() > 0 && !m.player.IsPlaying() {
-				playCmd := m.playCurrentTrack()
-				m.notifyAll()
-				if batchCmd != nil {
-					return m, tea.Batch(playCmd, batchCmd)
-				}
-				return m, playCmd
-			}
-			if batchCmd != nil {
-				return m, batchCmd
-			}
+		if len(msg.tracks) > 0 && msg.autoPlay && m.playlist.Len() > 0 && !m.player.IsPlaying() {
+			playCmd := m.playCurrentTrack()
+			m.notifyAll()
+			return m, playCmd
 		}
-		return m, nil
-
-	case netSearchResultsMsg:
-		if msg.gen != m.requests.netSearch || !m.netSearch.active || msg.query != m.netSearch.request {
-			return m, nil
-		}
-		m.netSearch.loading = false
-		m.netSearch.cursor = 0
-		m.netSearch.scroll = 0
-		if msg.err != nil {
-			m.netSearch.err = msg.err.Error()
-			return m, nil
-		}
-		m.netSearch.results = msg.tracks
-		m.netSearch.cursor = 0
-		m.netSearch.screen = netSearchResults
-		if len(msg.tracks) == 0 {
-			m.netSearch.err = "No results found"
-		}
-		m.applyHeightMode()
-		m.clampActiveScrollState()
 		return m, nil
 
 	case lyricsLoadedMsg:
@@ -786,7 +727,6 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.replace {
 			m.player.Stop()
 			m.player.ClearPreload()
-			m.resetYTDLBatch()
 			m.retireTracksPaging()
 			m.replacePlaylist(msg.tracks)
 			m.loadedPlaylist = ""
@@ -859,7 +799,11 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		} else if msg.err != nil {
 			m.err = msg.err
 			if track, idx := m.currentPlaybackTrack(); idx >= 0 {
-				m.status.Errorf(statusTTLLong, "Couldn't play %s — track is gated, restricted, or unavailable.", track.DisplayName())
+				if errors.Is(msg.err, ytretired.ErrRetired) { // ddsonic: said as it is
+					m.status.Errorf(statusTTLLong, "Couldn't play %s: %v.", track.DisplayName(), ytretired.ErrRetired)
+				} else {
+					m.status.Errorf(statusTTLLong, "Couldn't play %s — track is gated, restricted, or unavailable.", track.DisplayName())
+				}
 			}
 		} else {
 			m.err = nil

@@ -13,6 +13,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/gopxl/beep/v2"
 
+	"github.com/bjarneo/cliamp/internal/ytretired"
 	"github.com/bjarneo/cliamp/playlist"
 	"github.com/bjarneo/cliamp/ui"
 )
@@ -179,5 +180,32 @@ func TestStreamPlayedTryAgainAsksForNoSignIn(t *testing.T) {
 	if !strings.HasPrefix(got, "WARN: Couldn't start Song. Please try again shortly.") ||
 		strings.Contains(got, "Sign-in") || strings.Contains(got, "code 2") {
 		t.Fatalf("status line = %q, want the neutral try-again warning shown", got)
+	}
+}
+
+// A YouTube track that reaches playback (from a playlist file or a saved
+// queue) fails saying YouTube was retired, not that the track is gated.
+func TestStreamPlayedRetiredYouTubeSaysSo(t *testing.T) {
+	player := &playbackFakeEngine{}
+	m := newCustomStreamModel(player)
+	track, _ := m.playlist.Current()
+	m.playTrack(track)
+
+	updated, _ := m.Update(streamPlayedMsg{path: track.Path, gen: m.requests.stream, err: ytretired.Refuse(track.Path)})
+	m = updated.(Model)
+
+	if !strings.Contains(m.status.text, ytretired.ErrRetired.Error()) || strings.Contains(m.status.text, "gated") {
+		t.Errorf("status = %q, want the retirement", m.status.text)
+	}
+}
+
+// Ctrl+F in a view whose provider has no search says only that: nothing
+// about YouTube, whose search it once fell back to, and no overlay.
+func TestProviderSearchWithoutSearcherSaysSo(t *testing.T) {
+	m := newCustomStreamModel(&playbackFakeEngine{})
+	m.openProviderSearchWith(nil)
+
+	if m.status.text != "No search here" || m.spotSearch.visible {
+		t.Errorf("status = %q, search overlay %v; want only the plain notice", m.status.text, m.spotSearch.visible)
 	}
 }

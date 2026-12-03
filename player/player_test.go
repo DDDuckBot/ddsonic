@@ -502,7 +502,7 @@ func blockedYTDLPlayback(t *testing.T) (*trackPipeline, <-chan struct{}, <-chan 
 	writeExecutable(t, filepath.Join(dir, "ffmpeg"), "#!/bin/sh\nexec cat\n")
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 
-	decoder, format, err := decodeYTDLPipe(context.Background(), "https://www.youtube.com/watch?v=stall", 100, 16, 0)
+	decoder, format, err := decodeYTDLPipe(context.Background(), "https://soundcloud.com/user/stall", 100, 16, 0)
 	if err != nil {
 		t.Fatalf("decodeYTDLPipe() error = %v", err)
 	}

@@ -193,8 +193,6 @@ func (m Model) activeOverlay() (overlayView, bool) {
 			(*Model).renderURLBody}, true
 	case m.search.active:
 		return overlayView{(*Model).searchHeaderLine, (*Model).searchHelpLine, (*Model).renderSearchList}, true
-	case m.netSearch.active:
-		return overlayView{(*Model).netSearchHeaderLine, (*Model).netSearchHelpLine, (*Model).renderNetSearchBody}, true
 	case m.libraryVisible(): // ddsonic: lowest priority, so overlays it opens draw on top
 		return overlayView{(*Model).libHeaderLine, (*Model).libHelpLine, (*Model).renderLibraryBody}, true
 	}
@@ -535,54 +533,6 @@ func (m Model) renderLyricsBody() string {
 		}
 	}
 	return bodyLines(lines, visible)
-}
-
-// — online (net) search —
-
-func (m Model) netSearchSource() string {
-	if m.netSearch.soundcloud {
-		return "SoundCloud"
-	}
-	return "YouTube"
-}
-
-func (m Model) netSearchHeaderLine() string {
-	if m.netSearch.screen == netSearchResults {
-		return sepHeaderN("Online Results", m.netSearch.cursor+1, len(m.netSearch.results))
-	}
-	return m.promptHeader("net-search", m.netSearchSource()+" search", m.netSearch.query)
-}
-
-func (m Model) netSearchHelpLine() string {
-	if m.netSearch.screen == netSearchResults {
-		return m.netSearchResultsHelpLine()
-	}
-	return m.commandHelp(commandModeNetSearch)
-}
-
-func (m Model) renderNetSearchBody() string {
-	budget := m.effectivePlaylistVisible()
-	if m.netSearch.screen == netSearchInput {
-		var lines []string
-		if m.netSearch.loading {
-			lines = append(lines, dimStyle.Render("  Searching "+m.netSearchSource()+"..."))
-		} else {
-			lines = append(lines, dimStyle.Render("  Type a query and press Enter to search "+m.netSearchSource()+"."))
-		}
-		if m.netSearch.err != "" {
-			lines = append(lines, "", errorStyle.Render("  "+m.netSearch.err))
-		}
-		return bodyLines(lines, budget)
-	}
-
-	if len(m.netSearch.results) == 0 {
-		return bodyMessage("No results", budget)
-	}
-	items := make([]string, len(m.netSearch.results))
-	for i, t := range m.netSearch.results {
-		items[i] = truncate(trackViewName(t), ui.PanelWidth-8)
-	}
-	return windowList(items, m.netSearch.cursor, m.netSearch.scroll, budget)
 }
 
 // — provider (Spotify) search —

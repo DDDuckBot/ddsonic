@@ -66,7 +66,7 @@ func ddsonicApp() *cli.Command {
 		}
 	}
 	if c := app.Command("setup"); c != nil {
-		c.Usage = "set up Spotify, YouTube Music and your Local music folder"
+		c.Usage = "set up Spotify and your Local music folder"
 		c.Description = "Writes ~/.config/" + appdir.Name + "/config.toml, keeping what else is in it."
 	}
 	// history's options are for listing; "history clear" takes none.

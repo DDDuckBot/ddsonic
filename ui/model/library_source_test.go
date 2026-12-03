@@ -22,10 +22,11 @@ func TestTrackSource(t *testing.T) {
 		track playlist.Track
 		want  string
 	}{
-		{"recorded", playlist.Track{Path: "/m/a.flac", ProviderMeta: map[string]string{librarySourceMeta: catalog.YouTube}}, catalog.YouTube},
+		{"recorded", playlist.Track{Path: "/m/a.flac", ProviderMeta: map[string]string{librarySourceMeta: catalog.Spotify}}, catalog.Spotify},
 		{"spotify uri", playlist.Track{Path: "spotify:track:x"}, catalog.Spotify},
-		{"youtube", playlist.Track{Path: "https://www.youtube.com/watch?v=x", Stream: true}, catalog.YouTube},
-		{"youtube music", playlist.Track{Path: "https://music.youtube.com/watch?v=x", Stream: true}, catalog.YouTube},
+		// YouTube was retired: its tracks have no source.
+		{"youtube", playlist.Track{Path: "https://www.youtube.com/watch?v=x", Stream: true}, ""},
+		{"youtube music", playlist.Track{Path: "https://music.youtube.com/watch?v=x", Stream: true}, ""},
 		{"live stream", playlist.Track{Path: "https://wbgo/stream", Stream: true, Realtime: true}, catalog.Radio},
 		{"noise replayed", playlist.Track{Path: noise.URI(noise.Pink), Realtime: true}, library.SoundsSource},
 		{"local file", playlist.Track{Path: "/m/a.flac"}, catalog.Local},

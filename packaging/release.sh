@@ -100,14 +100,6 @@ done
 # The launcher entry and the icons, laid out as they install under a prefix.
 sh packaging/desktop.sh "$work/$bin/share"
 sh packaging/notices.sh "$work/ddsonic" > "$work/$bin/THIRD_PARTY_NOTICES"
-# Licenses that sit beside a package, not at its module's root, must be there.
-for nested in github.com/dop251/goja/ftoa/internal/fast/LICENSE_V8 \
-	google.golang.org/api/internal/third_party/uritemplates/LICENSE; do
-	if [ -d "vendor/$(dirname "$nested")" ] && ! grep -qF -- "--- $nested ---" "$work/$bin/THIRD_PARTY_NOTICES"; then
-		echo "release: THIRD_PARTY_NOTICES lacks $nested" >&2
-		exit 1
-	fi
-done
 # ddsonic: mpg123's icy2utf8.c notice must be reproduced (notices.sh, #121).
 if ! grep -qxF "mpg123: src/libmpg123/icy2utf8.c" "$work/$bin/THIRD_PARTY_NOTICES"; then
 	echo "release: THIRD_PARTY_NOTICES lacks the notice of mpg123's icy2utf8.c" >&2

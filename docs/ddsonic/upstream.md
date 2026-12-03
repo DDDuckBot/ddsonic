@@ -31,7 +31,7 @@ git log --oneline refs/upstream-tags/<last-reviewed>..refs/upstream-tags/<tag>
 
 `<last-reviewed>` is the last upstream tag reviewed, as recorded on #107. When a review is finished, record the new tag there.
 
-The [pre-1.0 triage](upstream-triage.md) is a historical record; the leads it deferred are carried on #107. For each candidate worth taking:
+The [pre-1.0 triage](upstream-triage.md) is a historical record; the leads it deferred are carried on #107, apart from its YouTube Music ones, which ended with YouTube's retirement ([youtube.md](youtube.md)). For each candidate worth taking:
 
 1. Check that the defect or improvement exists in ddsonic's current code.
 2. Record a disposition on #107 with the upstream commit and that finding: port, rewrite, defer, or no action (for example, code ddsonic does not reach). When a port or rewrite fixes behavior, write a test that fails on ddsonic first.
@@ -84,7 +84,7 @@ In `external/spotify`, ddsonic's token coordinator, playback bundle and build ph
 - Removed from `session.go`: `persistingTokenSource`, `webAPITokenSource`, `Session.webApiWithBody`, `awaitSpotifyStream`, the bodies of `NewStream`, `Close`, `Reconnect`, `ReconnectInteractive` and `reconnect` (now in `playback_ddsonic.go` and `session_auth_ddsonic.go`), and the `sess`, `player`, `devID` and `tokenSource` fields of `Session`. `Session.mu` is a plain mutex.
 - Removed from `provider.go`: the body of `ensureSession` (now `build_ddsonic.go`), and the retry loop of `webAPIWithBody` (now `request_ddsonic.go`).
 - Removed upstream tests, each re-expressed against ddsonic's code: `TestAwaitSpotifyStreamTimeoutCancelsTransportAndReleasesReadLock`, `TestAwaitSpotifyStreamRecoversSetupPanic`, `TestPersistingTokenSourcePersistsRotationOnce`, `TestPersistingTokenSourceDoesNotBlockOnSaveFailure`, `TestWebAPITokenSourcePersistsRotatedRefreshToken` (`session_test.go`) and `TestWebAPITokenRefreshIsBounded` (`token_timeout_test.go`).
-- `testmain_test.go` in `external/spotify` and `external/ytmusic` sets `HOME` to a temporary directory; upstream's leaves it alone. Keep ddsonic's: with upstream's, a test that sets no config directory reads and writes the user's own stored sign-in.
+- `testmain_test.go` in `external/spotify` sets `HOME` to a temporary directory; upstream's leaves it alone. Keep ddsonic's: with upstream's, a test that sets no config directory reads and writes the user's own stored sign-in.
 
 ## Bumping go-librespot
 

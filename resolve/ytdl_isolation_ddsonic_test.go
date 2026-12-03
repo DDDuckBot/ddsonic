@@ -35,19 +35,6 @@ func TestResolveYTDLBatchIgnoresAmbientYTDLPConfiguration(t *testing.T) {
 		"--playlist-start 21 --playlist-end 30 -- https://example.com/playlist")
 }
 
-func TestFetchUserPlaylistsIgnoresAmbientYTDLPConfiguration(t *testing.T) {
-	fake := ytdlptest.Install(t, `{"id":"PL1","title":"Mine","_type":"url"}`+"\n")
-
-	lists, err := FetchUserPlaylists("firefox")
-	if err != nil || len(lists) != 1 || lists[0].Name != "Mine" {
-		t.Fatalf("FetchUserPlaylists = %+v, %v; want the one playlist Mine", lists, err)
-	}
-	requireYTDLRun(t, fake,
-		"--flat-playlist -j --socket-timeout 15",
-		"--cookies-from-browser firefox",
-		"-- https://www.youtube.com/feed/playlists")
-}
-
 // A download writes where ddsonic says (-o); ambient configuration could
 // move it, convert it, or run a command on it.
 func TestDownloadYTDLIgnoresAmbientYTDLPConfiguration(t *testing.T) {

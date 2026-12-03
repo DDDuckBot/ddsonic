@@ -46,7 +46,6 @@ func TestLoadInterpolatesSecretsFromEnv(t *testing.T) {
 	t.Setenv("CLIAMP_TEST_NAVI_PASS", "s3cret!")
 	t.Setenv("CLIAMP_TEST_PLEX_TOKEN", "tok-abc")
 	t.Setenv("CLIAMP_TEST_JELLY_TOKEN", "jelly-tok")
-	t.Setenv("CLIAMP_TEST_YT_SECRET", "yt-secret")
 
 	path := filepath.Join(os.Getenv("HOME"), ".config", "ddsonic", "config.toml")
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -66,9 +65,6 @@ token = "$CLIAMP_TEST_PLEX_TOKEN"
 url = "https://jelly.example.com"
 token = "${CLIAMP_TEST_JELLY_TOKEN}"
 
-[ytmusic]
-client_id = "literal-id"
-client_secret = "${CLIAMP_TEST_YT_SECRET}"
 `)
 	if err := os.WriteFile(path, data, 0o644); err != nil {
 		t.Fatalf("WriteFile: %v", err)
@@ -87,12 +83,6 @@ client_secret = "${CLIAMP_TEST_YT_SECRET}"
 	}
 	if cfg.Jellyfin.Token != "jelly-tok" {
 		t.Errorf("Jellyfin.Token = %q, want %q", cfg.Jellyfin.Token, "jelly-tok")
-	}
-	if cfg.YouTubeMusic.ClientID != "literal-id" {
-		t.Errorf("YouTubeMusic.ClientID = %q, want %q", cfg.YouTubeMusic.ClientID, "literal-id")
-	}
-	if cfg.YouTubeMusic.ClientSecret != "yt-secret" {
-		t.Errorf("YouTubeMusic.ClientSecret = %q, want %q", cfg.YouTubeMusic.ClientSecret, "yt-secret")
 	}
 }
 

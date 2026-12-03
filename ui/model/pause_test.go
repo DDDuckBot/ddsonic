@@ -28,7 +28,7 @@ func TestShouldReconnectOnUnpause(t *testing.T) {
 		{
 			name: "short-paused yt-dlp stream does not reconnect",
 			track: playlist.Track{
-				Path:   "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+				Path:   "https://soundcloud.com/user/dQw4w9WgXcQ",
 				Stream: true,
 			},
 			idx:   0,
@@ -38,7 +38,7 @@ func TestShouldReconnectOnUnpause(t *testing.T) {
 		{
 			name: "long-paused yt-dlp stream reconnects",
 			track: playlist.Track{
-				Path:   "https://music.youtube.com/watch?v=dQw4w9WgXcQ",
+				Path:   "https://soundcloud.com/artist/dQw4w9WgXcQ",
 				Stream: true,
 			},
 			idx:   0,
@@ -119,7 +119,7 @@ func TestTogglePlayPauseYTDLLiveFlagFollowsPlayerDuration(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			player := &playbackFakeEngine{playing: true, paused: true, ytdlSeek: true, duration: tt.duration}
 			p := playlist.New()
-			p.Add(playlist.Track{Title: "Live", Path: "https://music.youtube.com/watch?v=live1", Stream: true, Realtime: true})
+			p.Add(playlist.Track{Title: "Live", Path: "https://soundcloud.com/artist/live1", Stream: true, Realtime: true})
 			p.SetIndex(0)
 			m := Model{player: player, playlist: p, pausedAt: time.Now().Add(-time.Second)}
 

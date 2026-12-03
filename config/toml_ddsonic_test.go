@@ -62,8 +62,6 @@ func TestLoadReadsTOML(t *testing.T) {
 			func(c Config) any { return c.Audiobookshelf.Libraries }, []string{"Books"}},
 		{"multi-line mixcloud styles", "[mixcloud]\nstyles = [\n  \"house\",\n  \"jazz\", # c\n]\n",
 			func(c Config) any { return c.Mixcloud.Styles }, []string{"house", "jazz"}},
-		{"multi-line youtube playlists", "[ddsonic]\nyoutube_playlists = [\n  \"PL1\",\n  \"PL2\",\n]\n",
-			func(c Config) any { return c.Ddsonic.YouTubePlaylists }, []string{"PL1", "PL2"}},
 		{"escapes in a basic string are decoded", "[navidrome]\npassword = \"p\\\"w\\\\d\"\n",
 			func(c Config) any { return c.Navidrome.Password }, `p"w\d`},
 		{"a literal string is as written", "[navidrome]\npassword = 'p\\w'\n",
