@@ -4,13 +4,12 @@ package model
 // at once, each row naming its source's tab (library.SearchLevel), and the
 // frame shows one tab's rows at a time. The tabs are the sources set up, in
 // a fixed order, so they stay put while the user types; a single source
-// shows none. While the results have focus, 1–9 choose a tab, and each tab
-// keeps its cursor across switches and refreshes.
+// shows none. Shift+Left and Shift+Right step to the previous and next tab,
+// wrapping at both ends, from the query or the results; each tab keeps its
+// cursor across switches and refreshes.
 
 import (
-	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 
 	"charm.land/lipgloss/v2"
@@ -154,20 +153,40 @@ func (f *libFrame) mark() libTabMark {
 	return mark
 }
 
-// libSearchSwitch shows the top frame's tab n (from 1), for its digit key.
-// It reports false when there is no such tab.
-func (m *Model) libSearchSwitch(n int) bool {
+// libSearchStep shows the top frame's tab step tabs on from the shown one
+// (-1 the previous, 1 the next), wrapping at both ends. Before the first
+// rows load it only chooses the tab. It reports false when there are no
+// tabs.
+func (m *Model) libSearchStep(step int) bool {
 	f := m.libTop()
 	sources := libSearchSources(f)
-	if n < 1 || n > len(sources) || f.tabs == nil {
+	if len(sources) == 0 {
 		return false
 	}
-	if shown := m.libSearchShown(f); sources[n-1] != shown {
+	shown := m.libSearchShown(f)
+	n := len(sources)
+	next := sources[((slices.Index(sources, shown)+step)%n+n)%n]
+	if next == shown {
+		return true
+	}
+	m.lib.searchTab = next
+	if f.tabs != nil {
 		f.tabs.marks[shown] = f.mark()
-		m.lib.searchTab = sources[n-1]
-		m.libSearchShow(f, sources[n-1])
+		m.libSearchShow(f, next)
 	}
 	return true
+}
+
+// libSearchStepKey reads key as a tab step: Shift+Left the previous tab,
+// Shift+Right the next.
+func libSearchStepKey(key string) (int, bool) {
+	switch key {
+	case "shift+left":
+		return -1, true
+	case "shift+right":
+		return 1, true
+	}
+	return 0, false
 }
 
 // libSearchNewQuery forgets the tabs' cursors, now and when the new query's
@@ -184,33 +203,19 @@ func (f *libFrame) libSearchNewQuery(query string) {
 	}
 }
 
-// libSearchTabKey reads key as a tab's digit, 1–9.
-func libSearchTabKey(key string) (int, bool) {
-	if len(key) != 1 || key[0] < '1' || key[0] > '9' {
-		return 0, false
-	}
-	n, err := strconv.Atoi(key)
-	return n, err == nil
-}
-
 // libSearchTabsKey is the key table's row for the top frame's tabs, if it
-// has any: "1-3 Source".
+// has any.
 func (m *Model) libSearchTabsKey() []libKeyHelp {
-	n := min(len(libSearchSources(m.libTop())), 9)
-	if n == 0 {
+	if libSearchSources(m.libTop()) == nil {
 		return nil
 	}
-	keys := make([]string, n)
-	for i := range keys {
-		keys[i] = strconv.Itoa(i + 1)
-	}
-	return []libKeyHelp{{keys, fmt.Sprintf("1-%d", n), "Source"}}
+	return []libKeyHelp{libSourceKey}
 }
 
 // libSearchTabLine is the tab strip under the search input, or "" without
 // tabs: "  [Local]  Spotify  Radio", the shown tab bracketed and a tab with
 // no matches dim. On a panel too narrow for every tab it is the shown tab
-// alone, with its place: "  ◂ Spotify 2/3 ▸".
+// alone between the step arrows: "  ◂ Spotify ▸".
 func (m *Model) libSearchTabLine() string {
 	f := m.libTop()
 	sources := libSearchSources(f)
@@ -234,7 +239,5 @@ func (m *Model) libSearchTabLine() string {
 	if lipgloss.Width("  "+strings.Join(plain, "  ")) <= ui.PanelWidth {
 		return "  " + strings.Join(parts, "  ")
 	}
-	at := slices.Index(sources, shown)
-	compact := fmt.Sprintf("◂ %s %d/%d ▸", library.SourceLabel(shown), at+1, len(sources))
-	return playlistSelectedStyle.Render(truncate("  "+compact, ui.PanelWidth))
+	return playlistSelectedStyle.Render(truncate("  ◂ "+library.SourceLabel(shown)+" ▸", ui.PanelWidth))
 }

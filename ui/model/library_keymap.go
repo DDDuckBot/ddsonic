@@ -54,6 +54,9 @@ var (
 	// libSkipKey is the library's previous/next track, in every view but
 	// the search input.
 	libSkipKey = libKeyHelp{[]string{"p", "n"}, "p n", "Prev, next"}
+	// libSourceKey steps through search's source tabs, in the query and
+	// the results, where there are tabs (libSearchTabsKey).
+	libSourceKey = libKeyHelp{[]string{"shift+left", "shift+right"}, "Shift ← →", "Source"}
 
 	// In search results, the back keys return to the query instead.
 	libResultBackKeys = []libKeyHelp{
@@ -134,7 +137,7 @@ func (m Model) libraryKeyView() libKeyView {
 	own := slices.Concat(libMoveKeys, []libKeyHelp{libOpenKey}, m.libFavoriteKeys())
 	if _, searching := m.libSearchLevel(); searching {
 		if m.lib.searchInput { // the input takes every other key as text
-			return libKeyView{title: "Library Search", own: libSearchInputKeys}
+			return libKeyView{title: "Library Search", own: slices.Concat(libSearchInputKeys, m.libSearchTabsKey())}
 		}
 		return libKeyView{title: "Search Results", own: slices.Concat(own, m.libSearchTabsKey(), libResultBackKeys), pass: libPlayerKeys}
 	}
