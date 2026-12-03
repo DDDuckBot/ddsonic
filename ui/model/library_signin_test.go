@@ -84,6 +84,10 @@ type signInLib struct {
 	refreshes []string
 }
 
+// beta is a synced source other than Spotify, which signs in nowhere in the
+// library.
+const beta = "beta"
+
 func newSignInLib(t *testing.T) *signInLib {
 	t.Helper()
 	store, err := sqlite.Open(context.Background(), filepath.Join(t.TempDir(), "library.db"))
@@ -450,38 +454,38 @@ func TestFailedSignInKeepsPrompt(t *testing.T) {
 }
 
 // Sign-in belongs to the source that asked: another synced source that
-// cannot sign in from the library (YouTube Music) gets no row, keeps its own
+// cannot sign in from the library gets no row, keeps its own
 // wording, and is untouched by Spotify's sign-in.
 func TestSignInTargetsItsProvider(t *testing.T) {
 	l := newSignInLib(t)
-	yt := library.SyncedSource{Provider: catalog.YouTube, Title: "YouTube Music", Player: &signInProv{name: "YouTube Music"},
+	other := library.SyncedSource{Provider: beta, Title: "Beta Music", Player: &signInProv{name: "Beta Music"},
 		Collections: []string{catalog.CollectionPlaylists, catalog.CollectionLiked}, LikedTitle: "Liked Music"}
 	sp := library.SyncedSource{Provider: catalog.Spotify, Title: "Spotify", Player: l.prov,
 		Collections: []string{catalog.CollectionAlbums, catalog.CollectionLiked}}
 	m := newLibraryModel(library.Menu("Music",
 		library.Entry{Title: "Spotify", Open: library.SyncedMenu(l.store, sp), Source: catalog.Spotify},
-		library.Entry{Title: "YouTube Music", Open: library.SyncedMenu(l.store, yt), Source: catalog.YouTube}))
+		library.Entry{Title: "Beta Music", Open: library.SyncedMenu(l.store, other), Source: beta}))
 	m = sized(m, 120, 30)
 	m.SetLibrarySignIn(catalog.Spotify, l.prov)
-	m.SetCatalogSync(map[string]CatalogStatus{catalog.Spotify: {}, catalog.YouTube: {}},
+	m.SetCatalogSync(map[string]CatalogStatus{catalog.Spotify: {}, beta: {}},
 		func(p string) { l.refreshes = append(l.refreshes, p) })
 	m = syncEnds(t, m, errSignInNeeded)
-	m = sendAll(t, m, CatalogSyncMsg{Provider: catalog.YouTube, Phase: CatalogSyncFinished,
-		Err: fmt.Errorf("sync youtube/liked: %w", playlist.ErrNeedsAuth)})
+	m = sendAll(t, m, CatalogSyncMsg{Provider: beta, Phase: CatalogSyncFinished,
+		Err: fmt.Errorf("sync beta/liked: %w", playlist.ErrNeedsAuth)})
 
 	m = pressAll(t, m, "j", "enter")
-	wantView(t, "YouTube Music's menu", m, []string{"Playlists", "YouTube sync failed · cached"}, "Sign in to", "YouTube sign-in required")
+	wantView(t, "Beta Music's menu", m, []string{"Playlists", "Beta sync failed · cached"}, "Sign in to", "Beta sign-in required")
 	m = pressAll(t, m, "enter")
-	wantView(t, "a YouTube Music list", m, []string{"Syncing your library… (press r to retry if this persists)"}, signInPrompt)
+	wantView(t, "a Beta Music list", m, []string{"Syncing your library… (press r to retry if this persists)"}, signInPrompt)
 	if m = pressAll(t, m, "enter"); l.prov.auths != 0 {
-		t.Error("Enter on a YouTube Music list signed in to Spotify")
+		t.Error("Enter on a Beta Music list signed in to Spotify")
 	}
 
 	m = pressAll(t, m, "h", "h", "k", "enter", "enter") // Spotify's sign-in row
 	if l.prov.auths != 1 || len(l.refreshes) != 1 || l.refreshes[0] != catalog.Spotify {
 		t.Errorf("sign-ins = %d, syncs requested = %q, want Spotify's only", l.prov.auths, l.refreshes)
 	}
-	if m.libSyncState(catalog.Spotify).needsAuth || m.libSyncState(catalog.YouTube).lastErr == "" {
+	if m.libSyncState(catalog.Spotify).needsAuth || m.libSyncState(beta).lastErr == "" {
 		t.Error("Spotify's sign-in changed the wrong source's state")
 	}
 }
@@ -515,28 +519,28 @@ func TestLiveLevelSignInIsTheSourcesSignIn(t *testing.T) {
 	wantView(t, "the album after signing in", m, []string{"So What"}, signInPrompt, signingIn)
 }
 
-// YouTube Music has no sign-in in the library. A synced playlist whose tracks
+// A synced source with no sign-in in the library. A synced playlist whose tracks
 // the sync could not read falls back to the provider; when that asks for
 // sign-in, Enter must not start the provider's own browser flow. It retries,
 // and the screen does not promise a sign-in.
-func TestYouTubeUncachedPlaylistDoesNotSignIn(t *testing.T) {
+func TestUnregisteredSourceUncachedPlaylistDoesNotSignIn(t *testing.T) {
 	l := newSignInLib(t)
-	yt := &signInProv{name: "YouTube Music"}
-	ref := catalog.Ref{Provider: catalog.YouTube, ProviderID: "PL-unread"}
+	other := &signInProv{name: "Beta Music"}
+	ref := catalog.Ref{Provider: beta, ProviderID: "PL-unread"}
 	err := l.store.ApplySnapshot(context.Background(), catalog.Snapshot{
-		Provider: catalog.YouTube, Collection: catalog.CollectionPlaylists,
+		Provider: beta, Collection: catalog.CollectionPlaylists,
 		Playlists: []catalog.PlaylistRecord{{Ref: ref, Name: "Unread Playlist", TrackCount: 3, AddedAt: time.Now()}},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	src := library.SyncedSource{Provider: catalog.YouTube, Title: "YouTube Music", Player: yt,
+	src := library.SyncedSource{Provider: beta, Title: "Beta Music", Player: other,
 		Collections: []string{catalog.CollectionPlaylists, catalog.CollectionLiked}, LikedTitle: "Liked Music"}
 	m := newLibraryModel(library.Menu("Music",
-		library.Entry{Title: "YouTube Music", Open: library.SyncedMenu(l.store, src), Source: catalog.YouTube}))
+		library.Entry{Title: "Beta Music", Open: library.SyncedMenu(l.store, src), Source: beta}))
 	m = sized(m, 110, 30)
-	m.SetLibrarySignIn(catalog.Spotify, l.prov) // Spotify's, as main registers it; YouTube has none
-	m.SetCatalogSync(map[string]CatalogStatus{catalog.YouTube: {LastSuccess: time.Now()}}, func(string) {})
+	m.SetLibrarySignIn(catalog.Spotify, l.prov) // Spotify's, as main registers it; beta has none
+	m.SetCatalogSync(map[string]CatalogStatus{beta: {LastSuccess: time.Now()}}, func(string) {})
 
 	m = pressAll(t, m, "enter")
 	m = openRow(t, m, "Playlists")
@@ -547,8 +551,8 @@ func TestYouTubeUncachedPlaylistDoesNotSignIn(t *testing.T) {
 	wantView(t, "the unread playlist", m, []string{"Press Enter to retry."}, signInPrompt, "Press Enter to sign in")
 
 	m = pressAll(t, m, "enter", "enter")
-	if yt.auths != 0 || l.prov.auths != 0 {
-		t.Errorf("Enter signed in: YouTube Music %d times, Spotify %d; want neither", yt.auths, l.prov.auths)
+	if other.auths != 0 || l.prov.auths != 0 {
+		t.Errorf("Enter signed in: Beta Music %d times, Spotify %d; want neither", other.auths, l.prov.auths)
 	}
 	wantView(t, "after Enter", m, nil, signingIn)
 }

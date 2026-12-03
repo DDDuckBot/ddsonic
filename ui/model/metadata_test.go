@@ -56,7 +56,7 @@ func TestMetadataFields(t *testing.T) {
 		},
 		{
 			name:  "yt-dlp live stream is not called radio",
-			track: playlist.Track{Title: "Lofi", Path: "https://music.youtube.com/watch?v=live1", Stream: true, Realtime: true},
+			track: playlist.Track{Title: "Lofi", Path: "https://soundcloud.com/artist/live1", Stream: true, Realtime: true},
 			want:  []metadataField{{"Title", "Lofi"}, {"Type", "Live stream"}},
 		},
 		{

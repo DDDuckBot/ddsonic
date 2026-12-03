@@ -16,7 +16,6 @@ ddsonic flag bit-depth int default=0
 ddsonic flag audio-device string default=
 ddsonic flag playlist string default=
 ddsonic flag log-level string default=
-ddsonic flag expand-playlist,no-expand-playlist bool+no default=false
 ddsonic flag low-power,no-low-power bool+no default=false
 command ddsonic playlist
 command ddsonic playlist list
@@ -52,9 +51,6 @@ ddsonic history flag limit int default=50 local
 ddsonic history flag json bool default=false local
 command ddsonic history clear
 command ddsonic setup
-command ddsonic youtube
-command ddsonic youtube signin
-ddsonic youtube signin flag force bool default=false
 command ddsonic spotify
 command ddsonic spotify reset
 command ddsonic play

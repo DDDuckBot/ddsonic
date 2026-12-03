@@ -164,50 +164,6 @@ func (t TidalConfig) IsSet() bool {
 	return !t.Disabled && t.Enabled
 }
 
-// YouTubeMusicConfig holds settings for the YouTube Music provider.
-// If no client_id/client_secret are set, built-in fallback credentials are
-// used automatically (same pattern as Spotify).
-type YouTubeMusicConfig struct {
-	Disabled       bool   // true only when user explicitly sets enabled = false
-	Enabled        bool   // true when [ytmusic] section exists (even without credentials)
-	ClientID       string // Google Cloud OAuth2 client ID (overrides built-in fallback)
-	ClientSecret   string // Google Cloud OAuth2 client secret (overrides built-in fallback)
-	CookiesFrom    string // browser name for yt-dlp --cookies-from-browser (e.g. "chrome", "firefox")
-	ExpandPlaylist *bool  // nil = default (true), controls whether list= URLs expand the full playlist
-}
-
-// IsSetOrFallback returns true when YouTube providers should be enabled,
-// either via config or because fallback credentials are available.
-func (y YouTubeMusicConfig) IsSetOrFallback(fallbackFn func() (string, string)) bool {
-	if y.Disabled {
-		return false
-	}
-	if y.Enabled || strings.TrimSpace(y.CookiesFrom) != "" {
-		return true
-	}
-	// Even without a config section, enable if fallback credentials exist.
-	if fallbackFn != nil {
-		id, secret := fallbackFn()
-		return strings.TrimSpace(id) != "" && strings.TrimSpace(secret) != ""
-	}
-	return false
-}
-
-// ResolveCredentials returns the user's configured credentials, or falls back
-// to the built-in pool. Returns empty strings only when the pool is also empty.
-func (y YouTubeMusicConfig) ResolveCredentials(fallbackFn func() (string, string)) (clientID, clientSecret string) {
-	id := strings.TrimSpace(y.ClientID)
-	secret := strings.TrimSpace(y.ClientSecret)
-	if id != "" && secret != "" {
-		return id, secret
-	}
-	if fallbackFn != nil {
-		fbID, fbSecret := fallbackFn()
-		return strings.TrimSpace(fbID), strings.TrimSpace(fbSecret)
-	}
-	return "", ""
-}
-
 // RadioConfig holds settings for the built-in Radio provider. Radio is always
 // enabled, so this block only tunes it.
 type RadioConfig struct {
@@ -358,7 +314,7 @@ type Config struct {
 	Speed            float64                      // playback speed ratio: 0.25–2.0 (default 1.0)
 	AutoPlay         bool                         // start playback automatically on launch (radio streams, CLI tracks)
 	SeekStepLarge    int                          // seconds for Shift+Left/Right seek jumps
-	Provider         string                       // default provider: "cliamp", "radio", "podcast", "navidrome", "lyrion", "spotify", "qobuz", "tidal", "plex", "jellyfin", "emby", "audiobookshelf", "soundcloud", "mixcloud", "netease", "yandex", "ytmusic" (default "cliamp")
+	Provider         string                       // default provider: "cliamp", "radio", "podcast", "navidrome", "lyrion", "spotify", "qobuz", "tidal", "plex", "jellyfin", "emby", "audiobookshelf", "soundcloud", "mixcloud", "netease", "yandex" (default "cliamp")
 	Theme            string                       // theme name, or "" for ANSI default
 	Visualizer       string                       // visualizer mode name, or "" for default (Bars)
 	VisRows          int                          // visualizer height in rows at the full layout tier, or 0 for the built-in default
@@ -382,7 +338,6 @@ type Config struct {
 	Spotify          SpotifyConfig                // optional Spotify provider (requires Premium)
 	Qobuz            QobuzConfig                  // optional Qobuz provider (requires subscription)
 	Tidal            TidalConfig                  // optional Tidal provider (requires subscription)
-	YouTubeMusic     YouTubeMusicConfig           // optional YouTube Music provider
 	Plex             PlexConfig                   // optional Plex Media Server credentials
 	Jellyfin         JellyfinConfig               // optional Jellyfin server credentials
 	Emby             EmbyConfig                   // optional Emby server credentials
@@ -454,11 +409,9 @@ func Load() (Config, error) {
 		if e.header {
 			section = e.section
 			// Mark providers as enabled when their section exists.
-			// [yt], [youtube], and [ytmusic] all configure the same YouTube providers.
 			switch section {
 			case "yt", "youtube", "ytmusic":
-				cfg.YouTubeMusic.Enabled = true
-				section = "ytmusic" // normalize for key parsing below
+				cfg.Ddsonic.retired("[" + section + "]") // ddsonic: YouTube was retired (config/ddsonic.go)
 			case "spotify":
 				cfg.Spotify.Enabled = true
 			case "qobuz":
@@ -548,20 +501,6 @@ func Load() (Config, error) {
 				cfg.Tidal.ClientSecret = parseString(val)
 			case "quality":
 				cfg.Tidal.Quality = parseString(val)
-			}
-		case "ytmusic":
-			switch key {
-			case "enabled":
-				cfg.YouTubeMusic.Disabled = strings.ToLower(val) == "false"
-			case "client_id":
-				cfg.YouTubeMusic.ClientID = parseString(val)
-			case "client_secret":
-				cfg.YouTubeMusic.ClientSecret = parseString(val)
-			case "cookies_from":
-				cfg.YouTubeMusic.CookiesFrom = strings.TrimSpace(parseString(val))
-			case "expand_playlist":
-				v := strings.ToLower(val) != "false"
-				cfg.YouTubeMusic.ExpandPlaylist = &v
 			}
 		case "plex":
 			switch key {
@@ -722,6 +661,7 @@ func Load() (Config, error) {
 				cfg.Theme = parseString(val)
 			case "provider":
 				cfg.Provider = strings.ToLower(parseString(val))
+				cfg.Ddsonic.retiredProvider(cfg.Provider) // ddsonic
 			case "visualizer":
 				cfg.Visualizer = parseString(val)
 			case "vis_rows":

@@ -1,6 +1,6 @@
 package model
 
-// ddsonic: a YouTube track whose preload fails is not preloaded again on
+// ddsonic: a yt-dlp track whose preload fails is not preloaded again on
 // every tick, with the real player behind the UI.
 
 import (
@@ -30,10 +30,10 @@ func TestAFailedYTDLPreloadIsNotRetriedOnEveryTick(t *testing.T) {
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 
-	const next = "https://www.youtube.com/watch?v=unavailable"
+	const next = "https://soundcloud.com/user/unavailable"
 	pl := playlist.New()
 	pl.Replace([]playlist.Track{
-		{Title: "Current", Path: "https://www.youtube.com/watch?v=current", DurationSecs: 60},
+		{Title: "Current", Path: "https://soundcloud.com/user/current", DurationSecs: 60},
 		{Title: "Next", Path: next, DurationSecs: 60},
 	})
 	pl.SetIndex(0)

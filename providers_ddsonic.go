@@ -11,23 +11,28 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/bjarneo/cliamp/applog"
 	"github.com/bjarneo/cliamp/config"
+	"github.com/bjarneo/cliamp/internal/ytretired"
 	"github.com/bjarneo/cliamp/ipc"
 	"github.com/bjarneo/cliamp/ui/model"
 )
 
-// supportedProviders are the provider keys ddsonic 1.0 ships; "cliamp" is
-// cliamp radio's channels, which ddsonic keeps.
-var supportedProviders = []string{"cliamp", "radio", "local", "spotify", "ytmusic"}
+// supportedProviders are the provider keys ddsonic ships; "cliamp" is cliamp
+// radio's channels, which ddsonic keeps. YouTube Music ("ytmusic") was
+// retired, with its code (docs/ddsonic/youtube.md).
+var supportedProviders = []string{"cliamp", "radio", "local", "spotify"}
 
 // startProviders are the supported providers ddsonic can start in (--provider,
 // provider = in config.toml): upstream never offered Local as one.
-var startProviders = []string{"cliamp", "radio", "spotify", "ytmusic"}
+var startProviders = []string{"cliamp", "radio", "spotify"}
 
 // hideProviders turns the unsupported providers off in cfg, in memory, so
 // main constructs none of them. A start provider ddsonic doesn't offer falls
-// back to the default.
-func hideProviders(cfg *config.Config) {
+// back to the default. It reports whether that start provider was YouTube's,
+// retired: ddsonic then opens its start view but plays nothing on its own,
+// so that no other provider's content takes YouTube's place.
+func hideProviders(cfg *config.Config) (retiredStart bool) {
 	cfg.Navidrome = config.NavidromeConfig{}
 	cfg.Lyrion = config.LyrionConfig{}
 	cfg.Plex = config.PlexConfig{}
@@ -41,13 +46,24 @@ func hideProviders(cfg *config.Config) {
 	cfg.NetEase = config.NetEaseConfig{}
 	cfg.Yandex = config.YandexConfig{}
 	if !slices.Contains(startProviders, cfg.Provider) {
+		retiredStart = retiredProvider(cfg.Provider)
 		cfg.Provider = ""
 	}
+	return retiredStart
+}
+
+// retiredProvider reports whether v names YouTube's start provider.
+func retiredProvider(v string) bool {
+	switch strings.ToLower(v) {
+	case "yt", "youtube", "ytmusic":
+		return true
+	}
+	return false
 }
 
 // supportedOnly drops the providers main builds whatever the config says:
-// the podcast directory, YouTube's non-music views ("yt", "youtube"), and
-// servers named by environment variables (NAVIDROME_*, LYRION_*).
+// the podcast directory, and servers named by environment variables
+// (NAVIDROME_*, LYRION_*).
 func supportedOnly(providers []model.ProviderEntry) []model.ProviderEntry {
 	return slices.DeleteFunc(providers, func(p model.ProviderEntry) bool {
 		return !slices.Contains(supportedProviders, p.Key)
@@ -67,5 +83,20 @@ func validProvider(v string) error {
 	if slices.Contains(startProviders, strings.ToLower(v)) {
 		return nil
 	}
+	if retiredProvider(v) {
+		return ytretired.ErrRetired // the flag's own error names the value
+	}
 	return fmt.Errorf("--provider must be %s (got %q)", strings.Join(startProviders, ", "), v)
+}
+
+// retiredYouTubeNotice says, once at startup, that the YouTube settings
+// config.toml still has are ignored. The file is left as it is: removing
+// them is up to you.
+func retiredYouTubeNotice(settings []string) {
+	if len(settings) == 0 {
+		return
+	}
+	msg := fmt.Sprintf("config.toml: %s ignored: %v", strings.Join(settings, ", "), ytretired.ErrRetired)
+	applog.Info("%s", msg)
+	applog.Status("%s", msg)
 }

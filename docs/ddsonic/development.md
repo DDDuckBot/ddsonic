@@ -7,7 +7,7 @@ ddsonic is a fork of [cliamp](https://github.com/bjarneo/cliamp) (Go + Bubbletea
 ddsonic ports cliamp changes selectively through [#107](https://github.com/DaphnisDuck/ddsonic/issues/107); it no longer merges upstream releases. Before changing inherited code, read [upstream.md](upstream.md#ownership-and-conventions): the behavior a change touches decides its conventions, from ordinary Go for ddsonic-owned behavior to small diffs in shared foundations.
 
 - The module path stays `github.com/bjarneo/cliamp`. The binary, UI branding and on-disk identity are ddsonic's, derived from `internal/appdir.Name` and `internal/appmeta` ([files.md](files.md)).
-- ddsonic docs live in `docs/ddsonic/`; upstream's `docs/` is not edited for ddsonic-only changes. ddsonic removed upstream's `site/`, Nix files and branding assets, and a port never brings them back.
+- ddsonic docs live in `docs/ddsonic/`; upstream's `docs/` is not edited for ddsonic-only changes. ddsonic removed upstream's `site/`, Nix files and branding assets, and, with YouTube's retirement, its YouTube and YouTube Music code (`external/ytmusic`, the `kkdai/youtube` resolver, the YouTube Radio batch loader); a port never brings them back ([youtube.md](youtube.md)).
 
 ## What cliamp is
 
@@ -29,7 +29,7 @@ Top-level layout (each subdirectory below is a Go package):
 | `player/` | Audio engine. Decoding (FFmpeg, yt-dlp), DSP pipeline, 10-band EQ, ICY, gapless, platform audio devices (`audio_device_*.go`) |
 | `playlist/` | Playlist model, shuffle/repeat, M3U/PLS encoding, tag reading, queue navigation |
 | `provider/` | `interfaces.go` + `types.go`: the `Provider` contract every source implements |
-| `external/<name>/` | One Go package per provider: `local`, `radio`, `navidrome`, `plex`, `jellyfin`, `spotify`, `ytmusic` |
+| `external/<name>/` | One Go package per provider: `local`, `radio`, `navidrome`, `plex`, `jellyfin`, `spotify`, … |
 | `resolve/` | Expand user arguments (files, dirs, M3U/PLS, URLs, search queries) into playable tracks |
 | `ui/` | Bubbletea view layer: visualizers (`vis_*.go`), global styles, tick loop |
 | `ui/model/` | The Bubbletea `Model`: state, update, keymap, overlays, file browser, search, EQ, seek, notifications, providers. This is the biggest directory — always start here for UI behavior |
@@ -51,7 +51,7 @@ Top-level layout (each subdirectory below is a Go package):
 1. `main()` builds the CLI (`buildApp()` in `commands.go`) and dispatches — most subcommands are thin IPC clients.
 2. `run(overrides, positional)` is the TUI entry path:
    - Load config → apply CLI overrides.
-   - Instantiate providers conditionally (radio + local always; navidrome/plex/jellyfin/spotify/ytmusic when configured).
+   - Instantiate providers conditionally (radio + local always; spotify when configured; the providers ddsonic does not ship are switched off by `hideProviders`).
    - Resolve positional args into tracks via `resolve/`.
    - Construct the `player.Player` (platform-specific audio device picked at compile time via build tags).
    - Build the Bubbletea `model.Model` with the player, playlist, providers, themes, and the Lua plugin manager.
@@ -87,7 +87,7 @@ make install      # installs binary into ~/.local/bin
 - Go version: **1.27.4**, pinned in `mise.toml` (bumped deliberately; `go.mod` keeps upstream's minimum, 1.26).
 - Linux build needs `libasound2-dev` / `alsa-lib` at build time.
 - For audio at runtime on PipeWire or PulseAudio, install `pipewire-alsa` or `pulseaudio-alsa` (README, Troubleshooting).
-- Optional runtime deps: `ffmpeg` (AAC/ALAC/Opus/WMA), `yt-dlp` (YT/SC/Bandcamp/Bilibili).
+- Optional runtime deps: `ffmpeg` (AAC/ALAC/Opus/WMA), `yt-dlp` (SoundCloud, Bandcamp, Bilibili and other page URLs; not YouTube, which is refused).
 
 Tests are colocated with sources (`*_test.go`). Favor table-driven tests — the codebase already uses them heavily in `player/`, `playlist/`, `config/`, `ui/model/`, and `luaplugin/`.
 

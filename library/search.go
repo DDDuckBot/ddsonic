@@ -215,7 +215,7 @@ func (s *catalogView) rows(results []catalog.SearchResult) []Entry {
 }
 
 // beyond is the rows that search outside the catalog: each provider's own
-// live search (Spotify, YouTube Music in cookie mode) and the radio
+// live search (Spotify) and the radio
 // directory, run only when chosen.
 func (s *catalogView) beyond(q catalog.Query) []Entry {
 	text := q.Text()
@@ -304,20 +304,9 @@ func (s *catalogView) artistRow(a catalog.Artist) (Entry, bool) {
 	default:
 		return Entry{}, false
 	}
-	e.Detail = s.sourceLabel(a.Ref.Provider)
+	e.Detail = SourceLabel(a.Ref.Provider)
 	e.Source = a.Ref.Provider
 	return e, true
-}
-
-// sourceLabel labels an album's or artist's row with its source. A
-// ListsFromTracks source's are not saved albums or followed artists, only
-// what its tracks name, and the label says so.
-func (s *catalogView) sourceLabel(provider string) string {
-	label := SourceLabel(provider)
-	if b := s.synced[provider]; b != nil && b.listsFromTracks {
-		label = joinDetail(label, FromTracks)
-	}
-	return label
 }
 
 // albumRow is an album's row, built by its source and labelled with it.
@@ -333,7 +322,7 @@ func (s *catalogView) albumRow(a catalog.Album) (Entry, bool) {
 		return Entry{}, false
 	}
 	// The source comes first so a long credit cannot truncate it away.
-	e.Detail = joinDetail(s.sourceLabel(a.Ref.Provider), e.Detail)
+	e.Detail = joinDetail(SourceLabel(a.Ref.Provider), e.Detail)
 	e.Source = a.Ref.Provider
 	return e, true
 }
@@ -353,10 +342,8 @@ func (s *catalogView) albumFrom(t catalog.Track) func(ctx context.Context) ([]pl
 		}
 		// An uncached Spotify album holds only the tracks the catalog met
 		// elsewhere (liked, in a playlist); playing those as the album would
-		// silently skip the rest. A local album is always whole, and a
-		// partial source's album is all there is.
-		b := s.synced[t.Ref.Provider]
-		if !cached && t.Ref.Provider != catalog.Local && (b == nil || !b.listsFromTracks) {
+		// silently skip the rest. A local album is always whole.
+		if !cached && t.Ref.Provider != catalog.Local {
 			tracks = s.fetchAlbum(ctx, t.AlbumID)
 		}
 		// The track is found by ref, not ID: if a sync replaced the album
@@ -392,15 +379,8 @@ func (s *catalogView) fetchAlbum(ctx context.Context, albumID int64) []catalog.T
 	return tracks
 }
 
-// sourceLabels spells the providers whose names do not simply capitalize.
-var sourceLabels = map[string]string{"youtube": "YouTube"}
-
-// SourceLabel names a catalog provider for display: "spotify" → "Spotify",
-// "youtube" → "YouTube".
+// SourceLabel names a catalog provider for display: "spotify" → "Spotify".
 func SourceLabel(provider string) string {
-	if label, ok := sourceLabels[provider]; ok {
-		return label
-	}
 	if provider == "" {
 		return ""
 	}

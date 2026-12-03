@@ -8,9 +8,6 @@ import "github.com/bjarneo/cliamp/internal/appdir"
 // any path that still reaches it.
 func init() {
 	local := "Add .toml playlists to ~/.config/" + appdir.Name + "/playlists/."
-	ytmusic := "Run `" + appdir.Name + " setup` to sign in, then refresh."
 	providerEmptyStateHint["local playlists"] = local
 	providerEmptyStateHint["local"] = local
-	providerEmptyStateHint["youtube music"] = ytmusic
-	providerEmptyStateHint["ytmusic"] = ytmusic
 }

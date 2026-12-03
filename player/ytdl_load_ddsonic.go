@@ -1,6 +1,6 @@
 package player
 
-// ddsonic: a YouTube track is loading from the moment yt-dlp is started for
+// ddsonic: a yt-dlp track is loading from the moment yt-dlp is started for
 // it until its first audio arrives and it is handed to the speaker. Upstream
 // has no handle on a track in that state: Stop and the next request reach
 // only what is already playing or queued, so an unwanted load ran on until
@@ -38,6 +38,8 @@ import (
 	"fmt"
 	"sync"
 	"time"
+
+	"github.com/bjarneo/cliamp/internal/ytretired"
 )
 
 // SeekYTDL calls these two as it goes, and tests replace them to act in the
@@ -66,7 +68,7 @@ const (
 	ytdlSeekLoad
 )
 
-// ytdlLoad is one YouTube track being loaded.
+// ytdlLoad is one yt-dlp track being loaded.
 type ytdlLoad struct {
 	// ctx ends when the load is discarded, and at the latest when the
 	// pipeline it became is closed. yt-dlp, and the duration probe, run on
@@ -274,6 +276,9 @@ func ytdlLoadResult(l *ytdlLoad, requireCurrent bool, why error) error {
 
 // preloadYTDL builds a yt-dlp pipeline for the next track and queues it.
 func (p *Player) preloadYTDL(pageURL string, knownDuration time.Duration, generation uint64, requireCurrent bool) error {
+	if ytretired.Is(pageURL) { // YouTube was retired; nothing starts
+		return ytretired.Refuse(pageURL)
+	}
 	load := p.beginYTDLLoad(ytdlPreloadLoad, generation, requireCurrent)
 	defer p.endYTDLLoad(load)
 	tp, err := p.buildYTDLPipeline(load, pageURL, 0)

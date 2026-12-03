@@ -17,7 +17,7 @@ import (
 // every width, without losing its number or its duration.
 func TestSearchTrackRowShowsItsSource(t *testing.T) {
 	local := playlist.Track{Path: "/m/1.mp3", Title: "Shared Song", Artist: "Echo Artist"}
-	remote := playlist.Track{Path: "https://music.youtube.com/watch?v=x", Title: "Shared Song", Artist: "Echo Artist", DurationSecs: 180}
+	remote := playlist.Track{Path: "https://soundcloud.com/artist/x", Title: "Shared Song", Artist: "Echo Artist", DurationSecs: 180}
 	long := playlist.Track{Path: "/m/2.mp3", Title: strings.Repeat("A Very Long Title ", 12), Artist: "Echo Artist", DurationSecs: 3725}
 	wide := playlist.Track{Path: "/m/3.mp3", Title: "夜に駆ける 夜に駆ける 夜に駆ける 夜に駆ける 夜に駆ける", Artist: "ヨアソビ", DurationSecs: 261}
 	tests := []struct {
@@ -28,11 +28,11 @@ func TestSearchTrackRowShowsItsSource(t *testing.T) {
 		duration string
 	}{
 		{"local, no duration", local, "Local", 1, ""},
-		{"youtube, with a duration", remote, "YouTube", 2, "3:00"},
+		{"another source, with a duration", remote, "Beta", 2, "3:00"},
 		{"spotify, a two-digit number", remote, "Spotify", 12, "3:00"},
 		{"a title longer than the row", long, "Local", 3, "1:02:05"},
-		{"double-width characters", wide, "YouTube", 4, "4:21"},
-		{"a label of several words", remote, "YouTube · from tracks", 5, "3:00"},
+		{"double-width characters", wide, "Beta", 4, "4:21"},
+		{"a label of several words", remote, "Beta · Liked Songs", 5, "3:00"},
 	}
 	for _, panel := range []int{146, 100, 76, 40} {
 		for _, tt := range tests {
@@ -89,8 +89,8 @@ func TestBrowsedTrackRowIsUnchanged(t *testing.T) {
 func TestSearchTrackRowNeedCountsItsSource(t *testing.T) {
 	track := playlist.Track{Path: "/m/1.mp3", Title: "Shared Song", Artist: "Echo Artist", DurationSecs: 180}
 	plain := measureTrackCols([]library.Entry{{Title: track.Title, Track: &track}}, []int{1}).table()
-	labelled := measureTrackCols([]library.Entry{{Title: track.Title, Detail: "YouTube", Track: &track}}, []int{1}).table()
-	if want := plain + libDetailGap + len("YouTube"); labelled != want {
+	labelled := measureTrackCols([]library.Entry{{Title: track.Title, Detail: "Beta", Track: &track}}, []int{1}).table()
+	if want := plain + libDetailGap + len("Beta"); labelled != want {
 		t.Errorf("a labelled row needs %d cells, want %d: the plain row's %d and the label", labelled, want, plain)
 	}
 }
@@ -100,7 +100,7 @@ func TestSearchTrackRowNeedCountsItsSource(t *testing.T) {
 // narrow, and a station says it is one.
 func TestLibrarySearchRendersEachRowsSource(t *testing.T) {
 	local := playlist.Track{Path: "/m/1.mp3", Title: "Shared Song", Artist: "Echo Artist"}
-	remote := playlist.Track{Path: "https://music.youtube.com/watch?v=x", Title: "Shared Song", Artist: "Echo Artist", DurationSecs: 180}
+	remote := playlist.Track{Path: "https://soundcloud.com/artist/x", Title: "Shared Song", Artist: "Echo Artist", DurationSecs: 180}
 	station := playlist.Track{Path: "https://echo", Title: "Echo FM", Stream: true, Realtime: true}
 	one := func(tr playlist.Track) func(context.Context) ([]playlist.Track, int, error) {
 		return func(context.Context) ([]playlist.Track, int, error) { return []playlist.Track{tr}, 0, nil }
@@ -109,7 +109,7 @@ func TestLibrarySearchRendersEachRowsSource(t *testing.T) {
 	search := fakeSearch{loads: loads, results: func(string) []library.Entry {
 		return []library.Entry{
 			{ID: "track:1", Title: "Shared Song", Detail: "Local", Section: "Tracks", Track: &local, PlayFrom: one(local), Source: "local"},
-			{ID: "track:2", Title: "Shared Song", Detail: "YouTube", Section: "Tracks", Track: &remote, PlayFrom: one(remote), Source: "youtube"},
+			{ID: "track:2", Title: "Shared Song", Detail: "Beta", Section: "Tracks", Track: &remote, PlayFrom: one(remote), Source: "beta"},
 			{ID: "station:3", Title: "Echo FM", Detail: "Radio", Section: "Stations", Track: &station, PlayFrom: one(station), Source: "radio"},
 		}
 	}}
@@ -120,7 +120,7 @@ func TestLibrarySearchRendersEachRowsSource(t *testing.T) {
 		m = typeText(t, m, "shared")
 
 		body := m.renderLibraryBody()
-		for _, want := range []string{"1. Echo Artist - Shared Song  Local", "2. Echo Artist - Shared Song  YouTube", " 3:00", "Echo FM", "Radio"} {
+		for _, want := range []string{"1. Echo Artist - Shared Song  Local", "2. Echo Artist - Shared Song  Beta", " 3:00", "Echo FM", "Radio"} {
 			if !strings.Contains(body, want) {
 				t.Errorf("panel %d: the results do not show %q:\n%s", panel, want, body)
 			}
@@ -131,7 +131,7 @@ func TestLibrarySearchRendersEachRowsSource(t *testing.T) {
 			t.Errorf("panel %d: the selected row does not show its source:\n%s", panel, body)
 		}
 		m = libPress(t, m, "j")
-		if body := m.renderLibraryBody(); !strings.Contains(body, "> 2. Echo Artist - Shared Song  YouTube") ||
+		if body := m.renderLibraryBody(); !strings.Contains(body, "> 2. Echo Artist - Shared Song  Beta") ||
 			!strings.Contains(body, "  1. Echo Artist - Shared Song  Local") {
 			t.Errorf("panel %d: after moving, the rows do not show their sources:\n%s", panel, body)
 		}

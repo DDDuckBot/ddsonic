@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/gopxl/beep/v2"
+
+	"github.com/bjarneo/cliamp/internal/ytretired"
 )
 
 // trackPipeline bundles a decoded track's resources.
@@ -145,6 +147,13 @@ func (p *Player) decodeFFmpegURLStream(path string) (*ffmpegPipeStreamer, beep.F
 func (p *Player) buildPipeline(path string) (*trackPipeline, error) {
 	// Clear stream title on each new pipeline build.
 	p.streamTitle.Store("")
+
+	// ddsonic: YouTube was retired. Its address, from a playlist file, the
+	// resume state or an old catalog row, is refused here, before anything
+	// opens it as a stream: it is a web page, not audio.
+	if ytretired.Is(path) {
+		return nil, ytretired.Refuse(path)
+	}
 
 	// Custom URI schemes (e.g., spotify:track:xxx) are handled by a
 	// registered StreamerFactory, bypassing normal file/HTTP decoding.

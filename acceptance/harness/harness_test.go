@@ -84,46 +84,6 @@ func TestSyncsafe(t *testing.T) {
 	}
 }
 
-// The scripted account answers exactly the invocations a cookie-mode sync
-// makes, and nothing about what the account holds that is not synced.
-func TestYTAccountResponses(t *testing.T) {
-	account := YTAccount{
-		Browser:     "b",
-		Liked:       []YTVideo{{ID: "vid1", Title: "T", Track: "T", Album: "Album One", Artists: []string{"A"}}},
-		SavedAlbums: []string{"Album One", "Only Saved"},
-	}
-	responses := account.Responses()
-	var urls []string
-	for _, r := range responses {
-		if got := r.Args[:7]; !slices.Equal(got, []string{"--ignore-config", "--no-mark-watched", "--socket-timeout", "15", "--no-warnings", "--cookies-from-browser", "b"}) {
-			t.Errorf("invocation starts %q", got)
-		}
-		if r.Args[len(r.Args)-2] != "--" {
-			t.Errorf("the address is not the last argument after --: %q", r.Args)
-		}
-		urls = append(urls, r.Args[len(r.Args)-1])
-		if strings.Contains(r.Stdout, "Only Saved") {
-			t.Errorf("a response mentions an album that is only saved: %s", r.Stdout)
-		}
-	}
-	slices.Sort(urls)
-	if want := []string{YTWatchURL("vid1"), YTPlaylistFeed, YTLikedMusic}; !slices.Equal(urls, sorted(want)) {
-		t.Errorf("answered addresses = %q, want %q", urls, sorted(want))
-	}
-	account.FailLiked = true
-	for _, r := range account.Responses() {
-		if r.Args[len(r.Args)-1] == YTLikedMusic && (r.Exit == 0 || !strings.HasPrefix(r.Stderr, "ERROR:")) {
-			t.Errorf("the failing Liked Music read is %+v", r)
-		}
-	}
-}
-
-func sorted(s []string) []string {
-	s = slices.Clone(s)
-	slices.Sort(s)
-	return s
-}
-
 // M9: when a case ends, the fake's dealings are accounted for from its own
 // log, for every case that installed it, and anything untrustworthy is a
 // problem. A scripted failure was answered: it is none.

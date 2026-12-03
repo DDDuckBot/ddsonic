@@ -26,7 +26,7 @@ func startedPlaybackTrack(m *Model, track playlist.Track) {
 // reports nothing.
 func TestQueueEndEvent(t *testing.T) {
 	first := playlist.Track{Path: "/music/first.flac", Artist: "Artist", Title: "First"}
-	last := playlist.Track{Path: "https://www.youtube.com/watch?v=abc", Artist: "Artist", Title: "Last"}
+	last := playlist.Track{Path: "https://soundcloud.com/user/abc", Artist: "Artist", Title: "Last"}
 	local := playlist.Track{Path: "/music/last.flac", Artist: "Artist", Title: "Last"}
 	startErr := errors.New("playback startup failed")
 	loadLast := func(_ *testing.T, m *Model) { startedPlaybackTrack(m, last) }

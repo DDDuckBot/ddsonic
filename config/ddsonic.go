@@ -5,17 +5,17 @@
 package config
 
 import (
+	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 )
 
 // Defaults for how old a source's last sync may get before startup syncs
-// again: Spotify rate-limits development-mode apps, YouTube's reads cost
-// quota or yt-dlp time; `r` syncs on demand.
+// again: Spotify rate-limits development-mode apps; `r` syncs on demand.
 const (
 	DefaultSpotifyRefresh = 2 * time.Hour
-	DefaultYouTubeRefresh = 2 * time.Hour
 	// DefaultSleepFade is the sleep timer's fade-out unless the config
 	// says otherwise.
 	DefaultSleepFade = 30 * time.Second
@@ -33,11 +33,6 @@ type DdsonicConfig struct {
 	// SpotifyRefresh is how old the last successful Spotify sync may get
 	// before startup syncs again; 0 syncs at every startup.
 	SpotifyRefresh time.Duration
-	// YouTubeRefresh is the same for YouTube Music.
-	YouTubeRefresh time.Duration
-	// YouTubePlaylists are other people's playlists to sync, as links or
-	// IDs: YouTube lists the playlists you save nowhere a sync can read.
-	YouTubePlaylists []string
 	// Border draws a border around the screen and rules between its parts.
 	Border bool
 	// Artwork shows album artwork in the track info view, in terminals
@@ -54,10 +49,15 @@ type DdsonicConfig struct {
 	// before Off (sleep_timer_presets_minutes, #204); nil keeps the
 	// built-in 15, 30, 45, 60 and 90 minutes.
 	SleepPresets []time.Duration
+	// RetiredYouTube names the YouTube settings the file still has, as
+	// written ("[ytmusic]", "youtube_refresh", `provider = "ytmusic"`).
+	// YouTube was retired: they are read past, never removed, and startup
+	// says once that they are ignored.
+	RetiredYouTube []string
 }
 
 func defaultDdsonicConfig() DdsonicConfig {
-	return DdsonicConfig{SpotifyRefresh: DefaultSpotifyRefresh, YouTubeRefresh: DefaultYouTubeRefresh, Border: true, Artwork: true, SleepFade: DefaultSleepFade}
+	return DdsonicConfig{SpotifyRefresh: DefaultSpotifyRefresh, Border: true, Artwork: true, SleepFade: DefaultSleepFade}
 }
 
 // parseKey applies one key of the [ddsonic] section. Invalid values keep
@@ -67,10 +67,8 @@ func (c *DdsonicConfig) parseKey(e configEntry) {
 	switch key {
 	case "spotify_refresh":
 		setDuration(&c.SpotifyRefresh, val)
-	case "youtube_refresh":
-		setDuration(&c.YouTubeRefresh, val)
-	case "youtube_playlists":
-		c.YouTubePlaylists = e.stringSlice()
+	case "youtube_refresh", "youtube_playlists":
+		c.retired(key)
 	case "border":
 		setBool(&c.Border, val)
 	case "artwork":
@@ -83,6 +81,21 @@ func (c *DdsonicConfig) parseKey(e configEntry) {
 		if p, ok := parseSleepPresets(val); ok {
 			c.SleepPresets = p
 		}
+	}
+}
+
+// retired records a YouTube setting found in the file, once.
+func (c *DdsonicConfig) retired(setting string) {
+	if !slices.Contains(c.RetiredYouTube, setting) {
+		c.RetiredYouTube = append(c.RetiredYouTube, setting)
+	}
+}
+
+// retiredProvider records a start provider that was YouTube's.
+func (c *DdsonicConfig) retiredProvider(provider string) {
+	switch provider {
+	case "yt", "youtube", "ytmusic":
+		c.retired(fmt.Sprintf("provider = %q", provider))
 	}
 }
 

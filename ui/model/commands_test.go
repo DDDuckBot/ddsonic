@@ -1,11 +1,13 @@
 package model
 
 import (
+	"errors"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/bjarneo/cliamp/history"
+	"github.com/bjarneo/cliamp/internal/ytretired"
 	"github.com/bjarneo/cliamp/playlist"
 	"github.com/bjarneo/cliamp/ui"
 )
@@ -152,10 +154,21 @@ func TestURLOverlayLoadsRawStream(t *testing.T) {
 	if loaded.tracks[0].Path != raw {
 		t.Fatalf("track path = %q, want %q", loaded.tracks[0].Path, raw)
 	}
-	if len(loaded.urls) != 1 || loaded.urls[0] != raw {
-		t.Fatalf("urls = %#v, want [%q] so incremental loading still sees the source", loaded.urls, raw)
-	}
 	if !loaded.autoPlay {
 		t.Fatal("autoPlay = false, want true")
+	}
+}
+
+// A YouTube address pasted into the u overlay is refused with the
+// retirement, and nothing is loaded in its place.
+func TestURLOverlayRefusesYouTube(t *testing.T) {
+	m := Model{urlInputting: true, urlInput: "https://music.youtube.com/watch?v=x"}
+	cmd := m.handleURLInputKey(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if cmd == nil {
+		t.Fatal("Enter on a non-empty URL returned no command")
+	}
+	err, ok := cmd().(error)
+	if !ok || !errors.Is(err, ytretired.ErrRetired) {
+		t.Fatalf("the overlay produced %v, want the retirement", err)
 	}
 }

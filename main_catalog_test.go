@@ -162,13 +162,13 @@ func TestSourcesStartupPolicy(t *testing.T) {
 	rt.ctx, rt.cancel = context.WithCancel(context.Background())
 	defer rt.cancel()
 	rt.setSources(source{Source: &namedSource{catalog.Spotify}, refresh: time.Hour},
-		source{Source: &namedSource{catalog.Local}, lists: []string{catalog.CollectionAlbums}})
+		source{Source: &namedSource{catalog.Local}})
 	if sp := rt.providers[catalog.Spotify]; sp == nil || sp.stale || sp.startup.LastSuccess.IsZero() {
 		t.Errorf("fresh Spotify = %+v, want not stale", sp)
 	}
-	// A source's menu offers its sync's collections and the lists it adds.
-	if got := rt.collections(catalog.Local); !slices.Equal(got, []string{"albums", "albums"}) {
-		t.Errorf("local collections = %v, want its sync's and its extra list", got)
+	// A source's menu offers its sync's collections.
+	if got := rt.collections(catalog.Local); !slices.Equal(got, []string{"albums"}) {
+		t.Errorf("local collections = %v, want its sync's", got)
 	}
 	if lp := rt.providers[catalog.Local]; lp == nil || !lp.stale {
 		t.Errorf("local = %+v, want indexed at every startup", lp)
@@ -202,6 +202,14 @@ func TestSourcesStartupRetriesAFailedSync(t *testing.T) {
 }
 
 type namedSource struct{ name string }
+
+// listedSource is a namedSource whose sync covers cols.
+type listedSource struct {
+	namedSource
+	cols []string
+}
+
+func (s *listedSource) Collections() []string { return s.cols }
 
 func (s *namedSource) Provider() string    { return s.name }
 func (*namedSource) Collections() []string { return []string{"albums"} }
@@ -531,10 +539,8 @@ func TestLibrarySourcesSyncedMenus(t *testing.T) {
 	}
 }
 
-// YouTube Music's saved albums and followed artists are not synced, so its
-// lists must not be titled "Albums" and "Artists" as Spotify's are: they are
-// "Albums from tracks" and "Artists from tracks".
-func TestYouTubeListsAreFromTracks(t *testing.T) {
+// A source's menu offers its sync's collections and the lists it adds.
+func TestSyncedSourceLists(t *testing.T) {
 	store, err := sqlite.Open(context.Background(), filepath.Join(t.TempDir(), "library.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -543,66 +549,14 @@ func TestYouTubeListsAreFromTracks(t *testing.T) {
 	rt := &catalogRuntime{store: store, providers: map[string]*providerSync{}}
 	rt.ctx, rt.cancel = context.WithCancel(context.Background())
 	defer rt.cancel()
-	rt.setSources(source{Source: &namedSource{catalog.Spotify}, lists: []string{catalog.CollectionArtists}},
-		source{Source: &namedSource{catalog.YouTube}, lists: []string{catalog.CollectionArtists}})
-	src := librarySources([]model.ProviderEntry{
-		{Key: "spotify", Provider: fakePlayer{"Spotify"}}, {Key: "ytmusic", Provider: fakePlayer{"YouTube Music"}}}, "", rt)
-	want := map[string][]string{
-		catalog.Spotify: {"Albums", "Artists"},
-		catalog.YouTube: {library.AlbumsFromTracks, library.ArtistsFromTracks},
-	}
-	if len(src.Synced) != len(want) {
+	rt.setSources(source{Source: &listedSource{namedSource{catalog.Spotify}, []string{catalog.CollectionAlbums, catalog.CollectionArtists}}})
+	src := librarySources([]model.ProviderEntry{{Key: "spotify", Provider: fakePlayer{"Spotify"}}}, "", rt)
+	if len(src.Synced) != 1 {
 		t.Fatalf("synced = %+v", src.Synced)
 	}
-	for _, s := range src.Synced {
-		entries, err := library.SyncedMenu(src.Catalog, s).Load(context.Background())
-		if err != nil || len(entries) != 2 {
-			t.Errorf("%s menu = %+v (err %v)", s.Provider, entries, err)
-			continue
-		}
-		if s.ListsFromTracks != (s.Provider == catalog.YouTube) {
-			t.Errorf("%s: lists from tracks %v", s.Provider, s.ListsFromTracks)
-		}
-		for i, e := range entries {
-			note, _ := e.Open.(library.NotedLevel)
-			hasNote := note != nil && len(note.Note()) > 0
-			if e.Title != want[s.Provider][i] || hasNote != s.ListsFromTracks {
-				t.Errorf("%s list %d is %q with note %v, want %q with note %v", s.Provider, i, e.Title, hasNote, want[s.Provider][i], s.ListsFromTracks)
-			}
-		}
-	}
-}
-
-// The YouTube sync reads the account the way it is signed in.
-func TestYouTubeClientFollowsSignIn(t *testing.T) {
-	orig := ytdlpAvailable
-	t.Cleanup(func() { ytdlpAvailable = orig })
-	ytdlpAvailable = func() bool { return true }
-	cookies := config.YouTubeMusicConfig{CookiesFrom: "brave+gnomekeyring"}
-	oauth := config.YouTubeMusicConfig{ClientID: "id", ClientSecret: "secret"}
-	both := config.YouTubeMusicConfig{CookiesFrom: "brave", ClientID: "id", ClientSecret: "secret"}
-	disabled := both
-	disabled.Disabled = true
-	tests := []struct {
-		name string
-		yt   config.YouTubeMusicConfig
-		want string
-	}{
-		{"cookies", cookies, "*ytmusic.CookieCatalog"},
-		{"oauth", oauth, "*ytmusic.OAuthCatalog"},
-		{"both", both, "youtubesrc.Mixed"},
-		{"disabled", disabled, "<nil>"},
-		{"not signed in", config.YouTubeMusicConfig{}, "<nil>"},
-		{"half an oauth client", config.YouTubeMusicConfig{ClientID: "id"}, "<nil>"},
-	}
-	for _, tt := range tests {
-		if got := fmt.Sprintf("%T", youtubeClient(tt.yt)); got != tt.want {
-			t.Errorf("%s: client = %s, want %s", tt.name, got, tt.want)
-		}
-	}
-	ytdlpAvailable = func() bool { return false }
-	if c := youtubeClient(both); c != nil {
-		t.Errorf("without yt-dlp: client = %T, want none", c)
+	entries, err := library.SyncedMenu(src.Catalog, src.Synced[0]).Load(context.Background())
+	if err != nil || len(entries) != 2 || entries[0].Title != "Albums" || entries[1].Title != "Artists" {
+		t.Errorf("Spotify menu = %+v (err %v), want Albums and Artists", entries, err)
 	}
 }
 

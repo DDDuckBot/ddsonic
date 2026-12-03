@@ -73,13 +73,10 @@ type playlistsLoadedMsg struct {
 	err          error
 }
 
-// feedsLoadedMsg carries tracks resolved from remote feed/M3U URLs,
-// along with the original source URLs so downstream handlers can identify
-// the source (e.g. YouTube Radio) without re-scanning external state.
+// feedsLoadedMsg carries tracks resolved from remote feed/M3U URLs.
 type feedsLoadedMsg struct {
 	tracks   []playlist.Track
-	urls     []string // original source URLs that produced these tracks
-	autoPlay bool     // whether to start playback automatically
+	autoPlay bool // whether to start playback automatically
 }
 
 // feedTrackResolvedMsg carries episodes resolved from a feed track in the playlist.
@@ -93,15 +90,6 @@ type lyricsLoadedMsg struct {
 	err   error
 	query string
 	gen   uint64
-}
-
-// netSearchResultsMsg carries the result set of a yt-dlp/sc-dlp search query
-// so the UI can present a picker rather than auto-queuing.
-type netSearchResultsMsg struct {
-	tracks []playlist.Track
-	err    error
-	query  string
-	gen    uint64
 }
 
 // streamPlayedMsg signals that async stream Play() completed.
@@ -125,15 +113,6 @@ type ytdlResolvedMsg struct {
 	index int
 	track playlist.Track
 	err   error
-}
-
-// ytdlBatchMsg carries an incrementally loaded batch of yt-dlp tracks.
-// The gen field ties the response to a specific batch session so stale
-// responses from a previous or reloaded playlist are discarded.
-type ytdlBatchMsg struct {
-	gen    uint64 // batch session generation
-	tracks []playlist.Track
-	err    error
 }
 
 // ytdlSavedMsg signals that an async yt-dlp download-to-disk completed.
@@ -230,13 +209,6 @@ func fetchPlaylistsCmd(prov playlist.Provider, gen uint64) tea.Cmd {
 	}
 }
 
-func fetchYTDLBatchCmd(gen uint64, pageURL string, start, count int) tea.Cmd {
-	return func() tea.Msg {
-		tracks, err := resolve.ResolveYTDLBatch(pageURL, start, count)
-		return ytdlBatchMsg{gen: gen, tracks: tracks, err: err}
-	}
-}
-
 func resolveFeedTrackCmd(feedURL string) tea.Cmd {
 	return func() tea.Msg {
 		tracks, err := resolve.Remote([]string{feedURL})
@@ -253,7 +225,7 @@ func resolveRemoteCmd(urls []string, autoPlay bool) tea.Cmd {
 		if err != nil {
 			return err
 		}
-		return feedsLoadedMsg{tracks: tracks, urls: urls, autoPlay: autoPlay}
+		return feedsLoadedMsg{tracks: tracks, autoPlay: autoPlay}
 	}
 }
 
@@ -266,7 +238,7 @@ func resolveURLCmd(rawURL string, autoPlay bool) tea.Cmd {
 		if err != nil {
 			return fmt.Errorf("resolving URL: %w", err)
 		}
-		return feedsLoadedMsg{tracks: tracks, urls: []string{rawURL}, autoPlay: autoPlay}
+		return feedsLoadedMsg{tracks: tracks, autoPlay: autoPlay}
 	}
 }
 
@@ -294,13 +266,6 @@ func fetchTrackLyricsCmd(track playlist.Track, artist, title, query string, gen 
 		}
 		lines, err := lyrics.Fetch(artist, title)
 		return lyricsLoadedMsg{lines: lines, err: err, query: query, gen: gen}
-	}
-}
-
-func fetchNetSearchCmd(query string, gen uint64) tea.Cmd {
-	return func() tea.Msg {
-		tracks, err := resolve.Remote([]string{query})
-		return netSearchResultsMsg{tracks: tracks, err: err, query: query, gen: gen}
 	}
 }
 

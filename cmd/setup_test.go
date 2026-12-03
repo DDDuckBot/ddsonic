@@ -536,42 +536,6 @@ func TestNetEasePickerSelectionFiltersFields(t *testing.T) {
 	}
 }
 
-func TestYTMusicCustomModeIncludesOptionalCookies(t *testing.T) {
-	var spec providerSpec
-	for _, p := range providers() {
-		if p.section == "ytmusic" {
-			spec = p
-			break
-		}
-	}
-	if spec.section == "" {
-		t.Fatal("ytmusic spec missing")
-	}
-
-	values := map[string]string{
-		keyYTMusicMode:  "custom",
-		"client_id":     "client",
-		"client_secret": "secret",
-		"cookies_from":  "firefox",
-	}
-	visible := make(map[string]bool)
-	for _, field := range spec.fields {
-		if field.onlyIf == nil || field.onlyIf(values) {
-			visible[field.key] = true
-		}
-	}
-	for _, key := range []string{"client_id", "client_secret", "cookies_from"} {
-		if !visible[key] {
-			t.Fatalf("custom mode hides %q", key)
-		}
-	}
-
-	body := spec.body(values)
-	if !strings.Contains(body, `cookies_from  = "firefox"`) {
-		t.Fatalf("custom mode body omits cookies: %q", body)
-	}
-}
-
 // TestSaveSection covers the three write paths: new file, append, replace.
 func TestSaveSection(t *testing.T) {
 	dir := t.TempDir()
@@ -592,11 +556,11 @@ func TestSaveSection(t *testing.T) {
 	}
 
 	// 2. Append a new section.
-	if err := saveSection("ytmusic", "enabled = true"); err != nil {
+	if err := saveSection("spotify", "enabled = true"); err != nil {
 		t.Fatalf("append: %v", err)
 	}
 	got, _ = os.ReadFile(cfg)
-	if !strings.Contains(string(got), "[plex]") || !strings.Contains(string(got), "[ytmusic]") {
+	if !strings.Contains(string(got), "[plex]") || !strings.Contains(string(got), "[spotify]") {
 		t.Fatalf("append: missing one of the sections: %q", got)
 	}
 
@@ -612,8 +576,8 @@ func TestSaveSection(t *testing.T) {
 	if strings.Contains(s, "http://x") {
 		t.Fatalf("replace left old value: %q", s)
 	}
-	// Ytmusic must still be present.
-	if !strings.Contains(s, "[ytmusic]") {
-		t.Fatalf("replace clobbered ytmusic: %q", s)
+	// Spotify must still be present.
+	if !strings.Contains(s, "[spotify]") {
+		t.Fatalf("replace clobbered spotify: %q", s)
 	}
 }

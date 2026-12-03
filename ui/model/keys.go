@@ -15,6 +15,7 @@ import (
 	"github.com/bjarneo/cliamp/favorites"
 	"github.com/bjarneo/cliamp/history"
 	"github.com/bjarneo/cliamp/internal/fileutil"
+	"github.com/bjarneo/cliamp/internal/ytretired"
 	"github.com/bjarneo/cliamp/playlist"
 	"github.com/bjarneo/cliamp/provider"
 	"github.com/bjarneo/cliamp/tracksave"
@@ -356,10 +357,6 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 		return m.handleSearchKey(msg)
 	}
 
-	if m.netSearch.active {
-		return m.handleNetSearchKey(msg)
-	}
-
 	if m.provSearch.active {
 		return m.handleProvSearchKey(msg)
 	}
@@ -508,8 +505,6 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 			return m.switchToProvider("spotify")
 		case "P":
 			return m.switchToProvider("plex")
-		case "Y":
-			return m.switchToProvider("yt")
 		case "C":
 			return m.switchToProvider("soundcloud")
 		case "X":
@@ -944,8 +939,6 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 		return m.switchToProvider("podcast")
 	case "P":
 		return m.switchToProvider("plex")
-	case "Y":
-		return m.switchToProvider("yt")
 	case "C":
 		return m.switchToProvider("soundcloud")
 	case "X":
@@ -1105,6 +1098,12 @@ func (m *Model) saveTrack() tea.Cmd {
 		return nil
 	}
 
+	// ddsonic: YouTube's Save was retired with it; nothing is downloaded.
+	if ytretired.Is(track.Path) {
+		m.status.Errorf(statusTTLShort, "Save failed: %s", ytretired.ErrRetired)
+		return nil
+	}
+
 	saveDir, err := tracksave.Directory(m.downloadsDirectory)
 	if err != nil {
 		m.status.Errorf(statusTTLShort, "Save failed: %s", err)
@@ -1116,8 +1115,8 @@ func (m *Model) saveTrack() tea.Cmd {
 		return nil
 	}
 
-	// YouTube/yt-dlp tracks: download asynchronously into the selected directory.
-	if playlist.IsYouTubeURL(track.Path) || playlist.IsYTDL(track.Path) {
+	// yt-dlp tracks: download asynchronously into the selected directory.
+	if playlist.IsYTDL(track.Path) {
 		m.status.Clear()
 		m.save.startDownload()
 		return saveYTDLCmd(track.Path, saveDir)
@@ -1164,14 +1163,15 @@ func (m *Model) openJumpMode() {
 }
 
 // openProviderSearch opens the active provider's native search overlay if it
-// implements provider.Searcher; otherwise it falls back to the YouTube net
-// search overlay.
+// implements provider.Searcher. ddsonic: the fallback, cliamp's YouTube
+// search, was retired with YouTube.
 func (m *Model) openProviderSearch() {
 	m.openProviderSearchWith(m.provider)
 }
 
 // openProviderSearchWith opens a search overlay against the given provider.
-// Falls back to YouTube net search when prov doesn't implement Searcher.
+// ddsonic: a provider that doesn't implement Searcher says so; the YouTube
+// net search it fell back to was retired.
 func (m *Model) openProviderSearchWith(prov playlist.Provider) {
 	if _, ok := prov.(provider.Searcher); ok {
 		m.cancelSpotRequest()
@@ -1185,13 +1185,7 @@ func (m *Model) openProviderSearchWith(prov playlist.Provider) {
 		}
 		return
 	}
-	nextRequest(&m.requests.netSearch)
-	m.netSearch = netSearchState{
-		active: true,
-		screen: netSearchInput,
-	}
-	m.prevFocus = m.focus
-	m.focus = focusNetSearch
+	m.status.Warningf(statusTTLDefault, "No search here")
 }
 
 func (m *Model) closeJumpMode() {
@@ -1500,13 +1494,6 @@ func (m *Model) handlePaste(content string) tea.Cmd {
 		return nil
 	}
 
-	if m.netSearch.active {
-		if m.netSearch.screen == netSearchInput {
-			m.insertText("net-search", &m.netSearch.query, content)
-		}
-		return nil
-	}
-
 	if m.provSearch.active {
 		m.insertText("provider-search", &m.provSearch.query, content)
 		if _, ok := m.provider.(provider.CatalogSearcher); !ok {
@@ -1619,127 +1606,6 @@ func (m *Model) handleSearchKey(msg tea.KeyPressMsg) tea.Cmd {
 		}
 	}
 
-	return nil
-}
-
-// handleNetSearchKey dispatches key presses to the active net search screen.
-func (m *Model) handleNetSearchKey(msg tea.KeyPressMsg) tea.Cmd {
-	if msg.String() == "ctrl+k" {
-		m.openKeymap()
-		return nil
-	}
-	switch m.netSearch.screen {
-	case netSearchInput:
-		return m.handleNetSearchInputKey(msg)
-	case netSearchResults:
-		return m.handleNetSearchResultsKey(msg)
-	}
-	return nil
-}
-
-// handleNetSearchInputKey handles text entry on the net search overlay.
-func (m *Model) handleNetSearchInputKey(msg tea.KeyPressMsg) tea.Cmd {
-	switch msg.Code {
-	case tea.KeyEscape:
-		m.closeNetSearch()
-
-	case tea.KeyEnter:
-		if strings.TrimSpace(m.netSearch.query) == "" {
-			m.netSearch.err = "Enter a search query."
-			return nil
-		}
-		if !m.netSearch.loading {
-			prefix := "ytsearch10:"
-			if m.netSearch.soundcloud {
-				prefix = "scsearch10:"
-			}
-			m.netSearch.loading = true
-			m.netSearch.err = ""
-			query := prefix + strings.TrimSpace(m.netSearch.query)
-			m.netSearch.request = query
-			return fetchNetSearchCmd(query, nextRequest(&m.requests.netSearch))
-		}
-
-	default:
-		if m.editText("net-search", &m.netSearch.query, msg) {
-			m.netSearch.err = ""
-		}
-	}
-	return nil
-}
-
-func (m *Model) netSearchResultsMaybeAdjustScroll(visible int) {
-	clampScroll(&m.netSearch.cursor, &m.netSearch.scroll, len(m.netSearch.results), visible)
-}
-
-// handleNetSearchResultsKey handles navigation through net search results.
-func (m *Model) handleNetSearchResultsKey(msg tea.KeyPressMsg) tea.Cmd {
-	count := len(m.netSearch.results)
-
-	switch msg.String() {
-	case "ctrl+x":
-		m.toggleExpandedView()
-		m.netSearchResultsMaybeAdjustScroll(m.netSearchResultsVisible())
-	case "up", "k", "ctrl+p":
-		if m.netSearch.cursor > 0 {
-			m.netSearch.cursor--
-		} else if count > 0 {
-			m.netSearch.cursor = count - 1
-		}
-		m.netSearchResultsMaybeAdjustScroll(m.netSearchResultsVisible())
-	case "down", "j", "ctrl+n":
-		if m.netSearch.cursor < count-1 {
-			m.netSearch.cursor++
-		} else if count > 0 {
-			m.netSearch.cursor = 0
-		}
-		m.netSearchResultsMaybeAdjustScroll(m.netSearchResultsVisible())
-	case "enter":
-		if count > 0 && !m.netSearch.loading {
-			track := m.netSearch.results[m.netSearch.cursor]
-			m.closeNetSearch()
-			return m.playTrackImmediate(track)
-		}
-	case "a":
-		if count > 0 && !m.netSearch.loading {
-			track := m.netSearch.results[m.netSearch.cursor]
-			m.closeNetSearch()
-			return m.appendTrack(track)
-		}
-	case "q":
-		if count > 0 && !m.netSearch.loading {
-			track := m.netSearch.results[m.netSearch.cursor]
-			m.closeNetSearch()
-			return m.queueTrackNext(track)
-		}
-	case "esc", "backspace":
-		m.netSearch.screen = netSearchInput
-		m.netSearch.results = nil
-		m.netSearch.cursor = 0
-		m.netSearch.scroll = 0
-		m.netSearch.err = ""
-	case "ctrl+u":
-		step := m.netSearchResultsVisible()
-		if step < 1 {
-			step = 1
-		}
-		if m.netSearch.cursor >= step {
-			m.netSearch.cursor -= step
-		} else {
-			m.netSearch.cursor = 0
-		}
-		m.netSearchResultsMaybeAdjustScroll(m.netSearchResultsVisible())
-	case "ctrl+d":
-		step := m.netSearchResultsVisible()
-		if step < 1 {
-			step = 1
-		}
-		m.netSearch.cursor += step
-		if m.netSearch.cursor >= count {
-			m.netSearch.cursor = max(0, count-1)
-		}
-		m.netSearchResultsMaybeAdjustScroll(m.netSearchResultsVisible())
-	}
 	return nil
 }
 
@@ -2232,7 +2098,6 @@ func (m *Model) handlePlMgrTracksKey(msg tea.KeyPressMsg) tea.Cmd {
 func (m *Model) plMgrLoadAndPlay(startIdx int) tea.Cmd {
 	m.player.Stop()
 	m.player.ClearPreload()
-	m.resetYTDLBatch()
 	m.retireTracksPaging()
 	m.replacePlaylist(m.plManager.tracks)
 	m.setHeaderStateFromTracks(m.plManager.tracks)

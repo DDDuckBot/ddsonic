@@ -30,7 +30,7 @@ A case's `lane` says where it executes.
 
 | Lane | What runs | What it can and cannot show |
 |---|---|---|
-| `binary` | A ddsonic executable in an isolated home, driven through a terminal (tmux) | The built program, end to end. YouTube Music is a fake `yt-dlp`, so not the real service |
+| `binary` | A ddsonic executable in an isolated home, driven through a terminal (tmux) | The built program, end to end, offline: no provider account |
 | `go` | Go tests in the checkout, in-process | Real sync, catalog and library code over a fake Spotify client that the test can change, fail and block. Not the release binary, and not Spotify's real client or session |
 | `manual` | A person following a runbook | Whatever needs judgement, ears or a real account |
 
@@ -57,12 +57,12 @@ Every scripted case is offline and fake-backed, and **runs only where the kernel
 - **It is verified, not assumed.** The process that runs the cases writes down the namespace it is in and the interfaces it can see before it does anything else, and the runner checks that record for every run: not the host's namespace, loopback only. Each binary case checks again from the inside (its namespace, its interfaces, and that reaching an outside address fails with "network is unreachable"), and once more that the running player's process is in that same namespace.
 - **Where it cannot be established, the cases are `blocked`.** No `unshare`, user namespaces switched off, another operating system: the scripted cases are not run, and are never reported passed or not applicable.
 - Proxy variables that point nowhere are also set, as a second line. They are not the isolation, and neither are DNS settings or environment variables.
-- **Live Spotify and YouTube Music cases run outside it,** on purpose: they need the real services.
+- **Live Spotify cases run outside it,** on purpose: they need the real service.
 - **macOS** has no equivalent here. Runs there are supplemental: they cannot claim isolation, their scripted cases are blocked, and they do not stand in for the Linux run.
 
 ### The fake `yt-dlp`
 
-`acceptance/fakeytdlp` is the only `yt-dlp` on the player's `PATH`. It **fails closed**:
+`acceptance/fakeytdlp` is the only `yt-dlp` on the player's `PATH` of a case that installs it. No case does since YouTube Music was retired ([youtube.md](youtube.md)), which took the cases it served; it stays for any case that needs a `yt-dlp`. It **fails closed**:
 
 - it answers only invocations whose arguments are, exactly and in order, ones the case scripted;
 - anything else exits with an error and is recorded as rejected;
@@ -73,7 +73,7 @@ Every scripted case is offline and fake-backed, and **runs only where the kernel
 - the log goes into the evidence;
 - it never runs the real `yt-dlp` and never uses the network.
 
-What it does not show: that the real `yt-dlp`, YouTube or a signed-in account behave as the fixtures say. [Live acceptance](acceptance/live.md) covers that.
+What it does not show: that the real `yt-dlp` or a service behind it behaves as the fixtures say.
 
 ## The case catalog
 
@@ -242,7 +242,7 @@ Areas with no case at all. Listed so that their absence is a decision and not an
 - Upgrade from 0.10: an existing config and catalog.
 - Degraded states beyond a failed sync: unwritable config, data or cache; a corrupt catalog.
 - Spotify playlists (order, repeats, a change that keeps the count), Liked Songs and Artists as scripted transitions. Only saved albums are scripted.
-- YouTube Music playlists and OAuth mode in the scripted lane. Only Liked Music in cookie mode is scripted.
+- In the binary lane, the cached library after a restart, a failed sync's recovery and a level's note wrapping. Their cases (SYNC-001, SYNC-002, UI-001) drove YouTube Music's fake and went with it. The go lane's Spotify cases still cover the sync semantics; `general/presentation` has no case.
 - Local Artists and Genres; only Albums is scripted.
 - Artwork, lyrics, the queue's own keys, the EQ.
 - Terminal sizes other than 150×30, 80×30 and 80×14.

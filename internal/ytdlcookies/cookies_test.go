@@ -27,17 +27,10 @@ func TestForURLSelectsCookiesByHost(t *testing.T) {
 
 func TestForURLMapsYTDLSearchPrefixes(t *testing.T) {
 	SetForHost("soundcloud.com", "firefox")
-	SetForHost("youtube.com", "chrome")
-	t.Cleanup(func() {
-		SetForHost("soundcloud.com", "")
-		SetForHost("youtube.com", "")
-	})
+	t.Cleanup(func() { SetForHost("soundcloud.com", "") })
 
 	if got := ForURL("scsearch10:ambient"); got != "firefox" {
 		t.Errorf("ForURL(scsearch) = %q, want firefox", got)
-	}
-	if got := ForURL("ytsearch10:ambient"); got != "chrome" {
-		t.Errorf("ForURL(ytsearch) = %q, want chrome", got)
 	}
 }
 

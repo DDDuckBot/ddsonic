@@ -28,11 +28,8 @@ import (
 // have no root entry until each gets its own release.
 func librarySources(providers []model.ProviderEntry, initialDir string, rt *catalogRuntime) library.Sources {
 	src := library.Sources{MusicDir: local.MusicDir(initialDir), Catalog: rt.catalog(), Sounds: true}
-	var youtube playlist.Provider
 	for _, p := range providers {
 		switch p.Key {
-		case "ytmusic":
-			youtube = p.Provider
 		case "spotify":
 			src.Spotify = p.Provider
 		case "local":
@@ -49,11 +46,6 @@ func librarySources(providers []model.ProviderEntry, initialDir string, rt *cata
 		src.Synced = append(src.Synced, library.SyncedSource{
 			Provider: catalog.Spotify, Title: "Spotify", Player: src.Spotify, Collections: cols})
 	}
-	if cols := rt.collections(catalog.YouTube); len(cols) > 0 && youtube != nil {
-		src.Synced = append(src.Synced, library.SyncedSource{
-			Provider: catalog.YouTube, Title: "YouTube Music", Player: youtube, Collections: cols,
-			LikedTitle: "Liked Music", ListsFromTracks: true})
-	}
 	return src
 }
 
@@ -61,8 +53,6 @@ func librarySources(providers []model.ProviderEntry, initialDir string, rt *cata
 // asks for it: with the lists read from the catalog, no list fails with
 // "sign-in required" for the library to answer, so a Spotify that was never
 // signed in, or whose sign-in was revoked, could not be signed in at all.
-// YouTube Music signs in outside ddsonic (ddsonic youtube signin, or the
-// browser's cookies) and is not offered here.
 //
 // It is the only provider registered, and only a registered provider is ever
 // signed in to from the library, with or without a catalog.

@@ -18,7 +18,7 @@ import (
 
 func TestProbeYTDLDurationLeavesNoCookieCopy(t *testing.T) {
 	fake := ytdlptest.InstallCopier(t, ytdlptest.Finish, "212.0\n")
-	if got := probeYTDLDuration(context.Background(), "https://www.youtube.com/watch?v=abc"); got != 212*time.Second {
+	if got := probeYTDLDuration(context.Background(), "https://soundcloud.com/user/abc"); got != 212*time.Second {
 		t.Errorf("probeYTDLDuration = %v, want 3m32s", got)
 	}
 	fake.RequireNoCopy(t)
@@ -36,7 +36,7 @@ func TestDecodeYTDLPipePlayedThroughLeavesNoCookieCopy(t *testing.T) {
 	fake := ytdlptest.InstallCopier(t, ytdlptest.Finish, strings.Repeat("\x00", 1024))
 	installPassThroughFFmpeg(t)
 
-	y, _, err := decodeYTDLPipe(context.Background(), "https://www.youtube.com/watch?v=abc", beep.SampleRate(44100), 16, 0)
+	y, _, err := decodeYTDLPipe(context.Background(), "https://soundcloud.com/user/abc", beep.SampleRate(44100), 16, 0)
 	if err != nil {
 		t.Fatalf("decodeYTDLPipe: %v", err)
 	}
@@ -59,7 +59,7 @@ func TestDecodeYTDLPipeStoppedEarlyLeavesNoCookieCopy(t *testing.T) {
 			fake := ytdlptest.InstallCopier(t, mode, "")
 			installPassThroughFFmpeg(t)
 
-			y, _, err := decodeYTDLPipe(context.Background(), "https://www.youtube.com/watch?v=abc", beep.SampleRate(44100), 16, 0)
+			y, _, err := decodeYTDLPipe(context.Background(), "https://soundcloud.com/user/abc", beep.SampleRate(44100), 16, 0)
 			if err != nil {
 				t.Fatalf("decodeYTDLPipe: %v", err)
 			}

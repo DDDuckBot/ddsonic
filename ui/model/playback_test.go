@@ -492,8 +492,8 @@ func TestTogglePlayPauseReconnectsLongPausedYTDLAtCurrentPosition(t *testing.T) 
 	}
 	p := playlist.New()
 	p.Replace([]playlist.Track{{
-		Title:        "YouTube Music",
-		Path:         "https://music.youtube.com/watch?v=dQw4w9WgXcQ",
+		Title:        "SoundCloud track",
+		Path:         "https://soundcloud.com/artist/dQw4w9WgXcQ",
 		Stream:       true,
 		DurationSecs: 180,
 	}})
@@ -688,7 +688,7 @@ func TestPreloadAfterProviderPlaylistLoadUsesFirstNewTrack(t *testing.T) {
 }
 
 func TestPreloadNextSkipsCurrentYTDLTrackInRepeatOne(t *testing.T) {
-	const path = "https://www.youtube.com/watch?v=current"
+	const path = "https://soundcloud.com/user/current"
 	player := &playbackFakeEngine{playing: true, duration: time.Minute, position: 50 * time.Second}
 	p := playlist.New()
 	p.Replace([]playlist.Track{{Title: "Current", Path: path, DurationSecs: 60}})
@@ -711,8 +711,8 @@ func TestPreloadNextKeepsDistinctYTDLTrack(t *testing.T) {
 	player := &playbackFakeEngine{playing: true, duration: time.Minute, position: 50 * time.Second}
 	p := playlist.New()
 	p.Replace([]playlist.Track{
-		{Title: "Current", Path: "https://www.youtube.com/watch?v=current", DurationSecs: 60},
-		{Title: "Next", Path: "https://www.youtube.com/watch?v=next", DurationSecs: 60},
+		{Title: "Current", Path: "https://soundcloud.com/user/current", DurationSecs: 60},
+		{Title: "Next", Path: "https://soundcloud.com/user/next", DurationSecs: 60},
 	})
 	p.SetIndex(0)
 
@@ -722,7 +722,7 @@ func TestPreloadNextKeepsDistinctYTDLTrack(t *testing.T) {
 		t.Fatal("preloadNext() = nil, want distinct yt-dlp preload command")
 	}
 	_ = cmd()
-	if len(player.preloadCalls) != 1 || player.preloadCalls[0] != "https://www.youtube.com/watch?v=next" {
+	if len(player.preloadCalls) != 1 || player.preloadCalls[0] != "https://soundcloud.com/user/next" {
 		t.Fatalf("preloadCalls = %v, want distinct next URL", player.preloadCalls)
 	}
 }
@@ -806,8 +806,8 @@ func TestDrainedLiveStreamReconnectsCurrentStation(t *testing.T) {
 func newYTDLLiveDrainModel(player *playbackFakeEngine) Model {
 	p := playlist.New()
 	p.Replace([]playlist.Track{
-		{Title: "Live", Path: "https://music.youtube.com/watch?v=live1", Stream: true, Realtime: true},
-		{Title: "Next", Path: "https://music.youtube.com/watch?v=next1", Stream: true, DurationSecs: 100},
+		{Title: "Live", Path: "https://soundcloud.com/artist/live1", Stream: true, Realtime: true},
+		{Title: "Next", Path: "https://soundcloud.com/artist/next1", Stream: true, DurationSecs: 100},
 	})
 	p.SetIndex(0)
 	m := Model{

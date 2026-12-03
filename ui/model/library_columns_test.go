@@ -47,7 +47,7 @@ func colsKinds() map[string][]library.Entry {
 	kinds["albums"] = append(kinds["albums"], fav)
 	for i, title := range titles {
 		section := []string{"Albums", "Artists", "Playlists"}[i%3]
-		kinds["search"] = append(kinds["search"], library.Entry{Title: title, Detail: []string{"Spotify", "Local · 3 albums", "YouTube · from tracks"}[i%3], Open: open, Section: section})
+		kinds["search"] = append(kinds["search"], library.Entry{Title: title, Detail: []string{"Spotify", "Local · 3 albums", "Beta · Liked Songs"}[i%3], Open: open, Section: section})
 	}
 	// Track rows: an album's (no label, numbers past 9, durations of
 	// every width and none) and search results' (each with its source).
@@ -58,7 +58,7 @@ func colsKinds() map[string][]library.Entry {
 	}
 	for i, title := range titles {
 		tr := playlist.Track{Path: fmt.Sprint("/s/", i), Title: title, DurationSecs: secs[i]}
-		kinds["search"] = append(kinds["search"], library.Entry{Title: title, Detail: []string{"Local", "YouTube · from tracks", "Spotify", "ヨアソビ"}[i%4], Track: &tr, Section: "Tracks"})
+		kinds["search"] = append(kinds["search"], library.Entry{Title: title, Detail: []string{"Local", "Beta · Liked Songs", "Spotify", "ヨアソビ"}[i%4], Track: &tr, Section: "Tracks"})
 	}
 	return kinds
 }

@@ -31,8 +31,8 @@ func SetForHost(host, browser string) {
 	byHost[host] = browser
 }
 
-// ForURL returns the browser cookie source associated with rawURL. yt-dlp
-// search prefixes are mapped to the service host they query.
+// ForURL returns the browser cookie source associated with rawURL. yt-dlp's
+// SoundCloud search prefix is mapped to the host it queries.
 func ForURL(rawURL string) string {
 	host := hostForURL(rawURL)
 	if host == "" {
@@ -50,8 +50,6 @@ func hostForURL(rawURL string) string {
 	switch {
 	case strings.HasPrefix(lower, "scsearch"):
 		return "soundcloud.com"
-	case strings.HasPrefix(lower, "ytsearch"):
-		return "youtube.com"
 	}
 
 	u, err := url.Parse(rawURL)

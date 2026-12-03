@@ -96,7 +96,7 @@ func (m *Model) libSigningInHere(f *libFrame) bool {
 // libFrameSignIn is the source that signs in for f's level: one whose
 // provider is registered to sign in from the library (SetLibrarySignIn). A
 // level of any other provider has none, whatever that provider can do by
-// itself: YouTube Music's own sign-in is never started from here.
+// itself.
 func (m *Model) libFrameSignIn(f *libFrame) (provider string, ok bool) {
 	al, isAuth := f.level.(library.AuthLevel)
 	if !isAuth || al.Authenticator() == nil {

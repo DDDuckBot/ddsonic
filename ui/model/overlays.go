@@ -293,14 +293,6 @@ func (m *Model) closeSearchLayout() {
 	m.adjustScroll()
 }
 
-func (m *Model) netSearchResultsHelpLine() string {
-	return m.commandHelp(commandModeNetSearch)
-}
-
-func (m *Model) netSearchResultsVisible() int {
-	return m.effectivePlaylistVisible()
-}
-
 func (m *Model) spotSearchResultsHelpLine() string {
 	return m.commandHelp(commandModeSpotSearch)
 }

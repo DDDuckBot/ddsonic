@@ -66,7 +66,7 @@ Pass when all four hold.
 *Case HUMAN-001. About ten minutes, in your real setup.*
 
 1. Start ddsonic from a cold start.
-2. Browse each source you have: Local, Spotify, YouTube Music, Radio.
+2. Browse each source you have: Local, Spotify, Radio.
 3. Search with `/` for something you know you have.
 4. Play one track from each source and **hear** it.
 5. Pause, resume, skip to the next track, go back.
@@ -75,17 +75,6 @@ Pass when all four hold.
 
 Pass when nothing in that list surprised you. Anything that did is a `fail` with a `detail`, even if you can see why it happened.
 
-## YouTube Music derived lists
-
-*Case HUMAN-002. In your real setup, signed in to YouTube Music.*
-
-1. Open **YouTube Music**. Without the docs: is it clear that **Albums from tracks** and **Artists from tracks** are not your saved albums and followed artists?
-2. Open each. Do the notes above the rows read well where they sit, at your usual terminal size?
-3. Find an album you have saved at music.youtube.com that none of your liked or playlist tracks belongs to. It is not in Albums from tracks. Is its absence explained by what the screen says, or would you have reported a bug?
-4. In **All Music** and in search, are these rows told apart from Spotify's and Local's albums?
-
-This case asks for your judgement. The scripted cases already check that the lists hold what they should; only you can say whether a person would understand them.
-
 ## Provider search
 
 *Case HUMAN-003. In your real setup, with a recording you have both locally and in Spotify.*
@@ -93,7 +82,6 @@ This case asks for your judgement. The scripted cases already check that the lis
 1. Press `/`, type its name, and choose **Search Spotify for …**.
 2. While it loads and when the results show: is it unmistakable that these are Spotify's results, for that query?
 3. Press `Esc` twice. Are you back in the library search with your query, its rows and your cursor as you left them?
-4. Repeat with **Search YouTube Music for …** if you are signed in.
 
 ## Exploratory questions
 

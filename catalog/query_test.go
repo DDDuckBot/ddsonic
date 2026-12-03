@@ -19,7 +19,6 @@ func TestParseQuery(t *testing.T) {
 		{`Album:"the planets"`, Query{Terms: []Term{{Field: FieldAlbum, Text: "the planets", Phrase: true}}}},
 		{"title:x genre:jazz", Query{Terms: []Term{{Field: FieldTitle, Text: "x"}, {Field: FieldGenre, Text: "jazz"}}}},
 		{"source:local provider:Spotify holst", Query{Terms: []Term{word("holst")}, Providers: []string{Local, Spotify}}},
-		{"source:youtube x", Query{Terms: []Term{word("x")}, Providers: []string{YouTube}}},
 		{"type:albums type:station x", Query{Terms: []Term{word("x")}, Kinds: []SearchKind{SearchAlbum, SearchStation}}},
 		// A pasted NUL or other control character separates words.
 		{"mah\x00ler\x1b", Query{Terms: []Term{word("mah"), word("ler")}}},
@@ -28,6 +27,7 @@ func TestParseQuery(t *testing.T) {
 		{"type: x", Query{Terms: []Term{word("x")}}},
 		{"type:foo", Query{Terms: []Term{word("type:foo")}}},
 		{"source:tidal", Query{Terms: []Term{word("source:tidal")}}},
+		{"source:youtube", Query{Terms: []Term{word("source:youtube")}}}, // retired
 		{"foo:bar", Query{Terms: []Term{word("foo:bar")}}},
 		{`foo:"a b"`, Query{Terms: []Term{{Text: "a b", Phrase: true}}}},
 		{"ac/dc 12:34", Query{Terms: []Term{word("ac/dc"), word("12:34")}}},
