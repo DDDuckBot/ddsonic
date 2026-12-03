@@ -47,6 +47,7 @@ type Player struct {
 	volMin          atomic.Uint64     // dB floor stored as Float64bits, range [-90, 0]
 	volume          atomic.Uint64     // dB stored as Float64bits, range [volMin, +6]
 	speed           atomic.Uint64     // playback speed ratio as Float64bits; 1.0 = normal
+	speeder         *speedStreamer    // ddsonic: the chain's speed stage, reset on a switch, seek or Stop (#214); nil until started
 	eqBands         [10]atomic.Uint64 // dB stored as math.Float64bits
 	tap             *tap
 	playing         atomic.Bool
@@ -337,6 +338,7 @@ func (p *Player) playPipelineForGeneration(tp *trackPipeline, generation uint64)
 		// on every Stream() call.
 		speaker.Lock()
 		p.gapless.Replace(tp.stream)
+		p.speeder.reset() // ddsonic (#214)
 		p.gaplessAdvance.Store(false)
 		p.ctrl.Paused = false
 		p.mu.Lock()
@@ -355,7 +357,8 @@ func (p *Player) playPipelineForGeneration(tp *trackPipeline, generation uint64)
 
 		// Build the long-lived pipeline once
 		var s beep.Streamer = p.gapless
-		s = newSpeedStreamer(s, &p.speed)
+		p.speeder = newSpeedStreamer(s, &p.speed)
+		s = p.speeder
 
 		for i := range 10 {
 			s = newBiquad(s, eqFreqs[i], 1.4, &p.eqBands[i], float64(p.sr))
@@ -517,6 +520,7 @@ func (p *Player) Stop() {
 	// only see silence from the gapless streamer (paused ctrl).
 	speaker.Lock()
 	p.gapless.Clear()
+	p.speeder.reset() // ddsonic (#214)
 	p.gaplessAdvance.Store(false)
 	if p.ctrl != nil {
 		p.ctrl.Paused = true
@@ -590,6 +594,7 @@ func (p *Player) Seek(d time.Duration) error {
 		p.lifecycleMu.Unlock()
 		return err
 	}
+	p.speeder.reset() // ddsonic (#214)
 	// Invalidate the preloaded next pipeline — the gapless transition point
 	// has moved and the old preload may be stale. The speaker lock is already
 	// held, so we can safely clear the gapless next stream.
@@ -655,6 +660,7 @@ func (p *Player) commitPreparedSeek(cur *trackPipeline, seeker preparedFFmpegSee
 	p.nextPipeline = nil
 	p.mu.Unlock()
 	p.gapless.Replace(cur.stream)
+	p.speeder.reset() // ddsonic (#214)
 	p.gaplessAdvance.Store(false)
 	speaker.Unlock()
 	p.markQueuedStale() // ddsonic: a seek while paused (#83)
@@ -714,6 +720,7 @@ func (p *Player) SeekYTDL(d time.Duration) error {
 	}
 	curPos := ytdlPlayedPosition(cur) // ddsonic: upstream 70e5f79e (ytdl_ddsonic.go)
 	p.gapless.Replace(nil)
+	p.speeder.reset() // ddsonic (#214)
 	p.gaplessAdvance.Store(false)
 	speaker.Unlock()
 	p.markQueuedStale() // ddsonic: a seek while paused (#83)
@@ -756,6 +763,7 @@ func (p *Player) commitYTDLSeek(cur, replacement *trackPipeline, gen int64) bool
 		return false
 	}
 	p.gapless.Replace(replacement.stream)
+	p.speeder.reset() // ddsonic (#214)
 	p.gapless.SetNext(nil)
 	p.gaplessAdvance.Store(false)
 	old := p.current
@@ -781,6 +789,7 @@ func (p *Player) restoreYTDLSeekSource(cur *trackPipeline, gen int64) {
 	stillCurrent := p.current == cur && p.seekGen.Load() == gen
 	if stillCurrent {
 		p.gapless.Replace(cur.stream)
+		p.speeder.reset() // ddsonic (#214)
 		p.gaplessAdvance.Store(false)
 	}
 	p.mu.Unlock()
