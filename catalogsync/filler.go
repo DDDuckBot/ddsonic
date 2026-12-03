@@ -58,6 +58,12 @@ type Filler struct {
 	src   AlbumSource
 	pace  Pacing
 	sleep func(ctx context.Context, d time.Duration) error // replaced in tests
+	// refused holds the albums the provider refused (403/404) to a
+	// background fetch. Runs skip them for the Filler's life (#178): one
+	// starts after every sync, and asking again each time only repeats the
+	// refusal. Opens (FetchAlbumTracks) still ask. Only Run's single
+	// running fill touches it.
+	refused map[catalog.Ref]bool
 	pauser
 }
 
@@ -76,7 +82,7 @@ var _ catalog.AlbumTrackFetcher = (*Filler)(nil)
 
 // NewFiller returns a Filler caching src's albums into store.
 func NewFiller(store AlbumStore, src AlbumSource, pace Pacing) *Filler {
-	return &Filler{store: store, src: src, pace: pace, sleep: sleepCtx}
+	return &Filler{store: store, src: src, pace: pace, sleep: sleepCtx, refused: map[catalog.Ref]bool{}}
 }
 
 // Hold pauses the worker's background run until release is called, for
@@ -135,8 +141,9 @@ func (f *Filler) FetchAlbumTracks(ctx context.Context, album catalog.Album) ([]c
 
 // Run caches every uncached library album, then lists again to pick up
 // albums saved meanwhile, until nothing new is left. An album the provider
-// refuses is skipped for this run. Run returns ErrRunning if a fill is
-// already running (that fill then goes again when it is done), ctx's error when cancelled, and an error after
+// refuses is skipped by this run and every later one of this Filler. Run
+// returns ErrRunning if a fill is already running (that fill then goes again
+// when it is done), ctx's error when cancelled, and an error after
 // MaxFailures consecutive failures other than rate limits.
 func (f *Filler) Run(ctx context.Context) error {
 	if !f.begin() {
@@ -155,7 +162,7 @@ func (f *Filler) fillAll(ctx context.Context) error {
 		if err != nil {
 			return fmt.Errorf("fill %s: %w", provider, err)
 		}
-		albums = slices.DeleteFunc(albums, func(a catalog.Album) bool { return tried[a.ID] })
+		albums = slices.DeleteFunc(albums, func(a catalog.Album) bool { return tried[a.ID] || f.refused[a.Ref] })
 		if len(albums) == 0 {
 			return nil
 		}
@@ -197,6 +204,7 @@ func (f *Filler) fill(ctx context.Context, a catalog.Album, st *fillState) error
 			return nil
 		}
 		recs, err := f.src.AlbumTracksOnce(ctx, a.Ref)
+		refused := errors.Is(err, catalog.ErrForbidden) || errors.Is(err, catalog.ErrNotFound)
 		if err == nil {
 			err = f.store.CacheAlbumTracks(ctx, a.Ref, recs)
 		}
@@ -217,6 +225,9 @@ func (f *Filler) fill(ctx context.Context, a catalog.Album, st *fillState) error
 				return err
 			}
 		case errors.Is(err, catalog.ErrForbidden), errors.Is(err, catalog.ErrNotFound):
+			if refused { // the provider's answer, not an album gone from the store
+				f.refused[a.Ref] = true
+			}
 			return f.sleep(ctx, f.pace.Delay)
 		default:
 			st.failures++
