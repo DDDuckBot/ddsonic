@@ -8,8 +8,8 @@ Music
 ├── All Music      Albums · Artists (every source together)
 ├── Spotify        Albums · Artists · Playlists · Liked Songs
 ├── Local          Albums · Artists · Genres · Folders · Playlists
-├── Radio          Favorites · Browse Stations (cliamp radio · Countries · Genres & Tags)
-├── Sounds         Generated Noise · Ambient Sounds
+├── Radio          Browse Stations (cliamp radio · Countries · Genres & Tags) · Favorites
+├── Sounds         Ambient Sounds · Generated Noise
 └── Search
 ```
 - **All Music:** Albums and Artists from Spotify and Local in one list each, every row labelled with its source. The same album or artist in both stays two rows, side by side. Opening a row goes to that source's own album or artist.
@@ -24,8 +24,8 @@ Music
   - **Folders** opens the file browser. It lists folders and the audio files ddsonic can play, and leaves out other files such as covers, logs and cue sheets; the header says how many it left out. `f` lists every file, and `f` again only audio, for the rest of the session. Files whose names start with a dot stay hidden either way.
   - **Playlists** are your saved local playlists.
 - **Radio:**
-  - **Favorites** are your starred stations and favorite cliamp radio channels, in one A–Z list; a channel is marked `cliamp radio`. Enter on a station plays it; Enter on a channel queues its songs, as in Browse Stations. A channel with no songs now shows an error rather than playing its live stream; one the channel list no longer has shows "channel no longer available", and one whose list cannot load shows the load error. A favorite is never removed for you: `f` removes it.
   - **Browse Stations** lists the cliamp radio channels and the station directory by country or tag.
+  - **Favorites** are your starred stations and favorite cliamp radio channels, in one A–Z list; a channel is marked `cliamp radio`. Enter on a station plays it; Enter on a channel queues its songs, as in Browse Stations. A channel with no songs now shows an error rather than playing its live stream; one the channel list no longer has shows "channel no longer available", and one whose list cannot load shows the load error. A favorite is never removed for you: `f` removes it.
 - **Search:** searches everything the catalog holds as you type; `/` opens it from anywhere. See [search.md](search.md). Without a catalog it is the provider's own search (Spotify if configured, else Local).
 
 Lists sort A–Z as names are written ("The Planets" under T), ignoring case, accents and leading punctuation. Albums sort by title; press `o` to sort by artist instead. Radio lists sort the same way by the name they show: Favorites, the cliamp radio channels, a country's or a tag's stations, and the results of "Search the radio directory". Names in other scripts sort by script (Latin, then Greek, Cyrillic, Arabic, CJK), with no language's own rules; names that differ only in case or accents come in a fixed order. A country's or a tag's stations and a directory search are the directory's 200 most-voted, listed A–Z; the list says so above its rows ("Top 200 by votes, listed A–Z."). Countries stay grouped by region, most stations first, and Genres & Tags lists the most-used tags first. Starting with the live channels queued (auto-play) keeps cliamp radio's own order.
@@ -131,4 +131,4 @@ The presets are `sleep_timer_presets_minutes` in the same section, an array of w
 
 ## Sounds
 
-**Sounds** holds **Generated Noise**, which plays white, pink, brown or gray noise until you stop it, and **Ambient Sounds**, which has no recordings yet. Noise plays like a track, with the same keys, volume, EQ and sleep timer; see [sounds.md](sounds.md).
+**Sounds** holds **Ambient Sounds**, recordings that loop until you stop them, which have no place to download from yet, and **Generated Noise**, which plays white, pink, brown or gray noise until you stop it. A sound plays like a track, with the same keys, volume, EQ and sleep timer, and search finds it in its own tab; see [sounds.md](sounds.md).

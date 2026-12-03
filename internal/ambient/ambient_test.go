@@ -249,10 +249,30 @@ func TestUnavailableWithoutEndpoint(t *testing.T) {
 }
 
 // The manifest pins each recording exactly, and its IDs and files are
-// distinct and safe as path parts.
+// distinct and safe as path parts. The twelve Blanket recordings are listed
+// A–Z, with Tim Verberne's two spaceship recordings between Rain and Storm.
 func TestManifest(t *testing.T) {
-	if len(ambient.Recordings) != 12 || ambient.Endpoint != "" {
-		t.Fatalf("%d recordings, endpoint %q; want the twelve, with no endpoint until hosting is approved", len(ambient.Recordings), ambient.Endpoint)
+	if len(ambient.Recordings) != 14 || ambient.Endpoint != "" {
+		t.Fatalf("%d recordings, endpoint %q; want the fourteen, with no endpoint until hosting is approved", len(ambient.Recordings), ambient.Endpoint)
+	}
+	var order []string
+	for _, r := range ambient.Recordings {
+		order = append(order, r.ID)
+	}
+	if want := []string{"birds", "boat", "city", "coffee-shop", "fireplace", "rain", "spaceship-1", "spaceship-2", "storm", "stream", "summer-night", "train", "waves", "wind"}; !slices.Equal(order, want) {
+		t.Errorf("recordings %v, want %v", order, want)
+	}
+	spaceships := []ambient.Recording{
+		{ID: "spaceship-1", Title: "Spaceship 1", File: "spaceship-1.ogg", Size: 1605104, SHA256: "955527bb15dde7c2d46bc81db24adbb99259d3dff0c807d63d78be5c013ba5a4", Credit: "Tim Verberne, CC0 1.0", Description: "Steady spacecraft cockpit hum"},
+		{ID: "spaceship-2", Title: "Spaceship 2", File: "spaceship-2.ogg", Size: 1496836, SHA256: "0339608ffebf549bae10454dbf7c83f540670d1a8b0f849f230b7b3fd2f332fb", Credit: "Tim Verberne, CC0 1.0", Description: "Low spacecraft cockpit machinery and air rumble"},
+	}
+	if got := ambient.Recordings[6:8]; !slices.Equal(got, spaceships) {
+		t.Errorf("spaceship recordings %+v, want %+v", got, spaceships)
+	}
+	for _, r := range ambient.Recordings {
+		if r.Description != "" && !strings.HasPrefix(r.ID, "spaceship-") {
+			t.Errorf("%s has a description, %q; only the spaceships have one", r.ID, r.Description)
+		}
 	}
 	ids, files := map[string]bool{}, map[string]bool{}
 	for _, r := range ambient.Recordings {

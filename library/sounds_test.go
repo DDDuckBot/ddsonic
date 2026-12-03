@@ -8,9 +8,9 @@ import (
 	"github.com/bjarneo/cliamp/internal/noise"
 )
 
-// Sounds sits beside the music sources, before Search, and holds Generated
-// Noise (the four colors, each a playable endless track) and Ambient
-// Sounds (empty for now, and saying so).
+// Sounds sits beside the music sources, before Search, and holds Ambient
+// Sounds (empty without recordings to offer, and saying so) and Generated
+// Noise (the four colors, each a playable endless track).
 func TestSoundsMenu(t *testing.T) {
 	root := Root(Sources{Local: &fakeProvider{name: "Local"}, Sounds: true})
 	entries := load(t, root)
@@ -21,7 +21,7 @@ func TestSoundsMenu(t *testing.T) {
 		t.Errorf("Sounds source %q is labelled %q", src, SourceLabel(src))
 	}
 	sounds := child(t, root, "Sounds")
-	if got := titles(load(t, sounds)); !slices.Equal(got, []string{"Generated Noise", "Ambient Sounds"}) {
+	if got := titles(load(t, sounds)); !slices.Equal(got, []string{"Ambient Sounds", "Generated Noise"}) {
 		t.Fatalf("Sounds = %v", got)
 	}
 
