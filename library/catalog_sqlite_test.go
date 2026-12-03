@@ -189,3 +189,49 @@ func TestRetainedSearchTrackSurvivesIDReuse(t *testing.T) {
 		t.Errorf("retained Song A plays %q from %d, %v; want only /m/A.flac", paths, at, err)
 	}
 }
+
+// Local Genres lists spellings that differ only in case or surrounding
+// whitespace as one genre, and opening it lists every album counted.
+func TestLocalGenresGroupSpellings(t *testing.T) {
+	ctx := context.Background()
+	store, err := sqlite.Open(ctx, filepath.Join(t.TempDir(), "library.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	snap := catalog.Snapshot{Provider: catalog.Local, Collection: "files"}
+	for _, album := range []struct {
+		title  string
+		genres []string
+	}{
+		{"Alpha", []string{"rock", "Rock "}}, // two spellings, one album
+		{"Beta", []string{"ROCK"}},
+		{"Gamma", []string{" Rock"}},
+		{"Delta", []string{"pop"}},
+	} {
+		al := catalog.AlbumRecord{Ref: catalog.Ref{Provider: catalog.Local, ProviderID: "/m/" + album.title}, Title: album.title}
+		snap.Albums = append(snap.Albums, al)
+		for i, g := range album.genres {
+			path := fmt.Sprintf("/m/%s/%d.flac", album.title, i)
+			snap.Tracks = append(snap.Tracks, catalog.TrackRecord{Ref: catalog.Ref{Provider: catalog.Local, ProviderID: path},
+				Title: path, Album: &al, PlayableURI: path, Genre: g})
+		}
+	}
+	if err := store.ApplySnapshot(ctx, snap); err != nil {
+		t.Fatal(err)
+	}
+	genres := load(t, child(t, LocalCatalog(store, nil, "/m"), "Genres"))
+	var got []string
+	for _, g := range genres {
+		got = append(got, g.Title+" · "+g.Detail)
+	}
+	if want := []string{"pop · 1 album", "Rock · 3 albums"}; !slices.Equal(got, want) {
+		t.Fatalf("genres = %q, want %q", got, want)
+	}
+	if got := titles(load(t, genres[1].Open)); !slices.Equal(got, []string{"Alpha", "Beta", "Gamma"}) {
+		t.Errorf("Rock albums = %q", got)
+	}
+	if got := titles(load(t, genres[0].Open)); !slices.Equal(got, []string{"Delta"}) {
+		t.Errorf("pop albums = %q", got)
+	}
+}

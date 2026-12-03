@@ -5,7 +5,11 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
+	"strings"
 	"time"
+	"unicode"
 
 	"github.com/bjarneo/cliamp/catalog"
 )
@@ -227,24 +231,113 @@ func playlistTracks(ctx context.Context, q querier, playlistID int64) ([]catalog
 		ORDER BY pt.position`, playlistID)
 }
 
-// Genres implements catalog.Catalog. SQLite's lower() folds ASCII only,
-// which covers genre tags in practice.
+// genreKey is the key genres group by: raw tags that differ only in case
+// or surrounding whitespace share it. A blank tag's key is empty.
+func genreKey(genre string) string { return strings.ToLower(strings.TrimSpace(genre)) }
+
+// Genres implements catalog.Catalog. Tags group by genreKey, in Go, since
+// SQLite's lower() folds ASCII only. A group is named by the trimmed
+// spelling the most of its albums use; on a tie, a mixed-case spelling,
+// then the byte-wise smallest, so rock, Rock and ROCK list as Rock.
 func (s *Store) Genres(ctx context.Context, provider string) ([]catalog.Genre, error) {
-	return queryAll(ctx, s.db, func(r *sql.Rows) (g catalog.Genre, err error) {
-		err = r.Scan(&g.Name, &g.AlbumCount)
-		return g, err
-	}, `SELECT min(t.genre), count(DISTINCT t.album_id) FROM tracks t
-		WHERE t.provider = ? AND t.genre <> '' AND t.album_id IN (`+memberIDs+`)
-		GROUP BY lower(t.genre)
-		ORDER BY lower(t.genre)`, provider, provider, catalog.KindAlbum)
+	type tagged struct {
+		genre   string
+		albumID int64
+	}
+	rows, err := queryAll(ctx, s.db, func(r *sql.Rows) (t tagged, err error) {
+		err = r.Scan(&t.genre, &t.albumID)
+		return t, err
+	}, `SELECT DISTINCT t.genre, t.album_id FROM tracks t
+		WHERE t.provider = ? AND t.genre <> '' AND t.album_id IN (`+memberIDs+`)`,
+		provider, provider, catalog.KindAlbum)
+	if err != nil {
+		return nil, err
+	}
+	type group struct {
+		albums    map[int64]bool
+		spellings map[string]map[int64]bool
+	}
+	groups := map[string]*group{}
+	for _, row := range rows {
+		key := genreKey(row.genre)
+		if key == "" {
+			continue
+		}
+		g := groups[key]
+		if g == nil {
+			g = &group{albums: map[int64]bool{}, spellings: map[string]map[int64]bool{}}
+			groups[key] = g
+		}
+		g.albums[row.albumID] = true
+		spelling := strings.TrimSpace(row.genre)
+		if g.spellings[spelling] == nil {
+			g.spellings[spelling] = map[int64]bool{}
+		}
+		g.spellings[spelling][row.albumID] = true
+	}
+	var genres []catalog.Genre
+	for _, key := range slices.Sorted(maps.Keys(groups)) {
+		g := groups[key]
+		var name string
+		for spelling, albums := range g.spellings {
+			if name == "" || betterGenreSpelling(spelling, len(albums), name, len(g.spellings[name])) {
+				name = spelling
+			}
+		}
+		genres = append(genres, catalog.Genre{Name: name, AlbumCount: len(g.albums)})
+	}
+	return genres, nil
 }
 
-// GenreAlbums implements catalog.Catalog.
-func (s *Store) GenreAlbums(ctx context.Context, provider, genre string) ([]catalog.Album, error) {
-	return queryAll(ctx, s.db, scanAlbum, `SELECT `+albumColumns+` FROM albums al
-		WHERE al.id IN (`+memberIDs+`)
-			AND al.id IN (SELECT album_id FROM tracks WHERE provider = ? AND lower(genre) = lower(?))
-		ORDER BY al.sort_title, al.sort_artist`, provider, catalog.KindAlbum, provider, genre)
+// betterGenreSpelling reports whether spelling a, used by na albums, names
+// a genre better than spelling b, used by nb.
+func betterGenreSpelling(a string, na int, b string, nb int) bool {
+	if na != nb {
+		return na > nb
+	}
+	if ma, mb := mixedCase(a), mixedCase(b); ma != mb {
+		return ma
+	}
+	return a < b
+}
+
+// mixedCase reports whether s has both upper- and lower-case letters.
+func mixedCase(s string) bool {
+	return strings.ContainsFunc(s, unicode.IsUpper) && strings.ContainsFunc(s, unicode.IsLower)
+}
+
+// GenreAlbums implements catalog.Catalog. genre matches every raw tag with
+// its genreKey, so a listed genre's name finds all of the albums counted
+// under it.
+func (s *Store) GenreAlbums(ctx context.Context, provider, genre string) (albums []catalog.Album, err error) {
+	key := genreKey(genre)
+	if key == "" {
+		return nil, nil
+	}
+	err = s.read(ctx, func(tx *sql.Tx) error {
+		tags, err := queryAll(ctx, tx, func(r *sql.Rows) (tag string, err error) {
+			err = r.Scan(&tag)
+			return tag, err
+		}, `SELECT DISTINCT genre FROM tracks WHERE provider = ? AND genre <> ''`, provider)
+		if err != nil {
+			return err
+		}
+		args := []any{provider, catalog.KindAlbum, provider}
+		for _, tag := range tags {
+			if genreKey(tag) == key {
+				args = append(args, tag)
+			}
+		}
+		if len(args) == 3 {
+			return nil
+		}
+		albums, err = queryAll(ctx, tx, scanAlbum, `SELECT `+albumColumns+` FROM albums al
+			WHERE al.id IN (`+memberIDs+`)
+				AND al.id IN (SELECT album_id FROM tracks WHERE provider = ? AND genre IN (?`+strings.Repeat(", ?", len(args)-4)+`))
+			ORDER BY al.sort_title, al.sort_artist`, args...)
+		return err
+	})
+	return albums, err
 }
 
 // IndexedFiles returns the local file index with each file's track, for
