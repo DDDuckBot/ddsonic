@@ -74,6 +74,7 @@ const (
 	VisMirror                     // Braille spectrum bars mirrored about a horizontal axis
 	VisOmarchy                    // dithered pixel field with the Omarchy mark (omarchy.org style)
 	VisRedSector                  // tumbling wireframe equalizer over a drifting starfield
+	VisDuckPond                   // ddsonic: a mallard on music-driven water (vis_duck_pond.go, #53)
 	VisNone                       // hidden — no visualizer
 	VisCount                      // sentinel for cycling
 )
@@ -493,6 +494,7 @@ var visModes = [VisCount]visEntry{
 	VisMirror:      {"Mirror", newFastRenderOnlyDriver(spectrumAnalysisSpec(DefaultSpectrumBands), TickAnim, (*Visualizer).renderMirror)},
 	VisOmarchy:     {"Omarchy", newFastRenderOnlyDriver(spectrumAnalysisSpec(DefaultSpectrumBands), TickAnim, (*Visualizer).renderOmarchy)},
 	VisRedSector:   {"RedSector", newRedSectorDriver},
+	VisDuckPond:    {"Duck Pond", newDuckPondDriver}, // ddsonic (#53)
 	VisNone:        {"None", newNoOpDriver},
 }
 
