@@ -1,27 +1,25 @@
 package player
 
 import (
-	"bytes"
-	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/gopxl/beep/v2"
 	"github.com/gopxl/beep/v2/wav"
-
-	"github.com/bjarneo/cliamp/internal/ytdlp/ytdlptest"
 )
 
 // #83 (S4): a seek while paused leaves frames from before the seek in the
-// suspended device, on each of the three seek paths: a native decoder seek,
-// an ffmpeg restart prepared outside the speaker lock, and a yt-dlp restart.
+// suspended device, on each seek path: a native decoder seek and an ffmpeg
+// restart prepared outside the speaker lock.
 // The resume drops them, with the chain out of the mixer; a seek while
 // playing and a plain pause and resume drop nothing.
+
+func newQuietPlayer() *Player {
+	return &Player{gapless: &gaplessStreamer{}, sr: beep.SampleRate(44100), bitDepth: 16, suspended: true}
+}
 
 // seekDevice records the output's device calls.
 type seekDevice struct {
@@ -76,19 +74,6 @@ func seekPathTrack(t *testing.T, kind string) *trackPipeline {
 		}
 		t.Cleanup(func() { _ = d.Close() })
 		return &trackPipeline{decoder: d, stream: d, format: format, seekable: true}
-	case "ytdl":
-		ytdlptest.InstallCopier(t, ytdlptest.Finish, strings.Repeat("\x00", 4096))
-		installPassThroughFFmpeg(t)
-		d := &ytdlPipeStreamer{
-			state:     newPipeStreamState(44100),
-			ytdlCmd:   exec.Command("true"),
-			ffmpegCmd: exec.Command("true"),
-			pipe:      io.NopCloser(bytes.NewReader(nil)),
-		}
-		return &trackPipeline{
-			decoder: d, stream: d, path: loadURL, ytdlSeek: true, knownDuration: time.Hour,
-			format: beep.Format{SampleRate: 44100, NumChannels: 2, Precision: 2},
-		}
 	}
 	t.Fatalf("unknown seek path %q", kind)
 	return nil
@@ -98,7 +83,7 @@ func TestR12SeekWhilePausedDropsOnResume(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("uses POSIX shell fixtures")
 	}
-	for _, kind := range []string{"native", "ffmpeg", "ytdl"} {
+	for _, kind := range []string{"native", "ffmpeg"} {
 		for _, tt := range []struct {
 			name      string
 			pause     bool // pause before the seek and resume after it
@@ -111,7 +96,7 @@ func TestR12SeekWhilePausedDropsOnResume(t *testing.T) {
 		} {
 			t.Run(kind+"/"+tt.name, func(t *testing.T) {
 				d := useSeekDevice(t)
-				p := newLoadPlayer()
+				p := newQuietPlayer()
 				p.suspended = true
 				tp := seekPathTrack(t, kind)
 				if err := p.playPipelineForGeneration(tp, 0); err != nil {
@@ -125,12 +110,6 @@ func TestR12SeekWhilePausedDropsOnResume(t *testing.T) {
 				if tt.seek {
 					if err := p.Seek(time.Second); err != nil {
 						t.Fatalf("Seek: %v", err)
-					}
-					p.mu.Lock()
-					replaced := p.current != tp
-					p.mu.Unlock()
-					if kind == "ytdl" && !replaced {
-						t.Fatal("the yt-dlp seek did not replace the track")
 					}
 				}
 				if tt.pause {

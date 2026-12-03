@@ -44,7 +44,7 @@ type provSearchState struct {
 	scroll  int
 }
 
-// seekState holds debounce state for yt-dlp seek-by-restart.
+// seekState holds debounce state for decoder-restarting seeks.
 type seekState struct {
 	active    bool          // true from first keypress until seek completes
 	inFlight  bool          // a decoder-restarting seek command is running
@@ -327,18 +327,9 @@ type catalogBatchState struct {
 }
 
 // reconnectState holds state for stream auto-reconnect with exponential backoff.
-// ytdlLiveDrainRestarts bounds the backed-off restarts (1s, 2s, 4s) of a
-// drained yt-dlp live stream before playback advances.
-const ytdlLiveDrainRestarts = 3
-
 type reconnectState struct {
 	attempts int
 	at       time.Time
-	// ytdlLiveDrain marks restarts scheduled because a yt-dlp live stream
-	// drained. Once ytdlLiveDrainRestarts of them have failed the stream is
-	// taken to be over or unreachable, and playback advances instead of
-	// stopping on it.
-	ytdlLiveDrain bool
 	// notice is the "reconnecting in" error shown while a restart waits.
 	notice error
 }
@@ -350,31 +341,6 @@ type devicePickerState struct {
 	cursor  int
 	scroll  int
 	loading bool
-}
-
-type saveState struct {
-	pendingDownloads int
-}
-
-func (s saveState) activityText() string {
-	switch s.pendingDownloads {
-	case 0:
-		return ""
-	case 1:
-		return "Downloading..."
-	default:
-		return fmt.Sprintf("Downloading... (%d)", s.pendingDownloads)
-	}
-}
-
-func (s *saveState) startDownload() {
-	s.pendingDownloads++
-}
-
-func (s *saveState) finishDownload() {
-	if s.pendingDownloads > 0 {
-		s.pendingDownloads--
-	}
 }
 
 // feedbackKind determines feedback styling and lifecycle.

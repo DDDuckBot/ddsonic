@@ -41,7 +41,7 @@ Each source has its own entry. All Music lists the albums and artists of Spotify
 | **Local files** | Albums, artists and genres from the tags in your music folder, a folder browser that lists playable audio files (`f` shows every file), and saved playlists | Nothing; [ffmpeg](https://ffmpeg.org/) for AAC, ALAC, Opus and WMA files |
 | **Internet radio** | Your favorite stations, the [Radio Browser](https://www.radio-browser.info/) directory by country or tag (its 200 most-voted stations), cliamp's radio channels, and stations you add yourself; Favorites, the channels and the directory's lists sort A–Z | Nothing |
 
-Local files and radio need no account at all. cliamp's other sources (Navidrome, Plex, Jellyfin, SoundCloud, podcasts and more) and its Lua plugins are not part of ddsonic 1.1. A web page address of a site [yt-dlp](https://github.com/yt-dlp/yt-dlp) can play, such as SoundCloud or Bandcamp, can still be given on the command line, with yt-dlp installed.
+Local files and radio need no account at all. cliamp's other sources (Navidrome, Plex, Jellyfin, SoundCloud, podcasts and more) and its Lua plugins are not part of ddsonic 1.1. ddsonic no longer uses yt-dlp: web page addresses such as SoundCloud or Bandcamp pages are refused, while direct audio and stream addresses still play ([why, and your files](docs/ddsonic/yt-dlp.md)).
 
 ## Requirements
 
@@ -49,7 +49,7 @@ Local files and radio need no account at all. cliamp's other sources (Navidrome,
 - **macOS** is provisional. The 1.1.0 release has a provisional build for Apple Silicon (macOS 13 or later), built by CI and qualified by hand on one Apple Silicon Mac (macOS 27) with a local file, a radio stream and a public YouTube URL; Spotify, YouTube Music and the other sources were not qualified on macOS. It is ad-hoc signed, not signed with an Apple Developer ID or notarized, and has no build attestation; its [release page](https://github.com/DaphnisDuck/ddsonic/releases/tag/v1.1.0) says how to install it and what was checked. Intel Macs are not supported and have no release build. An informational macOS CI job runs on GitHub-hosted Apple Silicon runners; it is not a required check, and some validation-tooling tests that need the Linux development shell are skipped there. This is not a statement of broad macOS support. A known macOS limitation: a track started, a stop then play, or a seek made while paused can begin with a moment of old audio ([docs/ddsonic/playback.md](docs/ddsonic/playback.md)).
 - **Windows** is not supported.
 - **Sound** through ALSA. On PipeWire or PulseAudio, install `pipewire-alsa` or `pulseaudio-alsa` (`libasound2-plugins` on Debian).
-- **Optional:** `ffmpeg`, as in the table above, and `yt-dlp` for the web page addresses above. ddsonic does not install either.
+- **Optional:** `ffmpeg`, as in the table above. ddsonic does not install it.
 - **Terminal:** any modern terminal. Artwork needs Kitty or Ghostty; everywhere else, and inside tmux, ddsonic works the same without it.
 
 ## Install

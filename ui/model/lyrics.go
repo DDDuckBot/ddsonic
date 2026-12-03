@@ -83,9 +83,8 @@ func (m *Model) retryLyrics() tea.Cmd {
 }
 
 // lyricsSyncable reports whether synced lyrics can track the current playback
-// position. This is true for local files, Navidrome streams (which have
-// accurate position tracking), and yt-dlp tracks (whose ytdlPipeStreamer
-// reports position from decoded PCM frames). It is false for live radio (ICY —
+// position. This is true for local files and Navidrome streams (which have
+// accurate position tracking). It is false for live radio (ICY —
 // position is from stream start, not song start) and for live streams with no
 // finite duration, where the position doesn't map to song time.
 func (m *Model) lyricsSyncable() bool {
@@ -96,12 +95,6 @@ func (m *Model) lyricsSyncable() bool {
 	// Live-stream position is not song-relative, regardless of provider metadata.
 	if m.currentPlaybackIsLive(track) {
 		return false
-	}
-	// yt-dlp pipe streams track position from decoded frames, so synced lyrics
-	// can follow them. Exclude streams without a known duration (e.g. YouTube
-	// Live), where the position is not relative to the song.
-	if playlist.IsYTDL(track.Path) {
-		return track.DurationSecs > 0
 	}
 	// For unclassified streams, retain the conservative fallback: bare HTTP
 	// streams may be radio, while on-demand providers supply track metadata.

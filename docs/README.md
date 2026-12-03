@@ -13,6 +13,7 @@ Every other page in this folder is **cliamp's documentation**, kept as it is ups
 | [ddsonic/search.md](ddsonic/search.md) | Search and its query language |
 | [ddsonic/catalog.md](ddsonic/catalog.md) | What the catalog stores, when it syncs, Spotify rate limits |
 | [ddsonic/youtube.md](ddsonic/youtube.md) | YouTube Music's retirement, and what it means for your files |
+| [ddsonic/yt-dlp.md](ddsonic/yt-dlp.md) | yt-dlp's retirement: web page addresses and `search-sc` |
 | [ddsonic/artwork.md](ddsonic/artwork.md) | Album artwork and terminals |
 | [ddsonic/layout.md](ddsonic/layout.md) | How ddsonic uses the window |
 | [ddsonic/files.md](ddsonic/files.md) | Files and folders, running beside cliamp |
@@ -37,7 +38,7 @@ Each describes a part ddsonic shares with cliamp. The key presses they mention a
 | [remote-control.md](remote-control.md), [upgrading-ipc-v2.md](upgrading-ipc-v2.md) | The socket API applies, except the `mono` operation and the plugin operations, which ddsonic does not have |
 | [cli.md](cli.md) | Many commands are the same, but `--daemon`, `--mono`, `upgrade`, `protocol`, `open` and `plugins` are not in ddsonic. `ddsonic --help` is the accurate list |
 | [radio.md](radio.md) | The station directory and the cliamp radio channels are under Radio → Browse Stations. The radio pane, its keys and its location feature are cliamp's |
-| [streaming.md](streaming.md), [yt-dlp.md](yt-dlp.md), [ssh-streaming.md](ssh-streaming.md) | Playing a URL given on the command line. ddsonic inherits this from cliamp and does not test it; podcast feeds are not part of ddsonic, and YouTube addresses and `ytsearch:` are refused ([ddsonic/youtube.md](ddsonic/youtube.md)) |
+| [streaming.md](streaming.md), [ssh-streaming.md](ssh-streaming.md) | Playing a URL given on the command line. ddsonic inherits this from cliamp and does not test it; podcast feeds are not part of ddsonic, YouTube addresses and `ytsearch:` are refused ([ddsonic/youtube.md](ddsonic/youtube.md)), and so are the web pages yt-dlp played and `scsearch:` ([ddsonic/yt-dlp.md](ddsonic/yt-dlp.md)) |
 
 ## cliamp's pages that do not apply to ddsonic
 
@@ -47,6 +48,7 @@ ddsonic 1.0 does not include what these describe. The code may still be in the t
 | --- | --- |
 | [audiobookshelf.md](audiobookshelf.md), [emby.md](emby.md), [jellyfin.md](jellyfin.md), [lyrion.md](lyrion.md), [mixcloud.md](mixcloud.md), [navidrome.md](navidrome.md), [netease.md](netease.md), [plex.md](plex.md), [podcasts.md](podcasts.md), [qobuz.md](qobuz.md), [soundcloud.md](soundcloud.md), [tidal.md](tidal.md), [yandex.md](yandex.md) | Sources ddsonic does not offer. Its sources are Spotify, local files and radio |
 | [youtube-music.md](youtube-music.md) | YouTube Music was retired from ddsonic, with its code ([ddsonic/youtube.md](ddsonic/youtube.md)) |
+| [yt-dlp.md](yt-dlp.md) | yt-dlp was retired from ddsonic, with the web page addresses and `search-sc` it served ([ddsonic/yt-dlp.md](ddsonic/yt-dlp.md)) |
 | [plugins.md](plugins.md), [community-plugins.md](community-plugins.md) | ddsonic loads no plugins |
 | [headless.md](headless.md) | ddsonic has no headless mode |
 | [url-scheme.md](url-scheme.md) | ddsonic neither registers nor handles `cliamp://` links |

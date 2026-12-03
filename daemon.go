@@ -112,7 +112,7 @@ func runDaemon(p *player.Player, pl *playlist.Playlist, localProv *local.Provide
 
 // daemon implements ipc.Dispatcher for headless mode. The mutex covers
 // playlist state and "what plays next" decisions; the player itself is
-// internally thread-safe so blocking I/O (Play, PlayYTDL) runs without it.
+// internally thread-safe so blocking I/O (Play) runs without it.
 type daemon struct {
 	mu              sync.Mutex
 	player          player.Engine
@@ -370,13 +370,7 @@ func (d *daemon) playCurrent() {
 // next/load request after that request has already updated the playlist.
 func (d *daemon) playTrack(track playlist.Track) {
 	dur := time.Duration(track.DurationSecs) * time.Second
-	var err error
-	if playlist.IsYTDL(track.Path) {
-		err = d.player.PlayYTDL(track.Path, dur)
-	} else {
-		err = d.player.Play(track.Path, dur)
-	}
-	if err != nil {
+	if err := d.player.Play(track.Path, dur); err != nil {
 		applog.Warn("daemon: play %q: %v", track.Path, err)
 		d.player.Stop()
 		d.clearPlaybackTrack()
@@ -399,9 +393,7 @@ func (d *daemon) playbackIsLive(track playlist.Track) bool {
 // no track boundary.
 func playsLive(track playlist.Track, player interface{ Duration() time.Duration }) bool {
 	if track.IsLive() {
-		// A yt-dlp live flag goes stale when the broadcast ends; the recording
-		// at the same URL plays with a known duration.
-		return !playlist.IsYTDL(track.Path) || player.Duration() <= 0
+		return true
 	}
 	reporter, ok := player.(interface{ IsLiveStream() bool })
 	return ok && reporter.IsLiveStream()

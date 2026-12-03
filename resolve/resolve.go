@@ -3,10 +3,8 @@
 package resolve
 
 import (
-	"bufio"
 	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
 	"io"
 	"io/fs"
@@ -14,7 +12,6 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -23,18 +20,11 @@ import (
 	"time"
 
 	"github.com/bjarneo/cliamp/internal/appmeta" // ddsonic
-	"github.com/bjarneo/cliamp/internal/ytdlcookies"
-	"github.com/bjarneo/cliamp/internal/ytdlp"
+	"github.com/bjarneo/cliamp/internal/pageretired"
 	"github.com/bjarneo/cliamp/internal/ytretired"
 	"github.com/bjarneo/cliamp/player"
 	"github.com/bjarneo/cliamp/playlist"
 )
-
-// SetYTDLCookiesForHost configures yt-dlp to use browser cookies when
-// resolving or playing URLs for host. Passing an empty browser disables it.
-func SetYTDLCookiesForHost(host, browser string) {
-	ytdlcookies.SetForHost(host, browser)
-}
 
 // httpClient is used for feed and M3U resolution. It has a generous but
 // finite timeout to prevent hanging on unresponsive servers.
@@ -71,9 +61,10 @@ type Result struct {
 // Args separates CLI arguments into immediately-resolved local tracks
 // and pending remote URLs (feeds, M3U) that require HTTP fetching.
 //
-// ddsonic: a YouTube address or search among args (internal/ytretired)
-// refuses the whole call, before anything is read or fetched: YouTube was
-// retired, and nothing is played in its place.
+// ddsonic: a YouTube address or search among args (internal/ytretired), or
+// another web page yt-dlp played (internal/pageretired), refuses the whole
+// call, before anything is read or fetched: both were retired, and nothing
+// is played in their place.
 func Args(args []string) (Result, error) {
 	var r Result
 	var files []string
@@ -82,10 +73,13 @@ func Args(args []string) (Result, error) {
 		if ytretired.Is(arg) {
 			return Result{}, ytretired.Refuse(arg)
 		}
+		if pageretired.Is(arg) {
+			return Result{}, pageretired.Refuse(arg)
+		}
 	}
 	for _, arg := range args {
 		if playlist.IsURL(arg) {
-			if playlist.IsFeed(arg) || playlist.IsM3U(arg) || playlist.IsPLS(arg) || playlist.IsYTDL(arg) || playlist.IsXiaoyuzhouEpisode(arg) || sniffFeedURL(arg) {
+			if playlist.IsFeed(arg) || playlist.IsM3U(arg) || playlist.IsPLS(arg) || playlist.IsXiaoyuzhouEpisode(arg) || sniffFeedURL(arg) {
 				r.Pending = append(r.Pending, arg)
 			} else {
 				files = append(files, arg)
@@ -130,24 +124,20 @@ func Args(args []string) (Result, error) {
 // Callers must pass URLs that have already been classified as remote
 // playlists, as Args does: a URL matching none of the cases below falls
 // through to resolveFeed. Use URL for input that has not been classified yet,
-// such as an address typed interactively. A YouTube address (ddsonic) is
-// refused, whoever passed it.
+// such as an address typed interactively. A YouTube address or another
+// retired web page (ddsonic) is refused, whoever passed it.
 func Remote(urls []string) ([]playlist.Track, error) {
 	var tracks []playlist.Track
 	for _, u := range urls {
 		switch {
 		case ytretired.Is(u):
 			return nil, ytretired.Refuse(u)
+		case pageretired.Is(u):
+			return nil, pageretired.Refuse(u)
 		case playlist.IsXiaoyuzhouEpisode(u):
 			t, err := resolveXiaoyuzhouEpisode(u)
 			if err != nil {
 				return nil, fmt.Errorf("resolving xiaoyuzhou episode %s: %w", u, err)
-			}
-			tracks = append(tracks, t...)
-		case playlist.IsYTDL(u):
-			t, err := resolveYTDL(u)
-			if err != nil {
-				return nil, fmt.Errorf("resolving yt-dlp %s: %w", u, err)
 			}
 			tracks = append(tracks, t...)
 		case playlist.IsFeed(u):
@@ -181,7 +171,7 @@ func Remote(urls []string) ([]playlist.Track, error) {
 }
 
 // URL resolves one interactive URL using the same classification as command-line
-// arguments, including raw streams, feeds, remote playlists, and video pages.
+// arguments, including raw streams, feeds and remote playlists.
 func URL(rawURL string) ([]playlist.Track, error) {
 	result, err := Args([]string{rawURL})
 	if err != nil {
@@ -421,229 +411,6 @@ func isHLSPlaylist(body []byte) bool {
 	return bytes.Contains(body, []byte("#EXT-X-STREAM-INF")) || // master
 		bytes.Contains(body, []byte("#EXT-X-TARGETDURATION")) || // media
 		bytes.Contains(body, []byte("#EXT-X-MEDIA-SEQUENCE")) // media
-}
-
-// ytdlFlatEntry holds JSON fields from yt-dlp --flat-playlist output.
-type ytdlFlatEntry struct {
-	URL                string  `json:"url"`
-	WebpageURL         string  `json:"webpage_url"`
-	Title              string  `json:"title"`
-	Uploader           string  `json:"uploader"`
-	PlaylistUploader   string  `json:"playlist_uploader"`
-	WebpageURLBasename string  `json:"webpage_url_basename"`
-	Duration           float64 `json:"duration"`
-	LiveStatus         string  `json:"live_status"` // "is_live" for streams that are live now
-}
-
-// ytdlFullEntry holds JSON fields from yt-dlp --print-json output (download mode).
-type ytdlFullEntry struct {
-	Title    string `json:"title"`
-	Uploader string `json:"uploader"`
-	Filename string `json:"_filename"`
-}
-
-// ResolveYTDLBatch is like resolveYTDL but fetches a specific range
-// [start, start+count) from the playlist. Exported for UI incremental loading.
-// ResolveYTDLBatch fetches tracks starting at offset `start`.
-// If count > 0, fetches at most `count` items; if count == 0, fetches all remaining.
-// If an optional browser is provided, cookies from that browser are used;
-// otherwise, the cookie source configured for pageURL's host is used.
-func ResolveYTDLBatch(pageURL string, start, count int, browser ...string) ([]playlist.Track, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	return ResolveYTDLBatchContext(ctx, pageURL, start, count, browser...)
-}
-
-// ResolveYTDLBatchPage returns the valid tracks and number of source entries
-// emitted by yt-dlp for a playlist range.
-func ResolveYTDLBatchPage(pageURL string, start, count int, browser ...string) ([]playlist.Track, int, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	return ResolveYTDLBatchPageContext(ctx, pageURL, start, count, browser...)
-}
-
-// ResolveYTDLBatchPageContext is ResolveYTDLBatchPage with caller-controlled
-// cancellation and timeout.
-func ResolveYTDLBatchPageContext(ctx context.Context, pageURL string, start, count int, browser ...string) ([]playlist.Track, int, error) {
-	end := 0
-	if count > 0 {
-		end = start + count
-	}
-	return resolveYTDLRangePageContext(ctx, pageURL, start, end, browser...)
-}
-
-// ResolveYTDLBatchContext is ResolveYTDLBatch with caller-controlled
-// cancellation and timeout.
-func ResolveYTDLBatchContext(ctx context.Context, pageURL string, start, count int, browser ...string) ([]playlist.Track, error) {
-	end := 0
-	if count > 0 {
-		end = start + count
-	}
-	return resolveYTDLRangeContext(ctx, pageURL, start, end, browser...)
-}
-
-// resolveYTDL uses yt-dlp --flat-playlist to quickly enumerate tracks.
-// Tracks are returned with their page URLs as Path (not direct audio URLs).
-// If maxItems > 0, only the first maxItems tracks are fetched.
-func resolveYTDL(pageURL string, maxItems ...int) ([]playlist.Track, error) {
-	end := 0
-	if len(maxItems) > 0 {
-		end = maxItems[0]
-	}
-	return resolveYTDLRange(pageURL, 0, end)
-}
-
-func resolveYTDLRange(pageURL string, start, end int, browser ...string) ([]playlist.Track, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	return resolveYTDLRangeContext(ctx, pageURL, start, end, browser...)
-}
-
-func resolveYTDLRangeContext(ctx context.Context, pageURL string, start, end int, browser ...string) ([]playlist.Track, error) {
-	tracks, _, err := resolveYTDLRangePageContext(ctx, pageURL, start, end, browser...)
-	return tracks, err
-}
-
-func resolveYTDLRangePageContext(ctx context.Context, pageURL string, start, end int, browser ...string) (_ []playlist.Track, _ int, err error) {
-	if ytretired.Is(pageURL) { // ddsonic: before yt-dlp is looked for
-		return nil, 0, ytretired.Refuse(pageURL)
-	}
-	if _, err := exec.LookPath("yt-dlp"); err != nil {
-		return nil, 0, fmt.Errorf("yt-dlp not found in PATH — see https://github.com/yt-dlp/yt-dlp#installation")
-	}
-
-	args := []string{"--flat-playlist", "-j", "--socket-timeout", "15"}
-	b := ""
-	if len(browser) > 0 {
-		b = strings.TrimSpace(browser[0])
-	}
-	if b == "" {
-		b = ytdlcookies.ForURL(pageURL)
-	}
-	if b != "" {
-		args = append(args, "--cookies-from-browser", b)
-	}
-	if start > 0 {
-		args = append(args, "--playlist-start", strconv.Itoa(start+1)) // yt-dlp is 1-based
-	}
-	if end > 0 {
-		args = append(args, "--playlist-end", strconv.Itoa(end))
-	}
-	args = append(args, "--", pageURL)
-	cmd, release, err := ytdlp.Command(ctx, args...) // ddsonic: no ambient configuration, no cookie copy left behind
-	if err != nil {
-		return nil, 0, err
-	}
-	defer ytdlp.Finish(release, &err)
-	cmd.WaitDelay = 3 * time.Second
-	var stderr strings.Builder
-	cmd.Stderr = &stderr
-	stdout, err := cmd.Output()
-	if err != nil {
-		if ctxErr := ctx.Err(); ctxErr != nil {
-			return nil, 0, fmt.Errorf("yt-dlp: resolve %s: %w", pageURL, ctxErr)
-		}
-		msg := strings.TrimSpace(stderr.String())
-		if msg != "" {
-			return nil, 0, fmt.Errorf("yt-dlp: %s", msg)
-		}
-		return nil, 0, fmt.Errorf("yt-dlp: %w", err)
-	}
-	return parseYTDLTracks(bytes.NewReader(stdout))
-}
-
-func parseYTDLTracks(r io.Reader) ([]playlist.Track, int, error) {
-	var tracks []playlist.Track
-	entries := 0
-	scanner := bufio.NewScanner(r)
-	// yt-dlp JSON can exceed bufio.Scanner's default 64KB token limit
-	// (e.g. videos with very long descriptions).
-	scanner.Buffer(make([]byte, 0, scannerInitBufSize), scannerMaxLineSize)
-	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
-		if line == "" {
-			continue
-		}
-		entries++
-		var e ytdlFlatEntry
-		if err := json.Unmarshal([]byte(line), &e); err != nil {
-			continue
-		}
-		trackURL := e.WebpageURL
-		if trackURL == "" {
-			trackURL = e.URL
-		}
-		if trackURL == "" {
-			continue
-		}
-		title := e.Title
-		if title == "" {
-			title = humanizeBasename(e.WebpageURLBasename)
-		}
-		if title == "" {
-			title = trackURL
-		}
-		artist := e.Uploader
-		if artist == "" {
-			artist = e.PlaylistUploader
-		}
-		tracks = append(tracks, playlist.Track{
-			Path:         trackURL,
-			Title:        title,
-			Artist:       artist,
-			Stream:       true,
-			Realtime:     e.LiveStatus == "is_live",
-			DurationSecs: int(e.Duration),
-		})
-	}
-	return tracks, entries, scanner.Err()
-}
-
-// DownloadYTDL downloads a single track via yt-dlp to the given directory
-// and returns the output file path. Uses yt-dlp's default naming template.
-func DownloadYTDL(pageURL, saveDir string) (_ string, err error) {
-	if ytretired.Is(pageURL) { // ddsonic: YouTube's Save was retired with it
-		return "", ytretired.Refuse(pageURL)
-	}
-	if _, err := exec.LookPath("yt-dlp"); err != nil {
-		return "", fmt.Errorf("yt-dlp not found in PATH")
-	}
-
-	outTemplate := filepath.Join(saveDir, "%(artist,uploader)s - %(title)s.%(ext)s")
-	args := []string{
-		"-f", "bestaudio[protocol=https]/bestaudio[protocol=http]/bestaudio",
-		"--no-playlist",
-		"--print-json",
-		"-o", outTemplate,
-	}
-	if browser := ytdlcookies.ForURL(pageURL); browser != "" {
-		args = append(args, "--cookies-from-browser", browser)
-	}
-	args = append(args, "--", pageURL)
-	cmd, release, err := ytdlp.Command(context.Background(), args...) // ddsonic: no ambient configuration, no cookie copy left behind
-	if err != nil {
-		return "", err
-	}
-	defer ytdlp.Finish(release, &err)
-	var stderr strings.Builder
-	cmd.Stderr = &stderr
-	stdout, err := cmd.Output()
-	if err != nil {
-		msg := strings.TrimSpace(stderr.String())
-		if msg != "" {
-			return "", fmt.Errorf("yt-dlp: %s", msg)
-		}
-		return "", fmt.Errorf("yt-dlp: %w", err)
-	}
-
-	var e ytdlFullEntry
-	if err := json.Unmarshal(stdout, &e); err != nil {
-		return "", fmt.Errorf("parsing yt-dlp output: %w", err)
-	}
-	if e.Filename == "" {
-		return "", fmt.Errorf("yt-dlp: no file downloaded for %s", pageURL)
-	}
-	return e.Filename, nil
 }
 
 // parseItunesDuration parses an <itunes:duration> value into seconds.

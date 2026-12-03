@@ -17,37 +17,26 @@ type fakeEngine struct {
 
 func (f *fakeEngine) Play(string, time.Duration) error                  { return nil }
 func (f *fakeEngine) PlayAt(string, time.Duration, time.Duration) error { return nil }
-func (f *fakeEngine) PlayYTDL(string, time.Duration) error              { return nil }
 func (f *fakeEngine) SetPlaybackGeneration(uint64)                      {}
 func (f *fakeEngine) PlayAtForGeneration(path string, dur, offset time.Duration, _ uint64) error {
 	return f.PlayAt(path, dur, offset)
 }
-func (f *fakeEngine) PlayYTDLForGeneration(path string, dur time.Duration, _ uint64) error {
-	return f.PlayYTDL(path, dur)
-}
-func (f *fakeEngine) Preload(string, time.Duration) error     { return nil }
-func (f *fakeEngine) PreloadYTDL(string, time.Duration) error { return nil }
-func (f *fakeEngine) BeginPreload() uint64                    { return 0 }
+func (f *fakeEngine) Preload(string, time.Duration) error { return nil }
+func (f *fakeEngine) BeginPreload() uint64                { return 0 }
 func (f *fakeEngine) PreloadForGeneration(path string, dur time.Duration, _ uint64) error {
 	return f.Preload(path, dur)
-}
-func (f *fakeEngine) PreloadYTDLForGeneration(path string, dur time.Duration, _ uint64) error {
-	return f.PreloadYTDL(path, dur)
 }
 func (f *fakeEngine) ClearPreload()                                       {}
 func (f *fakeEngine) Stop()                                               {}
 func (f *fakeEngine) Close()                                              {}
 func (f *fakeEngine) TogglePause()                                        {}
 func (f *fakeEngine) Seek(d time.Duration) error                          { f.seekCalls = append(f.seekCalls, d); return nil }
-func (f *fakeEngine) SeekYTDL(time.Duration) error                        { return nil }
-func (f *fakeEngine) CancelSeekYTDL()                                     {}
 func (f *fakeEngine) IsPlaying() bool                                     { return true }
 func (f *fakeEngine) IsPaused() bool                                      { return false }
 func (f *fakeEngine) Drained() bool                                       { return false }
 func (f *fakeEngine) HasPreload() bool                                    { return false }
 func (f *fakeEngine) Seekable() bool                                      { return f.streamSeek }
 func (f *fakeEngine) IsStreamSeek() bool                                  { return f.streamSeek }
-func (f *fakeEngine) IsYTDLSeek() bool                                    { return false }
 func (f *fakeEngine) GaplessAdvanced() bool                               { return false }
 func (f *fakeEngine) LastPlayedDuration() time.Duration                   { return 0 }
 func (f *fakeEngine) Position() time.Duration                             { return f.position }

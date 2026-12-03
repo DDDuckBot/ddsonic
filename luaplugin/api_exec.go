@@ -15,8 +15,8 @@ import (
 )
 
 // Default binaries plugins may invoke via cliamp.exec.run(). Users can widen
-// this via [plugins] allowed_binaries = "yt-dlp,ffmpeg,ffprobe" in config.toml.
-var defaultAllowedBinaries = []string{"yt-dlp", "ffmpeg"}
+// this via [plugins] allowed_binaries = "ffprobe,curl" in config.toml.
+var defaultAllowedBinaries = []string{"ffmpeg"} // ddsonic: yt-dlp is retired (docs/ddsonic/yt-dlp.md)
 
 // Per-process output cap (stdout+stderr). Once exceeded, further output is
 // dropped and the process is still allowed to run to completion. Prevents a

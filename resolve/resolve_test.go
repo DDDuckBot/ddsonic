@@ -273,68 +273,6 @@ func TestAudioFilesSkipsUnreadableSubdir(t *testing.T) {
 	}
 }
 
-func TestResolveYTDLBatchCookieSelection(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("skipping Unix shell script test on Windows")
-	}
-	t.Cleanup(func() { SetYTDLCookiesForHost("example.com", "") })
-
-	tmpDir := t.TempDir()
-	logFile := filepath.Join(tmpDir, "ytdlp_args.log")
-	fakeYTDL := filepath.Join(tmpDir, "yt-dlp")
-
-	script := "#!/bin/sh\necho \"$@\" > \"" + logFile + "\"\n"
-	if err := os.WriteFile(fakeYTDL, []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-
-	t.Setenv("PATH", tmpDir+string(os.PathListSeparator)+os.Getenv("PATH"))
-
-	// 1. Fall back to cookies configured for the URL's host.
-	SetYTDLCookiesForHost("example.com", "firefox")
-	_, _ = ResolveYTDLBatch("https://example.com/playlist", 0, 0)
-
-	logged, err := os.ReadFile(logFile)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(logged), "--cookies-from-browser firefox") {
-		t.Errorf("expected host cookies 'firefox' in args, got: %s", string(logged))
-	}
-
-	// 2. An explicit browser overrides the host cookie source.
-	_, _ = ResolveYTDLBatch("https://example.com/playlist", 0, 0, "chrome")
-	logged, err = os.ReadFile(logFile)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(logged), "--cookies-from-browser chrome") {
-		t.Errorf("expected explicit browser 'chrome' in args, got: %s", string(logged))
-	}
-	if strings.Contains(string(logged), "--cookies-from-browser firefox") {
-		t.Errorf("did not expect host cookies 'firefox' in args, got: %s", string(logged))
-	}
-}
-
-func TestParseYTDLTracksCountsMalformedEntries(t *testing.T) {
-	input := strings.Join([]string{
-		`{"webpage_url":"https://example.com/one","title":"One"}`,
-		`{malformed}`,
-		`{"title":"Missing URL"}`,
-	}, "\n")
-
-	tracks, entries, err := parseYTDLTracks(strings.NewReader(input))
-	if err != nil {
-		t.Fatalf("parseYTDLTracks() error: %v", err)
-	}
-	if entries != 3 {
-		t.Fatalf("source entries = %d, want 3", entries)
-	}
-	if len(tracks) != 1 || tracks[0].Title != "One" {
-		t.Fatalf("tracks = %+v, want one valid track", tracks)
-	}
-}
-
 // TestResolvePLSCapsBody pins that an oversized remote PLS is rejected rather
 // than silently truncated. io.LimitReader alone cuts mid-line, and parsePLS
 // would turn the partial "FileN=https:/" into a track with a non-URL path,

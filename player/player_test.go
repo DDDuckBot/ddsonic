@@ -2,7 +2,6 @@ package player
 
 import (
 	"bufio"
-	"context"
 	"io"
 	"math"
 	"os"
@@ -45,50 +44,6 @@ func TestSetVolumeClamps(t *testing.T) {
 		if got := p.Volume(); got != tt.want {
 			t.Errorf("SetVolume(%v) → Volume() = %v, want %v", tt.in, got, tt.want)
 		}
-	}
-}
-
-func TestRestoreYTDLSeekSource(t *testing.T) {
-	original := newPlaybackTestDecoder()
-	replacement := newPlaybackTestDecoder()
-	cur := &trackPipeline{decoder: original, stream: original, ytdlSeek: true}
-	p := &Player{gapless: &gaplessStreamer{}, current: cur}
-	p.gapless.Replace(nil) // SeekYTDL mutes playback while rebuilding.
-	p.gaplessAdvance.Store(true)
-
-	p.restoreYTDLSeekSource(cur, 0)
-
-	p.gapless.mu.Lock()
-	got := p.gapless.current
-	p.gapless.mu.Unlock()
-	if got != original {
-		t.Fatal("failed seek did not restore the original stream")
-	}
-	if p.GaplessAdvanced() {
-		t.Fatal("failed seek retained a stale gapless-advance notification")
-	}
-
-	p.gapless.Replace(replacement)
-	p.seekGen.Add(1)
-	p.restoreYTDLSeekSource(cur, 0)
-	p.gapless.mu.Lock()
-	got = p.gapless.current
-	p.gapless.mu.Unlock()
-	if got != replacement {
-		t.Fatal("stale failed seek overwrote a newer stream")
-	}
-}
-
-func TestCommitYTDLSeekDoesNotReplaceNewTrack(t *testing.T) {
-	old := &trackPipeline{}
-	current := &trackPipeline{}
-	p := &Player{gapless: &gaplessStreamer{}, current: current}
-
-	if p.commitYTDLSeek(old, &trackPipeline{}, 0) {
-		t.Fatal("commitYTDLSeek() = true, want false for replaced track")
-	}
-	if p.current != current {
-		t.Fatal("stale seek replaced the current pipeline")
 	}
 }
 
@@ -403,7 +358,6 @@ func TestPlayerBlockedPipeStreamCanBeInterruptedBeforeSpeakerLock(t *testing.T) 
 		blocked func(*testing.T) (*trackPipeline, <-chan struct{}, <-chan struct{}, func())
 	}{
 		{name: "nav", blocked: blockedNavPlayback},
-		{name: "yt-dlp", blocked: blockedYTDLPlayback},
 	}
 	tests := []struct {
 		name string
@@ -487,40 +441,6 @@ func TestPlayerBlockedPipeStreamCanBeInterruptedBeforeSpeakerLock(t *testing.T) 
 			})
 		}
 	}
-}
-
-// blockedYTDLPlayback starts a yt-dlp | ffmpeg chain whose yt-dlp sends one
-// frame and then stalls, as on a network stall. The audio goroutine then
-// blocks in Stream while it holds the speaker lock.
-func blockedYTDLPlayback(t *testing.T) (*trackPipeline, <-chan struct{}, <-chan struct{}, func()) {
-	t.Helper()
-	if runtime.GOOS == "windows" {
-		t.Skip("uses POSIX process fixtures")
-	}
-	dir := t.TempDir()
-	writeExecutable(t, filepath.Join(dir, "yt-dlp"), "#!/bin/sh\nprintf '\\000\\100\\000\\300'\nexec sleep 30\n")
-	writeExecutable(t, filepath.Join(dir, "ffmpeg"), "#!/bin/sh\nexec cat\n")
-	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
-
-	decoder, format, err := decodeYTDLPipe(context.Background(), "https://soundcloud.com/user/stall", 100, 16, 0)
-	if err != nil {
-		t.Fatalf("decodeYTDLPipe() error = %v", err)
-	}
-	if err := prefillYTDLPipe(context.Background(), decoder); err != nil {
-		t.Fatalf("prefillYTDLPipe() error = %v", err)
-	}
-	tp := &trackPipeline{decoder: decoder, stream: decoder, format: format, ytdlSeek: true}
-	started := make(chan struct{})
-	done := make(chan struct{})
-	go func() {
-		speaker.Lock()
-		close(started)
-		// One frame is in the pipe. The read waits for the second one.
-		decoder.Stream(make([][2]float64, 2))
-		speaker.Unlock()
-		close(done)
-	}()
-	return tp, started, done, func() { _ = decoder.Close() }
 }
 
 func blockedNavPlayback(t *testing.T) (*trackPipeline, <-chan struct{}, <-chan struct{}, func()) {

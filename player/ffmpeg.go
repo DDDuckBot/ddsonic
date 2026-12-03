@@ -18,6 +18,9 @@ import (
 	"github.com/gopxl/beep/v2"
 )
 
+// pipeBufSize is the buffer size for FFmpeg's PCM pipe readers.
+const pipeBufSize = 64 * 1024
+
 // pcmFrameSize16 is the byte size of one stereo s16le sample frame (2 channels × 2 bytes).
 const pcmFrameSize16 = 4
 

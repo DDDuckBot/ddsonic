@@ -10,18 +10,15 @@ import (
 )
 
 // seekDebounceTicks is how many ticks to wait after the last seek keypress
-// before actually executing the yt-dlp seek (restart).
+// before actually executing a decoder-restarting seek.
 const seekDebounceTicks = 8 // ~800ms at 100ms tick interval
 
 // seekTickMsg fires when an async seek completes.
 type seekTickMsg struct {
 	err    error
-	resume bool
 	target time.Duration
 	gen    uint64
 }
-
-type ytdlUnpauseReconnectMsg struct{ err error }
 
 // doSeek handles a seek keypress. Seeks that restart a decoder accumulate into
 // one target and debounce; local files seek immediately.
@@ -68,9 +65,6 @@ func (m *Model) seekRelative(d time.Duration, debounceTicks int) tea.Cmd {
 // needsDebouncedSeek reports whether seeking restarts a decoder, making a burst
 // of keypresses worth summing into one.
 func (m *Model) needsDebouncedSeek() bool {
-	if m.player.IsYTDLSeek() {
-		return true
-	}
 	track, _ := m.currentPlaybackTrack()
 	return track.Stream && m.player.Seekable()
 }
@@ -91,10 +85,6 @@ func (m *Model) seekAbsolute(target time.Duration) tea.Cmd {
 func (m *Model) queueSeekTarget(target time.Duration, debounceTicks int) tea.Cmd {
 	m.seek.active = true
 	m.seek.targetPos = m.clampPosition(target)
-
-	if m.player.IsYTDLSeek() {
-		m.player.CancelSeekYTDL()
-	}
 
 	if debounceTicks > 0 {
 		m.seek.timer = debounceTicks
@@ -130,23 +120,18 @@ func (m *Model) commitPendingSeek() tea.Cmd {
 	}
 	m.seek.inFlight = true
 	m.seek.pending = false
-	return m.seekCmd(m.seek.targetPos, false)
+	return m.seekCmd(m.seek.targetPos)
 }
 
 // seekCmd performs the decoder-restarting seek to target asynchronously.
 // Position and pipeline kind are read inside the command so playback progress
 // and track changes between queueing and execution are respected.
-func (m *Model) seekCmd(target time.Duration, resume bool) tea.Cmd {
+func (m *Model) seekCmd(target time.Duration) tea.Cmd {
 	p := m.player
 	gen := m.seek.gen
 	return func() tea.Msg {
-		var err error
-		if p.IsYTDLSeek() {
-			err = p.SeekYTDL(target - p.Position())
-		} else {
-			err = p.Seek(target - p.Position())
-		}
-		return seekTickMsg{err: err, resume: resume, target: target, gen: gen}
+		err := p.Seek(target - p.Position())
+		return seekTickMsg{err: err, target: target, gen: gen}
 	}
 }
 
@@ -162,7 +147,7 @@ func (m *Model) clampPosition(pos time.Duration) time.Duration {
 }
 
 // tickSeek is called from the main tick loop. It advances the debounce timer with elapsed
-// time and runs the yt-dlp seek when the countdown reaches zero.
+// time and runs the pending seek when the countdown reaches zero.
 func (m *Model) tickSeek(dt time.Duration) tea.Cmd {
 	if !m.seek.active || m.seek.timer <= 0 {
 		m.seek.timerFor = 0

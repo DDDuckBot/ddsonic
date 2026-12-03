@@ -32,10 +32,6 @@ func (e *daemonV2Engine) Play(string, time.Duration) error {
 	return nil
 }
 
-func (e *daemonV2Engine) PlayYTDL(path string, duration time.Duration) error {
-	return e.Play(path, duration)
-}
-
 func (e *daemonV2Engine) Stop()                   { e.playing, e.paused = false, false }
 func (e *daemonV2Engine) TogglePause()            { e.paused = !e.paused }
 func (e *daemonV2Engine) IsPlaying() bool         { return e.playing }

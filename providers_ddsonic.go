@@ -13,6 +13,7 @@ import (
 
 	"github.com/bjarneo/cliamp/applog"
 	"github.com/bjarneo/cliamp/config"
+	"github.com/bjarneo/cliamp/internal/pageretired"
 	"github.com/bjarneo/cliamp/internal/ytretired"
 	"github.com/bjarneo/cliamp/ipc"
 	"github.com/bjarneo/cliamp/ui/model"
@@ -41,9 +42,6 @@ func hideProviders(cfg *config.Config) (retiredStart bool) {
 	cfg.Audiobookshelf = config.AudiobookshelfConfig{}
 	cfg.Qobuz = config.QobuzConfig{}
 	cfg.Tidal = config.TidalConfig{}
-	cfg.SoundCloud = config.SoundCloudConfig{}
-	cfg.Mixcloud = config.MixcloudConfig{}
-	cfg.NetEase = config.NetEaseConfig{}
 	cfg.Yandex = config.YandexConfig{}
 	if !slices.Contains(startProviders, cfg.Provider) {
 		retiredStart = retiredProvider(cfg.Provider)
@@ -99,4 +97,20 @@ func retiredYouTubeNotice(settings []string) {
 	msg := fmt.Sprintf("config.toml: %s ignored: %v", strings.Join(settings, ", "), ytretired.ErrRetired)
 	applog.Info("%s", msg)
 	applog.Status("%s", msg)
+}
+
+// retiredSearch refuses the retired search commands given as the first
+// positional argument: "search" searched YouTube, and "search-sc"
+// SoundCloud through yt-dlp. Nothing is searched or played in their place.
+func retiredSearch(positional []string) error {
+	if len(positional) == 0 {
+		return nil
+	}
+	switch positional[0] {
+	case "search":
+		return fmt.Errorf("search: %w", ytretired.ErrRetired)
+	case "search-sc":
+		return fmt.Errorf("search-sc: %w", pageretired.ErrRetired)
+	}
+	return nil
 }

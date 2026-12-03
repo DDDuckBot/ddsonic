@@ -298,7 +298,7 @@ func TestR12SwitchAfterPauseAndStopPlaysNoOldAudio(t *testing.T) {
 // TestR12SeekWhilePausedResumesAtTheNewPosition: a seek while paused, then
 // resume. Heard: silence, then the track from where the seek put it, never
 // the frames read ahead before the seek. (The local decoders seek natively;
-// ffmpeg and yt-dlp seeks are in TestR12SeekWhilePausedDropsOnResume.)
+// ffmpeg seeks are in TestR12SeekWhilePausedDropsOnResume.)
 func TestR12SeekWhilePausedResumesAtTheNewPosition(t *testing.T) {
 	for _, c := range r12Cases() {
 		t.Run(c.name, func(t *testing.T) {

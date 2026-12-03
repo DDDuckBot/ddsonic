@@ -281,7 +281,7 @@ func (m *Model) finishSleep() {
 	fading := m.sleep.fading
 	m.clearSleep()
 	if m.sleepPlaying() {
-		m.togglePlayerPause()
+		m.player.TogglePause()
 		m.notifyPlayback()
 		m.publishIPCRuntimeState() // Update published it before the pause
 		m.status.Showf(statusTTLDefault, "Sleep timer: paused")

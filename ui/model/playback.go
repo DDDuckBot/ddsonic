@@ -12,10 +12,7 @@ import (
 	"github.com/bjarneo/cliamp/provider"
 )
 
-const (
-	ytdlReconnectPauseThreshold = 45 * time.Second
-	resumeSaveInterval          = 2 * time.Second
-)
+const resumeSaveInterval = 2 * time.Second
 
 func (m *Model) replacePlaylist(tracks []playlist.Track) {
 	if m.resumeSaver != nil {
@@ -428,10 +425,8 @@ func (m *Model) undoPlaylistMutation() tea.Cmd {
 }
 
 // playTrack plays a track, using async HTTP for streams and sync I/O for local files.
-// yt-dlp URLs are streamed via a piped yt-dlp | ffmpeg chain for instant playback.
 func (m *Model) playTrack(track playlist.Track) tea.Cmd {
 	m.sleepUserPlayback() // ddsonic: a user's play is a sleep timer command (sleep_ddsonic.go)
-	m.pausedAt = time.Time{}
 	if track.Feed || playlist.IsFeed(track.Path) {
 		m.feedLoading = true
 		m.status.Activity("Loading feed...", statusTTLLong)
@@ -442,17 +437,6 @@ func (m *Model) playTrack(track playlist.Track) tea.Cmd {
 	}
 	track, fetchCmd := m.beginPlaybackTrack(track)
 
-	// Stream yt-dlp URLs (SoundCloud, Bandcamp, etc.) via pipe chain.
-	if playlist.IsYTDL(track.Path) {
-		m.buffering = true
-		m.bufferingAt = time.Now()
-		m.err = nil
-		dur := time.Duration(track.DurationSecs) * time.Second
-		if fetchCmd != nil {
-			return tea.Batch(playYTDLStreamCmd(m.player, track.Path, dur, m.requests.stream), fetchCmd)
-		}
-		return playYTDLStreamCmd(m.player, track.Path, dur, m.requests.stream)
-	}
 	dur := time.Duration(track.DurationSecs) * time.Second
 	// ddsonic: upstream 095a56ec (this part only). Custom URIs such as spotify:
 	// open over the network, which can take seconds. Start them off the
@@ -479,8 +463,8 @@ func (m *Model) playTrack(track playlist.Track) tea.Cmd {
 		}
 	} else {
 		m.err = nil
-		// yt-dlp streams resume after streamPlayedMsg; local playback reaches
-		// this branch, where applyResume performs the seek synchronously.
+		// Streams resume after streamPlayedMsg; local playback reaches this
+		// branch, where applyResume performs the seek synchronously.
 		m.applyResume()
 		m.nowPlaying(track)
 		m.backfillLoadedPlaylistDuration(track)
@@ -555,7 +539,6 @@ func (m *Model) beginPlaybackTrack(track playlist.Track) (playlist.Track, tea.Cm
 	m.resetTitleScroll()
 	nextRequest(&m.requests.stream)
 	if m.player != nil {
-		m.player.CancelSeekYTDL()
 		m.player.SetPlaybackGeneration(m.requests.stream)
 		m.player.ClearPreload()
 	}
@@ -582,7 +565,6 @@ func (m *Model) beginPlaybackTrack(track playlist.Track) (playlist.Track, tea.Cm
 	historyCmd := m.recordListenedTrack(track)
 	m.reconnect.attempts = 0
 	m.reconnect.at = time.Time{}
-	m.reconnect.ytdlLiveDrain = false
 	m.streamTitle = ""
 	m.lyrics.lines = nil
 	m.lyrics.err = nil
@@ -614,8 +596,8 @@ func (m *Model) fetchLyricsForTrack(track playlist.Track, artist, title string) 
 }
 
 // togglePlayPause starts playback if stopped, or toggles pause if playing.
-// For live streams and long-paused yt-dlp streams, unpausing reconnects instead
-// of playing stale data sitting in OS/decoder buffers from before the pause.
+// For live streams, unpausing reconnects instead of playing stale data sitting
+// in OS/decoder buffers from before the pause.
 func (m *Model) togglePlayPause() tea.Cmd {
 	m.sleepCommand() // ddsonic: a transport command (sleep_ddsonic.go)
 	if m.buffering {
@@ -628,65 +610,13 @@ func (m *Model) togglePlayPause() tea.Cmd {
 		return m.playCurrentTrack()
 	}
 	if m.player.IsPaused() {
-		track, idx := m.currentPlaybackTrack()
-		pausedFor := time.Duration(0)
-		if !m.pausedAt.IsZero() {
-			pausedFor = time.Since(m.pausedAt)
-		}
-		if m.currentPlaybackIsLive(track) || shouldReconnectOnUnpause(track, idx, pausedFor) {
-			if playlist.IsYTDL(track.Path) && m.player.IsYTDLSeek() {
-				return m.reconnectYTDLOnUnpause()
-			}
-			m.pausedAt = time.Time{}
+		if track, _ := m.currentPlaybackTrack(); m.currentPlaybackIsLive(track) {
 			m.player.Stop()
 			return m.playTrack(track)
 		}
 	}
-	m.togglePlayerPause()
-	return nil
-}
-
-func (m *Model) togglePlayerPause() {
 	m.player.TogglePause()
-	if m.player.IsPaused() {
-		m.pausedAt = time.Now()
-		return
-	}
-	m.pausedAt = time.Time{}
-}
-
-func (m *Model) reconnectYTDLOnUnpause() tea.Cmd {
-	m.seek.active = true
-	m.seek.targetPos = m.player.Position()
-	m.seek.timer = 0
-	m.seek.timerFor = 0
-	m.seek.grace = 0
-	m.seek.graceFor = 0
-	m.player.CancelSeekYTDL()
-	m.status.Activity("Reconnecting stream...", statusTTLMedium)
-
-	p := m.player
-	return func() tea.Msg {
-		err := p.SeekYTDL(0)
-		if err == nil {
-			p.TogglePause()
-		}
-		return ytdlUnpauseReconnectMsg{err: err}
-	}
-}
-
-// shouldReconnectOnUnpause reports whether unpausing should reconnect and
-// restart instead of resuming buffered audio.
-func shouldReconnectOnUnpause(track playlist.Track, idx int, pausedFor time.Duration) bool {
-	if idx < 0 {
-		return false
-	}
-	// Whether a flagged yt-dlp track is still live depends on the player, so
-	// the caller decides that through currentPlaybackIsLive.
-	if track.IsLive() && !playlist.IsYTDL(track.Path) {
-		return true
-	}
-	return pausedFor >= ytdlReconnectPauseThreshold && playlist.IsYTDL(track.Path)
+	return nil
 }
 
 // startPosition returns where track should begin. The returned func may make a
@@ -717,7 +647,6 @@ func (m *Model) clearResume(track playlist.Track) {
 }
 
 // applyResume seeks to the saved resume position if the current track matches.
-// yt-dlp resume is asynchronous because it rebuilds the playback pipeline.
 func (m *Model) applyResume() tea.Cmd {
 	// secs == 0 is indistinguishable from "never played"; skip resume.
 	if m.resume.path == "" || m.resume.secs <= 0 {
@@ -739,17 +668,6 @@ func (m *Model) applyResume() tea.Cmd {
 		return nil
 	}
 	target := m.clampPosition(time.Duration(m.resume.secs) * time.Second)
-	if playlist.IsMixcloudURL(track.Path) && m.player.IsYTDLSeek() {
-		m.seek.active = true
-		m.seek.inFlight = true
-		m.seek.pending = false
-		m.seek.targetPos = target
-		m.seek.timer = 0
-		m.seek.timerFor = 0
-		m.player.CancelSeekYTDL()
-		m.status.Activityf(statusTTLLong, "Resuming at %s…", formatJumpClock(target))
-		return m.seekCmd(target, true)
-	}
 	if err := m.player.Seek(target - m.player.Position()); err == nil {
 		m.resume.path = ""
 		m.resume.secs = 0

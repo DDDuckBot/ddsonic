@@ -27,6 +27,6 @@ ddsonic changes none of them:
 
 ## yt-dlp
 
-ddsonic still uses [yt-dlp](https://github.com/yt-dlp/yt-dlp), when you have installed it, for the web pages of other sites given to it directly (SoundCloud, Bandcamp, Bilibili, Mixcloud, NetEase Cloud Music), for `ddsonic search-sc`, and to save such a track. None of ddsonic's library sources needs it. Without it, those addresses fail and nothing else changes.
+ddsonic no longer uses yt-dlp at all: the other sites' web pages it played, `ddsonic search-sc` and their Save were retired after YouTube ([yt-dlp.md](yt-dlp.md)).
 
 The pages this replaces, which described YouTube Music's setup, sync and enrichment, are in the repository's history.

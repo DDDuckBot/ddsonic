@@ -337,7 +337,7 @@ func TestResolveAllowedBinaries(t *testing.T) {
 		{"no top-level", map[string]map[string]string{"x": {"k": "v"}}, defaultAllowedBinaries},
 		{"empty allowed_binaries", map[string]map[string]string{"": {"allowed_binaries": "  "}}, defaultAllowedBinaries},
 		{"extends default", map[string]map[string]string{"": {"allowed_binaries": "ffprobe, yt-dlp ,curl"}},
-			[]string{"yt-dlp", "ffmpeg", "ffprobe", "curl"}},
+			[]string{"ffmpeg", "ffprobe", "yt-dlp", "curl"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -47,7 +47,6 @@ func TestMainViewShrinksPlaylistForFooterMessages(t *testing.T) {
 		plVisible: 3,
 	}
 	m.vis.Mode = ui.VisNone
-	m.save.startDownload()
 	m.status.Show("Saved", statusTTLDefault)
 	m.height = m.mainFrameFixedLines(true) + 1
 	m.recomputeLayout()
@@ -126,7 +125,6 @@ func TestRenderPlaylistKeepsCursorVisibleWhenFooterShrinksBudget(t *testing.T) {
 		plCursor:  9,
 	}
 	m.vis.Mode = ui.VisNone
-	m.save.startDownload()
 	m.status.Show("Saved", statusTTLDefault)
 	m.height = m.mainFrameFixedLines(true) + 2
 	m.recomputeLayout()
@@ -189,7 +187,6 @@ func TestOverlayViewIncludesFooterMessages(t *testing.T) {
 	m.vis.Mode = ui.VisNone
 	m.refreshChrome()
 	m.applyHeightMode()
-	m.save.startDownload()
 
 	out := m.View().Content
 	if !strings.Contains(out, "Downloading...") {

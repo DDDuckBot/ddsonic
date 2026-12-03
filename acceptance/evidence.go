@@ -444,7 +444,7 @@ func (r *Redactor) redactValue(v any) any {
 			v[i] = r.redactValue(v[i])
 		}
 	case map[string]any:
-		// A cookie as browsers and yt-dlp list them: {"name": …, "value": …}.
+		// A cookie as browsers list them: {"name": …, "value": …}.
 		if name, ok := v["name"].(string); ok && cookieName.MatchString(name) {
 			if _, has := v["value"]; has {
 				v["value"] = "<redacted>"

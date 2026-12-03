@@ -85,15 +85,10 @@ func (p *nowPlayingEngine) PlayAtForGeneration(path string, duration, offset tim
 	return p.PlayAt(path, duration, offset)
 }
 
-func (p *nowPlayingEngine) PlayYTDLForGeneration(path string, duration time.Duration, gen uint64) error {
-	return p.PlayAtForGeneration(path, duration, 0, gen)
-}
-
 func TestPlayTrackEmitsPluginTrackChange(t *testing.T) {
 	for _, path := range []string{
 		"/music/local.flac",
 		"https://example.com/stream.mp3",
-		"https://soundcloud.com/artist/track",
 	} {
 		for _, outcome := range []string{"started", "failed", "buffering", "superseded"} {
 			if !playlist.IsURL(path) && (outcome == "buffering" || outcome == "superseded") {
@@ -173,7 +168,6 @@ func TestPlayTrackFiresNowPlayingForEverySource(t *testing.T) {
 	for _, path := range []string{
 		"/music/local.flac",
 		"https://example.com/stream.mp3",
-		"https://soundcloud.com/artist/track",
 	} {
 		t.Run(path, func(t *testing.T) {
 			prov := &nowPlayingProv{reports: make(chan playlist.Track, 1)}

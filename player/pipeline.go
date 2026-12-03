@@ -8,6 +8,7 @@ import (
 
 	"github.com/gopxl/beep/v2"
 
+	"github.com/bjarneo/cliamp/internal/pageretired"
 	"github.com/bjarneo/cliamp/internal/ytretired"
 )
 
@@ -20,16 +21,8 @@ type trackPipeline struct {
 	knownDuration   time.Duration // metadata duration hint (0 = unknown); used when decoder.Len()==0
 	decodedDuration time.Duration // decoder length captured before background prefetch starts
 
-	contentLength int64         // Content-Length from the initial HTTP response
-	path          string        // original local path or URL
-	streamOffset  time.Duration // playback origin for yt-dlp seek-by-restart
-
-	// yt-dlp seek-by-restart: when true, seeking restarts yt-dlp with --download-sections.
-	ytdlSeek bool
-
-	// ddsonic: the load a yt-dlp pipeline came from (ytdl_load_ddsonic.go);
-	// nil for every other source.
-	load *ytdlLoad
+	contentLength int64  // Content-Length from the initial HTTP response
+	path          string // original local path or URL
 
 	// Network byte counter — incremented by countingReader for HTTP streams.
 	// nil for local files.
@@ -73,9 +66,6 @@ func (tp *trackPipeline) close() {
 	}
 	if tp.livePrefetch != nil {
 		tp.livePrefetch.Wait()
-	}
-	if tp.load != nil {
-		tp.load.end() // ddsonic: ends the load's context, and its duration probe with it
 	}
 }
 
@@ -153,6 +143,9 @@ func (p *Player) buildPipeline(path string) (*trackPipeline, error) {
 	// opens it as a stream: it is a web page, not audio.
 	if ytretired.Is(path) {
 		return nil, ytretired.Refuse(path)
+	}
+	if pageretired.Is(path) { // and so were the other pages yt-dlp played
+		return nil, pageretired.Refuse(path)
 	}
 
 	// Custom URI schemes (e.g., spotify:track:xxx) are handled by a

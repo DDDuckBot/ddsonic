@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/bjarneo/cliamp/internal/ytdlp/ytdlptest"
+	"github.com/bjarneo/cliamp/internal/pageretired"
 	"github.com/bjarneo/cliamp/internal/ytretired"
 	"github.com/bjarneo/cliamp/playlist"
 )
@@ -46,18 +46,20 @@ func TestSaveRejectsUserLibraryFile(t *testing.T) {
 	}
 }
 
-// YouTube was retired: saving one of its tracks downloads nothing and
-// makes no folder.
-func TestSaveRefusesYouTube(t *testing.T) {
+// YouTube was retired, and with yt-dlp the Save of the other web pages it
+// played: saving one of their tracks downloads nothing and makes no folder.
+func TestSaveRefusesRetiredPages(t *testing.T) {
 	home := setTestHome(t)
-	fake := ytdlptest.Install(t, "")
-	for _, ref := range []string{"https://www.youtube.com/watch?v=x", "https://music.youtube.com/watch?v=x"} {
-		if _, err := Save(playlist.Track{Path: ref, Stream: true}); !errors.Is(err, ytretired.ErrRetired) {
-			t.Errorf("Save(%q) = %v, want the retirement", ref, err)
+	for ref, want := range map[string]error{
+		"https://www.youtube.com/watch?v=x":      ytretired.ErrRetired,
+		"https://music.youtube.com/watch?v=x":    ytretired.ErrRetired,
+		"https://soundcloud.com/artist/track":    pageretired.ErrRetired,
+		"https://artist.bandcamp.com/track/t":    pageretired.ErrRetired,
+		"https://www.mixcloud.com/creator/show/": pageretired.ErrRetired,
+	} {
+		if _, err := Save(playlist.Track{Path: ref, Stream: true}); !errors.Is(err, want) {
+			t.Errorf("Save(%q) = %v, want %v", ref, err, want)
 		}
-	}
-	if runs := fake.Runs(t); len(runs) != 0 {
-		t.Errorf("yt-dlp ran: %q", runs)
 	}
 	if _, err := os.Stat(filepath.Join(home, "Music")); !os.IsNotExist(err) {
 		t.Errorf("a refused Save made the downloads folder: %v", err)
