@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/bjarneo/cliamp/config"
+	lua "github.com/yuin/gopher-lua"
 )
 
 // TestAllowedBinariesFromConfigFile: the allowlist is exactly the defaults
@@ -35,6 +36,7 @@ func TestAllowedBinariesFromConfigFile(t *testing.T) {
 		{"a quoted plugin name with a dot", "[plugins.\"x.y\"]\nallowed_binaries = \"sh\"\n", defaults},
 		{"a quoted [plugins]", "[\"plugins\"]\nallowed_binaries = \"curl\"\n", with("curl")},
 		{"a default again", "[plugins]\nallowed_binaries = \"ffmpeg, ffmpeg\"\n", defaults},
+		{"yt-dlp named", "[plugins]\nallowed_binaries = \"yt-dlp\"\n", with("yt-dlp")},
 		{"empty", "[plugins]\nallowed_binaries = \"\"\n", defaults},
 		{"dotted key: the same table", "plugins.allowed_binaries = \"curl\"\n", with("curl")},
 		{"a string over several lines", "[plugins]\nallowed_binaries = \"\"\"ffprobe,\ncurl\"\"\"\n", with("ffprobe", "curl")},
@@ -60,5 +62,55 @@ func TestAllowedBinariesFromConfigFile(t *testing.T) {
 				t.Errorf("got %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+// TestYTDLPOnlyWhenNamed: yt-dlp is retired, so a plugin's exec of it is
+// refused unless the user names it in allowed_binaries; ffmpeg stays a
+// default either way.
+func TestYTDLPOnlyWhenNamed(t *testing.T) {
+	if want := []string{"ffmpeg"}; !slices.Equal(defaultAllowedBinaries, want) {
+		t.Fatalf("defaults = %q, want %q", defaultAllowedBinaries, want)
+	}
+	for _, tt := range []struct {
+		name      string
+		cfg       map[string]map[string]string
+		wantYTDLP bool
+	}{
+		{"no config", nil, false},
+		{"other names", map[string]map[string]string{"": {"allowed_binaries": "ffprobe, curl"}}, false},
+		{"yt-dlp named", map[string]map[string]string{"": {"allowed_binaries": "ffprobe, yt-dlp"}}, true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			em := newExecManager(resolveAllowedBinaries(tt.cfg))
+			if !em.isAllowed("ffmpeg") {
+				t.Error("ffmpeg not allowed")
+			}
+			if got := em.isAllowed("yt-dlp"); got != tt.wantYTDLP {
+				t.Errorf("yt-dlp allowed = %v, want %v", got, tt.wantYTDLP)
+			}
+		})
+	}
+
+	// Through the Lua API: refused before any lookup on PATH.
+	L := lua.NewState()
+	defer L.Close()
+	p := &Plugin{Name: "test", L: L, perms: map[string]bool{"exec": true}}
+	em := newExecManager(resolveAllowedBinaries(nil))
+	defer em.stopAll()
+	cliamp := L.NewTable()
+	registerExecAPI(L, cliamp, em, p, newPluginLogger(""))
+	L.SetGlobal("cliamp", cliamp)
+	p.mu.Lock()
+	err := L.DoString(`_G.handle, _G.err = cliamp.exec.run("yt-dlp", {"--version"})`)
+	p.mu.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if L.GetGlobal("handle") != lua.LNil {
+		t.Fatal("yt-dlp ran under the default allowlist")
+	}
+	if got, want := L.GetGlobal("err").String(), "binary not in allowlist: yt-dlp"; got != want {
+		t.Fatalf("err = %q, want %q", got, want)
 	}
 }
