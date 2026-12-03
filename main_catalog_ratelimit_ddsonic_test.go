@@ -474,12 +474,13 @@ func TestAQuotaSeenOutsideASyncHoldsTheRuntime(t *testing.T) {
 			}
 
 			// Every background entry is shut: a retry firing anyway, the
-			// worker started, a startup.
+			// worker started, a startup. Each adds to rt.wg before it
+			// returns, and retries are an hour away, so the wait is the
+			// checkpoint for anything they start.
 			syncs := src.count()
 			rt.sync(catalog.Spotify)
 			rt.runWorker(catalog.Spotify, w)
 			rt.startSyncs()
-			time.Sleep(20 * time.Millisecond)
 			rt.wg.Wait()
 			if src.count() != syncs || w.runs.Load() != runsBefore {
 				t.Errorf("held: syncs %d -> %d, worker runs %d -> %d; want none", syncs, src.count(), runsBefore, w.runs.Load())
