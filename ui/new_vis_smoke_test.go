@@ -18,6 +18,7 @@ func TestCharmVisualizersRender(t *testing.T) {
 		"ClassicLED",
 		"Omarchy",
 		"RedSector",
+		"Duck Pond",
 	}
 
 	signal := make([]float64, 2048)
