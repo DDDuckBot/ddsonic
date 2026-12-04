@@ -30,10 +30,6 @@ func TestStopRefusesPendingStreamStart(t *testing.T) {
 			m.removeSelectedFromPlaylist()
 			return m
 		}},
-		{name: "plugin removes the playing track", stop: func(m Model) Model {
-			m.removeIndex(0)
-			return m
-		}},
 		{name: "IPC queue.clear", stop: func(m Model) Model {
 			reply := make(chan ipc.Response, 1)
 			updated, _ := m.Update(ipc.QueueRequestMsg{Op: "queue.clear", Reply: reply})

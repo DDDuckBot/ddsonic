@@ -31,11 +31,9 @@ import (
 	"github.com/bjarneo/cliamp/internal/appdir"
 	"github.com/bjarneo/cliamp/internal/appmeta"
 	"github.com/bjarneo/cliamp/internal/noise"
-	"github.com/bjarneo/cliamp/internal/playback"
 	"github.com/bjarneo/cliamp/internal/resume"
 	"github.com/bjarneo/cliamp/ipc"
 	"github.com/bjarneo/cliamp/library"
-	"github.com/bjarneo/cliamp/luaplugin"
 	"github.com/bjarneo/cliamp/lyrics"
 	"github.com/bjarneo/cliamp/mediactl"
 	"github.com/bjarneo/cliamp/player"
@@ -383,20 +381,8 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 	pluginBroker := ipc.NewBroker()
 	defer pluginBroker.Close()
 
-	// ddsonic: plugins are not part of 1.0, so none load and every plugin hook
-	// below is skipped.
-	var luaMgr *luaplugin.Manager
-	var luaErr error
-	if luaErr != nil {
-		fmt.Fprintf(os.Stderr, "lua plugins: %v\n", luaErr)
-	}
-	if luaMgr != nil {
-		luaMgr.SetReservedKeys(model.ReservedKeys())
-		defer luaMgr.Close()
-	}
-
 	providers = supportedOnly(providers) // ddsonic: providers_ddsonic.go
-	m := model.New(p, pl, providers, defaultProvider, localProv, themes, luaMgr, config.SaveFunc{})
+	m := model.New(p, pl, providers, defaultProvider, localProv, themes, config.SaveFunc{})
 	m.SetRadioFavorites(radioFavorites)
 	if defaultProvider == "jellyfin" && jellyProv != nil {
 		m.SetResumeSaver(func(track playlist.Track, positionSec int, context []playlist.Track, contextIndex int) {
@@ -419,66 +405,6 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 	m.SetSleepPresets(cfg.Ddsonic.SleepPresets) // ddsonic: its presets (#204)
 	m.SetVisRows(cfg.VisRows)
 	m.SetVisualizer60FPS(visualizer60FPS)
-
-	if luaMgr != nil {
-		luaMgr.SetStateProvider(luaplugin.StateProvider{
-			PlayerState: func() string {
-				if !p.IsPlaying() {
-					return "stopped"
-				}
-				if p.IsPaused() {
-					return "paused"
-				}
-				return "playing"
-			},
-			Position:      func() float64 { return p.Position().Seconds() },
-			Duration:      func() float64 { return p.Duration().Seconds() },
-			Volume:        func() float64 { return p.Volume() },
-			Speed:         func() float64 { return p.Speed() },
-			Mono:          func() bool { return p.Mono() },
-			RepeatMode:    func() string { return pl.Repeat().String() },
-			Shuffle:       func() bool { return pl.Shuffled() },
-			EQBands:       func() [10]float64 { return p.EQBands() },
-			TrackTitle:    func() string { t, _ := pl.Current(); return t.Title },
-			TrackArtist:   func() string { t, _ := pl.Current(); return t.Artist },
-			TrackAlbum:    func() string { t, _ := pl.Current(); return t.Album },
-			TrackGenre:    func() string { t, _ := pl.Current(); return t.Genre },
-			TrackYear:     func() int { t, _ := pl.Current(); return t.Year },
-			TrackNumber:   func() int { t, _ := pl.Current(); return t.TrackNumber },
-			TrackPath:     func() string { t, _ := pl.Current(); return t.Path },
-			TrackIsStream: func() bool { t, _ := pl.Current(); return t.Stream },
-			TrackIsLive:   func() bool { t, _ := pl.Current(); return playsLive(t, p) },
-			TrackDuration: func() int { t, _ := pl.Current(); return t.DurationSecs },
-			PlaylistCount: func() int { return pl.Len() },
-			CurrentIndex:  func() int { return pl.Index() },
-			HasNext:       pl.HasNext,
-			QueueList: func() []luaplugin.QueueEntry {
-				tracks := pl.Tracks()
-				out := make([]luaplugin.QueueEntry, len(tracks))
-				for i, t := range tracks {
-					out[i] = luaplugin.QueueEntry{
-						Title:    t.Title,
-						Artist:   t.Artist,
-						Album:    t.Album,
-						Genre:    t.Genre,
-						Year:     t.Year,
-						Path:     t.Path,
-						Duration: t.DurationSecs,
-						Stream:   t.Stream,
-						Index:    i,
-						Queued:   pl.QueuePosition(i) > 0, // 1-based; 0 means not queued
-					}
-				}
-				return out
-			},
-		})
-	}
-
-	if luaMgr != nil {
-		if names := luaMgr.Visualizers(); len(names) > 0 {
-			m.RegisterLuaVisualizers(names, luaMgr.RenderVis)
-		}
-	}
 
 	m.SetSeekStepLarge(cfg.SeekStepLargeDuration())
 	m.SetLyricsOffset(cfg.LyricsOffsetMs)
@@ -578,60 +504,13 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 		defer svc.Close()
 	}
 
-	if luaMgr != nil {
-		luaMgr.SetControlProvider(luaplugin.ControlProvider{
-			SetVolume:   func(db float64) { p.SetVolume(db) },
-			SetSpeed:    func(ratio float64) { p.SetSpeed(ratio) },
-			SetEQBand:   func(band int, db float64) { prog.Send(model.SetEQBandMsg{Band: band, Gain: db}) },
-			ToggleMono:  func() { p.ToggleMono() },
-			TogglePause: func() { prog.Send(playback.PlayPauseMsg{}) },
-			Stop:        func() { prog.Send(playback.StopMsg{}) },
-			Seek: func(secs float64) {
-				prog.Send(playback.SeekMsg{Offset: time.Duration(secs * float64(time.Second))})
-			},
-			SetEQPreset: func(name string, bands *[10]float64) {
-				prog.Send(model.SetEQPresetMsg{Name: name, Bands: bands})
-			},
-			Next: func() { prog.Send(playback.NextMsg{}) },
-			Prev: func() { prog.Send(playback.PrevMsg{}) },
-			QueueAdd: func(path string) {
-				prog.Send(model.PluginQueueMsg{Op: "add", Path: path})
-			},
-			QueueAddTrack: func(t luaplugin.QueueTrack) {
-				prog.Send(model.PluginQueueMsg{Op: "add_track", Track: playlist.Track{
-					Path: t.Path, Title: t.Title, Artist: t.Artist, Album: t.Album,
-					Genre: t.Genre, Year: t.Year, DurationSecs: t.Duration, Stream: t.Stream,
-				}})
-			},
-			QueueJump: func(index int) {
-				prog.Send(model.PluginQueueMsg{Op: "jump", Index: index})
-			},
-			QueueRemove: func(index int) {
-				prog.Send(model.PluginQueueMsg{Op: "remove", Index: index})
-			},
-			QueueMove: func(from, to int) {
-				prog.Send(model.PluginQueueMsg{Op: "move", Index: from, To: to})
-			},
-		})
-		luaMgr.SetUIProvider(luaplugin.UIProvider{
-			ShowMessage: func(text string, duration time.Duration) {
-				prog.Send(model.ShowStatusMsg{Text: text, Duration: duration})
-			},
-		})
-	}
-
 	ipcSrv, ipcErr := ipc.NewServerWithBroker(ipc.DefaultSocketPath(), pluginBroker)
 	if ipcErr != nil {
 		fmt.Fprintf(os.Stderr, "ipc: %v\n", ipcErr)
 	} else {
 		defer ipcSrv.Close()
-		ipcSrv.SetV2Dispatcher(newTUIV2Dispatcher(prog, ipcSrv.JobStore(), luaMgr))
-		if luaMgr == nil {
-			operations := ipc.DefaultOperationRegistry()
-			operations.Unregister("plugin.call", "plugin.commands")
-			ipcSrv.SetOperationRegistry(operations)
-		}
-		ipcSrv.SetOperationRegistry(ddsonicOperations()) // ddsonic: no mono or plugin operations
+		ipcSrv.SetV2Dispatcher(newTUIV2Dispatcher(prog, ipcSrv.JobStore()))
+		ipcSrv.SetOperationRegistry(ddsonicOperations()) // ddsonic: no mono operation
 		go publishV2JobEvents(ipcSrv.Done(), ipcSrv.JobStore(), pluginBroker)
 	}
 
@@ -668,7 +547,7 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 	return nil
 }
 
-func newTUIV2Dispatcher(prog *tea.Program, jobs *ipc.JobStore, plugins *luaplugin.Manager) ipc.V2Dispatcher {
+func newTUIV2Dispatcher(prog *tea.Program, jobs *ipc.JobStore) ipc.V2Dispatcher {
 	return ipc.V2DispatcherFunc(func(ctx context.Context, request ipc.V2Request) (ipc.V2Result, *ipc.V2Error) {
 		if request.Operation == "runtime.snapshot" || request.Operation == "runtime.status" {
 			request.Method = "state.get"
@@ -692,52 +571,11 @@ func newTUIV2Dispatcher(prog *tea.Program, jobs *ipc.JobStore, plugins *luaplugi
 		if err != nil {
 			return ipc.V2Result{}, &ipc.V2Error{Code: ipc.V2ErrorCodeConflict, Message: ipc.V2MessageConflict}
 		}
-		if request.Operation == "plugin.call" || request.Operation == "plugin.commands" {
-			go runV2PluginJob(jobs, job.ID, request, plugins)
-			return ipc.V2Result{Job: &job}, nil
-		}
 		// Program.Send may wait for the TUI update loop. Job submission itself
 		// stays non-blocking so the IPC response can always acknowledge the job.
 		go prog.Send(model.V2RequestMsg{Request: request, Jobs: jobs, JobID: job.ID})
 		return ipc.V2Result{Job: &job}, nil
 	})
-}
-
-func runV2PluginJob(jobs *ipc.JobStore, jobID string, request ipc.V2Request, plugins *luaplugin.Manager) {
-	ctx, err := jobs.Start(jobID)
-	if err != nil || ctx.Err() != nil {
-		return
-	}
-	if plugins == nil {
-		_ = jobs.Fail(jobID, ipc.V2Error{Code: ipc.V2ErrorCodeUnavailable, Message: ipc.V2MessageUnavailable})
-		return
-	}
-	if request.Operation == "plugin.commands" {
-		data, err := json.Marshal(ipc.Response{OK: true, Items: plugins.CommandList()})
-		if err != nil {
-			_ = jobs.Fail(jobID, ipc.V2Error{Code: ipc.V2ErrorCodeInternal, Message: ipc.V2MessageInternal})
-			return
-		}
-		_ = jobs.Succeed(jobID, data)
-		return
-	}
-
-	var params ipc.Request
-	if err := json.Unmarshal(request.Params, &params); err != nil || params.Name == "" || params.Sub == "" {
-		_ = jobs.Fail(jobID, ipc.V2Error{Code: ipc.V2ErrorCodeInvalidParams, Message: ipc.V2MessageInvalidParams})
-		return
-	}
-	output, err := plugins.EmitCommand(params.Name, params.Sub, params.Args)
-	if err != nil {
-		_ = jobs.Fail(jobID, ipc.V2Error{Code: ipc.V2ErrorCodeInternal, Message: ipc.V2MessageInternal, Detail: err.Error()})
-		return
-	}
-	data, err := json.Marshal(ipc.Response{OK: true, Output: output})
-	if err != nil {
-		_ = jobs.Fail(jobID, ipc.V2Error{Code: ipc.V2ErrorCodeInternal, Message: ipc.V2MessageInternal})
-		return
-	}
-	_ = jobs.Succeed(jobID, data)
 }
 
 func publishV2JobEvents(done <-chan struct{}, jobs *ipc.JobStore, broker *ipc.Broker) {
@@ -797,8 +635,8 @@ func ipcSend(operation string, params ipc.Request) (ipc.Response, error) {
 	return ipcSendWithContext(context.Background(), operation, params)
 }
 
-// ipcSendLong waits for a V2 job under the supplied deadline. Plugin commands
-// can legitimately run for minutes (for example, downloads).
+// ipcSendLong waits for a V2 job under the supplied deadline, for operations
+// that can legitimately run for minutes.
 func ipcSendLong(operation string, params ipc.Request, deadline time.Duration) (ipc.Response, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), deadline)
 	defer cancel()

@@ -68,10 +68,6 @@ func TestLibraryPlayRetiredByNewerIntent(t *testing.T) {
 				Reply: make(chan ipc.Response, 1)})
 			return updated.(Model)
 		}, []string{"Q1", "Q2", "T"}},
-		{"a plugin's jump", func(t *testing.T, m Model) Model {
-			updated, _ := m.Update(PluginQueueMsg{Op: "jump", Index: 1})
-			return updated.(Model)
-		}, []string{"Q1", "Q2"}},
 		{"n (next) in the queue", func(t *testing.T, m Model) Model {
 			m = libPress(t, m, "tab")
 			return libPress(t, m, "n")

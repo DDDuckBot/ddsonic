@@ -261,44 +261,43 @@ type Config struct {
 	Repeat           string      // "off", "all", or "one"
 	Shuffle          bool
 	Mono             bool
-	Speed            float64                      // playback speed ratio: 0.25–2.0 (default 1.0)
-	AutoPlay         bool                         // start playback automatically on launch (radio streams, CLI tracks)
-	SeekStepLarge    int                          // seconds for Shift+Left/Right seek jumps
-	Provider         string                       // default provider: "cliamp", "radio", "podcast", "navidrome", "lyrion", "spotify", "qobuz", "tidal", "plex", "jellyfin", "emby", "audiobookshelf", "soundcloud", "mixcloud", "netease", "yandex" (default "cliamp")
-	Theme            string                       // theme name, or "" for ANSI default
-	Visualizer       string                       // visualizer mode name, or "" for default (Bars)
-	VisRows          int                          // visualizer height in rows at the full layout tier, or 0 for the built-in default
-	SampleRate       int                          // output sample rate: 22050, 44100, 48000, 96000, 192000
-	BufferMs         int                          // speaker buffer in milliseconds (50-5000)
-	ResampleQuality  int                          // beep resample quality factor (1–4)
-	BitDepth         int                          // PCM bit depth for FFmpeg output: 16 or 32
-	Simplified       bool                         // simplified playback view: track summary and time strip
-	HideHelpBar      bool                         // hide the key-binding hint bar above the status line
-	HideSettingsPane bool                         // close the settings pane beside the playlist
-	ShowMetadata     bool                         // expand highlighted-track metadata below settings (default false)
-	Expanded         bool                         // start with the playlist expanded (the Ctrl+X state)
-	PaddingH         int                          // horizontal padding for the UI frame (default 3)
-	PaddingV         int                          // vertical padding for the UI frame (default 1)
-	AudioDevice      string                       // preferred audio output device name (empty = system default)
-	Playlist         string                       // local TOML playlist name to load on startup
-	InitialDirectory string                       // initial directory for the file browser
-	LyricsOffsetMs   int                          // lyric timestamp adjustment in ms (-10000..10000), applied to all sources
-	Navidrome        NavidromeConfig              // optional Navidrome/Subsonic server credentials
-	Lyrion           LyrionConfig                 // optional Lyrion Music Server (LMS) instance
-	Spotify          SpotifyConfig                // optional Spotify provider (requires Premium)
-	Qobuz            QobuzConfig                  // optional Qobuz provider (requires subscription)
-	Tidal            TidalConfig                  // optional Tidal provider (requires subscription)
-	Plex             PlexConfig                   // optional Plex Media Server credentials
-	Jellyfin         JellyfinConfig               // optional Jellyfin server credentials
-	Emby             EmbyConfig                   // optional Emby server credentials
-	Audiobookshelf   AudiobookshelfConfig         // optional Audiobookshelf server credentials
-	Radio            RadioConfig                  // built-in Radio provider settings
-	Podcast          PodcastConfig                // built-in podcast directory settings
-	Yandex           YandexConfig                 // Yandex Music provider (opt-in via enabled = true)
-	Plugins          map[string]map[string]string // per-plugin config from [plugins.*] sections
-	LogLevel         string                       // log level: debug, info, warn, error (default "info")
-	LowPower         bool                         // reduce CPU by lowering UI cadence and disabling visualization
-	Ddsonic          DdsonicConfig                // ddsonic: the [ddsonic] section (config/ddsonic.go)
+	Speed            float64              // playback speed ratio: 0.25–2.0 (default 1.0)
+	AutoPlay         bool                 // start playback automatically on launch (radio streams, CLI tracks)
+	SeekStepLarge    int                  // seconds for Shift+Left/Right seek jumps
+	Provider         string               // default provider: "cliamp", "radio", "podcast", "navidrome", "lyrion", "spotify", "qobuz", "tidal", "plex", "jellyfin", "emby", "audiobookshelf", "soundcloud", "mixcloud", "netease", "yandex" (default "cliamp")
+	Theme            string               // theme name, or "" for ANSI default
+	Visualizer       string               // visualizer mode name, or "" for default (Bars)
+	VisRows          int                  // visualizer height in rows at the full layout tier, or 0 for the built-in default
+	SampleRate       int                  // output sample rate: 22050, 44100, 48000, 96000, 192000
+	BufferMs         int                  // speaker buffer in milliseconds (50-5000)
+	ResampleQuality  int                  // beep resample quality factor (1–4)
+	BitDepth         int                  // PCM bit depth for FFmpeg output: 16 or 32
+	Simplified       bool                 // simplified playback view: track summary and time strip
+	HideHelpBar      bool                 // hide the key-binding hint bar above the status line
+	HideSettingsPane bool                 // close the settings pane beside the playlist
+	ShowMetadata     bool                 // expand highlighted-track metadata below settings (default false)
+	Expanded         bool                 // start with the playlist expanded (the Ctrl+X state)
+	PaddingH         int                  // horizontal padding for the UI frame (default 3)
+	PaddingV         int                  // vertical padding for the UI frame (default 1)
+	AudioDevice      string               // preferred audio output device name (empty = system default)
+	Playlist         string               // local TOML playlist name to load on startup
+	InitialDirectory string               // initial directory for the file browser
+	LyricsOffsetMs   int                  // lyric timestamp adjustment in ms (-10000..10000), applied to all sources
+	Navidrome        NavidromeConfig      // optional Navidrome/Subsonic server credentials
+	Lyrion           LyrionConfig         // optional Lyrion Music Server (LMS) instance
+	Spotify          SpotifyConfig        // optional Spotify provider (requires Premium)
+	Qobuz            QobuzConfig          // optional Qobuz provider (requires subscription)
+	Tidal            TidalConfig          // optional Tidal provider (requires subscription)
+	Plex             PlexConfig           // optional Plex Media Server credentials
+	Jellyfin         JellyfinConfig       // optional Jellyfin server credentials
+	Emby             EmbyConfig           // optional Emby server credentials
+	Audiobookshelf   AudiobookshelfConfig // optional Audiobookshelf server credentials
+	Radio            RadioConfig          // built-in Radio provider settings
+	Podcast          PodcastConfig        // built-in podcast directory settings
+	Yandex           YandexConfig         // Yandex Music provider (opt-in via enabled = true)
+	LogLevel         string               // log level: debug, info, warn, error (default "info")
+	LowPower         bool                 // reduce CPU by lowering UI cadence and disabling visualization
+	Ddsonic          DdsonicConfig        // ddsonic: the [ddsonic] section (config/ddsonic.go)
 }
 
 // defaultConfig returns a Config with sensible defaults.
@@ -365,19 +364,6 @@ func Load() (Config, error) {
 				cfg.Qobuz.Enabled = true
 			case "tidal":
 				cfg.Tidal.Enabled = true
-			}
-			// Initialize plugin sub-maps for [plugins] and [plugins.*] sections.
-			if section == "plugins" || strings.HasPrefix(section, "plugins.") {
-				if cfg.Plugins == nil {
-					cfg.Plugins = make(map[string]map[string]string)
-				}
-				pluginName := strings.TrimPrefix(section, "plugins.")
-				if pluginName == "plugins" {
-					pluginName = "" // top-level [plugins] section
-				}
-				if _, ok := cfg.Plugins[pluginName]; !ok {
-					cfg.Plugins[pluginName] = make(map[string]string)
-				}
 			}
 			continue
 		}
@@ -510,17 +496,10 @@ func Load() (Config, error) {
 				cfg.Audiobookshelf.Libraries = e.stringSlice()
 			}
 		default:
-			// Handle [plugins] and [plugins.*] sections.
+			// ddsonic: Lua plugins were retired. Their [plugins] and
+			// [plugins.*] sections stay in the file and are read past, so
+			// none of their keys is taken for a top-level setting.
 			if section == "plugins" || strings.HasPrefix(section, "plugins.") {
-				pluginName := strings.TrimPrefix(section, "plugins.")
-				if pluginName == "plugins" {
-					pluginName = "" // top-level [plugins] section
-				}
-				if cfg.Plugins != nil {
-					if m, ok := cfg.Plugins[pluginName]; ok {
-						m[key] = parseString(val)
-					}
-				}
 				continue
 			}
 			switch key {

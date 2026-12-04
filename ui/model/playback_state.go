@@ -1,7 +1,6 @@
 package model
 
 import (
-	"github.com/bjarneo/cliamp/luaplugin"
 	"github.com/bjarneo/cliamp/playlist"
 )
 
@@ -72,12 +71,7 @@ func (m *Model) stopPlayback() (playlist.Track, bool) {
 	return finished, started
 }
 
-// endQueue stops playback because nothing follows the current track and tells
-// plugins which track finished, so they can tell the end of the queue apart
-// from a manual stop. Only a track the engine started is reported: a stream
-// still buffering, a failed start, or an empty player only stops.
+// endQueue stops playback because nothing follows the current track.
 func (m *Model) endQueue() {
-	if finished, started := m.stopPlayback(); started {
-		m.emitPlugin(luaplugin.EventQueueEnd, trackToMap(finished))
-	}
+	m.stopPlayback()
 }

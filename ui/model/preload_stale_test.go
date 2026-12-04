@@ -33,6 +33,10 @@ func armedModel() (Model, *playbackFakeEngine) {
 
 func reply() chan ipc.Response { return make(chan ipc.Response, 1) }
 
+// unhandledMsg is a message no handler acts on; Update still checks the
+// preload after it.
+type unhandledMsg struct{}
+
 // Every way of changing the next track drops the armed b.mp3, and the next
 // tick arms the new next track instead.
 func TestUpdateDropsStalePreload(t *testing.T) {
@@ -43,8 +47,6 @@ func TestUpdateDropsStalePreload(t *testing.T) {
 		wantNext string
 	}{
 		{name: "IPC repeat one", msg: ipc.RepeatMsg{Name: "one", Reply: reply()}, wantNext: "a.mp3"},
-		{name: "plugin swap next away", msg: PluginQueueMsg{Op: "move", Index: 1, To: 2}, wantNext: "c.mp3"},
-		{name: "plugin remove next", msg: PluginQueueMsg{Op: "remove", Index: 1}, wantNext: "c.mp3"},
 		{name: "TUI move next down", cursor: 1, msg: tea.KeyPressMsg{Code: tea.KeyDown, Mod: tea.ModShift}, wantNext: "c.mp3"},
 		{name: "TUI delete next", cursor: 1, msg: tea.KeyPressMsg{Text: "x", Code: 'x'}, wantNext: "c.mp3"},
 	} {
@@ -88,8 +90,6 @@ func TestUpdateKeepsValidPreload(t *testing.T) {
 		name string
 		msg  tea.Msg
 	}{
-		{name: "status", msg: ShowStatusMsg{}},
-		{name: "plugin remove below next", msg: PluginQueueMsg{Op: "remove", Index: 2}},
 		{name: "tick", msg: tickMsg(time.Now())},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -107,10 +107,11 @@ func TestUpdateKeepsValidPreload(t *testing.T) {
 func TestUpdateDropsPreloadWhenNothingPlaysNext(t *testing.T) {
 	m, player := armedModel()
 	for range 2 {
-		next, _ := m.Update(PluginQueueMsg{Op: "remove", Index: 1})
-		m = next.(Model)
+		m.playlist.Remove(1)
 	}
-	next, _ := m.Update(tickMsg(time.Now()))
+	next, _ := m.Update(unhandledMsg{})
+	m = next.(Model)
+	next, _ = m.Update(tickMsg(time.Now()))
 	m = next.(Model)
 	if player.clearPreloadCalls != 1 || player.hasPreload || m.preloading {
 		t.Fatalf("ClearPreload %d, armed %v, preloading %v; want b.mp3 dropped and nothing armed", player.clearPreloadCalls, player.hasPreload, m.preloading)
@@ -124,7 +125,8 @@ func TestUpdateDropsStaleInFlightPreload(t *testing.T) {
 	player.hasPreload, m.preloading = false, true
 	stale := m.requests.preload
 
-	next, _ := m.Update(PluginQueueMsg{Op: "remove", Index: 1})
+	m.playlist.Remove(1)
+	next, _ := m.Update(unhandledMsg{})
 	m = next.(Model)
 	if player.clearPreloadCalls != 1 || m.preloading {
 		t.Fatalf("in-flight b.mp3 kept (ClearPreload %d, preloading %v)", player.clearPreloadCalls, m.preloading)

@@ -8,15 +8,13 @@ import (
 )
 
 // keymapEntry is a row in the Ctrl+K overlay. Rows with `divider = true` are
-// unselectable section headers (e.g. "— plugins —").
+// unselectable section headers (e.g. "— player & library —").
 type keymapEntry struct {
 	key, action string
 	divider     bool
 }
 
 // ReservedKeys returns a fresh copy of every key described by commandRegistry.
-// It is handed to the Lua plugin manager at startup so plugins cannot shadow
-// a core action or an active text field.
 func ReservedKeys() map[string]bool {
 	out := make(map[string]bool)
 	for _, command := range commandRegistry {
@@ -60,21 +58,6 @@ func (m Model) buildKeymapEntries() []keymapEntry {
 		if command.Keymap && command.enabled(m) {
 			add(command)
 		}
-	}
-	if mode != commandModeMain || m.luaMgr == nil {
-		return out
-	}
-	binds := m.luaMgr.KeyBindings()
-	if len(binds) == 0 {
-		return out
-	}
-	out = append(out, keymapEntry{action: "— plugins —", divider: true})
-	for _, b := range binds {
-		label := b.Description
-		if b.Plugin != "" {
-			label += "  (" + b.Plugin + ")"
-		}
-		out = append(out, keymapEntry{key: b.Key, action: label})
 	}
 	return out
 }

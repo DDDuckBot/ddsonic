@@ -106,7 +106,7 @@ func startSignInHome(t *testing.T, dbPath string, account *spotifyAccount, spoti
 	h.rt = rt
 
 	providers := []model.ProviderEntry{{Key: "spotify", Name: "Spotify", Provider: spotify}}
-	h.m = model.New(idleEngine{}, playlist.New(), providers, "", nil, nil, nil, config.SaveFunc{})
+	h.m = model.New(idleEngine{}, playlist.New(), providers, "", nil, nil, config.SaveFunc{})
 	h.m.SetLibrary(library.Root(librarySources(providers, "", rt)))
 	rt.configure(&h.m)
 	librarySignIn(&h.m, spotify)

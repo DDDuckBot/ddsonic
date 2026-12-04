@@ -8,7 +8,6 @@ import (
 	"github.com/bjarneo/cliamp/external/radio"
 	"github.com/bjarneo/cliamp/history"
 	"github.com/bjarneo/cliamp/internal/playback"
-	"github.com/bjarneo/cliamp/luaplugin"
 	"github.com/bjarneo/cliamp/player"
 	"github.com/bjarneo/cliamp/playlist"
 	"github.com/bjarneo/cliamp/provider"
@@ -440,14 +439,6 @@ type Model struct {
 	playingProvider string
 
 	notifier playback.Notifier
-
-	// Lua plugin manager (nil if no plugins loaded)
-	luaMgr *luaplugin.Manager
-
-	// pluginEmit tracks last-emitted player/queue state so Update can fire
-	// delta events to plugins from one place. Held behind a pointer so the
-	// snapshot survives Update's value-receiver copy.
-	pluginEmit *pluginEmitState
 
 	// ipcRuntime publishes GUI-facing runtime snapshots from the Update owner.
 	// It is shared by value-receiver copies of Model.

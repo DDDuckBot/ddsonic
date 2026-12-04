@@ -51,7 +51,7 @@ func TestReservedKeysCoversHandleKey(t *testing.T) {
 	}
 
 	if len(missing) > 0 {
-		t.Fatalf("handleKey has case clauses not covered by coreReservedKeys: %v\nAdd these to keymap.go so plugin binds can't shadow them.", missing)
+		t.Fatalf("handleKey has case clauses not covered by coreReservedKeys: %v\nAdd these to the command registry.", missing)
 	}
 }
 

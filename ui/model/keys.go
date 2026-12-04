@@ -390,9 +390,7 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 		case "q", "ctrl+c":
 			return m.quit()
 		case "F":
-			if !m.openSubsOverlay() && m.luaMgr != nil {
-				m.luaMgr.EmitKey(msg.String())
-			}
+			m.openSubsOverlay()
 		case "l":
 			return m.loadLatestFromProviderList()
 		case "a":
@@ -612,11 +610,6 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 			id := m.activeProviderPlaylistID
 			pr, capable := m.provider.(playlist.RefreshablePlaylist)
 			if !capable || !pr.CanRefreshPlaylist(id) {
-				// Keep plugin key bindings working: ctrl+r is no longer an
-				// unhandled key here, so forward it explicitly.
-				if m.luaMgr != nil {
-					m.luaMgr.EmitKey(msg.String())
-				}
 				return nil
 			}
 			pr.Refresh()
@@ -857,11 +850,7 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 		}
 
 	case "F":
-		// Keep plugin key bindings working: when the overlay does not open,
-		// F is no longer an unhandled key here, so forward it explicitly.
-		if !m.openSubsOverlay() && m.luaMgr != nil {
-			m.luaMgr.EmitKey(msg.String())
-		}
+		m.openSubsOverlay()
 
 	case "S":
 		return m.switchToProvider("spotify")
@@ -1007,11 +996,6 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 
 	case "?":
 		m.openKeymap()
-
-	default:
-		if m.luaMgr != nil {
-			m.luaMgr.EmitKey(msg.String())
-		}
 	}
 
 	return nil
@@ -1067,15 +1051,6 @@ func (m *Model) handleFullVisualizerKey(msg tea.KeyPressMsg) tea.Cmd {
 	case "ctrl+k", "?":
 		m.exitFullVisualizer()
 		m.openKeymap()
-
-	default:
-		// Plugin bindings are global: a pomodoro or sleep-timer key is about
-		// the session, not about which screen happens to be open. Without
-		// this, every plugin key is dead in the full-screen visualizer —
-		// which is exactly where a plugin visualizer is being watched.
-		if m.luaMgr != nil {
-			m.luaMgr.EmitKey(msg.String())
-		}
 	}
 	return nil
 }
@@ -1156,8 +1131,7 @@ func (m *Model) handleJumpKey(msg tea.KeyPressMsg) tea.Cmd {
 			m.status.Warning(m.jumpErr, statusTTLDefault)
 			return nil
 		}
-		// finishSeek notifies plugins as well as MPRIS, matching every other
-		// completed seek; the previous manual block skipped Lua plugins.
+		// finishSeek notifies MPRIS, matching every other completed seek.
 		m.finishSeek()
 		m.closeJumpMode()
 		return nil

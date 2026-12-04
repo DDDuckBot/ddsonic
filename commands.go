@@ -21,7 +21,6 @@ import (
 	"github.com/bjarneo/cliamp/internal/appmeta"
 	"github.com/bjarneo/cliamp/ipc"
 	"github.com/bjarneo/cliamp/player"
-	"github.com/bjarneo/cliamp/pluginmgr"
 	"github.com/bjarneo/cliamp/theme"
 	"github.com/bjarneo/cliamp/ui"
 )
@@ -70,7 +69,7 @@ func buildApp() *cli.Command {
 		},
 		Commands: []*cli.Command{
 			upgradeCommand(),
-			pluginsCommand(),
+			removedCommand("plugins"), // ddsonic: Lua plugins were retired (cli_ddsonic.go)
 			playlistCommand(),
 			historyCommand(),
 			radioCommand(),
@@ -241,102 +240,6 @@ func upgradeCommand() *cli.Command {
 		},
 		Action: func(ctx context.Context, c *cli.Command) error {
 			return errUpgradeDisabled
-		},
-	}
-}
-
-func pluginsCommand() *cli.Command {
-	return &cli.Command{
-		Name:  "plugins",
-		Usage: "manage Lua plugins",
-		Commands: []*cli.Command{
-			{
-				Name:  "list",
-				Usage: "list installed plugins",
-				Action: func(ctx context.Context, c *cli.Command) error {
-					return pluginmgr.List()
-				},
-			},
-			{
-				Name:      "install",
-				Usage:     "install a plugin",
-				ArgsUsage: "<source>",
-				Flags: []cli.Flag{
-					&cli.BoolFlag{Name: "yes", Aliases: []string{"y"}, Usage: "approve plugin trust without prompting"},
-				},
-				Action: func(ctx context.Context, c *cli.Command) error {
-					if c.Args().Len() == 0 {
-						return fmt.Errorf("usage: cliamp plugins install <source>")
-					}
-					return pluginmgr.Install(c.Args().First(), c.Bool("yes"))
-				},
-			},
-			{
-				Name:      "trust",
-				Usage:     "approve the current contents of an installed plugin",
-				ArgsUsage: "<name>",
-				Flags: []cli.Flag{
-					&cli.BoolFlag{Name: "yes", Aliases: []string{"y"}, Usage: "approve plugin trust without prompting"},
-				},
-				Action: func(ctx context.Context, c *cli.Command) error {
-					if c.Args().Len() == 0 {
-						return fmt.Errorf("usage: cliamp plugins trust <name>")
-					}
-					return pluginmgr.Trust(c.Args().First(), c.Bool("yes"))
-				},
-			},
-			{
-				Name:      "remove",
-				Usage:     "remove a plugin",
-				ArgsUsage: "<name>",
-				Action: func(ctx context.Context, c *cli.Command) error {
-					if c.Args().Len() == 0 {
-						return fmt.Errorf("usage: cliamp plugins remove <name>")
-					}
-					return pluginmgr.Remove(c.Args().First())
-				},
-			},
-			{
-				Name:      "call",
-				Usage:     "invoke a plugin command in the running cliamp",
-				ArgsUsage: "<plugin> <command> [args...]",
-				Action: func(ctx context.Context, c *cli.Command) error {
-					args := c.Args().Slice()
-					if len(args) < 2 {
-						return fmt.Errorf("usage: cliamp plugins call <plugin> <command> [args...]")
-					}
-					resp, err := ipcSendLong("plugin.call", ipc.Request{
-						Name: args[0],
-						Sub:  args[1],
-						Args: args[2:],
-					}, 6*time.Minute)
-					if err != nil {
-						return err
-					}
-					if resp.Output != "" {
-						fmt.Println(resp.Output)
-					}
-					return nil
-				},
-			},
-			{
-				Name:  "commands",
-				Usage: "list plugin commands registered in the running cliamp",
-				Action: func(ctx context.Context, c *cli.Command) error {
-					resp, err := ipcSend("plugin.commands", ipc.Request{})
-					if err != nil {
-						return err
-					}
-					if len(resp.Items) == 0 {
-						fmt.Println("No plugin commands registered.")
-						return nil
-					}
-					for _, item := range resp.Items {
-						fmt.Println(item)
-					}
-					return nil
-				},
-			},
 		},
 	}
 }

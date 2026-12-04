@@ -11,6 +11,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/bjarneo/cliamp/history"
+	"github.com/bjarneo/cliamp/ipc"
 	"github.com/bjarneo/cliamp/playlist"
 	"github.com/bjarneo/cliamp/ui"
 )
@@ -886,7 +887,7 @@ func TestFailedPreloadIsNotRetriedEveryTick(t *testing.T) {
 
 	t.Run("new track retries", func(t *testing.T) {
 		m, _ := failed(t)
-		updated, _ := m.Update(PluginQueueMsg{Op: "jump", Index: 0})
+		updated, _ := m.Update(ipc.QueueRequestMsg{Op: "queue.play", Index: 0, Reply: make(chan ipc.Response, 1)})
 		if !updated.(Model).preloading {
 			t.Fatal("b.mp3 was not preloaded again after a new track started")
 		}
@@ -895,7 +896,7 @@ func TestFailedPreloadIsNotRetriedEveryTick(t *testing.T) {
 	t.Run("different next track is armed", func(t *testing.T) {
 		m, player := failed(t)
 		player.preloadErr = nil
-		updated, _ := m.Update(PluginQueueMsg{Op: "remove", Index: 1})
+		updated, _ := m.Update(ipc.QueueRequestMsg{Op: "queue.remove", Index: 1, Reply: make(chan ipc.Response, 1)})
 		updated, _ = updated.(Model).Update(tickMsg(time.Now()))
 		if !updated.(Model).preloading {
 			t.Fatal("tick did not arm c.mp3 after the failed b.mp3 was removed")
