@@ -1132,25 +1132,6 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, cmd
 
-	case ipc.MonoMsg:
-		switch strings.ToLower(msg.Name) {
-		case "on":
-			if !m.player.Mono() {
-				m.player.ToggleMono()
-			}
-		case "off":
-			if m.player.Mono() {
-				m.player.ToggleMono()
-			}
-		default: // "toggle" or empty
-			m.player.ToggleMono()
-		}
-		mono := m.player.Mono()
-		if msg.Reply != nil {
-			msg.Reply <- ipc.Response{OK: true, Mono: &mono}
-		}
-		return m, nil
-
 	case ipc.SpeedMsg:
 		m.player.SetSpeed(msg.Speed)
 		m.saveSpeed()

@@ -635,14 +635,6 @@ func ipcSend(operation string, params ipc.Request) (ipc.Response, error) {
 	return ipcSendWithContext(context.Background(), operation, params)
 }
 
-// ipcSendLong waits for a V2 job under the supplied deadline, for operations
-// that can legitimately run for minutes.
-func ipcSendLong(operation string, params ipc.Request, deadline time.Duration) (ipc.Response, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), deadline)
-	defer cancel()
-	return ipcSendWithContext(ctx, operation, params)
-}
-
 func ipcSendWithContext(ctx context.Context, operation string, params ipc.Request) (ipc.Response, error) {
 	raw, err := json.Marshal(params)
 	if err != nil {

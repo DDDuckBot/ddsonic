@@ -621,7 +621,6 @@ func TestOverridesApply(t *testing.T) {
 	vol := -15.0
 	shuffle := true
 	repeat := "all"
-	mono := true
 	theme := "dark"
 	simplified := true
 	sr := 48000
@@ -631,7 +630,6 @@ func TestOverridesApply(t *testing.T) {
 		Volume:     &vol,
 		Shuffle:    &shuffle,
 		Repeat:     &repeat,
-		Mono:       &mono,
 		Theme:      &theme,
 		Simplified: &simplified,
 		SampleRate: &sr,
@@ -648,9 +646,6 @@ func TestOverridesApply(t *testing.T) {
 	}
 	if cfg.Repeat != "all" {
 		t.Errorf("Repeat = %q, want all", cfg.Repeat)
-	}
-	if !cfg.Mono {
-		t.Error("Mono should be true")
 	}
 	if cfg.Theme != "dark" {
 		t.Errorf("Theme = %q, want dark", cfg.Theme)

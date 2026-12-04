@@ -5,7 +5,6 @@ type Overrides struct {
 	Volume          *float64
 	Shuffle         *bool
 	Repeat          *string
-	Mono            *bool
 	Provider        *string
 	Theme           *string
 	Visualizer      *string
@@ -34,9 +33,6 @@ func (o Overrides) Apply(cfg *Config) {
 	}
 	if o.Repeat != nil {
 		cfg.Repeat = *o.Repeat
-	}
-	if o.Mono != nil {
-		cfg.Mono = *o.Mono
 	}
 	if o.Provider != nil {
 		cfg.Provider = *o.Provider
