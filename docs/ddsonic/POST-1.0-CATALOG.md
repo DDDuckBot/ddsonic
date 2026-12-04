@@ -35,7 +35,7 @@ Its sources are retained as historical source and rationale:
   - what was merged into it;
   - flags.
 - **Closing sections:** (a) the merged duplicates; (b) decisions that conflict, are outdated or are ambiguous; (c) gaps found while compiling; (d) decisions the owner will eventually make (not a ranking).
-- **References:** `file:line` references are repository paths, and their line numbers are as of commit `efbc1eba` (`main` when this catalog was compiled). Short forms:
+- **References:** `file:line` references are repository paths, and their line numbers are as of commit `efbc1eba` (`main` when this catalog was compiled), unless an entry gives another commit or date. They are not kept current: read a cited line at that commit, not in today's file. `CHANGELOG` lines are in its `[1.0.0]` section, numbered as at commit `4ac92beb87313c74027dcfd4262b76732d1f5fe4`. Short forms:
   - `IDEAS` is [docs/ddsonic/POST-1.0-IDEAS.md](POST-1.0-IDEAS.md);
   - `RP` is [docs/ddsonic/release-plan.md](release-plan.md);
   - `review` is [docs/ddsonic/reviews/independent-review-2026-09-30.txt](reviews/independent-review-2026-09-30.txt);
