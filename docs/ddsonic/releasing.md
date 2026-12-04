@@ -139,3 +139,26 @@ This consolidates requirements that already exist, with their sources. It adds n
   Expected: `OK`: a non-empty expected notice, exactly one complete heading line, and exactly one unchanged notice block, at line boundaries, inside that section and nowhere else. Also compare the notice with lines 8 to 24 of the original file.
 - [ ] **#88**, Apple Silicon macOS qualification (target: macOS 13 or later on Apple Silicon; Intel is out of scope; signing and notarization are not prerequisites). Criteria 5 to 7 as recorded on #88: one acceptance run on the release candidate using the CI package job's artifacts (checksum, extraction, install, launch, one local file, one radio stream, clean quit); the install text states the signing and Gatekeeper limits accurately (a text check); ddsonic cleans up yt-dlp's processes and temporary files on macOS in real use, as a fail-closed count check inside that run (both counts zero before and after). The owner runs it on the physical Mac. The macOS download-reliability concern stays on #88 and is revisited if the real packaging workflow meets it.
 - [ ] **Publication** stays with the owner: check the draft, then publish by hand; commit the acceptance summary into the release record.
+
+## Specialist assessment
+
+A significant minor or major release gets a specialist assessment before its candidate is frozen. Four specialists are considered by default:
+
+- **Gold Standard:** architecture, after Matt Pocock's approach.
+- **Ponytail:** simplicity, after Dietrich Gebert's approach.
+- **Atomic Duck:** correctness and quality, after Cursor Thermos's approach.
+- **Duck & Cover:** defensive security, using the Trail of Bits practices that apply to the change.
+
+Narrow or omit a specialist when its incremental value for the release is low, and say why. Run Atomic Duck in two passes only for broad work or work with interactive risk. A targeted security assessment may run on its own, independently of the others and of the release. A patch release gets a proportionate assessment specific to its change.
+
+Each assessment:
+
+- runs in a fresh, independent context, without the implementation conversation;
+- names its baseline explicitly (the commits or tags it compares);
+- uses only skills whose provenance has been verified;
+- is read-only, and reports findings with evidence;
+- leaves the disposition of each finding to the owner. Nothing is remediated automatically, and not every finding has to be resolved before release.
+
+It adds no CI job or orchestration, and no paid specialist is used without the owner's authorization.
+
+Why (v1.2.0): the four returned complementary results on architecture, simplicity, integration and trust boundaries. The four assessments ran in five final sessions, because Atomic Duck ran in two passes; together they used 174,982 output tokens, and their overlap varied. That is why the set is weighed per release rather than run in full every time.
