@@ -21,10 +21,13 @@ import (
 
 // Removed for 1.0 by the owner (2026-10-01): plugins are unsupported, the
 // hidden providers' commands go, cliamp:// links and the radio easter egg are
-// upstream's, and mono left the UI in M8.
+// upstream's, and mono left the UI in M8. The code behind mono, open,
+// plugins, protocol and radio is gone too (2026-12); buildApp lists those
+// as removedCommand stubs itself, so the word is still refused rather than
+// opened as a file. --mono is gone from buildApp and needs no entry here.
 var (
 	removedCommands = []string{"mono", "open", "plugins", "protocol", "qobuz", "radio", "tidal"}
-	removedFlags    = []string{"daemon", "expanded", "mono", "simplified"}
+	removedFlags    = []string{"daemon", "expanded", "simplified"}
 )
 
 // errTrackSaveRetired is the answer to "remote call save": Track Save, which

@@ -30,7 +30,6 @@ func buildApp() *cli.Command {
 		&cli.Float64Flag{Name: "vol", Usage: "startup volume in dB [-30, +6]"},
 		&cli.BoolWithInverseFlag{Name: "shuffle", Usage: "shuffle playback"},
 		&cli.StringFlag{Name: "repeat", Usage: "repeat mode: off, all, one"},
-		&cli.BoolWithInverseFlag{Name: "mono", Usage: "mono output"},
 		&cli.BoolWithInverseFlag{Name: "auto-play", Usage: "start playback immediately"},
 		&cli.BoolWithInverseFlag{Name: "simplified", Usage: "simplified playback view (no visualizer or playlist)"},
 		&cli.BoolWithInverseFlag{Name: "help-bar", Usage: "show the key-binding hint bar (? still opens the full keymap)", Value: true},
@@ -72,7 +71,7 @@ func buildApp() *cli.Command {
 			removedCommand("plugins"), // ddsonic: Lua plugins were retired (cli_ddsonic.go)
 			playlistCommand(),
 			historyCommand(),
-			radioCommand(),
+			removedCommand("radio"), // ddsonic: the listener globe was retired (cli_ddsonic.go)
 			setupCommand(),
 			youtubeCommand(), // ddsonic: says YouTube Music was retired (commands_ddsonic.go)
 			spotifyCommand(),
@@ -94,13 +93,13 @@ func buildApp() *cli.Command {
 			visStreamCommand(),
 			shuffleCommand(),
 			repeatCommand(),
-			monoCommand(),
+			removedCommand("mono"), // ddsonic: mono left the command line (cli_ddsonic.go)
 			speedCommand(),
 			eqCommand(),
 			deviceCommand(),
 			remoteCommand(),
-			openCommand(),
-			protocolCommand(),
+			removedCommand("open"),     // ddsonic: cliamp:// links were retired (cli_ddsonic.go)
+			removedCommand("protocol"), // ddsonic: and their desktop registration
 		},
 	}
 }
@@ -142,10 +141,6 @@ func overridesFromFlags(c *cli.Command) (config.Overrides, error) {
 		default:
 			return ov, fmt.Errorf("--repeat must be off, all, or one (got %q)", v)
 		}
-	}
-	if c.IsSet("mono") {
-		v := c.Bool("mono")
-		ov.Mono = &v
 	}
 	if c.IsSet("auto-play") {
 		v := c.Bool("auto-play")
@@ -240,73 +235,6 @@ func upgradeCommand() *cli.Command {
 		},
 		Action: func(ctx context.Context, c *cli.Command) error {
 			return errUpgradeDisabled
-		},
-	}
-}
-
-func protocolCommand() *cli.Command {
-	return &cli.Command{
-		Name:  "protocol",
-		Usage: "register cliamp:// links with the desktop",
-		Description: "Makes cliamp the handler for cliamp:// links, so clicking one plays\n" +
-			"or queues its target. install.sh already registers the scheme; use\n" +
-			"these commands after a go install build, to point the scheme at a\n" +
-			"different binary, or to remove the registration.",
-		Commands: []*cli.Command{
-			{
-				Name:  "register",
-				Usage: "make cliamp the handler for cliamp:// links",
-				Action: func(ctx context.Context, c *cli.Command) error {
-					return cmd.ProtocolRegister(os.Stdout)
-				},
-			},
-			{
-				Name:  "unregister",
-				Usage: "remove the cliamp:// handler registration",
-				Action: func(ctx context.Context, c *cli.Command) error {
-					return cmd.ProtocolUnregister(os.Stdout)
-				},
-			},
-			{
-				Name:  "status",
-				Usage: "report whether cliamp:// is registered",
-				Action: func(ctx context.Context, c *cli.Command) error {
-					return cmd.ProtocolStatus(os.Stdout)
-				},
-			},
-		},
-	}
-}
-
-// radioCommand is an easter egg: the "who's listening" globe from
-// cliamp.stream, in the terminal. The website's stats card shows the command
-// as a prompt; it is left out of the help listing so that stays the only hint.
-func radioCommand() *cli.Command {
-	return &cli.Command{
-		Name:   "radio",
-		Usage:  "who is listening to the cliamp radio channels",
-		Hidden: true,
-		Description: "Shows live listener statistics for the cliamp radio channels from\n" +
-			"radio.cliamp.stream: listeners now on the live streams and the channel\n" +
-			"playlists, by country and by channel, plus the all-time totals of the\n" +
-			"live streams. --globe draws them on a spinning globe, like the one on\n" +
-			"cliamp.stream.",
-		Flags: []cli.Flag{
-			&cli.BoolFlag{Name: "stats", Usage: "print live listener statistics"},
-			&cli.BoolFlag{Name: "globe", Usage: "show the statistics on an animated globe (implies --stats)"},
-			&cli.BoolFlag{Name: "json", Usage: "print the raw statistics document of the live streams (implies --stats)"},
-		},
-		Action: func(ctx context.Context, c *cli.Command) error {
-			switch {
-			case c.Bool("globe") && c.Bool("json"):
-				return fmt.Errorf("--globe and --json cannot be combined")
-			case c.Bool("globe"):
-				return cmd.RadioGlobe(ctx, c.Root().String("start-theme"))
-			case c.Bool("stats") || c.Bool("json"):
-				return cmd.RadioStats(ctx, os.Stdout, c.Bool("json"))
-			default:
-				return cli.ShowSubcommandHelp(c)
-			}
 		},
 	}
 }
@@ -892,30 +820,6 @@ func repeatCommand() *cli.Command {
 				return err
 			}
 			fmt.Printf("Repeat: %s\n", resp.Repeat)
-			return nil
-		},
-	}
-}
-
-func monoCommand() *cli.Command {
-	return &cli.Command{
-		Name:      "mono",
-		Usage:     "toggle or set mono output",
-		ArgsUsage: "[on|off|toggle]",
-		Action: func(ctx context.Context, c *cli.Command) error {
-			name := "toggle"
-			if c.Args().Len() > 0 {
-				name = strings.ToLower(c.Args().First())
-			}
-			resp, err := ipcSend("mono", ipc.Request{Name: name})
-			if err != nil {
-				return err
-			}
-			if resp.Mono != nil && *resp.Mono {
-				fmt.Println("Mono: on")
-			} else {
-				fmt.Println("Mono: off")
-			}
 			return nil
 		},
 	}

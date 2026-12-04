@@ -210,7 +210,7 @@ func (m *Model) handleV2Request(msg V2RequestMsg) tea.Cmd {
 		return m.handleV2EQ(msg.Jobs, msg.JobID, request)
 	case "shuffle":
 		return m.handleV2Mode(msg.Jobs, msg.JobID, request)
-	case "repeat", "mono":
+	case "repeat":
 		return m.handleV2Mode(msg.Jobs, msg.JobID, request)
 	case "load":
 		request.Cmd = "provider.load"
@@ -482,12 +482,6 @@ func (m *Model) handleV2Mode(jobs *ipc.JobStore, jobID string, request ipc.Reque
 		_ = m.configSaver.Save("repeat", fmt.Sprintf("%q", m.playlist.Repeat().String()))
 		m.player.ClearPreload()
 		m.completeV2Job(jobs, jobID, ipc.Response{OK: true, Repeat: m.playlist.Repeat().String()})
-	case "mono":
-		if (name == "on" && !m.player.Mono()) || (name == "off" && m.player.Mono()) || (name != "on" && name != "off") {
-			m.player.ToggleMono()
-		}
-		value := m.player.Mono()
-		m.completeV2Job(jobs, jobID, ipc.Response{OK: true, Mono: &value})
 	}
 	return nil
 }
