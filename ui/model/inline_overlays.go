@@ -7,6 +7,7 @@ import (
 
 	"charm.land/lipgloss/v2"
 
+	"github.com/bjarneo/cliamp/library"
 	"github.com/bjarneo/cliamp/lyrics"
 	"github.com/bjarneo/cliamp/playlist"
 	"github.com/bjarneo/cliamp/provider"
@@ -512,10 +513,7 @@ func (m Model) renderLyricsBody() string {
 			startIdx = max(endIdx-visible, 0)
 		}
 		for i := startIdx; i < endIdx; i++ {
-			text := m.lyrics.lines[i].Text
-			if text == "" {
-				text = "♪"
-			}
+			text := lyricLineText(m.lyrics.lines[i].Text)
 			if i == activeIdx {
 				lines = append(lines, playlistSelectedStyle.Render("  "+text))
 			} else {
@@ -525,14 +523,22 @@ func (m Model) renderLyricsBody() string {
 	default:
 		endIdx := min(m.lyrics.scroll+visible, len(m.lyrics.lines))
 		for i := m.lyrics.scroll; i < endIdx; i++ {
-			text := m.lyrics.lines[i].Text
-			if text == "" {
-				text = "♪"
-			}
+			text := lyricLineText(m.lyrics.lines[i].Text)
 			lines = append(lines, dimStyle.Render("  "+text))
 		}
 	}
 	return bodyLines(lines, visible)
+}
+
+// lyricLineText prepares one lyric line for the terminal. Lyrics come from
+// providers and file tags, so they pass through the same sanitizer as other
+// external text; a line left empty is drawn as a rest mark.
+func lyricLineText(text string) string {
+	text = library.CleanText(text)
+	if text == "" {
+		return "♪"
+	}
+	return text
 }
 
 // — provider (Spotify) search —
