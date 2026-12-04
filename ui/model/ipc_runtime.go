@@ -216,7 +216,7 @@ func (m *Model) handleV2Request(msg V2RequestMsg) tea.Cmd {
 		request.Cmd = "provider.load"
 		request.Provider = "local"
 		return m.handleV2LibraryRequest(ctx, msg.Jobs, msg.JobID, request)
-	case "url.load", "save", "lyrics", "history", "history.clear":
+	case "url.load", "lyrics", "history", "history.clear":
 		return m.handleV2DeferredRequest(ctx, msg.Jobs, msg.JobID, request)
 	}
 	if isV2LibraryOperation(request.Cmd) {
@@ -508,8 +508,6 @@ func (m *Model) handleV2DeferredRequest(ctx context.Context, jobs *ipc.JobStore,
 	switch request.Cmd {
 	case "url.load":
 		cmd = m.handleIPCURL(ipc.URLRequestMsg{URL: request.Path, Play: request.Play, Context: ctx, Reply: reply})
-	case "save":
-		cmd = m.handleIPCSave(ipc.SaveRequestMsg{Reply: reply})
 	case "lyrics":
 		cmd = m.handleIPCLyrics(ipc.LyricsRequestMsg{Reply: reply})
 	default:

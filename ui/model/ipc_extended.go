@@ -14,7 +14,6 @@ import (
 	"github.com/bjarneo/cliamp/playlist"
 	"github.com/bjarneo/cliamp/provider"
 	"github.com/bjarneo/cliamp/resolve"
-	"github.com/bjarneo/cliamp/tracksave"
 )
 
 type ipcProviderLoadResult struct {
@@ -83,24 +82,6 @@ func (m *Model) handleIPCURLResult(result ipcURLLoadResult) tea.Cmd {
 		return m.playCurrentTrack()
 	}
 	return nil
-}
-
-func (m *Model) handleIPCSave(request ipc.SaveRequestMsg) tea.Cmd {
-	track, index := m.currentPlaybackTrack()
-	if index < 0 {
-		request.Reply <- ipc.Response{OK: false, Error: "nothing to save"}
-		return nil
-	}
-	directory := m.downloadsDirectory
-	return func() tea.Msg {
-		path, err := tracksave.SaveTo(track, directory)
-		if err != nil {
-			request.Reply <- ipc.Response{OK: false, Error: err.Error()}
-		} else {
-			request.Reply <- ipc.Response{OK: true, Output: path}
-		}
-		return nil
-	}
 }
 
 func (m *Model) handleIPCQueue(request ipc.QueueRequestMsg) tea.Cmd {

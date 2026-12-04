@@ -271,8 +271,6 @@ func (d *daemon) executeV2Operation(ctx context.Context, request ipc.V2Request) 
 			return ipc.Response{}, daemonV2InvalidParamsError()
 		}
 		return d.v2Reply(ipc.URLRequestMsg{URL: params.Path, Play: params.Play})
-	case "save":
-		return d.v2Reply(ipc.SaveRequestMsg{})
 	case "lyrics":
 		return d.v2Reply(ipc.LyricsRequestMsg{})
 	case "history", "history.clear":
@@ -326,9 +324,6 @@ func (d *daemon) v2Reply(message any) (ipc.Response, *ipc.V2Error) {
 		m.Reply = reply
 		message = m
 	case ipc.URLRequestMsg:
-		m.Reply = reply
-		message = m
-	case ipc.SaveRequestMsg:
 		m.Reply = reply
 		message = m
 	case ipc.LyricsRequestMsg:

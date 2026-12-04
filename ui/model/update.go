@@ -1278,10 +1278,6 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmd := m.handleIPCURLResult(msg)
 		return m, cmd
 
-	case ipc.SaveRequestMsg:
-		cmd := m.handleIPCSave(msg)
-		return m, cmd
-
 	case V2RequestMsg:
 		cmd := m.handleV2Request(msg)
 		return m, cmd

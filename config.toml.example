@@ -138,9 +138,3 @@ eq = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 #
 # Radio needs no settings here. Your own stations go in
 # ~/.config/ddsonic/radios.toml (see "Custom Radio Stations" in docs/configuration.md).
-
-# --- Downloads ---
-
-# Where saved tracks go. Empty uses ~/Music/ddsonic.
-[downloads]
-directory = ""

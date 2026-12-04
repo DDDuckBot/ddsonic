@@ -7,6 +7,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -25,6 +26,11 @@ var (
 	removedCommands = []string{"mono", "open", "plugins", "protocol", "qobuz", "radio", "tidal"}
 	removedFlags    = []string{"daemon", "expanded", "mono", "simplified"}
 )
+
+// errTrackSaveRetired is the answer to "remote call save": Track Save, which
+// copied the current track into a downloads folder, was retired (owner,
+// 2026-12). The player no longer offers the save operation.
+var errTrackSaveRetired = errors.New("the Track Save operation was retired from " + appdir.Name)
 
 // sourceSHA is the commit a release build was made from, set at build time
 // via -ldflags "-X main.sourceSHA=<sha>" (packaging/release.sh). Empty in
@@ -68,6 +74,20 @@ func ddsonicApp() *cli.Command {
 	if c := app.Command("setup"); c != nil {
 		c.Usage = "set up Spotify and your Local music folder"
 		c.Description = "Writes ~/.config/" + appdir.Name + "/config.toml, keeping what else is in it."
+	}
+	// "remote call save" says Track Save was retired before it dials, so a
+	// player that is not running cannot hide that behind a socket error, and
+	// nothing is sent to one that is.
+	if r := app.Command("remote"); r != nil {
+		if call := r.Command("call"); call != nil && call.Action != nil {
+			action := call.Action
+			call.Action = func(ctx context.Context, c *cli.Command) error {
+				if strings.TrimSpace(c.Args().First()) == "save" {
+					return fmt.Errorf("save: %w", errTrackSaveRetired)
+				}
+				return action(ctx, c)
+			}
+		}
 	}
 	// history's options are for listing; "history clear" takes none.
 	if h := app.Command("history"); h != nil {

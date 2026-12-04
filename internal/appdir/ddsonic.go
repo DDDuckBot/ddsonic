@@ -42,7 +42,9 @@ func LibraryDBPath() (string, error) {
 	return filepath.Join(dir, "library.db"), nil
 }
 
-// DownloadsDir is the default directory for saved tracks (~/Music/ddsonic).
+// DownloadsDir is ~/Music/ddsonic, where Track Save, now retired, put saved
+// tracks by default. ddsonic leaves the folder and its files alone; the Lua
+// plugin file API still lists it among the folders a plugin may write to.
 func DownloadsDir() (string, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
