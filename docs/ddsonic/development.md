@@ -13,7 +13,7 @@ ddsonic ports cliamp changes selectively through [#107](https://github.com/Daphn
 
 A TUI music player inspired by Winamp. Plays local files, HTTP streams, podcasts, and content from many providers: YouTube / YouTube Music, SoundCloud, Bilibili, Spotify, Xiaoyuzhou, Navidrome, Plex, Jellyfin, and a curated radio directory. Ships with a spectrum visualizer, 10-band parametric EQ, Lua plugin system, IPC remote control, and MPRIS/MediaRemote integration.
 
-- Entry point: `main.go` → `run(...)` wires providers, player, playlist, Lua plugin manager, IPC server, and the Bubbletea program.
+- Entry point: `main.go` → `run(...)` wires providers, player, playlist, IPC server, and the Bubbletea program.
 - CLI built with `urfave/cli/v3` in `commands.go`.
 
 ---
@@ -50,8 +50,7 @@ Top-level layout (each subdirectory below is a Go package):
    - Instantiate providers conditionally (radio + local always; spotify when configured; the providers ddsonic does not ship are switched off by `hideProviders`).
    - Resolve positional args into tracks via `resolve/`.
    - Construct the `player.Player` (platform-specific audio device picked at compile time via build tags).
-   - Build the Bubbletea `model.Model` with the player, playlist, providers, themes, and the Lua plugin manager.
-   - Wire Lua state/control/UI providers (so plugins can read state and post `prog.Send(...)` messages).
+   - Build the Bubbletea `model.Model` with the player, playlist, providers, and themes.
    - Start the IPC server on a Unix socket.
    - Hand off to the media-control service (dbus / NowPlaying) which owns the event loop.
 
@@ -84,7 +83,7 @@ make install      # installs binary into ~/.local/bin
 
 Tests are colocated with sources (`*_test.go`). Favor table-driven tests — the codebase already uses them heavily in `player/`, `playlist/`, `config/`, and `ui/model/`.
 
-Config lives at `~/.config/ddsonic/config.toml` (`DDSONIC_CONFIG_DIR` overrides; example at `config.toml.example`); plugins, `radios.toml` and themes live beside it. See `docs/ddsonic/files.md`.
+Config lives at `~/.config/ddsonic/config.toml` (`DDSONIC_CONFIG_DIR` overrides; example at `config.toml.example`); `radios.toml` and themes live beside it. See `docs/ddsonic/files.md`.
 
 ---
 
@@ -93,8 +92,8 @@ Config lives at `~/.config/ddsonic/config.toml` (`DDSONIC_CONFIG_DIR` overrides;
 - **Package naming:** lowercase, single-word, matches directory. No internal suffix gymnastics — use `internal/` for genuinely private helpers.
 - **Error handling:** wrap with `fmt.Errorf("context: %w", err)`. Surface user-facing messages from `main.go` / `run(...)` only.
 - **Build tags:** platform-specific audio and media-control files use `*_linux.go` / `*_darwin.go` / `*_stub.go` suffixes — follow the existing pattern, don't invent new conditional-compile styles.
-- **Bubbletea messages:** put shared message types in `internal/playback/` so UI code and non-UI callers (Lua, IPC) can both send them via `prog.Send(...)`.
-- **Keep the docs in sync** on any user-visible change (keybindings, plugin APIs, providers, config keys): `docs/` for upstream-style behaviour, `docs/ddsonic/` for ddsonic's own, in the same change.
+- **Bubbletea messages:** put shared message types in `internal/playback/` so UI code and non-UI callers (IPC, media control) can both send them via `prog.Send(...)`.
+- **Keep the docs in sync** on any user-visible change (keybindings, providers, config keys): `docs/` for upstream-style behaviour, `docs/ddsonic/` for ddsonic's own, in the same change.
 - **Don't add emojis** to code or docs unless the user asks for them.
 - **Minimal diffs:** prefer editing in place over rewriting files. No speculative abstractions.
 
