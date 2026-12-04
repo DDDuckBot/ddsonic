@@ -11,6 +11,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -19,6 +20,10 @@ import (
 )
 
 var client = &http.Client{Timeout: 8 * time.Second}
+
+// maxMetaBody bounds one now-playing response. The NTS and FIP documents are
+// tens of kilobytes.
+const maxMetaBody = 4 << 20
 
 // Resolver reports how to fetch now-playing metadata for streamURL, or ok=false
 // when the URL is not a recognized broadcaster. It satisfies
@@ -54,7 +59,21 @@ func getJSON(ctx context.Context, url string, v any) error {
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("%s: HTTP %d", url, resp.StatusCode)
 	}
-	return json.NewDecoder(resp.Body).Decode(v)
+	return decodeBounded(resp.Body, maxMetaBody, v)
+}
+
+// decodeBounded decodes the JSON document in r into v, failing when r holds
+// more than limit bytes. One byte past the cap is read so an oversized
+// response is reported as such rather than truncated into a partial document.
+func decodeBounded(r io.Reader, limit int64, v any) error {
+	body, err := io.ReadAll(io.LimitReader(r, limit+1))
+	if err != nil {
+		return err
+	}
+	if int64(len(body)) > limit {
+		return fmt.Errorf("response exceeds %d bytes", limit)
+	}
+	return json.Unmarshal(body, v)
 }
 
 // --- NTS -------------------------------------------------------------------
