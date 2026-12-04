@@ -188,9 +188,16 @@ func TestOverlayViewIncludesFooterMessages(t *testing.T) {
 	m.refreshChrome()
 	m.applyHeightMode()
 
-	out := m.View().Content
-	if !strings.Contains(out, "Downloading...") {
-		t.Fatalf("overlay view missing download footer: %q", out)
+	// The download activity this test once drove was retired with yt-dlp
+	// (c0c8917); an activity message exercises the same transient footer.
+	const msg = "Loading playlist..."
+	if out := stripAnsi(m.View().Content); strings.Contains(out, msg) {
+		t.Fatalf("view shows %q before any status: %q", msg, out)
+	}
+
+	m.status.Activity(msg, statusTTLDefault)
+	if out := stripAnsi(m.View().Content); !strings.Contains(out, msg) {
+		t.Fatalf("view missing activity footer %q: %q", msg, out)
 	}
 }
 
