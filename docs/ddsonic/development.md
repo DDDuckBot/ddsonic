@@ -42,7 +42,6 @@ Top-level layout (each subdirectory below is a Go package):
 | `theme/` | Theme loading, default theme, `themes/` subfolder |
 | `internal/` | Shared helpers not meant for import by plugins: `appdir`, `appmeta` (version), `browser`, `control`, `fileutil`, `httpclient`, `playback` (message types like `NextMsg`, `PrevMsg`), `resume`, `sshurl`, `tomlutil` |
 | `cmd/` | Subcommand implementations that the CLI wires up (e.g. playlist subcommands) |
-| `upgrade/` | Self-update logic for `cliamp upgrade` |
 | `tools/` | Developer tooling: pinned tools and preflight (`devtools.sh`), the source-build version (`version.sh`), the symbols gate (`sdkgate/`) |
 | `docs/` | User-facing docs. Each feature has its own `.md`. Source of truth for keybindings, providers, plugin API |
 
