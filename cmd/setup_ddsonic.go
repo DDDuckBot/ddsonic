@@ -19,7 +19,6 @@ import (
 
 	"github.com/bjarneo/cliamp/config"
 	"github.com/bjarneo/cliamp/external/local"
-	"github.com/bjarneo/cliamp/internal/fileutil"
 )
 
 // newDdsonicSetupModel is upstream's wizard with ddsonic's two entries.
@@ -269,7 +268,8 @@ func isBlank(lines []string) bool {
 
 // setTopLevelKey sets a key above the first section: in place when it is
 // there, else after the last top-level line, so a blank line before the
-// first section stays.
+// first section stays. A key the file holds as a table is not replaced, and
+// an edit that would make a readable file unreadable is not written.
 func setTopLevelKey(key, value string) error {
 	path, err := configFilePath()
 	if err != nil {
@@ -280,6 +280,9 @@ func setTopLevelKey(key, value string) error {
 	}
 	data, err := os.ReadFile(path)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	if err := config.RefuseTableSetting(path, data, key); err != nil {
 		return err
 	}
 	line := key + " = " + value
@@ -295,7 +298,7 @@ func setTopLevelKey(key, value string) error {
 			break
 		}
 		if st.Key == key {
-			return writeConfigAtomic(path, config.ReplaceStatement(lines, st, line))
+			return writeConfigUpdate(path, data, config.ReplaceStatement(lines, st, line))
 		}
 		if !isBlank(lines[st.Start:st.End]) {
 			at = st.End
@@ -305,11 +308,11 @@ func setTopLevelKey(key, value string) error {
 	if at == first && first < len(lines) {
 		insert = append(insert, "") // directly above a section header
 	}
-	return writeConfigAtomic(path, slices.Insert(lines, at, insert...))
+	return writeConfigUpdate(path, data, slices.Insert(lines, at, insert...))
 }
 
-func writeConfigAtomic(path string, lines []string) error {
-	return fileutil.WriteFileAtomic(path, []byte(strings.Join(lines, "\n")+"\n"), 0o600)
+func writeConfigUpdate(path string, original []byte, lines []string) error {
+	return config.WriteSectionUpdate(path, original, []byte(strings.Join(lines, "\n")+"\n"))
 }
 
 // persist saves the active spec: its own way when it has one (ddsonic's

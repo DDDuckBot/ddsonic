@@ -379,3 +379,46 @@ func RefuseInlineSection(path string, lines []string, sections ...string) error 
 	}
 	return nil
 }
+
+// TableSettingError is a refusal to save a top-level setting that
+// config.toml holds as a table ([theme], theme = { ... }, theme.x = ...,
+// [[theme]]): the writers set one key = value, which would replace the
+// table or make the file invalid, so they leave the file as it is.
+type TableSettingError struct {
+	Path string
+	Key  string
+}
+
+func (e *TableSettingError) Error() string {
+	return fmt.Sprintf("config.toml unchanged: %s is a table in %s, not a single value. Remove or rename that table to save %s.",
+		e.Key, e.Path, e.Key)
+}
+
+// RefuseTableSetting is a *TableSettingError when data, config.toml's
+// contents at path, decodes with key at its top level as a table, an
+// array of tables or an array holding a table at any depth
+// (theme = [{ ... }], theme = [[{ ... }]]); else nil. An array of scalars
+// is not refused. A file that does not decode is not refused here:
+// WriteSectionUpdate decides whether it may be written.
+func RefuseTableSetting(path string, data []byte, key string) error {
+	decoded, _, err := decodeConfig(path, string(data))
+	if err != nil {
+		return nil
+	}
+	if holdsTable(decoded[key]) {
+		return &TableSettingError{Path: path, Key: key}
+	}
+	return nil
+}
+
+// holdsTable reports whether a decoded value is a table or an array that
+// holds one, however deeply nested.
+func holdsTable(v any) bool {
+	switch v := v.(type) {
+	case map[string]any, []map[string]any:
+		return true
+	case []any:
+		return slices.ContainsFunc(v, holdsTable)
+	}
+	return false
+}

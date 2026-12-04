@@ -457,3 +457,55 @@ func TestDdsonicSetupRefusesInvalidSectionUpdate(t *testing.T) {
 		t.Errorf("config changed:\n%s", got)
 	}
 }
+
+// TestDdsonicSetupLocalRefusesTableShapedFolder: when config.toml holds
+// initial_directory as a table, the Local save is refused and the wizard
+// shows why; the file keeps every byte and still reads. A malformed file
+// is still written, as before, so that setup can repair it.
+func TestDdsonicSetupLocalRefusesTableShapedFolder(t *testing.T) {
+	for _, initial := range []string{
+		"theme = \"nord\"\n\n[initial_directory] # note\npath = \"/music\"\n",
+		"initial_directory = { path = \"/music\" }\n",
+	} {
+		path := setupHome(t, initial)
+		m := fillSetup(t, "local", "", map[string]string{"initial_directory": t.TempDir()})
+		var refused *config.TableSettingError
+		if m.stage != stageResult || !errors.As(m.saveFailed, &refused) || refused.Key != "initial_directory" {
+			t.Errorf("%q: stage %v, saveFailed = %v; want a refusal naming initial_directory", initial, m.stage, m.saveFailed)
+		}
+		if !strings.Contains(m.View().Content, "unchanged") {
+			t.Errorf("%q: the wizard does not show the refusal:\n%s", initial, m.View().Content)
+		}
+		if got := readConfig(t, path); got != initial {
+			t.Errorf("config changed:\n%s", got)
+		}
+		if err := config.CheckSyntax(); err != nil {
+			t.Errorf("CheckSyntax = %v", err)
+		}
+	}
+	t.Run("a malformed file is still repaired", func(t *testing.T) {
+		path := setupHome(t, "volume = \n")
+		dir := t.TempDir()
+		if m := fillSetup(t, "local", "", map[string]string{"initial_directory": dir}); m.saveFailed != nil {
+			t.Fatal(m.saveFailed)
+		}
+		if got := readConfig(t, path); got != "volume = \ninitial_directory = "+config.QuoteString(dir)+"\n" {
+			t.Errorf("config =\n%s", got)
+		}
+	})
+}
+
+// TestSetTopLevelKeyRefusesTableShapedKey: a scalar is not written over the
+// key's table, however it is spelled, and the file keeps every byte.
+func TestSetTopLevelKeyRefusesTableShapedKey(t *testing.T) {
+	for _, initial := range []string{"k.x = 1\n", "[[k]]\nx = 1\n"} {
+		path := setupHome(t, initial)
+		var refused *config.TableSettingError
+		if err := setTopLevelKey("k", "1"); !errors.As(err, &refused) {
+			t.Errorf("%q: err = %v; want a refusal", initial, err)
+		}
+		if got := readConfig(t, path); got != initial {
+			t.Errorf("config changed:\n%s", got)
+		}
+	}
+}
