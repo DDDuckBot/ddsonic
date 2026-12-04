@@ -5,10 +5,9 @@ package ambient
 const Version = "sounds-ambient-v1"
 
 // Endpoint is the HTTPS location the recordings are downloaded from, each
-// at Endpoint + "/" + its File. It is empty until the owner approves where
-// the recordings are published; until then Ambient Sounds says they are
-// not available.
-const Endpoint = ""
+// at Endpoint + "/" + its File: the GitHub release published at the tag
+// named by Version.
+const Endpoint = "https://github.com/DaphnisDuck/ddsonic/releases/download/sounds-ambient-v1"
 
 // Recording is one ambient recording: a finished Ogg Vorbis file from
 // Blanket 0.8.0 (commit a961c1faeab69a61605b8733692b709ab5d2f09f),

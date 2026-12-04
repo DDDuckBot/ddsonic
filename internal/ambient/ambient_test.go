@@ -252,8 +252,8 @@ func TestUnavailableWithoutEndpoint(t *testing.T) {
 // distinct and safe as path parts. The twelve Blanket recordings are listed
 // A–Z, with Tim Verberne's two spaceship recordings between Rain and Storm.
 func TestManifest(t *testing.T) {
-	if len(ambient.Recordings) != 14 || ambient.Endpoint != "" {
-		t.Fatalf("%d recordings, endpoint %q; want the fourteen, with no endpoint until hosting is approved", len(ambient.Recordings), ambient.Endpoint)
+	if want := "https://github.com/DaphnisDuck/ddsonic/releases/download/sounds-ambient-v1"; len(ambient.Recordings) != 14 || ambient.Endpoint != want {
+		t.Fatalf("%d recordings, endpoint %q; want the fourteen, at %q", len(ambient.Recordings), ambient.Endpoint, want)
 	}
 	var order []string
 	for _, r := range ambient.Recordings {

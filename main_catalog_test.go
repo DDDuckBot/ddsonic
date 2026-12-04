@@ -564,8 +564,11 @@ func TestSyncedSourceLists(t *testing.T) {
 // Sounds (#47) needs no configuration: it is on the Music root with or
 // without a catalog or any provider.
 func TestLibrarySourcesShowSounds(t *testing.T) {
-	if src := librarySources(nil, "", &catalogRuntime{providers: map[string]*providerSync{}}); !src.Sounds || len(src.AmbientSounds) != 0 {
-		t.Errorf("Sounds shown %v, with %d ambient recordings; want shown, with none until there is an endpoint", src.Sounds, len(src.AmbientSounds))
+	if src := librarySources(nil, "", &catalogRuntime{providers: map[string]*providerSync{}}); !src.Sounds || len(src.AmbientSounds) != len(ambient.Recordings) {
+		t.Errorf("Sounds shown %v, with %d ambient recordings; want shown, with all %d", src.Sounds, len(src.AmbientSounds), len(ambient.Recordings))
+	}
+	if got := offeredAmbientSounds(""); len(got) != 0 {
+		t.Errorf("without an endpoint, %d ambient recordings offered, want none", len(got))
 	}
 	if got := offeredAmbientSounds("https://example.invalid/sounds"); len(got) != len(ambient.Recordings) {
 		t.Errorf("with an endpoint, %d ambient recordings offered, want all %d", len(got), len(ambient.Recordings))
