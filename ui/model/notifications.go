@@ -9,43 +9,18 @@ import (
 	"github.com/bjarneo/cliamp/applog"
 	"github.com/bjarneo/cliamp/history"
 	"github.com/bjarneo/cliamp/internal/playback"
-	"github.com/bjarneo/cliamp/luaplugin"
 	"github.com/bjarneo/cliamp/playlist"
 	"github.com/bjarneo/cliamp/provider"
 )
 
-// notifyAll sends the current playback state to both OS media controls and Lua plugins.
+// notifyAll sends the current playback state to the OS media controls.
 func (m *Model) notifyAll() {
 	m.notifyPlayback()
-	m.notifyPlugins()
 }
 
 func (m *Model) attachNotifier(notifier playback.Notifier) {
 	m.notifier = notifier
 	m.notifyAll()
-}
-
-// notifyPlugins emits a playback state event to Lua plugins.
-func (m *Model) notifyPlugins() {
-	if m.luaMgr == nil || !m.luaMgr.HasHooks() {
-		return
-	}
-	track, _ := m.currentPlaybackTrack()
-	artist, title := m.resolveTrackDisplay(track)
-	status := "stopped"
-	if m.player.IsPlaying() {
-		if m.player.IsPaused() {
-			status = "paused"
-		} else {
-			status = "playing"
-		}
-	}
-	data := trackToMap(track)
-	data["status"] = status
-	data["title"] = title
-	data["artist"] = artist
-	data["position"] = m.player.Position().Seconds()
-	m.luaMgr.Emit(luaplugin.EventPlaybackState, data)
 }
 
 // resolveTrackDisplay returns the display artist and title, applying ICY
@@ -62,20 +37,6 @@ func (m *Model) resolveTrackDisplay(track playlist.Track) (artist, title string)
 		}
 	}
 	return
-}
-
-// trackToMap builds a metadata map from a track for Lua plugin events.
-func trackToMap(track playlist.Track) map[string]any {
-	return map[string]any{
-		"title":    track.Title,
-		"artist":   track.Artist,
-		"album":    track.Album,
-		"genre":    track.Genre,
-		"year":     track.Year,
-		"path":     track.Path,
-		"duration": track.DurationSecs,
-		"stream":   track.Stream,
-	}
 }
 
 func (m *Model) notifyPlayback() {
@@ -110,22 +71,17 @@ func (m *Model) notifyPlayback() {
 	})
 }
 
-// stopByUser is an explicit stop from a key, IPC, or media controls. Besides
-// stopping, it tells plugins so they can drop any continuation they planned.
-// A queue running out never comes through here.
+// stopByUser is an explicit stop from a key, IPC, or media controls. A queue
+// running out never comes through here.
 func (m *Model) stopByUser() {
 	m.retireLibraryPlay()   // ddsonic: Stop also stops an album still loading
 	m.stopSpotSearchAlbum() // ddsonic: …and one the search overlay is opening
 	m.stopPlayback()
-	m.emitPlugin(luaplugin.EventPlaybackStop, nil)
 }
 
 // nowPlaying fires a now-playing notification for the given track if configured.
 func (m *Model) nowPlaying(track playlist.Track) {
 	m.playingTrackStarted = true
-	if m.luaMgr != nil && m.luaMgr.HasHooks() {
-		m.luaMgr.Emit(luaplugin.EventTrackChange, trackToMap(track))
-	}
 
 	reporter := m.findPlaybackReporter(track)
 	if reporter == nil {
@@ -169,20 +125,7 @@ func (m *Model) recordListenedTrack(track playlist.Track) tea.Cmd {
 // matching Last.fm-style play-count conventions. Local history is recorded
 // separately at track start via recordListenedTrack.
 func (m *Model) maybeScrobble(track playlist.Track, elapsed, duration time.Duration) tea.Cmd {
-	dur := duration
-	if dur <= 0 {
-		dur = time.Duration(track.DurationSecs) * time.Second
-	}
-	pastThreshold := dur > 0 && elapsed >= dur/2
-
 	var refresh tea.Cmd
-
-	// Emit scrobble event to Lua plugins for all tracks (not just Navidrome).
-	if m.luaMgr != nil && m.luaMgr.HasHooks() && pastThreshold {
-		data := trackToMap(track)
-		data["played_secs"] = elapsed.Seconds()
-		m.luaMgr.Emit(luaplugin.EventTrackScrobble, data)
-	}
 
 	reporter := m.findPlaybackReporter(track)
 	if reporter == nil {

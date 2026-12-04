@@ -13,7 +13,7 @@ package model
 // already runs: no goroutine, so nothing to lock or race. During a fade, a
 // volume or transport command the user gives cancels the fade and the
 // timer, when it is accepted. Most are recognised where playback starts or
-// stops: while Update handles a key or a remote (MPRIS, IPC, plugin)
+// stops: while Update handles a key or a remote (MPRIS, IPC)
 // command, playTrack and stopPlayback call sleepUserPlayback. The commands
 // that may change nothing (a volume at its limit, a Play while playing, a
 // seek) call sleepCommand where they are accepted, or are recognised as they
@@ -152,9 +152,8 @@ func (m *Model) sleepUserPlayback() {
 }
 
 // sleepUserInput reports whether msg is the user's: a key, or a command from
-// MPRIS, IPC or a plugin. The results of work they started, ticks and the
-// player's own events are not. PluginQueueMsg is left out: of its
-// operations only jump is a transport command (plugin_queue.go).
+// MPRIS or IPC. The results of work they started, ticks and the player's own
+// events are not.
 func sleepUserInput(msg tea.Msg) bool {
 	switch msg.(type) {
 	case tea.KeyPressMsg,

@@ -32,7 +32,7 @@ func (m Model) hasSubscriptions() bool {
 }
 
 // openSubsOverlay loads the subscription list and shows the overlay. It
-// reports whether it did, so a key that opened nothing can still reach plugins.
+// reports whether it did.
 func (m *Model) openSubsOverlay() bool {
 	sl := m.subscriptionProvider()
 	if sl == nil {

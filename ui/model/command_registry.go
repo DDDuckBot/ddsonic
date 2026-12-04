@@ -53,8 +53,8 @@ const (
 const commandModeAny = ^commandMode(0)
 
 // commandSpec is the single source of metadata for in-app commands. Dispatch
-// remains in the focused handlers, while keymap, plugin reservations, and help
-// all consume this description.
+// remains in the focused handlers, while the keymap and help both consume this
+// description.
 type commandSpec struct {
 	Mode        commandMode
 	Keys        []string // Bubbletea KeyPressMsg.String values.
@@ -84,7 +84,7 @@ func (c commandSpec) label(m Model) string {
 
 // commandRegistry deliberately lists every core-reserved key, including text
 // editor keys that are not shown in the global keymap. Keep key labels in this
-// table so the keymap cannot drift from plugin key reservations.
+// table so the keymap cannot drift from the reserved keys.
 var commandRegistry = []commandSpec{
 	{Mode: commandModeMain | commandModeEQ | commandModeSpeed, Keys: []string{"space"}, KeyLabel: "Space", Label: "Play / Pause", Keymap: true, ContextHelp: true, Primary: true},
 	{Mode: commandModeMain, Keys: []string{"s"}, KeyLabel: "s", Label: "Stop", Keymap: true},

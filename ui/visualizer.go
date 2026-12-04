@@ -421,15 +421,9 @@ type Visualizer struct {
 	activeMode      VisMode
 	activeModeSet   bool
 	refreshPending  bool
-	luaVisNames     []string
-	luaRender       LuaVisRenderer
-	luaDriverCache  map[int]visModeDriver
 	pulseCoordCache *pulseCoords
 	mirrorGrid      brailleGrid
 }
-
-// LuaVisRenderer is the callback type for rendering a Lua visualizer frame.
-type LuaVisRenderer func(name string, bands [DefaultSpectrumBands]float64, rows, cols int, frame uint64) string
 
 // NewVisualizer creates a Visualizer for the given sample rate.
 func NewVisualizer(sampleRate float64) *Visualizer {
@@ -445,14 +439,13 @@ func NewVisualizer(sampleRate float64) *Visualizer {
 		fftTwiddleCache: make(map[int][]complex128),
 		windowCache:     make(map[int][]float64),
 		resultBufCache:  make(map[VisAnalysisSpec][]float64),
-		luaDriverCache:  make(map[int]visModeDriver),
 		refreshPending:  true,
 	}
 }
 
-// CycleMode advances to the next visualizer mode, including Lua visualizers.
+// CycleMode advances to the next visualizer mode.
 func (v *Visualizer) CycleMode() {
-	total := VisCount + VisMode(len(v.luaVisNames))
+	total := VisCount
 	v.Mode = (v.Mode + 1) % total
 	for visModeHidden(v.Mode) { // ddsonic: skip the modes ddsonic does not offer (vis_ddsonic.go)
 		v.Mode = (v.Mode + 1) % total
@@ -512,10 +505,6 @@ func (v *Visualizer) ModeName() string {
 	if v.Mode < VisCount {
 		return visModes[v.Mode].name
 	}
-	luaIdx := int(v.Mode - VisCount)
-	if luaIdx < len(v.luaVisNames) {
-		return v.luaVisNames[luaIdx]
-	}
 	return "Unknown"
 }
 
@@ -538,17 +527,16 @@ func VisModeNames() []string {
 }
 
 // AllModeNames returns the display names of every selectable visualizer mode in
-// cycle order: built-in modes followed by any registered Lua visualizers. The
-// index of each name equals its VisMode value, so a picker can map a list row
-// directly to a mode.
+// cycle order. The index of each name equals its VisMode value, so a picker can
+// map a list row directly to a mode.
 func (v *Visualizer) AllModeNames() []string {
-	return append(VisModeNames(), v.luaVisNames...)
+	return VisModeNames()
 }
 
-// SetMode switches to mode if it is within range (built-in or Lua) and requests
-// a refresh. Out-of-range values are ignored, matching the SetVisualizer guard.
+// SetMode switches to mode if it is within range and requests a refresh.
+// Out-of-range values are ignored, matching the SetVisualizer guard.
 func (v *Visualizer) SetMode(mode VisMode) {
-	if mode < 0 || mode >= VisCount+VisMode(len(v.luaVisNames)) || visModeHidden(mode) { // ddsonic: nor a hidden mode
+	if mode < 0 || mode >= VisCount || visModeHidden(mode) { // ddsonic: nor a hidden mode
 		return
 	}
 	v.Mode = mode
@@ -670,18 +658,6 @@ func (v *Visualizer) EnsureSampleBuf(size int) []float64 {
 		v.sampleBuf = v.sampleBuf[:size]
 	}
 	return v.sampleBuf
-}
-
-// RegisterLuaVisualizers adds Lua visualizer names so they can be cycled
-// through with the v key. renderer is called when a Lua visualizer is active.
-func (v *Visualizer) RegisterLuaVisualizers(names []string, renderer LuaVisRenderer) {
-	v.luaVisNames = names
-	v.luaRender = renderer
-	clear(v.luaDriverCache)
-	// Add to name map for StringToVisModeExact lookups.
-	for i, name := range names {
-		visNameMap[strings.ToLower(name)] = VisCount + VisMode(i)
-	}
 }
 
 // Analyze runs FFT on raw audio samples and returns normalized band levels (0-1).
@@ -1013,20 +989,8 @@ func (v *Visualizer) animationSteps(now time.Time, interval time.Duration) uint6
 }
 
 func (v *Visualizer) driverFor(mode VisMode) visModeDriver {
-	if v == nil || mode < 0 {
+	if v == nil || mode < 0 || mode >= VisCount {
 		return nil
-	}
-	if mode >= VisCount {
-		idx := int(mode - VisCount)
-		if idx < 0 || idx >= len(v.luaVisNames) {
-			return nil
-		}
-		if driver, ok := v.luaDriverCache[idx]; ok {
-			return driver
-		}
-		driver := &luaModeDriver{index: idx}
-		v.luaDriverCache[idx] = driver
-		return driver
 	}
 	if v.drivers[mode] == nil {
 		newDriver := visModes[mode].newDriver
@@ -1036,21 +1000,6 @@ func (v *Visualizer) driverFor(mode VisMode) visModeDriver {
 		v.drivers[mode] = newDriver()
 	}
 	return v.drivers[mode]
-}
-
-type luaModeDriver struct {
-	index int
-}
-
-func (*luaModeDriver) AnalysisSpec(*Visualizer) VisAnalysisSpec {
-	return spectrumAnalysisSpec(DefaultSpectrumBands)
-}
-
-func (d *luaModeDriver) Render(v *Visualizer) string {
-	if v == nil || d.index < 0 || d.index >= len(v.luaVisNames) || v.luaRender == nil {
-		return ""
-	}
-	return v.luaRender(v.luaVisNames[d.index], luaBands(v.bands), v.Rows, v.columns(), v.frame)
 }
 
 func (v *Visualizer) columns() int {
@@ -1105,24 +1054,6 @@ func writeVisualizerLine(out *strings.Builder, line string, cols int) int {
 		}
 	}
 	return width
-}
-
-func (d *luaModeDriver) Tick(v *Visualizer, ctx VisTickContext) {
-	defaultDriverTick(v, ctx, d.AnalysisSpec(v))
-}
-
-func (*luaModeDriver) TickInterval(_ *Visualizer, ctx VisTickContext) time.Duration {
-	return defaultDriverTickInterval(ctx)
-}
-
-func (*luaModeDriver) OnEnter(*Visualizer) {}
-
-func (*luaModeDriver) OnLeave(*Visualizer) {}
-
-func luaBands(src []float64) [DefaultSpectrumBands]float64 {
-	var bands [DefaultSpectrumBands]float64
-	copy(bands[:], src)
-	return bands
 }
 
 func (v *Visualizer) syncDriverMode() visModeDriver {

@@ -80,7 +80,7 @@ func runDaemon(p *player.Player, pl *playlist.Playlist, localProv *local.Provide
 	d.broker = srv.Broker()
 	srv.SetV2Dispatcher(newDaemonV2Dispatcher(d, srv.JobStore()))
 	operations := ipc.DefaultOperationRegistry()
-	operations.Unregister("theme", "vis", "plugin.call", "plugin.commands")
+	operations.Unregister("theme", "vis")
 	srv.SetOperationRegistry(operations)
 	go publishDaemonV2JobEvents(srv.Done(), srv.JobStore(), srv.Broker())
 	d.publishRuntimeState()

@@ -3,8 +3,8 @@ package main
 // ddsonic: the providers ddsonic 1.0 supports. The rest are cliamp's, and the
 // owner removed their entry points for 1.0 (docs/ddsonic/cli-audit.md): their
 // sections stay in config.toml untouched, but ddsonic constructs none of them,
-// and neither the library, --provider, IPC nor a hotkey reaches them. Plugins
-// go the same way. main.go calls in through tagged lines.
+// and neither the library, --provider, IPC nor a hotkey reaches them. Lua
+// plugins were retired outright. main.go calls in through tagged lines.
 
 import (
 	"fmt"
@@ -69,10 +69,10 @@ func supportedOnly(providers []model.ProviderEntry) []model.ProviderEntry {
 }
 
 // ddsonicOperations is the IPC registry without what 1.0 removed: mono (the
-// UI dropped it in M8) and the plugin operations (no plugins load).
+// UI dropped it in M8). The plugin operations left with Lua plugins.
 func ddsonicOperations() *ipc.OperationRegistry {
 	ops := ipc.DefaultOperationRegistry()
-	ops.Unregister("mono", "plugin.call", "plugin.commands")
+	ops.Unregister("mono")
 	return ops
 }
 

@@ -891,8 +891,6 @@ func TestSleepQueueCommandsDuringTheFade(t *testing.T) {
 			r.send(feedsLoadedMsg{tracks: tracksOf("e1"), autoPlay: true})
 			r.send(feedTrackResolvedMsg{tracks: tracksOf("e2")})
 		}, false},
-		{"plugin jump", nil, func(r *sleepRig) { r.send(PluginQueueMsg{Op: "jump", Index: 2}) }, true},
-		{"plugin jump out of range", nil, func(r *sleepRig) { r.send(PluginQueueMsg{Op: "jump", Index: 9}) }, false},
 		{"IPC url.load without play, stopped", stopped, func(r *sleepRig) { r.update(v2(r.t, "url.load", `{"path":"x"}`)) }, true},
 		{"IPC url.load without play while playing", nil, func(r *sleepRig) { r.update(v2(r.t, "url.load", `{"path":"x"}`)) }, false},
 		{"IPC plays the queue", nil, func(r *sleepRig) { r.send(v2(r.t, "runtime.playlist.play", `{"index":0}`)) }, true},

@@ -33,9 +33,6 @@ Top-level layout (each subdirectory below is a Go package):
 | `resolve/` | Expand user arguments (files, dirs, M3U/PLS, URLs, search queries) into playable tracks |
 | `ui/` | Bubbletea view layer: visualizers (`vis_*.go`), global styles, tick loop |
 | `ui/model/` | The Bubbletea `Model`: state, update, keymap, overlays, file browser, search, EQ, seek, notifications, providers. This is the biggest directory — always start here for UI behavior |
-| `luaplugin/` | Gopher-Lua VM wrapper + sandbox + plugin APIs (`api_player.go`, `api_fs.go`, `api_http.go`, `api_message.go`, `api_crypto.go`, …). Plugin visualizers live here too |
-| `plugins/` | First-party bundled Lua plugins (`now-playing.lua`, `auto-eq.lua`, …) |
-| `pluginmgr/` | `cliamp plugins install/remove/list` CLI: resolves GitHub/GitLab/Codeberg sources and a direct URL |
 | `ipc/` | Unix-socket IPC: `server.go` listens; `client.go` + `protocol.go` drive subcommands like `cliamp pause` from outside the TUI |
 | `mediactl/` | MPRIS (Linux, dbus) + NowPlaying (macOS) integration. `service_linux.go`, `service_darwin.go`, `service_stub.go` for other OSes |
 | `lyrics/` | LRC parsing / fetching |
@@ -63,12 +60,9 @@ Top-level layout (each subdirectory below is a Go package):
 
 All providers implement the interfaces in `provider/interfaces.go` (Browse, Tracks, Search where relevant). When adding a provider, add a package under `external/<name>/`, then register it in `main.go` behind a config check. Follow existing providers (Navidrome / Plex / Jellyfin) as templates — they share a lot of shape.
 
-### Plugin surface
+### Plugins
 
-Lua plugins run in isolated `gopher-lua` VMs. Crashes are sandboxed. Hooks fire on playback events; plugins can register custom visualizers. When you add or change a plugin API, update **both** of:
-1. `luaplugin/api_*.go` (implementation + tests)
-2. `docs/plugins.md` (user-facing reference)
-(Upstream also updates `site/index.html`; ddsonic has no `site/`.)
+ddsonic has no plugin system. cliamp's Lua plugins (`luaplugin/`, `pluginmgr/`, the bundled `plugins/` and the `gopher-lua` dependency) were retired; upstream plugin changes do not apply.
 
 ---
 
@@ -89,7 +83,7 @@ make install      # installs binary into ~/.local/bin
 - For audio at runtime on PipeWire or PulseAudio, install `pipewire-alsa` or `pulseaudio-alsa` (README, Troubleshooting).
 - Optional runtime dep: `ffmpeg` (AAC/ALAC/Opus/WMA/AIFF, HLS). ddsonic does not use yt-dlp: web page URLs are refused ([yt-dlp.md](yt-dlp.md)).
 
-Tests are colocated with sources (`*_test.go`). Favor table-driven tests — the codebase already uses them heavily in `player/`, `playlist/`, `config/`, `ui/model/`, and `luaplugin/`.
+Tests are colocated with sources (`*_test.go`). Favor table-driven tests — the codebase already uses them heavily in `player/`, `playlist/`, `config/`, and `ui/model/`.
 
 Config lives at `~/.config/ddsonic/config.toml` (`DDSONIC_CONFIG_DIR` overrides; example at `config.toml.example`); plugins, `radios.toml` and themes live beside it. See `docs/ddsonic/files.md`.
 
@@ -115,8 +109,6 @@ Config lives at `~/.config/ddsonic/config.toml` (`DDSONIC_CONFIG_DIR` overrides;
 | "How do keybindings work?" | `ui/model/keymap.go`, `ui/model/keys*.go`, user-facing `docs/keybindings.md` |
 | "How do I add a provider?" | `provider/interfaces.go` → copy `external/navidrome/` as a template |
 | "How does IPC work?" | `ipc/protocol.go` (request/response types), `ipc/server.go`, `ipc/client.go` |
-| "How are Lua plugins sandboxed?" | `luaplugin/sandbox.go`, `luaplugin/luaplugin.go` |
-| "Where are bundled plugins?" | `plugins/` (first-party) |
 | "What visualizers exist?" | `ui/vis_*.go` |
 | "How is configuration resolved?" | `config/config.go` (load), `config/flags.go` (CLI overrides), `config/saver.go` (save) |
 | "Why does my audio break silently on Linux?" | README, Troubleshooting (ALSA must reach the sound server: `pipewire-alsa` or `pulseaudio-alsa`) |

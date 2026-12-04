@@ -33,26 +33,6 @@ type deviceSwitchedMsg struct {
 	err  error
 }
 
-// SetEQPresetMsg is sent by Lua plugins to change the EQ preset by name.
-// If Bands is non-nil, the bands are applied and the name becomes a custom label.
-type SetEQPresetMsg struct {
-	Name  string
-	Bands *[10]float64 // nil = use built-in preset bands or keep current for a custom label
-}
-
-// SetEQBandMsg is sent by Lua plugins to adjust one band of the Custom curve.
-type SetEQBandMsg struct {
-	Band int
-	Gain float64
-}
-
-// ShowStatusMsg is sent by Lua plugins to display a message in the status bar.
-// Duration <= 0 falls back to the default status TTL.
-type ShowStatusMsg struct {
-	Text     string
-	Duration time.Duration
-}
-
 type tracksLoadedMsg struct {
 	tracks        []playlist.Track
 	playlistID    string

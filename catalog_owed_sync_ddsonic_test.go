@@ -86,7 +86,7 @@ func TestSignInSyncIsNotLostBehindOlderSyncCompletion(t *testing.T) {
 	entered, release := holdAfterFirstFinish(rt)
 
 	providers := []model.ProviderEntry{{Key: "spotify", Name: "Spotify", Provider: sp}}
-	h.m = model.New(idleEngine{}, playlist.New(), providers, "", nil, nil, nil, config.SaveFunc{})
+	h.m = model.New(idleEngine{}, playlist.New(), providers, "", nil, nil, config.SaveFunc{})
 	h.m.SetLibrary(library.Root(librarySources(providers, "", rt)))
 	rt.configure(&h.m)
 	librarySignIn(&h.m, sp)

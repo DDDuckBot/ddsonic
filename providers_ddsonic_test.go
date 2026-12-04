@@ -28,7 +28,6 @@ func TestHideProvidersTurnsOffUnsupported(t *testing.T) {
 		Qobuz:          config.QobuzConfig{Enabled: true},
 		Tidal:          config.TidalConfig{Enabled: true},
 		Yandex:         config.YandexConfig{Enabled: true, Token: "t"},
-		Plugins:        map[string]map[string]string{"now-playing": {"enabled": "true"}},
 		Spotify:        config.SpotifyConfig{Enabled: true},
 	}
 	hideProviders(&cfg)

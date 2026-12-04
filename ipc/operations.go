@@ -176,8 +176,6 @@ func DefaultOperationRegistry() *OperationRegistry {
 		{Name: "lyrics", Description: "fetch lyrics", Async: true},
 		{Name: "history", Description: "read history", Async: true, Parameters: []string{"limit"}},
 		{Name: "history.clear", Description: "clear history", Async: true},
-		{Name: "plugin.call", Description: "invoke a plugin command", Async: true, Parameters: []string{"name", "sub", "args"}},
-		{Name: "plugin.commands", Description: "list plugin commands"},
 	}
 	// Operations are submitted as jobs, including fast reads, so callers have a
 	// single completion and cancellation model. Direct V2 methods are documented

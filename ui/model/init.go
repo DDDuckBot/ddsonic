@@ -9,7 +9,6 @@ import (
 	"github.com/bjarneo/cliamp/external/radio"
 	"github.com/bjarneo/cliamp/favorites"
 	"github.com/bjarneo/cliamp/history"
-	"github.com/bjarneo/cliamp/luaplugin"
 	"github.com/bjarneo/cliamp/player"
 	"github.com/bjarneo/cliamp/playlist"
 	"github.com/bjarneo/cliamp/provider"
@@ -29,7 +28,7 @@ func applyThemeAll(t theme.Theme) {
 // providers is the ordered list of available providers (Radio, Navidrome, Spotify, Jellyfin, etc.).
 // defaultProvider is the config key of the provider to select initially.
 // localProv is an optional direct reference to the local provider for write ops.
-func New(p player.Engine, pl *playlist.Playlist, providers []ProviderEntry, defaultProvider string, localProv playlist.Provider, themes []theme.Theme, luaMgr *luaplugin.Manager, cs ConfigSaver) Model {
+func New(p player.Engine, pl *playlist.Playlist, providers []ProviderEntry, defaultProvider string, localProv playlist.Provider, themes []theme.Theme, cs ConfigSaver) Model {
 	m := Model{
 		player:           p,
 		playlist:         pl,
@@ -44,16 +43,12 @@ func New(p player.Engine, pl *playlist.Playlist, providers []ProviderEntry, defa
 		localProvider:    localProv,
 		providers:        providers,
 		navBrowser:       navBrowserState{},
-		luaMgr:           luaMgr,
 		historyStore:     history.New(),
 		showAlbumHeaders: false,
 	}
 	if fm, ok := localProv.(provider.FavoritesManager); ok {
 		m.favMgr = fm
 		m.refreshFavSet()
-	}
-	if luaMgr != nil {
-		m.pluginEmit = &pluginEmitState{}
 	}
 	m.termTitle = initialTerminalTitleState()
 	// Select the default provider pill.
@@ -216,11 +211,6 @@ func (m *Model) VisualizerName() string {
 	return m.vis.ModeName()
 }
 
-// RegisterLuaVisualizers adds Lua visualizer plugins to the visualizer cycle.
-func (m *Model) RegisterLuaVisualizers(names []string, renderer ui.LuaVisRenderer) {
-	m.vis.RegisterLuaVisualizers(names, renderer)
-}
-
 // SetResume registers a path+position to seek to when that track first plays.
 func (m *Model) SetResume(path string, secs int) {
 	m.resume.path = path
@@ -279,9 +269,6 @@ func (m Model) ThemeName() string {
 
 // Init starts the tick timer and requests the terminal size.
 func (m Model) Init() tea.Cmd {
-	if m.luaMgr != nil {
-		m.luaMgr.Emit(luaplugin.EventAppStart, nil)
-	}
 	cmds := []tea.Cmd{tickCmd(), func() tea.Msg { return tea.RequestWindowSize() }}
 	if m.provider != nil {
 		// Init has a value receiver, so it must not advance a request generation

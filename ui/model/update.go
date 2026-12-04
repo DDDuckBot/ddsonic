@@ -65,7 +65,6 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	defer func() {
 		m.maybeRequestVisualizerRefresh(msg, wasScreen, wasVisualizerVisible, wasMode, wasPlaying, wasPaused)
-		m.emitPluginEvents()
 		m.publishIPCRuntimeState()
 	}()
 
@@ -1016,30 +1015,6 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.clearPlaybackTrack()
 		m.quitting = true
 		return m, tea.Quit
-
-	case SetEQPresetMsg:
-		m.SetEQPreset(msg.Name, msg.Bands)
-		m.scheduleEQSave()
-		return m, nil
-
-	case SetEQBandMsg:
-		m.setCustomEQBand(msg.Band, msg.Gain)
-		return m, nil
-
-	case PluginQueueMsg:
-		cmd := m.handlePluginQueue(msg)
-		return m, cmd
-
-	case pluginQueueAddedMsg:
-		return m, m.appendPluginTracks(msg.tracks...)
-
-	case ShowStatusMsg:
-		ttl := statusTTLDefault
-		if msg.Duration > 0 {
-			ttl = statusTTL(msg.Duration)
-		}
-		m.status.Show(msg.Text, ttl)
-		return m, nil
 
 	case ipc.LoadMsg:
 		tracks, err := m.localProvider.Tracks(msg.Playlist)
