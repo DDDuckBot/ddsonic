@@ -5,7 +5,7 @@
 ```
 Music
 └── Sounds
-    ├── Ambient Sounds    (not available yet)
+    ├── Ambient Sounds    Fourteen recordings
     └── Generated Noise   White noise · Pink noise · Brown noise · Gray noise
 ```
 
@@ -59,7 +59,7 @@ No existing Go library was a fit. `gopxl/beep`, which ddsonic already uses, gene
 
 ## Ambient Sounds
 
-Ambient Sounds is a fixed collection of fourteen recordings: twelve from [Blanket](https://github.com/rafaelmardojai/blanket) 0.8.0 and two by Tim Verberne, listed in this order: Birds, Boat, City, Coffee Shop, Fireplace, Rain, Spaceship 1, Spaceship 2, Storm, Stream, Summer Night, Train, Waves and Wind. They are not available yet: ddsonic has no place to download them from until one is approved, so the list is empty and says so.
+Ambient Sounds is a fixed collection of fourteen recordings: twelve from [Blanket](https://github.com/rafaelmardojai/blanket) 0.8.0 and two by Tim Verberne, listed in this order: Birds, Boat, City, Coffee Shop, Fireplace, Rain, Spaceship 1, Spaceship 2, Storm, Stream, Summer Night, Train, Waves and Wind.
 
 | Recording | |
 |---|---|
@@ -68,7 +68,7 @@ Ambient Sounds is a fixed collection of fourteen recordings: twelve from [Blanke
 
 The other recordings' names say what they are, and they have no description.
 
-Once they are available, a recording plays like a track, as noise does, and loops until you stop it: its first frame follows its last with nothing added or taken away, so the join sounds as the recording does there. A recording is not mixed with anything, and keeps its own level; set it with the volume.
+A recording plays like a track, as noise does, and loops until you stop it: its first frame follows its last with nothing added or taken away, so the join sounds as the recording does there. A recording is not mixed with anything, and keeps its own level; set it with the volume.
 
 The first play of a recording downloads that recording alone (the largest is 5 MB), showing Buffering meanwhile; choosing something else or stopping ends the download. Nothing is downloaded ahead of time: a recording next in the queue is not fetched while the track before it plays, but when the queue reaches it, so it starts after a moment of Buffering rather than gaplessly. ddsonic keeps a file only if its size and SHA-256 match the ones built into ddsonic, writes it whole into `sounds/` in the cache folder (see [files.md](files.md)), and checks it again at each play. Later plays use that copy and need no network; a copy that was removed or damaged is downloaded again. A failed download says why on the error line, keeps nothing, and the next play tries again.
 

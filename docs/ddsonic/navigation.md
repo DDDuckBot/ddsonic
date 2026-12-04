@@ -131,4 +131,4 @@ The presets are `sleep_timer_presets_minutes` in the same section, an array of w
 
 ## Sounds
 
-**Sounds** holds **Ambient Sounds**, recordings that loop until you stop them, which have no place to download from yet, and **Generated Noise**, which plays white, pink, brown or gray noise until you stop it. A sound plays like a track, with the same keys, volume, EQ and sleep timer, and search finds it in its own tab; see [sounds.md](sounds.md).
+**Sounds** holds **Ambient Sounds**, recordings that loop until you stop them, each downloaded the first time it plays, and **Generated Noise**, which plays white, pink, brown or gray noise until you stop it. A sound plays like a track, with the same keys, volume, EQ and sleep timer, and search finds it in its own tab; see [sounds.md](sounds.md).
