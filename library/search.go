@@ -123,8 +123,9 @@ func (s *catalogView) addLiveSearch(source, name string, prov playlist.Provider)
 	}
 }
 
-// searchSources are search's tabs: Local first, then the other sources by
-// name, then Radio and Sounds, as the Music root lists them.
+// searchSources are search's tabs: Local first, then the other music sources
+// sorted by provider name, then Radio and Sounds. This is not the Music
+// root's order, which lists Spotify before Local.
 func (s *catalogView) searchSources() []string {
 	var out []string
 	add := func(p string) {
