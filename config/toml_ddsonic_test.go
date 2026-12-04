@@ -295,3 +295,55 @@ func TestSaveRadioCountryRefusesInlineTable(t *testing.T) {
 		})
 	}
 }
+
+// TestSaveRefusesTableShapedSetting: a top-level setting that config.toml
+// holds as a table, however the table is written, is not replaced with a
+// single value: the save is refused, the file keeps every byte and still
+// reads. A table of another name, or a key of that name in a section, is
+// no reason to refuse.
+func TestSaveRefusesTableShapedSetting(t *testing.T) {
+	for _, tt := range []struct{ name, initial, key, value string }{
+		{"section", "volume = 1\n\n[theme]\nvariant = \"custom\"\n", "theme", `""`},
+		{"section with a comment", "[theme] # note\nvariant = \"custom\"\n", "theme", `"nord"`},
+		{"inline table", "theme = { variant = \"custom\" } # mine\n[ddsonic]\nborder = 1\n", "theme", `""`},
+		{"dotted key", "theme.variant = \"custom\"\n", "theme", `""`},
+		{"array of tables", "[[theme]]\nname = \"a\"\n", "theme", `""`},
+		{"inline array of tables", "theme = [{ variant = \"custom\" }]\n", "theme", `""`},
+		{"a list onto a section", "# eq\n[eq]\nbass = 3\n", "eq", "[1, 2, 3]"},
+		{"a list onto a nested table", "eq = [[{ bass = 3 }]]\n", "eq", "[1, 2, 3]"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			path := writeConfigFile(t, tt.initial)
+			err := Save(tt.key, tt.value)
+			var refused *TableSettingError
+			if !errors.As(err, &refused) || refused.Path != path || refused.Key != tt.key ||
+				!strings.Contains(err.Error(), "unchanged") {
+				t.Errorf("err = %v; want a refusal naming %s", err, tt.key)
+			}
+			if got, _ := os.ReadFile(path); string(got) != tt.initial {
+				t.Errorf("the file changed:\n%s", got)
+			}
+			if err := CheckSyntax(); err != nil {
+				t.Errorf("CheckSyntax = %v", err)
+			}
+		})
+	}
+	for _, tt := range []struct{ name, initial, key, value, want string }{
+		{"another table", "# mine\ntheme = \"nord\" # pick\n[themes]\na = 1\n", "theme", `""`,
+			"# mine\ntheme = \"\" # pick\n[themes]\na = 1\n"},
+		{"the key in a section", "[ddsonic]\ntheme = { a = 1 }\n", "theme", `"nord"`,
+			"theme = \"nord\"\n[ddsonic]\ntheme = { a = 1 }\n"},
+		{"a list over a list", "eq = [\n  0, # flat\n]\n[spotify]\nbitrate = 320\n", "eq", "[1, 2]",
+			"eq = [1, 2]\n[spotify]\nbitrate = 320\n"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			path := writeConfigFile(t, tt.initial)
+			if err := Save(tt.key, tt.value); err != nil {
+				t.Fatal(err)
+			}
+			if got, _ := os.ReadFile(path); string(got) != tt.want {
+				t.Errorf("got\n%s\nwant\n%s", got, tt.want)
+			}
+		})
+	}
+}

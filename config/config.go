@@ -632,6 +632,11 @@ func Save(key, value string) error {
 		return fileutil.WriteFileAtomic(path, []byte(line+"\n"), 0o600)
 	}
 
+	// ddsonic: a setting the file holds as a table is not replaced.
+	if err := RefuseTableSetting(path, data, key); err != nil {
+		return err
+	}
+
 	// Replace the matching key in the top-level scope (before any
 	// [section] header), or insert it before the first header to keep
 	// top-level keys together. ddsonic: statements, not lines, so that a
@@ -654,7 +659,7 @@ func Save(key, value string) error {
 		lines = slices.Insert(lines, insertAt, line)
 	}
 
-	return fileutil.WriteFileAtomic(path, []byte(strings.Join(lines, "\n")), 0o600)
+	return WriteSectionUpdate(path, data, []byte(strings.Join(lines, "\n")))
 }
 
 // SaveNavidromeSort persists the given album browse sort type to the
@@ -753,8 +758,9 @@ func saveSectionValue(section, key, value string) error {
 	return nil
 }
 
-// WriteSectionUpdate writes a section edit only if it keeps a readable
-// config readable. Already malformed configs remain editable for recovery.
+// WriteSectionUpdate writes an edit, of a section or a top-level setting,
+// only if it keeps a readable config readable. Already malformed configs
+// remain editable for recovery.
 func WriteSectionUpdate(path string, original, updated []byte) error {
 	if err := checkSyntax(path, updated); err != nil && checkSyntax(path, original) == nil {
 		return fmt.Errorf("config.toml unchanged: save would create invalid TOML: %w", err)
