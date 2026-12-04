@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"slices"
@@ -64,6 +65,11 @@ type Tag struct {
 }
 
 var catalogClient = &http.Client{Timeout: 10 * time.Second}
+
+// maxCatalogBody bounds one Radio Browser response. The largest is the full
+// tag index (FetchTags asks for up to 100,000 entries of a few dozen bytes
+// each, a few megabytes); station pages are a few hundred entries.
+const maxCatalogBody = 32 << 20
 
 // StationQuery narrows a station listing. The zero value lists everything.
 //
@@ -280,15 +286,30 @@ func fetchJSON(u string, out any) error {
 	return nil
 }
 
-// getJSON performs one GET and decodes the response body. Callers wrap the
-// error with the name of the service they were talking to.
+// getJSON performs one GET and decodes the response body, reading at most
+// maxCatalogBody bytes. Callers wrap the error with the name of the service
+// they were talking to.
 func getJSON(client *http.Client, u string, out any) error {
 	resp, err := get(context.Background(), client, u)
 	if err != nil {
 		return err
 	}
 	defer resp.Body.Close()
-	return json.NewDecoder(resp.Body).Decode(out)
+	return decodeBounded(resp.Body, maxCatalogBody, out)
+}
+
+// decodeBounded decodes the JSON document in r into out, failing when r holds
+// more than limit bytes. One byte past the cap is read so an oversized
+// response is reported as such rather than truncated into a partial document.
+func decodeBounded(r io.Reader, limit int64, out any) error {
+	body, err := io.ReadAll(io.LimitReader(r, limit+1))
+	if err != nil {
+		return err
+	}
+	if int64(len(body)) > limit {
+		return fmt.Errorf("response exceeds %d bytes", limit)
+	}
+	return json.Unmarshal(body, out)
 }
 
 // get performs one GET as ddsonic and fails on any status but 200. Callers
