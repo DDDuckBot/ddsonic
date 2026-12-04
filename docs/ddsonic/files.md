@@ -7,7 +7,7 @@ DaphnisDuck's Music Player (`ddsonic`) keeps its own files and runtime names, so
 | Config (config.toml, playlists, history, resume, radio favorites (`radio_favorites.toml`) and channel favorites (`radio_channel_favorites.toml`), credentials, log, IPC socket) | `~/.config/ddsonic` | `~/.config/cliamp` |
 | Data (music catalog `library.db`, embedded album art extracted for MPRIS) | `~/.local/share/ddsonic` | `~/.local/share/cliamp` |
 | Downloaded album artwork for the info view (`artwork/`, trimmed past 100 MB) and ambient recordings for Sounds (`sounds/`, about 17 MB for all twelve; downloaded again when played next); safe to delete | `$XDG_CACHE_HOME/ddsonic`, else `~/.cache/ddsonic` | — |
-| Default downloads (`Ctrl+S`) | `~/Music/ddsonic` | `~/Music/cliamp` |
+| Tracks saved with `Ctrl+S` until Track Save was retired (ddsonic no longer writes here; see below) | `~/Music/ddsonic` | `~/Music/cliamp` |
 | Launcher entry and icon (from the AUR package, `make install`, or the release archive's `share/`; remove them to uninstall) | `applications/ddsonic.desktop` and `icons/hicolor/<size>/apps/ddsonic.png`, under `~/.local/share` or, from the package, `/usr/share` | `cliamp.desktop` and cliamp's icon |
 | MPRIS (media keys; its `DesktopEntry` is `ddsonic`, the launcher entry above) | `org.mpris.MediaPlayer2.ddsonic` | `org.mpris.MediaPlayer2.cliamp` |
 | Client name and device ID reported to Plex, Navidrome, Emby, Jellyfin and podcast servers | `ddsonic` | `cliamp` |
@@ -26,6 +26,13 @@ All of these come from `internal/appdir/ddsonic.go` (`Name`, `ConfigDirEnv`, `Do
   - **Keep saved settings under `[section]` headers.** The settings ddsonic saves (the radio country, the Navidrome sort, and what `ddsonic setup` writes) are written under their `[section]` header. If the file sets one of them as a dotted key (`radio.country = "US"`) or an inline table (`radio = { country = "US" }`), saving it adds a `[radio]` section beside that, the key is then defined twice, and ddsonic refuses the file at the next start until one is removed. A list setting (`libraries` under `[plex]` or `[audiobookshelf]`) written as an array of strings is read entry by entry, each exactly as written, so `["Rock, Pop"]` is one name, commas, quotes and spaces included. Written as a single string, it is split at commas: `"Rock, Pop"` is two names.
 - **The socket's path has a short limit:** a Unix socket's path may be at most 107 bytes on Linux and 103 on macOS, counted in bytes, so a character outside ASCII takes two or more. `/ddsonic.sock` takes 13 of them, which leaves the config directory 94 bytes on Linux and 90 on macOS. That is a `DDSONIC_CONFIG_DIR` or `CLIAMP_CONFIG_DIR` of 94 bytes on Linux (90 on macOS), an `XDG_CONFIG_HOME` of 86 (82 on macOS), or a `HOME` of 78 (74 on macOS). With a longer path ddsonic does not start: it prints the two lengths, the path and how many bytes to remove, and exits with an error before it creates or reads anything. `ddsonic pause`, `ddsonic status`, `ddsonic vis list`, `ddsonic remote …` and the other commands that use the socket print the same message, not "ddsonic is not running". The socket has no second location; use a shorter directory. (If no home directory can be found at all, the socket goes to the temporary directory, and the message then names `TMPDIR`.) Commands that never use the socket (`setup`, `playlist`, `history`, `theme list`) are not affected. This matters mostly for test setups that put the config deep inside a scratch directory.
 
+## Saved tracks (Track Save, retired)
+
+Until it was retired, `Ctrl+S` (and the control socket's `save` operation) copied the current track, when it was a downloaded temporary file, into `~/Music/ddsonic` or the folder `[downloads] directory` named in `config.toml`. ddsonic no longer saves tracks to files: `Ctrl+S` does nothing, `ddsonic remote call save` says Track Save was retired, and the socket does not offer `save`. Saving an album to your Spotify library (`S`), your local music and playlists are not affected.
+
+- **Tracks you saved** are ordinary files and stay where they are. ddsonic does not move, rename or delete them, and they play like any local file; they show in Local when they are inside your music folder. The history, the resume position, playlists and the catalog remember each by its full path, so moving or renaming the folder breaks those entries.
+- **`[downloads]` in `config.toml`** is read past: ddsonic starts as before, uses the file's other settings, and never edits or removes the section. Delete it when you like.
+
 ## Moving from ddmus (1.0.0-rc.1 and earlier)
 
 Until `v1.0.0-rc.1` this player was called ddmus and kept its files under that name. ddsonic does not read, move or delete them: started without its own folders, it begins empty, with no settings, sign-ins or library, and the ddmus folders stay as they are. To carry everything over, quit ddmus and move the folders once:
@@ -41,14 +48,7 @@ sed -i -E 's/^[[:space:]]*\[ddmus\][[:space:]]*$/[ddsonic]/I' ~/.config/ddsonic/
 - **If you already started ddsonic once**, it created `~/.config/ddsonic` and `~/.local/share/ddsonic`. Remove them first: `mv -T` refuses to move onto a folder that holds anything.
 - **The section header matters.** ddsonic reads `[ddsonic]` and ignores `[ddmus]` without a message, so `spotify_refresh`, `border` and `artwork` fall back to their defaults until the header is changed. The `sed` line does it, however the header is capitalised or indented.
 - **What comes along:** `config.toml`, the Spotify sign-in, radio and channel favorites, playlists, history, the resume position, themes, and the catalog with everything it has synced. Nothing inside these files names the config, data or cache folders, so no file needs editing but `config.toml`.
-- **Leave `~/Music/ddmus` where it is.** Tracks saved with `Ctrl+S` went there, and the history, the resume position, playlists and the catalog remember each of them by its full path; moving or renaming the folder breaks every one of those. ddsonic saves new tracks to `~/Music/ddsonic`. To keep saving into the old folder instead, set it in `config.toml`, as a full path (`~` is not expanded here):
-
-  ```toml
-  [downloads]
-  directory = "/home/you/Music/ddmus"
-  ```
-
-  If you do rename the folder, expect to fix those paths by hand or let them go: press `r` in Local to index the files again, and remove the stale entries from your playlists and history.
+- **Leave `~/Music/ddmus` where it is.** Tracks saved with `Ctrl+S` went there, and the history, the resume position, playlists and the catalog remember each of them by its full path; moving or renaming the folder breaks every one of those. If you do rename the folder, expect to fix those paths by hand or let them go: press `r` in Local to index the files again, and remove the stale entries from your playlists and history.
 - **Leftovers to delete:** `~/.config/ddsonic/ddmus.log`, and `ddmus.sock` and `ddmus.sock.pid` if ddmus did not exit cleanly. ddsonic writes `ddsonic.log` and `ddsonic.sock`.
 - **The variable** `DDMUS_CONFIG_DIR` is now `DDSONIC_CONFIG_DIR`. A script that opens the socket by path, or addresses the player over MPRIS as `org.mpris.MediaPlayer2.ddmus`, needs the new name.
 - **The binary and the package:** remove the old `ddmus` executable (`~/.local/bin/ddmus` after a `make install`; `rm` it, or uninstall a locally built `ddmus-bin`). ddsonic installs as `ddsonic`, and its AUR package is `ddsonic-bin`.

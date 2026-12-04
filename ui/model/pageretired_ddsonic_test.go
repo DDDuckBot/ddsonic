@@ -3,12 +3,10 @@ package model
 // ddsonic: the web pages yt-dlp played (SoundCloud, Mixcloud, Bandcamp,
 // Bilibili, NetEase) and SoundCloud searches were retired with it. Every way
 // the TUI and the control socket take one in says so, and nothing is
-// played, queued or saved in its place.
+// played or queued in its place.
 
 import (
 	"errors"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -74,36 +72,5 @@ func TestStreamPlayedRetiredPageSaysSo(t *testing.T) {
 
 	if !strings.Contains(m.status.text, pageretired.ErrRetired.Error()) || strings.Contains(m.status.text, "gated") {
 		t.Errorf("status = %q, want the retirement", m.status.text)
-	}
-}
-
-// Save of a page track, from the keyboard or the control socket, downloads
-// nothing and makes no downloads folder.
-func TestSaveRefusesRetiredPages(t *testing.T) {
-	for _, ref := range retiredPages {
-		downloads := filepath.Join(t.TempDir(), "downloads")
-		p := playlist.New()
-		p.Add(playlist.Track{Title: "Track", Path: ref, Stream: true})
-		p.SetIndex(0)
-		m := Model{playlist: p}
-		m.SetDownloadsDirectory(downloads)
-
-		if cmd := m.saveTrack(); cmd != nil {
-			t.Errorf("%s: Save returned a command", ref)
-		}
-		if !strings.Contains(m.status.text, pageretired.ErrRetired.Error()) {
-			t.Errorf("%s: status = %q, want the retirement", ref, m.status.text)
-		}
-
-		reply := make(chan ipc.Response, 1)
-		if cmd := m.handleIPCSave(ipc.SaveRequestMsg{Reply: reply}); cmd != nil {
-			cmd()
-		}
-		if resp := <-reply; resp.OK || !strings.Contains(resp.Error, pageretired.ErrRetired.Error()) {
-			t.Errorf("%s: IPC save replied %+v, want the retirement", ref, resp)
-		}
-		if _, err := os.Stat(downloads); !os.IsNotExist(err) {
-			t.Errorf("%s: a refused Save made the downloads folder: %v", ref, err)
-		}
 	}
 }

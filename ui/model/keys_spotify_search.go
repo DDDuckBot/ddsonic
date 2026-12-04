@@ -147,7 +147,7 @@ func (m *Model) handleSpotSearchResultsKey(msg tea.KeyPressMsg) tea.Cmd {
 		}
 	case "S":
 		// ddsonic: save the album to the service's own library (#163). An
-		// album row only; distinct from p (a playlist) and Ctrl+S (a file).
+		// album row only; distinct from p (a playlist).
 		if !m.spotSearchBusy() && !m.spotSaving {
 			return m.saveSpotAlbum()
 		}

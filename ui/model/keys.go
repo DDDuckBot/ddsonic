@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"maps"
 	"os"
-	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -14,12 +13,8 @@ import (
 
 	"github.com/bjarneo/cliamp/favorites"
 	"github.com/bjarneo/cliamp/history"
-	"github.com/bjarneo/cliamp/internal/fileutil"
-	"github.com/bjarneo/cliamp/internal/pageretired"
-	"github.com/bjarneo/cliamp/internal/ytretired"
 	"github.com/bjarneo/cliamp/playlist"
 	"github.com/bjarneo/cliamp/provider"
-	"github.com/bjarneo/cliamp/tracksave"
 )
 
 // quit shuts down the player and signals the TUI to exit.
@@ -868,8 +863,6 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 			m.luaMgr.EmitKey(msg.String())
 		}
 
-	case "ctrl+s":
-		return m.saveTrack()
 	case "S":
 		return m.switchToProvider("spotify")
 
@@ -1084,67 +1077,6 @@ func (m *Model) handleFullVisualizerKey(msg tea.KeyPressMsg) tea.Cmd {
 			m.luaMgr.EmitKey(msg.String())
 		}
 	}
-	return nil
-}
-
-// saveTrack copies the current track, a downloaded temporary file, into the
-// configured downloads directory.
-func (m *Model) saveTrack() tea.Cmd {
-	track, idx := m.currentPlaybackTrack()
-	if idx < 0 {
-		m.status.Warning("Nothing to save", statusTTLShort)
-		return nil
-	}
-
-	// ddsonic: YouTube's Save was retired with it, and the other pages' with
-	// yt-dlp; nothing is downloaded.
-	if ytretired.Is(track.Path) {
-		m.status.Errorf(statusTTLShort, "Save failed: %s", ytretired.ErrRetired)
-		return nil
-	}
-	if pageretired.Is(track.Path) {
-		m.status.Errorf(statusTTLShort, "Save failed: %s", pageretired.ErrRetired)
-		return nil
-	}
-
-	saveDir, err := tracksave.Directory(m.downloadsDirectory)
-	if err != nil {
-		m.status.Errorf(statusTTLShort, "Save failed: %s", err)
-		return nil
-	}
-
-	if err := os.MkdirAll(saveDir, 0o755); err != nil {
-		m.status.Errorf(statusTTLShort, "Save failed: %s", err)
-		return nil
-	}
-
-	// Only save local temp files (downloaded tracks), not streams or user's own files.
-	if track.Stream || !strings.HasPrefix(track.Path, os.TempDir()) {
-		m.status.Warning("Only downloaded tracks can be saved", statusTTLShort)
-		return nil
-	}
-
-	ext := filepath.Ext(track.Path)
-	name := track.Title
-	if track.Artist != "" {
-		name = track.Artist + " - " + name
-	}
-	// Sanitize filename: remove path separators and other problematic chars.
-	name = strings.Map(func(r rune) rune {
-		if r == '/' || r == '\\' || r == ':' || r == '*' || r == '?' || r == '"' || r == '<' || r == '>' || r == '|' {
-			return '_'
-		}
-		return r
-	}, name)
-
-	dest := filepath.Join(saveDir, name+ext)
-
-	if err := fileutil.CopyFile(track.Path, dest); err != nil {
-		m.status.Errorf(statusTTLShort, "Save failed: %s", err)
-		return nil
-	}
-
-	m.status.Showf(statusTTLDefault, "Saved to %s", dest)
 	return nil
 }
 

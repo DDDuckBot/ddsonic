@@ -277,7 +277,3 @@ type URLRequestMsg struct {
 	Context context.Context
 	Reply   chan Response
 }
-
-type SaveRequestMsg struct {
-	Reply chan Response
-}

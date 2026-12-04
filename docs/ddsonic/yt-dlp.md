@@ -10,7 +10,6 @@ ddsonic's sources are Spotify, your local music, internet radio and the curated 
 
 - **A web page address** of SoundCloud (`soundcloud.com`), Mixcloud (`mixcloud.com`), Bandcamp (`bandcamp.com` and an artist's `*.bandcamp.com`), Bilibili (`bilibili.com`, its subdomains and `b23.tv`) or NetEase Cloud Music (`music.163.com`), with or without `www.` or `m.`, over http or https, and a SoundCloud search (`scsearch:`, `scsearch5:`), is refused with "SoundCloud, Mixcloud, Bandcamp, Bilibili and NetEase pages were retired from ddsonic". That covers the command line, the control socket (`ddsonic queue`, for one), a pasted address, a playlist file, a station in `radios.toml` and the queue ddsonic restores at start. Nothing is fetched, and nothing else is played in its place. In a queue that mixes such an address with other tracks, playback stops at it with that message; skip to the next track to go on.
 - **`ddsonic search-sc`** says it was retired, as `ddsonic search` does.
-- **Save** of such a track says it was retired and downloads nothing.
 
 These are the addresses ddsonic handed to yt-dlp, and no others. A direct audio address on any host (a station's stream, a podcast episode's file, an `.m3u8` HLS stream, an M3U or PLS playlist) is not a web page, and plays as before.
 
@@ -18,7 +17,7 @@ These are the addresses ddsonic handed to yt-dlp, and no others. A direct audio 
 
 - Your local music, Spotify, internet radio (the station directory and `radios.toml`) and the curated cliamp radio channels.
 - FFmpeg, for the formats and streams that need it, HLS included. ddsonic still uses it when it is installed.
-- Audio you saved earlier, and Save of a downloaded track.
+- Audio you saved earlier. Track Save itself was retired later ([files.md](files.md#saved-tracks-track-save-retired)).
 
 ## Your existing files
 

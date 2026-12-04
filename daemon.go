@@ -25,7 +25,6 @@ import (
 	"github.com/bjarneo/cliamp/playlist"
 	providerapi "github.com/bjarneo/cliamp/provider"
 	"github.com/bjarneo/cliamp/resolve"
-	"github.com/bjarneo/cliamp/tracksave"
 	"github.com/bjarneo/cliamp/ui"
 	"github.com/bjarneo/cliamp/ui/model"
 )
@@ -173,9 +172,6 @@ func (d *daemon) handleMessage(msg any) {
 	case ipc.URLRequestMsg:
 		d.handleURL(m)
 		return
-	case ipc.SaveRequestMsg:
-		d.handleSave(m)
-		return
 	}
 
 	d.mu.Lock()
@@ -287,22 +283,6 @@ func (d *daemon) handleURL(m ipc.URLRequestMsg) {
 	}
 	d.mu.Unlock()
 	reply(m.Reply, ipc.Response{OK: true, Tracks: trackInfos(tracks), Total: len(tracks)})
-}
-
-func (d *daemon) handleSave(m ipc.SaveRequestMsg) {
-	d.mu.Lock()
-	track, index := d.playlist.Current()
-	d.mu.Unlock()
-	if index < 0 {
-		reply(m.Reply, ipc.Response{OK: false, Error: "nothing to save"})
-		return
-	}
-	path, err := tracksave.Save(track)
-	if err != nil {
-		replyError(m.Reply, err)
-		return
-	}
-	reply(m.Reply, ipc.Response{OK: true, Output: path})
 }
 
 // tick advances to the next track when the current one has drained, and
