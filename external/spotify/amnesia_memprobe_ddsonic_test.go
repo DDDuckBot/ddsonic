@@ -402,7 +402,7 @@ type amnSample struct {
 }
 
 var amnColumns = []string{
-	"vmRSS", "vmHWM", "rssAnon", "pss", "pssAnon", "privateDirty",
+	"vmRSS", "vmHWM", "rssAnon", "pss", "pssAnon", "privateDirty", "anonHuge",
 	"goLive", "goHeapObjects", "goTotal", "goReleased",
 	"cInUse", "cArena", "cFree", "fds", "goroutines", "threads",
 }
@@ -441,7 +441,7 @@ func amnRead(label string, iter int, kind string) amnSample {
 	}
 	v := map[string]uint64{}
 	amnProcKB("/proc/self/status", map[string]string{"VmRSS:": "vmRSS", "VmHWM:": "vmHWM", "RssAnon:": "rssAnon", "Threads:": "threads"}, v)
-	amnProcKB("/proc/self/smaps_rollup", map[string]string{"Pss:": "pss", "Pss_Anon:": "pssAnon", "Private_Dirty:": "privateDirty"}, v)
+	amnProcKB("/proc/self/smaps_rollup", map[string]string{"Pss:": "pss", "Pss_Anon:": "pssAnon", "Private_Dirty:": "privateDirty", "AnonHugePages:": "anonHuge"}, v)
 	ms := []metrics.Sample{
 		{Name: "/gc/heap/live:bytes"},
 		{Name: "/memory/classes/heap/objects:bytes"},
