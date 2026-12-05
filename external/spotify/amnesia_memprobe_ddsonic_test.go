@@ -1,4 +1,4 @@
-//go:build memprobe
+//go:build memprobe && linux
 
 package spotify
 
@@ -11,6 +11,14 @@ package spotify
 //
 //	go test -c -tags memprobe -o spotify.memprobe.test ./external/spotify
 //	cd external/spotify && AMNESIA_ARM=vorbis/eof ../../spotify.memprobe.test -test.run '^TestAmnesiaMemoryProbe$'
+//
+// Optional knobs: AMNESIA_FIXTURE (an Ogg Vorbis file for vorbis or pcm,
+// e.g. a generated multi-chunk one; the repo fixtures are single-chunk),
+// AMNESIA_PACE (speaker at that multiple of real time), AMNESIA_IDLE_EVERY
+// (natural reads during the idle), AMNESIA_FORCE=0 (no forced GC at the
+// marks). Small residuals need GLIBC_TUNABLES=glibc.malloc.tcache_count=0:
+// glibc.malloc.arena_max=1 and long marks: tcache and per-thread arenas
+// otherwise hide them.
 //
 // What is real and what stands in:
 //   - Real: SpotifyProvider.PlaybackStreamer, Session.NewStream (its
@@ -97,10 +105,11 @@ var (
 const amnPCMFrames = 132352
 
 type amnKit struct {
-	t     *testing.T
-	codec string
-	raw   []byte // the encrypted file the loopback CDN serves
-	url   string
+	t         *testing.T
+	codec     string
+	raw       []byte // the encrypted file the loopback CDN serves
+	url       string
+	pcmFrames int64 // how many frames the pure Go source plays
 
 	mu   sync.Mutex
 	done map[*playback]chan struct{} // live bundles only
@@ -131,14 +140,15 @@ func (in *amnInput) Close() error {
 // file round and round, through the chunked reader, and plays its bytes as
 // quiet non-zero samples. It has no Close: neither disposal closes it.
 type amnPCM struct {
-	r     io.ReaderAt
-	size  int64
-	frame int64
-	buf   []byte
+	r      io.ReaderAt
+	size   int64
+	frame  int64
+	frames int64
+	buf    []byte
 }
 
 func (p *amnPCM) Read(out []float32) (int, error) {
-	pairs := min(len(out)/2, int(amnPCMFrames-p.frame))
+	pairs := min(len(out)/2, int(p.frames-p.frame))
 	if pairs <= 0 {
 		return 0, io.EOF
 	}
@@ -159,7 +169,7 @@ func (p *amnPCM) Read(out []float32) (int, error) {
 }
 
 func (p *amnPCM) SetPositionMs(ms int64) error {
-	p.frame = min(max(ms*spotifySampleRate/1000, 0), amnPCMFrames)
+	p.frame = min(max(ms*spotifySampleRate/1000, 0), p.frames)
 	return nil
 }
 
@@ -215,7 +225,7 @@ func (k *amnKit) open(ctx context.Context, client *http.Client) (*librespotPlaye
 		}
 		src = d
 	case "pcm":
-		src = &amnPCM{r: dec, size: raw.Size()}
+		src = &amnPCM{r: dec, size: raw.Size(), frames: k.pcmFrames}
 	default:
 		return fail(fmt.Errorf("codec %q", k.codec))
 	}
@@ -293,21 +303,37 @@ func amnEncrypt(plain []byte) []byte {
 	return out
 }
 
-func amnFile(t *testing.T, codec string) []byte {
+// amnFile reads the arm's fixture: the repo's, checked against FIXTURES.md,
+// or, for vorbis and pcm, the Ogg Vorbis file AMNESIA_FIXTURE names (a
+// generated multi-chunk file; its SHA-256 is reported, not checked). It
+// returns the encrypted file and the Vorbis frame count.
+func amnFile(t *testing.T, codec string) (raw []byte, name, sha string, frames int64) {
 	f := amnFixtures[codec]
-	b, err := os.ReadFile(filepath.Join("testdata", f.file))
+	path := filepath.Join("testdata", f.file)
+	if p := os.Getenv("AMNESIA_FIXTURE"); p != "" {
+		if codec != "vorbis" && codec != "pcm" {
+			t.Fatalf("AMNESIA_FIXTURE is for vorbis and pcm, not %s", codec)
+		}
+		path = p
+	}
+	b, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	sum := sha256.Sum256(b)
-	if got := hex.EncodeToString(sum[:]); got != f.sha {
-		t.Fatalf("fixture %s: sha256 %s, want %s (FIXTURES.md)", f.file, got, f.sha)
+	sha = hex.EncodeToString(sum[:])
+	if path == filepath.Join("testdata", f.file) && sha != f.sha {
+		t.Fatalf("fixture %s: sha256 %s, want %s (FIXTURES.md)", f.file, sha, f.sha)
 	}
+	frames = amnPCMFrames
 	plain := b
-	if codec == "vorbis" {
-		plain = withSpotifyMetadata(b, lastGranulepos(t, b))
+	if codec == "vorbis" || codec == "pcm" {
+		frames = lastGranulepos(t, b)
 	}
-	raw := amnEncrypt(plain)
+	if codec == "vorbis" {
+		plain = withSpotifyMetadata(b, frames)
+	}
+	raw = amnEncrypt(plain)
 	d, _ := audio.NewAesAudioDecryptor(bytes.NewReader(raw), amnKey)
 	got := make([]byte, len(raw))
 	if _, err := d.ReadAt(got, 0); err != nil && err != io.EOF {
@@ -316,7 +342,7 @@ func amnFile(t *testing.T, codec string) []byte {
 	if !bytes.Equal(got, plain) {
 		t.Fatalf("%s: the decryptor does not give back the plain file", codec)
 	}
-	return raw
+	return raw, filepath.Base(path), sha, frames
 }
 
 // pulled is what the speaker got from a stream.
@@ -325,6 +351,10 @@ type pulled struct {
 	ended   bool // Stream said there is no more
 }
 
+// amnPace, when > 0, paces the speaker at that multiple of real time
+// (AMNESIA_PACE); 0 pulls as fast as the stream gives.
+var amnPace float64
+
 // amnPull pulls s as the speaker does, 512 pairs at a time, keeping nothing,
 // until it ends or, when want > 0, until want audible pairs have come.
 // While the prefetch queue is empty Stream gives silence: the pull then
@@ -332,9 +362,16 @@ type pulled struct {
 func amnPull(t *testing.T, s beep.Streamer, want int) pulled {
 	var got pulled
 	buf := make([][2]float64, 512)
+	start, pairs := time.Now(), 0
 	deadline := time.Now().Add(20 * time.Second)
 	for want <= 0 || got.audible < want {
+		if amnPace > 0 {
+			due := start.Add(time.Duration(float64(pairs) / spotifySampleRate / amnPace * float64(time.Second)))
+			time.Sleep(time.Until(due))
+			deadline = time.Now().Add(20 * time.Second)
+		}
 		n, ok := s.Stream(buf)
+		pairs += n
 		loud := 0
 		for i := range n {
 			if math.Abs(buf[i][0]) > 1e-4 || math.Abs(buf[i][1]) > 1e-4 {
@@ -401,10 +438,13 @@ type amnSample struct {
 	vals  map[string]uint64
 }
 
+// vmHWM is the peak RSS since the previous sample: each sample resets it
+// (/proc/self/clear_refs 5) after reading.
 var amnColumns = []string{
 	"vmRSS", "vmHWM", "rssAnon", "pss", "pssAnon", "privateDirty", "anonHuge",
 	"goLive", "goHeapObjects", "goTotal", "goReleased",
 	"cInUse", "cArena", "cFree", "fds", "goroutines", "threads",
+	"goHeapFree", "goHeapUnused", "goStacks", "goGoal", "goGCs", "cMmap",
 }
 
 func amnProcKB(path string, keys map[string]string, into map[string]uint64) {
@@ -447,18 +487,24 @@ func amnRead(label string, iter int, kind string) amnSample {
 		{Name: "/memory/classes/heap/objects:bytes"},
 		{Name: "/memory/classes/total:bytes"},
 		{Name: "/memory/classes/heap/released:bytes"},
+		{Name: "/memory/classes/heap/free:bytes"},
+		{Name: "/memory/classes/heap/unused:bytes"},
+		{Name: "/memory/classes/heap/stacks:bytes"},
+		{Name: "/gc/heap/goal:bytes"},
+		{Name: "/gc/cycles/total:gc-cycles"},
 	}
 	metrics.Read(ms)
-	for i, col := range []string{"goLive", "goHeapObjects", "goTotal", "goReleased"} {
+	for i, col := range []string{"goLive", "goHeapObjects", "goTotal", "goReleased", "goHeapFree", "goHeapUnused", "goStacks", "goGoal", "goGCs"} {
 		if ms[i].Value.Kind() == metrics.KindUint64 {
 			v[col] = ms[i].Value.Uint64()
 		}
 	}
 	m := memprobe.ReadMalloc()
-	v["cInUse"], v["cArena"], v["cFree"] = m.InUse(), m.Arena, m.Fordblks
+	v["cInUse"], v["cArena"], v["cFree"], v["cMmap"] = m.InUse(), m.Arena, m.Fordblks, m.Hblkhd
 	ents, _ := os.ReadDir("/proc/self/fd")
 	v["fds"] = uint64(len(ents))
 	v["goroutines"] = uint64(runtime.NumGoroutine())
+	_ = os.WriteFile("/proc/self/clear_refs", []byte("5"), 0)
 	return amnSample{label, iter, kind, v}
 }
 
@@ -516,10 +562,16 @@ func TestAmnesiaMemoryProbe(t *testing.T) {
 	warm, _ := strconv.Atoi(env("AMNESIA_WARMUP", "50"))
 	marks := amnMarks(env("AMNESIA_MARKS", "0,100,200,400"))
 	idle, _ := strconv.Atoi(env("AMNESIA_IDLE", "30"))
+	idleEvery, _ := strconv.Atoi(env("AMNESIA_IDLE_EVERY", "0"))
+	amnPace, _ = strconv.ParseFloat(env("AMNESIA_PACE", "0"), 64)
+	// AMNESIA_FORCE=0 reads the marks as found only, so no forced GC or
+	// FreeOSMemory disturbs the run before the final idle sample.
+	forceMarks := env("AMNESIA_FORCE", "1") != "0"
 
 	k := &amnKit{t: t, codec: codec, done: map[*playback]chan struct{}{}, noClose: life == "noclose"}
+	fixture, fixtureSHA := "", ""
 	if codec != "none" {
-		k.raw = amnFile(t, codec)
+		k.raw, fixture, fixtureSHA, k.pcmFrames = amnFile(t, codec)
 	}
 	cdn := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(k.raw))
@@ -717,7 +769,10 @@ func TestAmnesiaMemoryProbe(t *testing.T) {
 		if !quiet {
 			t.Errorf("at %s/%d: %d goroutines, %d when settled at the start", label, iter, runtime.NumGoroutine(), baseGoroutines)
 		}
-		samples = append(samples, amnRead(label, iter, "natural"), amnRead(label, iter, "forced"))
+		samples = append(samples, amnRead(label, iter, "natural"))
+		if forceMarks || label != "mark" {
+			samples = append(samples, amnRead(label, iter, "forced"))
+		}
 	}
 	done := 0
 	start := time.Now()
@@ -728,12 +783,18 @@ func TestAmnesiaMemoryProbe(t *testing.T) {
 		sample("mark", done)
 	}
 	elapsed := time.Since(start)
-	// Idle after the last Stop: nothing playing, nothing forced meanwhile.
-	time.Sleep(time.Duration(idle) * time.Second)
+	// Idle after the last Stop: nothing playing, nothing forced meanwhile,
+	// with natural-only reads every AMNESIA_IDLE_EVERY seconds.
+	slept := 0
+	for ; idleEvery > 0 && slept+idleEvery < idle; slept += idleEvery {
+		time.Sleep(time.Duration(idleEvery) * time.Second)
+		samples = append(samples, amnRead(fmt.Sprintf("idle%ds", slept+idleEvery), done, "natural"))
+	}
+	time.Sleep(time.Duration(idle-slept) * time.Second)
 	sample("idle", done)
 
-	fmt.Printf("AMN\tmeta\tarm=%s\twarmup=%d\tmarks=%v\tidle=%ds\tgomaxprocs=%d\tgo=%s\tcycleSeconds=%.3f\tfixture=%s\trawBytes=%d\n",
-		arm, warm, marks, idle, runtime.GOMAXPROCS(0), runtime.Version(), elapsed.Seconds()/float64(max(done, 1)), amnFixtures[codec].file, len(k.raw))
+	fmt.Printf("AMN\tmeta\tarm=%s\twarmup=%d\tmarks=%v\tidle=%ds\tidleEvery=%ds\tpace=%g\tgomaxprocs=%d\tgo=%s\tgodebug=%s\tglibcTunables=%s\tcycleSeconds=%.3f\tfixture=%s\tfixtureSHA256=%s\tframes=%d\trawBytes=%d\n",
+		arm, warm, marks, idle, idleEvery, amnPace, runtime.GOMAXPROCS(0), runtime.Version(), os.Getenv("GODEBUG"), os.Getenv("GLIBC_TUNABLES"), elapsed.Seconds()/float64(max(done, 1)), fixture, fixtureSHA, k.pcmFrames, len(k.raw))
 	fmt.Printf("AMN\tcounts\tcycles=%d\topens=%d\taccepted=%d\tended=%d\tdiscarded=%d\tseeks=%d\tstops=%d\trestarts=%d\tinputCloses=%d\tdecoderCloses=%d\tclosedMidDecode=%d\tclosedAfterEnd=%d\taudibleMin=%d\taudibleMax=%d\tbaseGoroutines=%d\n",
 		c.cycles, k.opens.Load(), c.accepted, c.ended, c.discarded, c.seeks, c.stops, c.restarts, k.inputCloses.Load(), k.decoderCloses.Load(), c.closedMidDecode, c.closedAfterEnd, c.minAudible, c.maxAudible, baseGoroutines)
 	fmt.Printf("AMN\theader\tlabel\titer\tkind\t%s\n", strings.Join(amnColumns, "\t"))

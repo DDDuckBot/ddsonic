@@ -1,4 +1,4 @@
-//go:build memprobe
+//go:build memprobe && linux
 
 // Package memprobe reads glibc's malloc accounting for the opt-in Spotify
 // memory lifecycle probe (#168, #184; external/spotify/
