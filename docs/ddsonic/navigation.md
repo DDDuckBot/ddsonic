@@ -5,14 +5,12 @@ Now playing, progress, volume, EQ and the visualizer stay where they were.
 
 ```
 Music
-├── All Music      Albums · Artists (every source together)
 ├── Spotify        Albums · Artists · Playlists · Liked Songs
 ├── Local          Albums · Artists · Genres · Folders · Playlists
 ├── Radio          Browse Stations (cliamp radio · Countries · Genres & Tags) · Favorites
 ├── Sounds         Ambient Sounds · Generated Noise
 └── Search
 ```
-- **All Music:** Albums and Artists from Spotify and Local in one list each, every row labelled with its source. The same album or artist in both stays two rows, side by side. Opening a row goes to that source's own album or artist.
 - **Spotify:**
   - **Albums** are your saved albums.
   - **Artists** are the artists you follow. Each one opens the albums of theirs the catalog knows, with no wait, and a **Full discography…** row that loads all their albums and singles from Spotify. An artist with no albums in the catalog opens the full discography directly.

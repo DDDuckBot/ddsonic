@@ -6,6 +6,9 @@ ddsonic is a fork of [cliamp](https://github.com/bjarneo/cliamp). Versions befor
 
 ## [Unreleased]
 
+### Removed
+- **All Music** is no longer on the Music root. It repeated each source's own Albums and Artists in one list, so the root now starts with your first source. Browse a source's albums and artists from its own entry, or find them across sources with Search (`/`), which shows each source in its own tab. Nothing you saved is affected: your catalog, config, playlists, history and resume state are unchanged, and ddsonic never stored anything for All Music.
+
 ## [1.2.0]
 
 ddsonic 1.2.0 adds Sounds, Duck Pond and Spotify album saving, makes Spotify and general playback more reliable, and retires YouTube, yt-dlp and other sources and inherited code that ddsonic no longer supports. Your config, catalog, playlists and saved files are kept. Read the notes on `config.toml` under Changed before upgrading if your config has double-quoted values with backslashes.

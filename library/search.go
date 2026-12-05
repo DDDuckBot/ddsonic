@@ -4,7 +4,6 @@ import (
 	"context"
 	"slices"
 	"strings"
-	"sync/atomic"
 
 	"github.com/bjarneo/cliamp/catalog"
 	"github.com/bjarneo/cliamp/internal/ambient"
@@ -91,8 +90,6 @@ type catalogView struct {
 	// recordings it offers.
 	sounds        bool
 	ambientSounds []ambient.Recording
-	// albumOrder is the Library Albums list's order, a catalog.AlbumOrder.
-	albumOrder atomic.Int32
 }
 
 func newCatalogView(cat catalog.Catalog, src Sources) *catalogView {
