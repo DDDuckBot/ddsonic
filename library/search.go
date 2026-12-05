@@ -341,9 +341,9 @@ func (s *catalogView) beyond(q catalog.Query, source string) []Entry {
 func (s *catalogView) entry(r catalog.SearchResult) (e Entry, ok bool) {
 	switch {
 	case r.Artist != nil:
-		e, ok = s.artistRow(*r.Artist, false)
+		e, ok = s.artistRow(*r.Artist)
 	case r.Album != nil:
-		e, ok = s.albumRow(*r.Album, false)
+		e, ok = s.albumRow(*r.Album)
 	case r.Playlist != nil && s.synced[r.Playlist.Ref.Provider] != nil:
 		e, ok = s.synced[r.Playlist.Ref.Provider].playlistEntry(*r.Playlist), true
 		e.Source = r.Playlist.Ref.Provider
@@ -388,9 +388,9 @@ func (s *catalogView) starredStationMeta(url string) map[string]string {
 	return nil
 }
 
-// artistRow is an artist's row, built by its source, and labelled with it
-// when named is set. ok is false when the source is not configured.
-func (s *catalogView) artistRow(a catalog.Artist, named bool) (Entry, bool) {
+// artistRow is an artist's row, built by its source. ok is false when the
+// source is not configured.
+func (s *catalogView) artistRow(a catalog.Artist) (Entry, bool) {
 	var e Entry
 	switch b := s.synced[a.Ref.Provider]; {
 	case b != nil:
@@ -400,23 +400,13 @@ func (s *catalogView) artistRow(a catalog.Artist, named bool) (Entry, bool) {
 	default:
 		return Entry{}, false
 	}
-	e.Detail = s.sourceLabel(a.Ref.Provider, named)
 	e.Source = a.Ref.Provider
 	return e, true
 }
 
-// sourceLabel labels an album's or artist's row with its source, when named
-// is set.
-func (s *catalogView) sourceLabel(provider string, named bool) string {
-	if !named {
-		return ""
-	}
-	return SourceLabel(provider)
-}
-
-// albumRow is an album's row, built by its source, and labelled with it
-// when named is set. ok is false when the source is not configured.
-func (s *catalogView) albumRow(a catalog.Album, named bool) (Entry, bool) {
+// albumRow is an album's row, built by its source. ok is false when the
+// source is not configured.
+func (s *catalogView) albumRow(a catalog.Album) (Entry, bool) {
 	var e Entry
 	switch b := s.synced[a.Ref.Provider]; {
 	case b != nil:
@@ -426,8 +416,6 @@ func (s *catalogView) albumRow(a catalog.Album, named bool) (Entry, bool) {
 	default:
 		return Entry{}, false
 	}
-	// The source comes first so a long credit cannot truncate it away.
-	e.Detail = joinDetail(s.sourceLabel(a.Ref.Provider, named), e.Detail)
 	e.Source = a.Ref.Provider
 	return e, true
 }
@@ -490,14 +478,4 @@ func SourceLabel(provider string) string {
 		return ""
 	}
 	return strings.ToUpper(provider[:1]) + provider[1:]
-}
-
-func joinDetail(parts ...string) string {
-	var out []string
-	for _, p := range parts {
-		if p != "" {
-			out = append(out, p)
-		}
-	}
-	return strings.Join(out, " · ")
 }
