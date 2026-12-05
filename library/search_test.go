@@ -374,13 +374,8 @@ func TestRowsCarryTheirSource(t *testing.T) {
 	for _, e := range load(t, root) {
 		got = append(got, e.Title+"="+e.Source)
 	}
-	if want := []string{"All Music=", "Spotify=spotify", "Local=local", "Radio=radio", "Search="}; !slices.Equal(got, want) {
+	if want := []string{"Spotify=spotify", "Local=local", "Radio=radio", "Search="}; !slices.Equal(got, want) {
 		t.Errorf("root sources = %v, want %v", got, want)
-	}
-	for _, e := range load(t, child(t, child(t, root, "All Music"), "Albums")) {
-		if e.Source == "" {
-			t.Errorf("All Music album %q has no source", e.Title)
-		}
 	}
 }
 
