@@ -261,6 +261,19 @@ type starredStationsLevel struct{ funcLevel }
 
 func (*starredStationsLevel) StarredStations() {}
 
+// ddsonic: S sorts the starred stations (#297). Favorites keep no votes, so
+// Most and Least Popular list them A–Z; the favorite channels stay where
+// the A–Z list puts them.
+
+// Ranking implements SortableLevel.
+func (*starredStationsLevel) Ranking() Ranking { return RankVotes }
+
+// NaturalSort implements SortableLevel: Favorites open A–Z.
+func (*starredStationsLevel) NaturalSort() string { return "" }
+
+// SortsRow implements MixedLevel: S moves the stations, not the channels.
+func (*starredStationsLevel) SortsRow(e Entry) bool { return e.Channel == nil && e.Track != nil }
+
 // radio returns the Radio source menu: Browse Stations, then Favorites
 // when there are favorites to keep, then Discover when the directory can
 // discover stations.

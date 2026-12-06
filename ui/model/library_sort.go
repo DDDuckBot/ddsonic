@@ -39,7 +39,7 @@ func (f *libFrame) setLoaded(entries []library.Entry) {
 
 // applySort shows the loaded rows in the frame's order.
 func (f *libFrame) applySort() {
-	f.order = library.SortedOrder(f.loaded, f.sort)
+	f.order = library.LevelOrder(f.level.(library.SortableLevel), f.loaded, f.sort)
 	rows := make([]library.Entry, len(f.order))
 	for i, j := range f.order {
 		rows[i] = f.loaded[j]
@@ -48,7 +48,8 @@ func (f *libFrame) applySort() {
 }
 
 // libSortable reports whether S sorts the top list now: a sortable level
-// in the library view, loaded without error, with rows to reorder. While
+// in the library view, loaded without error, with two rows S moves (two
+// stations, in Favorites). While
 // it loads, fails or signs in, S is neither shown nor acted on.
 func (m *Model) libSortable() (library.SortableLevel, bool) {
 	if !m.lib.visible {
@@ -59,7 +60,7 @@ func (m *Model) libSortable() (library.SortableLevel, bool) {
 	}
 	f := m.libTop()
 	sl, ok := f.level.(library.SortableLevel)
-	if !ok || f.loading() || f.err != nil || len(f.loaded) < 2 || m.libSigningInHere(f) {
+	if !ok || f.loading() || f.err != nil || library.SortedRows(sl, f.loaded) < 2 || m.libSigningInHere(f) {
 		return nil, false
 	}
 	return sl, true
@@ -84,7 +85,7 @@ func (m *Model) libSort() {
 	if f.cursor >= 0 && f.cursor < len(f.order) {
 		at = f.order[f.cursor]
 	}
-	f.sort = library.NextSort(f.sort, f.loaded)
+	f.sort = library.NextSort(f.sort)
 	f.applySort()
 	if i := slices.Index(f.order, at); i >= 0 {
 		f.cursor = i

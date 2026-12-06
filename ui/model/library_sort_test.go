@@ -11,6 +11,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/bjarneo/cliamp/external/radio"
 	"github.com/bjarneo/cliamp/library"
 	"github.com/bjarneo/cliamp/playlist"
 	"github.com/bjarneo/cliamp/provider"
@@ -355,17 +356,18 @@ func TestSortLeavesPlaybackAndLowercaseStops(t *testing.T) {
 	}
 }
 
-// favRadio is sortRadio with starred stations, for Favorites.
+// favRadio is sortRadio with one starred station, for Favorites.
 type favRadio struct{ sortRadio }
 
 func (favRadio) FavoriteTracks() []playlist.Track {
-	return []playlist.Track{voted("Zed", "https://z.example", -1).Track, voted("Ace", "https://ace.example", -1).Track}
+	return []playlist.Track{voted("Zed", "https://z.example", -1).Track}
 }
 
-// S sorts only the lists that opt in. In a menu, in Favorites (stations
-// and channels mixed, no votes kept), while a list loads, after it failed,
-// and in the queue, the key bar has no S and S changes nothing: it opens
-// no provider either, as it never did in the library.
+// S sorts only the lists that opt in. In a menu, in the cliamp radio
+// channels, in Favorites with one station among its channels, while a list
+// loads, after it failed, and in the queue, the key bar has no S and S
+// changes nothing: it opens no provider either, as it never did in the
+// library.
 func TestSortOnlyWhereItApplies(t *testing.T) {
 	tags := &sortTags{
 		genres:   []provider.GenreInfo{{ID: "jazz", Name: "jazz (2)", Stations: provider.Counted(2)}},
@@ -375,7 +377,12 @@ func TestSortOnlyWhereItApplies(t *testing.T) {
 	open := func(t *testing.T, titles ...string) Model {
 		t.Helper()
 		t.Setenv("CLIAMP_CONFIG_DIR", t.TempDir())
-		m := newLibraryModel(library.Root(library.Sources{Radio: favRadio{sortRadio{tags: tags, asked: tags.asked}}}))
+		m := newLibraryModel(library.Root(library.Sources{
+			Radio: favRadio{sortRadio{tags: tags, asked: tags.asked}}, Channels: snapshotChannels(t),
+			ChannelFavorites: func() []library.ChannelRef {
+				return []library.ChannelRef{{ID: "lofi", Name: "Lofi"}, {ID: "amiga", Name: "Amiga"}}
+			},
+		}))
 		m = resized(t, m, 120, 40)
 		for _, title := range titles {
 			m = libEnter(t, m, title)
@@ -383,8 +390,15 @@ func TestSortOnlyWhereItApplies(t *testing.T) {
 		return m
 	}
 	cases := map[string]func(t *testing.T) Model{
-		"the Radio menu": func(t *testing.T) Model { return open(t, "Radio") },
-		"Favorites":      func(t *testing.T) Model { return open(t, "Radio", "Favorites") },
+		"the Radio menu":            func(t *testing.T) Model { return open(t, "Radio") },
+		"the cliamp radio channels": func(t *testing.T) Model { return open(t, "Radio", "Browse Stations", "cliamp radio") },
+		"Favorites with one station": func(t *testing.T) Model {
+			m := open(t, "Radio", "Favorites")
+			if got := libRowTitles(m); !slices.Equal(got, []string{"Amiga", "Lofi", "Zed"}) {
+				t.Fatalf("Favorites = %q, want two channels and a station", got)
+			}
+			return m
+		},
 		"a list loading": func(t *testing.T) Model {
 			m := open(t, "Radio", "Browse Stations", "Genres & Tags")
 			libSelect(t, &m, "jazz (2)")
@@ -476,5 +490,137 @@ func TestSortYieldsToTheSpotifySearch(t *testing.T) {
 	m = libPress(t, m, "S")
 	if slices.Equal(rowPaths(m), order) {
 		t.Errorf("S with the overlay closed left %q", order)
+	}
+}
+
+// shiftS presses S as the terminal sends it, Shift held.
+func shiftS(t *testing.T, m Model) Model {
+	t.Helper()
+	updated, cmd := m.Update(tea.KeyPressMsg{Code: 's', ShiftedCode: 'S', Mod: tea.ModShift})
+	return libRun(t, updated.(Model), cmd)
+}
+
+// A station list whose rows carry no votes still cycles all four orders:
+// Most and Least Popular have nothing to rank, guess nothing and list the
+// stations A–Z. S asks the directory nothing.
+func TestSortKeepsEveryOrderWithoutVotes(t *testing.T) {
+	m, asked := openSortTags(t, &sortTags{
+		genres: []provider.GenreInfo{{ID: "jazz", Name: "jazz (3)", Stations: provider.Counted(3)}},
+		stations: []provider.RankedTrack{
+			voted("Charlie", "https://c.example", -1), voted("Alpha", "https://a.example", -1), voted("Bravo", "https://b.example", -1),
+		},
+	})
+	m = libEnter(t, m, "jazz (3)")
+	before := *asked
+	const a, b, c = "https://a.example", "https://b.example", "https://c.example"
+	selectPath(t, &m, b)
+	for _, step := range []struct {
+		name string
+		want []string
+	}{
+		{"Z–A", []string{c, b, a}},
+		{"Most Popular", []string{a, b, c}},
+		{"Least Popular", []string{a, b, c}},
+		{"A–Z", []string{a, b, c}},
+	} {
+		m = shiftS(t, m)
+		if got := rowPaths(m); !slices.Equal(got, step.want) {
+			t.Fatalf("%s = %q, want %q", step.name, got, step.want)
+		}
+		if h := headerOf(m); !strings.Contains(h, "jazz (3) · "+step.name) {
+			t.Errorf("%s: header %q", step.name, h)
+		}
+		if got := selectedPath(m); got != b {
+			t.Errorf("%s: highlighted %s, want Bravo", step.name, got)
+		}
+	}
+	for _, e := range m.libTop().entries {
+		if e.Rank.Known {
+			t.Errorf("%q got votes %d", e.Title, e.Rank.N)
+		}
+	}
+	if *asked != before {
+		t.Errorf("S asked the directory %d more times", *asked-before)
+	}
+}
+
+// In Favorites S sorts the starred stations and leaves each favorite
+// channel where the list opened it: A–Z, Z–A, then Most and Least Popular,
+// which with no votes kept list the stations A–Z. The highlighted station
+// stays highlighted; its details, f and the list's reload work in the
+// order S chose. With one station left, S is not offered.
+func TestSortFavoritesAroundTheirChannels(t *testing.T) {
+	m, fx := newFavModel(t)
+	m = resized(t, m, 120, 40)
+	for _, s := range []radio.CatalogStation{fx.uno, fx.dos} {
+		if _, err := fx.favs.Toggle(s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, c := range []radio.ChannelFavorite{{ID: "lofi", Name: "Lofi channel"}, {ID: "amiga", Name: "Radio Jazz channel"}} {
+		if _, err := fx.chans.Toggle(c); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m = libEnter(t, libEnter(t, m, "Radio"), "Favorites")
+	const lofi, dos, jazz, uno = "Lofi channel", "Radio Dos", "Radio Jazz channel", "Radio Uno"
+	if got, want := libRowTitles(m), []string{lofi, dos, jazz, uno}; !slices.Equal(got, want) {
+		t.Fatalf("Favorites = %q, want A–Z %q", got, want)
+	}
+	if got := keyHint(m, "S"); got != "Sort" {
+		t.Errorf("S in Favorites = %q, want Sort", got)
+	}
+	if h := headerOf(m); !strings.Contains(h, "Favorites · A–Z") {
+		t.Errorf("header %q does not name the order A–Z", h)
+	}
+	libSelect(t, &m, uno)
+	for _, step := range []struct {
+		name string
+		want []string
+	}{
+		{"Z–A", []string{lofi, uno, jazz, dos}},
+		{"Most Popular", []string{lofi, dos, jazz, uno}},
+		{"Least Popular", []string{lofi, dos, jazz, uno}},
+		{"A–Z", []string{lofi, dos, jazz, uno}},
+		{"Z–A", []string{lofi, uno, jazz, dos}},
+	} {
+		m = shiftS(t, m)
+		if got := libRowTitles(m); !slices.Equal(got, step.want) {
+			t.Fatalf("%s = %q, want %q", step.name, got, step.want)
+		}
+		if f := m.libTop(); f.entries[f.cursor].Title != uno {
+			t.Errorf("%s: highlighted %q, want %s", step.name, f.entries[f.cursor].Title, uno)
+		}
+		if h := headerOf(m); !strings.Contains(h, "Favorites · "+step.name) {
+			t.Errorf("%s: header %q", step.name, h)
+		}
+	}
+	if m.playlist.Len() != 0 || m.player.(*playbackFakeEngine).playing {
+		t.Errorf("S changed playback: %d queued", m.playlist.Len())
+	}
+
+	m = libPress(t, m, "i")
+	wantInView(t, viewText(m), []string{"Station Details", "Title: Radio Uno"}, nil)
+	m = libPress(t, m, "esc")
+	if got, want := libRowTitles(m), []string{lofi, uno, jazz, dos}; !slices.Equal(got, want) {
+		t.Fatalf("back from details = %q, want Z–A kept %q", got, want)
+	}
+
+	libSelect(t, &m, dos)
+	m = libPress(t, m, "f")
+	// One station has nothing to be ordered among: it is where A–Z puts it.
+	if got, want := libRowTitles(m), []string{lofi, jazz, uno}; !slices.Equal(got, want) {
+		t.Fatalf("Favorites after unstarring Dos = %q, want %q", got, want)
+	}
+	if len(fx.favs.Stations()) != 1 {
+		t.Errorf("favorites = %+v, want Uno only", fx.favs.Stations())
+	}
+	if got := keyHint(m, "S"); got != "" {
+		t.Errorf("S with one station = %q, want none", got)
+	}
+	rows := libRowTitles(m)
+	m = shiftS(t, m)
+	if !slices.Equal(libRowTitles(m), rows) {
+		t.Errorf("S with one station reordered %q to %q", rows, libRowTitles(m))
 	}
 }

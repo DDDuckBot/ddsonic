@@ -79,19 +79,69 @@ func SortName(l SortableLevel, s Sort) string {
 
 // NextSort is the order S moves to from s: A–Z, Z–A, most, least, and A–Z
 // again. A list that opened in its natural order moves to A–Z and does not
-// come back to it until it is opened again. Without a row whose rank is
-// known, the ranked orders are left out: they would have nothing to rank.
-func NextSort(s Sort, entries []Entry) Sort {
-	ranked := slices.ContainsFunc(entries, func(e Entry) bool { return e.Rank.Known })
-	switch {
-	case s == SortAZ:
+// come back to it until it is opened again. The ranked orders stay in the
+// cycle when no row has a known rank: they then list the rows A–Z
+// (SortedOrder), guessing no rank.
+func NextSort(s Sort) Sort {
+	switch s {
+	case SortAZ:
 		return SortZA
-	case s == SortZA && ranked:
+	case SortZA:
 		return SortMost
-	case s == SortMost:
+	case SortMost:
 		return SortLeast
 	}
 	return SortAZ
+}
+
+// MixedLevel is a SortableLevel some of whose rows S leaves where they
+// load: in Favorites, the favorite channels among the starred stations.
+// SortsRow reports whether S moves e; S orders those rows among the places
+// they hold.
+type MixedLevel interface {
+	SortsRow(e Entry) bool
+}
+
+// sortsRow reports whether S moves e in l.
+func sortsRow(l SortableLevel, e Entry) bool {
+	ml, ok := l.(MixedLevel)
+	return !ok || ml.SortsRow(e)
+}
+
+// SortedRows is how many of entries S moves in l.
+func SortedRows(l SortableLevel, entries []Entry) int {
+	n := 0
+	for _, e := range entries {
+		if sortsRow(l, e) {
+			n++
+		}
+	}
+	return n
+}
+
+// LevelOrder returns the indexes of entries, l's rows as loaded, in order
+// s (SortedOrder). A row S does not move in l keeps its index; the rows it
+// moves fill the other places in order s.
+func LevelOrder(l SortableLevel, entries []Entry, s Sort) []int {
+	if _, ok := l.(MixedLevel); !ok {
+		return SortedOrder(entries, s)
+	}
+	var moved []int
+	var rows []Entry
+	for i, e := range entries {
+		if sortsRow(l, e) {
+			moved = append(moved, i)
+			rows = append(rows, e)
+		}
+	}
+	order := make([]int, len(entries))
+	for i := range order {
+		order[i] = i
+	}
+	for k, j := range SortedOrder(rows, s) {
+		order[moved[k]] = moved[j]
+	}
+	return order
 }
 
 // SortedOrder returns the indexes of entries, the rows as loaded, in order
