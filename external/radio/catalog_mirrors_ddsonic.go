@@ -13,7 +13,10 @@
 // does not depend on any of the directory's web servers. At most
 // maxMirrorFallbacks mirrors are tried, in random order as the directory asks
 // clients to spread their load. There is no ranking and nothing is
-// remembered between calls: each call starts on the preferred server again.
+// remembered between listener actions: each starts on the preferred server
+// again. Within one action that makes several lookups (a genre's
+// spellings), a mirror that answered goes first for the rest
+// (withMirrorReuse).
 
 package radio
 
@@ -29,6 +32,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -86,17 +90,32 @@ func StationsContext(ctx context.Context, q StationQuery) ([]CatalogStation, err
 // the preferred server or, after a transient failure there, from a mirror.
 // When no server can serve it, the error is the last one tried: the
 // preferred server's when no mirror was found, otherwise the last mirror's.
+//
+// Within an action marked by withMirrorReuse, a call starts on the mirror
+// that last answered for that action instead, and discovery skips it.
 func fetchJSONContext(ctx context.Context, u string, out any) error {
+	if err := ctx.Err(); err != nil {
+		return wrapCatalogErr(err) // the caller has gone: send nothing
+	}
 	if _, ok := ctx.Deadline(); !ok {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, catalogCallBudget)
 		defer cancel()
 	}
-	err := fetchOnce(ctx, u, out)
+	reuse, _ := ctx.Value(mirrorReuseKey{}).(*mirrorReuse)
+	first, start := u, reuse.get()
+	if start != "" {
+		if reused, perr := withHost(u, start); perr == nil {
+			first = reused
+		} else {
+			start = ""
+		}
+	}
+	err := fetchOnce(ctx, first, out)
 	if !retryable(ctx, err) {
 		return wrapCatalogErr(err)
 	}
-	mirrors, derr := discoverMirrors(ctx)
+	mirrors, derr := discoverMirrors(ctx, start)
 	if derr != nil {
 		return wrapCatalogErr(err)
 	}
@@ -106,11 +125,51 @@ func fetchJSONContext(ctx context.Context, u string, out any) error {
 			break
 		}
 		err = fetchOnce(ctx, mirrorURL, out)
+		if err == nil {
+			reuse.set(host)
+		}
 		if !retryable(ctx, err) {
 			break
 		}
 	}
 	return wrapCatalogErr(err)
+}
+
+// mirrorReuse remembers, for one listener action only, the mirror that
+// answered after the preferred server failed transiently.
+type mirrorReuse struct {
+	mu   sync.Mutex
+	host string
+}
+
+type mirrorReuseKey struct{}
+
+// withMirrorReuse marks ctx as one listener action whose several lookups
+// (a genre's spellings) should go on to the mirror that answered one of
+// them, rather than each starting on the failing preferred server and
+// discovering mirrors again. The bound per lookup is unchanged: one first
+// request and at most maxMirrorFallbacks discovered mirrors. Nothing
+// outlives the action.
+func withMirrorReuse(ctx context.Context) context.Context {
+	return context.WithValue(ctx, mirrorReuseKey{}, &mirrorReuse{})
+}
+
+func (r *mirrorReuse) get() string {
+	if r == nil {
+		return ""
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.host
+}
+
+func (r *mirrorReuse) set(host string) {
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	r.host = host
+	r.mu.Unlock()
 }
 
 func wrapCatalogErr(err error) error {
@@ -178,19 +237,20 @@ func fetchBody(ctx context.Context, u string, limit int64, decode func([]byte) e
 // discoverMirrors returns at most maxMirrorFallbacks Radio Browser API hosts
 // other than the preferred one, in random order. DNS names them; the listing
 // is asked only when DNS fails or names none.
-func discoverMirrors(ctx context.Context) ([]string, error) {
-	if hosts := mirrorsFromDNS(ctx); len(hosts) > 0 {
+// A host in skip, one that just failed, is not returned either.
+func discoverMirrors(ctx context.Context, skip string) ([]string, error) {
+	if hosts := mirrorsFromDNS(ctx, skip); len(hosts) > 0 {
 		return hosts, nil
 	}
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
-	return mirrorsFromListing(ctx)
+	return mirrorsFromListing(ctx, skip)
 }
 
 // mirrorsFromDNS reads the directory's SRV record. Its priorities and
 // weights are ignored: mirrors are picked at random, not ranked.
-func mirrorsFromDNS(ctx context.Context) []string {
+func mirrorsFromDNS(ctx context.Context, skip string) []string {
 	lookup, cancel := context.WithTimeout(ctx, catalogRequestTimeout)
 	defer cancel()
 	_, records, err := catalogResolver.LookupSRV(lookup, radioBrowserSRVService, radioBrowserSRVProto, radioBrowserSRVName)
@@ -203,11 +263,11 @@ func mirrorsFromDNS(ctx context.Context) []string {
 			names = append(names, r.Target)
 		}
 	}
-	return pickMirrors(names)
+	return pickMirrors(names, skip)
 }
 
 // mirrorsFromListing reads the /json/servers listing.
-func mirrorsFromListing(ctx context.Context) ([]string, error) {
+func mirrorsFromListing(ctx context.Context, skip string) ([]string, error) {
 	var servers []struct {
 		Name string `json:"name"`
 	}
@@ -221,14 +281,14 @@ func mirrorsFromListing(ctx context.Context) ([]string, error) {
 	for _, s := range servers {
 		names = append(names, s.Name)
 	}
-	return pickMirrors(names), nil
+	return pickMirrors(names, skip), nil
 }
 
 // pickMirrors keeps the Radio Browser API hosts among names, other than the
-// preferred one and without repeats, and returns at most maxMirrorFallbacks
+// preferred one or skip and without repeats, and returns at most maxMirrorFallbacks
 // of them in random order.
-func pickMirrors(names []string) []string {
-	seen := map[string]bool{radioBrowserPreferredHost: true}
+func pickMirrors(names []string, skip string) []string {
+	seen := map[string]bool{radioBrowserPreferredHost: true, skip: true}
 	var hosts []string
 	for _, name := range names {
 		host := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(name)), ".")

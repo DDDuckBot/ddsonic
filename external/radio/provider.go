@@ -5,6 +5,7 @@
 package radio
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -88,6 +89,7 @@ type Provider struct {
 	catalog          []CatalogStation // lazily loaded from Radio Browser API
 	searchResults    []CatalogStation // non-nil when API search is active
 	searchGeneration uint64           // invalidates pending searches when search state changes
+	searchCancel     func()           // ddsonic: stops the pending search's lookup (#297)
 	countries        []Country        // cached country index, nil until first browse
 	states           []State          // cached regions of the home country
 	tags             []Tag            // cached tag index, nil until first browse
@@ -230,6 +232,12 @@ func (p *Provider) catalogEntry(prefix string, idx int, s CatalogStation) playli
 // Tracks returns a playlist for the given ID: a single stream for a station,
 // or a country's or region's stations for a place.
 func (p *Provider) Tracks(id string) ([]playlist.Track, error) {
+	return p.TracksContext(context.Background(), id)
+}
+
+// TracksContext is Tracks, stopped when ctx ends: only a place's stations
+// come from the directory. ddsonic (#297).
+func (p *Provider) TracksContext(ctx context.Context, id string) ([]playlist.Track, error) {
 	// The location offer is a question, not a playlist. The UI intercepts it
 	// before reaching here; refuse it by name so a caller that does not (an
 	// IPC client, say) gets a useful error rather than "invalid station ID".
@@ -258,7 +266,7 @@ func (p *Provider) Tracks(id string) ([]playlist.Track, error) {
 		if !ok {
 			return nil, errors.New("invalid place index")
 		}
-		return p.GenreTracks(place.ID(), SortVotes)
+		return p.GenreTracksContext(ctx, place.ID(), SortVotes)
 	}
 
 	p.mu.Lock()
@@ -439,8 +447,18 @@ func (p *Provider) SetSearchResults(stations []CatalogStation) {
 	stations = streamableStations(stations)
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.searchGeneration++
+	p.supersedeSearchLocked() // ddsonic (#297)
 	p.searchResults = stations
+}
+
+// supersedeSearchLocked invalidates the pending search and stops its
+// lookup. p.mu must be held. ddsonic (#297).
+func (p *Provider) supersedeSearchLocked() {
+	p.searchGeneration++
+	if p.searchCancel != nil {
+		p.searchCancel()
+		p.searchCancel = nil
+	}
 }
 
 // streamableStations drops directory entries whose URL is not http or https.
@@ -476,7 +494,7 @@ func streamableStations(stations []CatalogStation) []CatalogStation {
 func (p *Provider) ClearSearch() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.searchGeneration++
+	p.supersedeSearchLocked() // ddsonic (#297)
 	p.searchResults = nil
 }
 
@@ -492,7 +510,16 @@ func (p *Provider) IsSearching() bool {
 // provider's catalog.
 // Implements provider.CatalogLoader.
 func (p *Provider) LoadCatalogPage(offset, limit int) (int, error) {
-	stations, err := Stations(StationQuery{Order: SortVotes, Offset: offset, Limit: limit})
+	return p.LoadCatalogPageContext(context.Background(), offset, limit)
+}
+
+// LoadCatalogPageContext is LoadCatalogPage, stopped when ctx ends; a page
+// whose caller has gone is not added. ddsonic (#297).
+func (p *Provider) LoadCatalogPageContext(ctx context.Context, offset, limit int) (int, error) {
+	stations, err := StationsContext(ctx, StationQuery{Order: SortVotes, Offset: offset, Limit: limit})
+	if err == nil {
+		err = ctx.Err()
+	}
 	if err != nil {
 		return 0, err
 	}
@@ -503,22 +530,28 @@ func (p *Provider) LoadCatalogPage(offset, limit int) (int, error) {
 // SearchCatalog performs a server-side station search via the Radio Browser
 // API. Only the latest search can commit results to subsequent Playlists() calls.
 // Implements provider.CatalogSearcher.
+// ddsonic (#297): a newer search, ClearSearch or SetSearchResults also stops
+// this search's lookup; a search stopped that way returns (0, nil).
 func (p *Provider) SearchCatalog(query string) (int, error) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
 	p.mu.Lock()
-	p.searchGeneration++
+	p.supersedeSearchLocked()
+	p.searchCancel = cancel
 	generation := p.searchGeneration
 	p.mu.Unlock()
 
-	stations, err := Stations(StationQuery{Name: query, Order: SortVotes, Limit: searchLimit})
-	if err != nil {
-		return 0, err
-	}
-	filtered := streamableStations(stations)
+	stations, err := StationsContext(ctx, StationQuery{Name: query, Order: SortVotes, Limit: searchLimit})
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.searchGeneration != generation {
 		return 0, nil
 	}
+	p.searchCancel = nil
+	if err != nil {
+		return 0, err
+	}
+	filtered := streamableStations(stations)
 	p.searchResults = filtered
 	return len(stations), nil
 }

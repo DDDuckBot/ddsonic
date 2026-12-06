@@ -247,10 +247,21 @@ fails, the error shown is the one from the last server tried.
 Each request, and the DNS lookup, stops after 10 seconds. One lookup, retries
 included, stops after 30. A view that needs several lookups shares those 30
 seconds: a genre the directory spells several ways, or the Countries list
-together with your own country's regions. Leaving a view does not stop a
-lookup that is already running; its result is discarded when it arrives.
-Nothing about the servers is remembered, so the next lookup starts on the
-usual server again.
+together with your own country's regions. When a mirror answers one
+spelling of such a genre after the usual server failed, the remaining
+spellings go to that mirror first; if it fails too, cliamp looks for another
+mirror. Nothing about the servers is remembered after that, so the next
+lookup starts on the usual server again.
+
+Leaving a Library list, or reloading it, stops its directory lookup, as does
+starting a new search in the radio pane or leaving that search. An IPC client
+that cancels its job stops the lookup too. In [headless mode](headless.md), a
+country's or region's stations, a catalog page and a station search are looked
+up without holding up other controls, so playback, volume and state requests
+keep answering meanwhile. A later playlist load stops a radio load that is
+still looking up, so the older one never replaces the playlist. The radio
+pane's catalog pages and its older genre browser are not stopped early; their
+results are discarded when they arrive.
 
 ## Why not "stations near me"
 

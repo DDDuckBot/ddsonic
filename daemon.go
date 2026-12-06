@@ -135,6 +135,13 @@ type daemon struct {
 	runtimeRevision  uint64
 	runtimeReady     bool
 	runtimeLast      daemonRuntimeFingerprint
+
+	// directoryLoadSeq numbers playlist loads, so a directory load still
+	// in flight is not committed after a later one (daemon_directory_ddsonic.go).
+	// directoryLoadCancel stops that directory load's lookup. Both belong
+	// to the control loop.
+	directoryLoadSeq    uint64
+	directoryLoadCancel context.CancelFunc
 }
 
 func (d *daemon) Send(msg any) {
@@ -154,6 +161,9 @@ func (d *daemon) handleMessage(msg any) {
 		return
 	case daemonV2JobRequest:
 		d.handleV2JobRequest(m)
+		return
+	case daemonDirectoryResult: // ddsonic (#297)
+		d.finishDirectoryJob(m)
 		return
 	}
 
@@ -443,6 +453,7 @@ func (d *daemon) handleLoad(m ipc.LoadMsg) {
 		reply(m.Reply, ipc.Response{OK: false, Error: fmt.Sprintf("playlist %q: %v", m.Playlist, err)})
 		return
 	}
+	d.supersedeDirectoryLoad() // ddsonic (#297)
 	d.playlist.Replace(tracks)
 	d.loadedPlaylist = m.Playlist
 	d.playCurrent()
@@ -773,6 +784,7 @@ func (d *daemon) handleLibrary(m ipc.LibraryRequestMsg) {
 			return
 		}
 		if m.Op == "provider.load" {
+			d.supersedeDirectoryLoad() // ddsonic (#297)
 			d.mu.Lock()
 			d.playlist.Replace(tracks)
 			d.loadedPlaylist = entry.Key + ":" + m.Playlist
@@ -866,6 +878,7 @@ func (d *daemon) handleLibrary(m ipc.LibraryRequestMsg) {
 			return
 		}
 		if m.Op == "provider.load_album" {
+			d.supersedeDirectoryLoad() // ddsonic (#297)
 			d.mu.Lock()
 			d.playlist.Replace(tracks)
 			d.loadedPlaylist = entry.Key + ":album:" + m.Album

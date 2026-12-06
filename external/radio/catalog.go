@@ -239,6 +239,10 @@ func fetchStates(ctx context.Context, country string) ([]State, error) {
 // ignored; their counts are combined under the most popular spelling, and
 // each distinct raw spelling is kept so that a station lookup loses none.
 func FetchTags() ([]Tag, error) {
+	return fetchTags(context.Background()) // ddsonic: cancellable (#297)
+}
+
+func fetchTags(ctx context.Context) ([]Tag, error) {
 	v := url.Values{}
 	v.Set("order", "stationcount")
 	v.Set("reverse", "true")
@@ -246,7 +250,7 @@ func FetchTags() ([]Tag, error) {
 	v.Set("limit", "100000")
 
 	var raw []Tag
-	if err := fetchJSON(radioBrowserBase+"/tags?"+v.Encode(), &raw); err != nil {
+	if err := fetchJSONContext(ctx, radioBrowserBase+"/tags?"+v.Encode(), &raw); err != nil {
 		return nil, fmt.Errorf("fetch tags: %w", err)
 	}
 

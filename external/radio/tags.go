@@ -55,7 +55,12 @@ func (*tagBrowser) GenreLabel() string { return "Genres & Tags" }
 // community-maintained: besides genres they intentionally include formats,
 // eras, languages, and other descriptors that listeners may filter on.
 func (b *tagBrowser) Genres() ([]provider.GenreInfo, error) {
-	tags, err := b.provider.tagIndex()
+	return b.GenresContext(context.Background())
+}
+
+// GenresContext is Genres, stopped when ctx ends. ddsonic (#297).
+func (b *tagBrowser) GenresContext(ctx context.Context) ([]provider.GenreInfo, error) {
+	tags, err := b.provider.tagIndex(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -90,15 +95,23 @@ func (*tagBrowser) GenreSortTypes() []provider.SortType {
 // station explicitly carries both tags. A tag listed for several raw
 // spellings loads the stations of every spelling. ddsonic: those lookups are
 // one listener action and share one call budget, so a slow directory cannot
-// make the listener wait a full budget per spelling.
+// make the listener wait a full budget per spelling, and once a mirror has
+// answered for one spelling after the preferred server failed, the others
+// go to that mirror first (withMirrorReuse).
 func (b *tagBrowser) GenreTracks(tag, sortType string) ([]playlist.Track, error) {
+	return b.GenreTracksContext(context.Background(), tag, sortType)
+}
+
+// GenreTracksContext is GenreTracks, stopped when ctx ends. ddsonic (#297).
+func (b *tagBrowser) GenreTracksContext(ctx context.Context, tag, sortType string) ([]playlist.Track, error) {
 	tag = strings.TrimSpace(tag)
 	if tag == "" {
 		return nil, fmt.Errorf("radio: empty station tag")
 	}
 	variants := b.tagVariants(tag)
-	ctx, cancel := context.WithTimeout(context.Background(), catalogCallBudget)
+	ctx, cancel := context.WithTimeout(ctx, catalogCallBudget)
 	defer cancel()
+	ctx = withMirrorReuse(ctx)
 	var stations []CatalogStation
 	for _, variant := range variants {
 		found, err := StationsContext(ctx, StationQuery{
@@ -195,7 +208,7 @@ func sanitizeTagLabel(name string) string {
 
 // tagIndex returns the cached directory tags, fetching them when necessary.
 // A generation check prevents an in-flight request from undoing Refresh.
-func (p *Provider) tagIndex() ([]Tag, error) {
+func (p *Provider) tagIndex(ctx context.Context) ([]Tag, error) {
 	p.mu.Lock()
 	cached := p.tags
 	generation := p.tagGeneration
@@ -204,7 +217,7 @@ func (p *Provider) tagIndex() ([]Tag, error) {
 		return cached, nil
 	}
 
-	tags, err := FetchTags()
+	tags, err := fetchTags(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("radio: list tags: %w", err)
 	}

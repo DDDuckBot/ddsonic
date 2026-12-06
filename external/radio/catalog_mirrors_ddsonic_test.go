@@ -397,12 +397,21 @@ func TestStationsHangingDNSIsBounded(t *testing.T) {
 }
 
 // A tag listed under several spellings is one listener action: its lookups
-// share one call budget instead of each spelling getting its own.
+// share one call budget instead of each spelling getting its own. The mirror
+// answers each spelling in 60ms, so the four spellings (100ms on the hanging
+// preferred server first, then 4×60ms) cannot fit in the 250ms budget.
 func TestTagSpellingsShareOneBudget(t *testing.T) {
+	slowMirror := func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-time.After(60 * time.Millisecond):
+			jsonBody(stationsJSON)(w, r)
+		case <-r.Context().Done():
+		}
+	}
 	f := installMirrorFixture(t, map[string]http.HandlerFunc{
 		preferredHost:                func(w http.ResponseWriter, r *http.Request) { <-r.Context().Done() },
 		discoveryHost:                jsonBody(`[{"name":"fi1.api.radio-browser.info"}]`),
-		"fi1.api.radio-browser.info": jsonBody(stationsJSON),
+		"fi1.api.radio-browser.info": slowMirror,
 	})
 	installResolver(t, srvRecords("fi1.api.radio-browser.info."))
 	oldReq, oldBudget := catalogRequestTimeout, catalogCallBudget

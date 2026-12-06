@@ -56,9 +56,14 @@ func (*Provider) BrowseEntries() []provider.BrowseEntry {
 // state at all, so a full country-by-region tree would be mostly empty; one
 // country's worth is the part that earns its API call.
 func (p *Provider) Genres() ([]provider.GenreInfo, error) {
+	return p.GenresContext(context.Background())
+}
+
+// GenresContext is Genres, stopped when ctx ends. ddsonic (#297).
+func (p *Provider) GenresContext(ctx context.Context) ([]provider.GenreInfo, error) {
 	// ddsonic: the country index and the home regions are one listener
 	// action and share one call budget.
-	ctx, cancel := context.WithTimeout(context.Background(), catalogCallBudget)
+	ctx, cancel := context.WithTimeout(ctx, catalogCallBudget)
 	defer cancel()
 	countries, err := p.countryIndex(ctx)
 	if err != nil {
@@ -144,12 +149,17 @@ func radioSortTypes() []provider.SortType {
 // GenreTracks returns a place's stations as a playlist, so that next and
 // previous scan through the stations of one country or region.
 func (p *Provider) GenreTracks(genreID, sortType string) ([]playlist.Track, error) {
+	return p.GenreTracksContext(context.Background(), genreID, sortType)
+}
+
+// GenreTracksContext is GenreTracks, stopped when ctx ends. ddsonic (#297).
+func (p *Provider) GenreTracksContext(ctx context.Context, genreID, sortType string) ([]playlist.Track, error) {
 	code, state, ok := parsePlaceID(genreID)
 	if !ok {
 		return nil, fmt.Errorf("radio: unknown place %q", genreID)
 	}
 
-	stations, err := Stations(StationQuery{
+	stations, err := StationsContext(ctx, StationQuery{
 		CountryCode: code,
 		State:       state,
 		Order:       sortType,

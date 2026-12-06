@@ -70,6 +70,12 @@ type stationSearcher interface {
 	SearchStationTracks(query string) ([]playlist.Track, error)
 }
 
+// contextStationSearcher is stationSearcher stopped when the level's load is
+// (ddsonic, #297).
+type contextStationSearcher interface {
+	SearchStationTracksContext(ctx context.Context, query string) ([]playlist.Track, error)
+}
+
 // catalogView reads the catalog across sources, for search and the Library
 // menu, and builds rows with each source's own builders, so a row opens
 // exactly as it does while browsing that source.
@@ -322,7 +328,10 @@ func (s *catalogView) beyond(q catalog.Query, source string) []Entry {
 	}
 	if st, ok := s.radioProv.(stationSearcher); ok && source == catalog.Radio {
 		entries = append(entries, Entry{Section: beyondSection, Title: "Search the radio directory for “" + text + "”",
-			Open: directoryStationsLevel("Radio directory", s.radioProv, func() ([]playlist.Track, error) {
+			Open: directoryStationsLevel("Radio directory", s.radioProv, func(ctx context.Context) ([]playlist.Track, error) {
+				if cst, ok := st.(contextStationSearcher); ok { // ddsonic (#297)
+					return cst.SearchStationTracksContext(ctx, text)
+				}
 				return st.SearchStationTracks(text)
 			}), Source: catalog.Radio})
 	}
