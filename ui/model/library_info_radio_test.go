@@ -5,12 +5,16 @@ package model
 // else the station artwork its provider may show, else none.
 
 import (
+	"encoding/json"
+	"errors"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/bjarneo/cliamp/artwork"
+	"github.com/bjarneo/cliamp/favorites"
+	"github.com/bjarneo/cliamp/ipc"
 	"github.com/bjarneo/cliamp/playlist"
 )
 
@@ -30,8 +34,7 @@ func radioArtModel(t *testing.T, f *fakeArt) (Model, *soundEngine) {
 	m.SetFrameBorder(true)
 	m.SetArtwork(f.load)
 	m = resized(t, m, 120, 40)
-	a := playlist.Track{Path: radioA, Title: "Station A", Stream: true, Realtime: true,
-		ProviderMeta: map[string]string{artwork.StationArtMeta: stationA}}
+	a := playlist.Track{Path: radioA, Title: "Station A", Stream: true, Realtime: true}
 	b := playlist.Track{Path: radioB, Title: "Station B", Stream: true, Realtime: true}
 	m.playlist.Replace([]playlist.Track{a, b})
 	m.playlist.SetIndex(0)
@@ -39,6 +42,7 @@ func radioArtModel(t *testing.T, f *fakeArt) (Model, *soundEngine) {
 	m.setPlaybackTrack(a)
 	eng.playing = true
 	m.streamTitle = "Artist - Song"
+	m, _ = send(t, m, stationArtworkMsg{station: radioA, url: stationA})
 	return m, eng
 }
 
@@ -80,6 +84,15 @@ func TestInfoShowsStationArtwork(t *testing.T) {
 	m, _ = press(t, m, "i")
 	if hasArt(m) {
 		t.Errorf("station B shows %q", shown(m))
+	}
+
+	// A track at A's address that is not live is no station.
+	m, _ = press(t, m, "esc")
+	m.playlist.Replace([]playlist.Track{{Path: radioA, Title: "Recorded A", Stream: true}})
+	m.plCursor = 0
+	m, _ = press(t, m, "i")
+	if hasArt(m) {
+		t.Errorf("a recording at A's address shows %q", shown(m))
 	}
 }
 
@@ -196,5 +209,75 @@ func TestInfoRadioArtworkOff(t *testing.T) {
 	m, more := send(t, m, RecordingArtworkMsg{Station: radioA, StreamTitle: "Artist - Song", URL: albumSong})
 	if hasArt(m) || f.calls != 0 || strings.Contains(raw+more, "\x1b_G") {
 		t.Errorf("artwork off: shows %v after %d loads, sent %q", hasArt(m), f.calls, raw+more)
+	}
+}
+
+// Generic track metadata cannot turn station artwork on: a provider_meta
+// key persisted in favorites.toml or sent over IPC is only metadata, and
+// nothing is loaded for it (#38 review 1).
+func TestInfoGenericMetadataCannotActivateStationArtwork(t *testing.T) {
+	const generic = "artwork.station" // the key review 1 found reachable
+	f := &fakeArt{have: map[string]bool{stationA: true}}
+	m, _ := radioArtModel(t, f)
+
+	store := favorites.NewAt(filepath.Join(t.TempDir(), "favorites.toml"))
+	if _, err := store.Favorite(playlist.Track{Path: radioA, Title: "Station A", Stream: true, Realtime: true,
+		ProviderMeta: map[string]string{generic: stationA}}); err != nil {
+		t.Fatal(err)
+	}
+	persisted, err := store.Tracks()
+	if err != nil || len(persisted) != 1 || persisted[0].Meta(generic) != stationA {
+		t.Fatalf("favorites round trip: %+v, %v", persisted, err)
+	}
+	var info ipc.TrackInfo
+	if err := json.Unmarshal([]byte(`{"path":"`+radioB+`","stream":true,"realtime":true,"provider_meta":{"`+generic+`":"`+stationA+`"}}`), &info); err != nil {
+		t.Fatal(err)
+	}
+	fromIPC := ipcTrackFromInfo(info)
+	if fromIPC.Meta(generic) != stationA {
+		t.Fatalf("IPC track lost its metadata: %+v", fromIPC)
+	}
+
+	// Neither carries A's permitted station artwork: B has none, and A's
+	// is forgotten so that only the metadata could supply it.
+	m, _ = send(t, m, stationArtworkMsg{station: radioA})
+	for _, tr := range []playlist.Track{persisted[0], fromIPC} {
+		m.playlist.Replace([]playlist.Track{tr})
+		m.playlist.SetIndex(0)
+		m.plCursor = 0
+		m.setPlaybackTrack(tr)
+		var raw string
+		m, raw = press(t, m, "i")
+		if hasArt(m) || f.calls != 0 || strings.Contains(raw, "\x1b_G") {
+			t.Errorf("%s: generic metadata shows %q after %d loads", tr.Path, shown(m), f.calls)
+		}
+		m, _ = press(t, m, "esc")
+	}
+}
+
+// Identified album artwork that fails to load for now (not known missing)
+// falls back to the permitted station artwork for this open, and is tried
+// again first at the next open.
+func TestInfoFailedAlbumArtworkFallsBackToStation(t *testing.T) {
+	f := &fakeArt{have: map[string]bool{stationA: true, albumSong: true},
+		errs: map[string]error{albumSong: errors.New("synthetic network error")}}
+	m, _ := radioArtModel(t, f)
+	m, _ = press(t, m, "i")
+	m, _ = send(t, m, RecordingArtworkMsg{Station: radioA, StreamTitle: "Artist - Song", URL: albumSong})
+	if shown(m) != stationA {
+		t.Fatalf("album artwork failed: %q after %d loads, want the station artwork", shown(m), f.calls)
+	}
+	calls := f.calls
+	m, _ = send(t, m, tickMsg{})
+	if f.calls != calls {
+		t.Errorf("the failed load was retried under the open view (%d loads)", f.calls)
+	}
+
+	// Next open: the album artwork is tried again, and shows once it loads.
+	delete(f.errs, albumSong)
+	m, _ = press(t, m, "esc")
+	m, _ = press(t, m, "i")
+	if shown(m) != albumSong {
+		t.Errorf("reopened: %q, want the album artwork", shown(m))
 	}
 }

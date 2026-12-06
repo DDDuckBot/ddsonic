@@ -4,8 +4,9 @@ package model
 //
 // The artwork package finds and loads a track's artwork; kittyimg draws it.
 // For live radio the view shows, best first, album artwork identified for
-// the recording playing now (RecordingArtworkMsg), the station artwork its
-// provider may show (artwork.StationArtMeta), or nothing (#38).
+// the recording playing now (RecordingArtworkMsg), the station artwork
+// permitted for it (stationArtworkMsg, from inside this package only), or
+// nothing (#38).
 // This file lays the info view out with the artwork beside the metadata and
 // runs the load: opening the view asks for the selected track's artwork in
 // the background, the result is kept for the session under its key, and the
@@ -86,7 +87,22 @@ type libArt struct {
 	// recording is the album artwork identified for StreamTitle on the
 	// station at Station, kept until playback starts anew.
 	recording RecordingArtworkMsg
+	// stations is the station artwork permitted for each live station, by
+	// its track Path, as stationArtworkMsg set it.
+	stations map[string]artwork.Ref
+	// failed is the keys whose load failed for now (not ErrNone) since the
+	// info view opened: the view falls back past them to the next
+	// candidate, and they are tried again at the next open.
+	failed []string
 }
+
+// stationArtworkMsg sets the station artwork permitted for the live station
+// whose track Path is station: URL, an http(s) or file:// URL, or "" for
+// none. It is unexported so that only a source this package wires in, once
+// its permission is established, can send it; track metadata (ProviderMeta
+// persisted in favorites or sent over IPC) never sets station artwork.
+// Nothing sends it yet (#38).
+type stationArtworkMsg struct{ station, url string }
 
 // RecordingArtworkMsg reports the album artwork reliably identified for the
 // recording a live station is playing: URL (an http(s) or file:// URL) for
@@ -184,11 +200,26 @@ func (m *Model) handleArtworkMsg(msg tea.Msg) bool {
 			a.miss(msg.key) // none: not asked for again while remembered
 		default:
 			applog.Info("artwork: %v", msg.err) // tried again at the next open
+			if !slices.Contains(a.failed, msg.key) && len(a.failed) < artMissSize {
+				a.failed = append(a.failed, msg.key) // meanwhile the next candidate
+			}
 		}
 		return true
 	case RecordingArtworkMsg:
 		if a != nil && msg.StreamTitle != "" && msg.StreamTitle == m.streamTitle && msg.Station == m.liveStationPlaying() {
 			a.recording = msg
+		}
+		return true
+	case stationArtworkMsg:
+		if a != nil && msg.station != "" {
+			if ref := artwork.URLRef(msg.url); ref.IsZero() {
+				delete(a.stations, msg.station)
+			} else {
+				if a.stations == nil {
+					a.stations = map[string]artwork.Ref{}
+				}
+				a.stations[msg.station] = ref
+			}
 		}
 		return true
 	case uv.CellSizeEvent:
@@ -247,7 +278,8 @@ func (m Model) libInfoArt() (*libArtImage, string) {
 }
 
 // libArtRef is the artwork the info view wants for the selected track: the
-// first of its candidates not known to have none, or the zero Ref.
+// first of its candidates not known to have none and not failed since the
+// view opened, or the zero Ref.
 func (m Model) libArtRef() artwork.Ref {
 	a := m.lib.art
 	if a == nil {
@@ -258,8 +290,12 @@ func (m Model) libArtRef() artwork.Ref {
 	if r := a.recording; r.Station != "" && r.Station == track.Path && r.Station == m.liveStationPlaying() && r.StreamTitle == m.streamTitle {
 		recording = artwork.URLRef(r.URL)
 	}
-	for _, ref := range artwork.Candidates(track, recording) {
-		if !slices.Contains(a.missing, ref.Key) {
+	var station artwork.Ref
+	if track.IsLive() {
+		station = a.stations[track.Path]
+	}
+	for _, ref := range artwork.Candidates(track, recording, station) {
+		if !slices.Contains(a.missing, ref.Key) && !slices.Contains(a.failed, ref.Key) {
 			return ref
 		}
 	}
@@ -383,11 +419,14 @@ func (m *Model) libArtworkSync(msg tea.Msg, cmd tea.Cmd) tea.Cmd {
 	changed := selected != a.selected
 	a.selected = selected
 	if !m.showInfo {
+		// A load that failed is tried again at the next open.
+		a.failed = nil
 		return tea.Batch(append(out, cmd)...) // the image stays with the terminal for the next open
 	}
 	if changed {
 		// Artwork wanted anew under the open view loads. (A failed load is
-		// not retried here, only at the next open.)
+		// not retried here, only at the next open; meanwhile the view falls
+		// back to the next candidate.)
 		out = append(out, m.libArtworkOpen())
 	}
 	// The update may have changed what the layout depends on (the info view

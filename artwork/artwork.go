@@ -77,20 +77,17 @@ func URLRef(art string) Ref {
 	return Ref{}
 }
 
-// StationArtMeta is the ProviderMeta key under which a provider records the
-// station artwork it is permitted to show for a track (an http(s) or
-// file:// URL). No provider sets it yet: each source of station artwork
-// needs its permission established first (#38).
-const StationArtMeta = "artwork.station"
-
 // Candidates returns where t's artwork may be, best first: the album
 // artwork reliably identified for the recording playing on t now
-// (recording, the zero Ref when there is none), t's own album artwork
-// (Resolve), then its permitted station artwork. The info view shows the
-// first that has an image, and nothing when none has: no placeholder.
-func Candidates(t playlist.Track, recording Ref) []Ref {
+// (recording), t's own album artwork (Resolve), then the station artwork
+// permitted for t (station); each of recording and station is the zero Ref
+// when there is none. Station artwork comes only from the caller, never
+// from t's metadata: a ProviderMeta key persisted in favorites or sent over
+// IPC cannot turn it on (#38). The info view shows the first that has an
+// image, and nothing when none has: no placeholder.
+func Candidates(t playlist.Track, recording, station Ref) []Ref {
 	var refs []Ref
-	for _, r := range []Ref{recording, Resolve(t), URLRef(t.Meta(StationArtMeta))} {
+	for _, r := range []Ref{recording, Resolve(t), station} {
 		if !r.IsZero() && !slices.Contains(refs, r) {
 			refs = append(refs, r)
 		}
