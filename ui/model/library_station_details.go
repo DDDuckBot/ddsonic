@@ -6,14 +6,24 @@ package model
 // asked of the directory and nothing plays. Esc or i closes it, back to the
 // list where it was. The queue's i stays Track Info, on the queue's
 // selection.
+//
+// z, Surprise Me in context, selects one of the list's own stations at
+// random, another than the one selected, as loaded now: a country's or a
+// tag's stations, Favorites, Trending, search results. It moves the
+// selection only; Enter plays, as on any row.
 
 import (
+	"math/rand/v2"
+
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/bjarneo/cliamp/playlist"
 )
 
-var libDetailsKey = libKeyHelp{[]string{"i"}, "i", "Details"}
+var (
+	libDetailsKey  = libKeyHelp{[]string{"i"}, "i", "Details"}
+	libSurpriseKey = libKeyHelp{[]string{"z"}, "z", "Surprise Me"}
+)
 
 // libSelectedStationRow is the live station on the highlighted row of the
 // list in front, or ok false for any other row and on a list that is
@@ -59,4 +69,44 @@ func (m Model) infoTitle() string {
 		return "Station Details"
 	}
 	return "Track Info"
+}
+
+// libSurpriseRows are the rows of the list in front that z can pick: its
+// stations other than the selected row. None on a list that is loading or
+// failed.
+func (m Model) libSurpriseRows() []int {
+	if !m.libraryEnabled() || !m.lib.visible {
+		return nil
+	}
+	f := m.libTop()
+	if f.loading() || f.err != nil {
+		return nil
+	}
+	var rows []int
+	for i, e := range f.entries {
+		if i != f.cursor && e.Track != nil && e.Track.IsLive() {
+			rows = append(rows, i)
+		}
+	}
+	return rows
+}
+
+// libSurpriseKeys is z's row: Surprise Me while the list has another
+// station to pick.
+func (m Model) libSurpriseKeys() []libKeyHelp {
+	if len(m.libSurpriseRows()) > 0 {
+		return []libKeyHelp{libSurpriseKey}
+	}
+	return nil
+}
+
+// libSurprise selects one of the list's other stations at random.
+func (m *Model) libSurprise() {
+	rows := m.libSurpriseRows()
+	if len(rows) == 0 {
+		return
+	}
+	f := m.libTop()
+	f.cursor = rows[rand.IntN(len(rows))]
+	m.status.Showf(statusTTLDefault, "Surprise Me: %s", f.entries[f.cursor].Title)
 }

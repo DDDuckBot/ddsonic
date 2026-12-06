@@ -28,6 +28,7 @@ Music
   - **Favorites** are your starred stations and favorite cliamp radio channels, in one A–Z list; a channel is marked `cliamp radio`. Enter on a station plays it; Enter on a channel queues its songs, as in Browse Stations. A channel with no songs now shows an error rather than playing its live stream; one the channel list no longer has shows "channel no longer available", and one whose list cannot load shows the load error. A favorite is never removed for you: `f` removes it.
   - **Discover** has **Trending Stations**, the directory's 50 most trending stations, most trending first, and **Surprise Me**, one station drawn at random. Each asks the directory once when you open it, and nothing plays until you press Enter on a station. Back and Enter on Surprise Me draws again. `f` works on their stations as on any directory station.
   - **Station Details:** `i` on a station in any list shows what the directory gave for it (tags, country, region, codec, bitrate, homepage, stream URL), leaving out what it did not. It asks nothing and plays nothing; `Esc` or `i` goes back to the list.
+  - **Surprise Me in a list:** `z` in a list of stations (a country, a tag, Favorites, Trending, search results) selects one of that list's stations at random, another than the one selected. Nothing plays until you press Enter. Radio → Discover → Surprise Me still draws from the whole directory.
 - **Search:** searches everything the catalog holds as you type; `/` opens it from anywhere. See [search.md](search.md). Without a catalog it is the provider's own search (Spotify if configured, else Local).
 
 Lists sort A–Z as names are written ("The Planets" under T), ignoring case, accents and leading punctuation. Albums sort by title; press `o` to sort by artist instead. Radio lists sort the same way by the name they show: Favorites, the cliamp radio channels, a country's or a tag's stations, and the results of "Search the radio directory". Names in other scripts sort by script (Latin, then Greek, Cyrillic, Arabic, CJK), with no language's own rules; names that differ only in case or accents come in a fixed order. A country's or a tag's stations and a directory search are the directory's 200 most-voted, listed A–Z; the list says so above its rows ("Top 200 by votes, listed A–Z."). Countries stay grouped by region, most stations first, and Genres & Tags lists the most-used tags first. Starting with the live channels queued (auto-play) keeps cliamp radio's own order.
@@ -51,6 +52,8 @@ The bar at the bottom of each view lists every key that works there, and only th
 | `Ctrl+D` `Ctrl+U` / `PgDn` `PgUp` | Page down / up |
 | `l` `Enter` `→` | Open, or play |
 | `f` | On a station from the radio directory, or a cliamp radio channel with songs: add it to Radio → Favorites, or take it out |
+| `i` | On a station: Station Details |
+| `z` | In a list with more than one station: Surprise Me, select another of its stations at random |
 | `h` `Esc` `Backspace` `←` | Back; at Music, nothing |
 | `q` | Quit |
 | `/` | Search |

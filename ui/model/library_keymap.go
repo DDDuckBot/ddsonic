@@ -134,7 +134,7 @@ func (m Model) libraryKeyView() libKeyView {
 		}
 		return libKeyView{title: "Queue", own: slices.Concat(libQueueKeys, m.libFavoriteKeys()), pass: pass}
 	}
-	own := slices.Concat(libMoveKeys, []libKeyHelp{libOpenKey}, m.libFavoriteKeys(), m.libStationDetailsKeys())
+	own := slices.Concat(libMoveKeys, []libKeyHelp{libOpenKey}, m.libFavoriteKeys(), m.libStationDetailsKeys(), m.libSurpriseKeys())
 	if _, searching := m.libSearchLevel(); searching {
 		if m.lib.searchInput { // the input takes every other key as text
 			return libKeyView{title: "Library Search", own: slices.Concat(libSearchInputKeys, m.libSearchTabsKey())}

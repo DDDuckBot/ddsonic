@@ -112,3 +112,50 @@ func TestStationDetailsOnlyOnStations(t *testing.T) {
 		t.Errorf("i on a menu row opened screen %v", m.activeScreen())
 	}
 }
+
+// z in a station list picks one of its stations at random and selects it,
+// always another than the one selected, and plays nothing.
+func TestContextualSurpriseMe(t *testing.T) {
+	m := openTrending(t, discoverStation("alpha"), discoverStation("bravo"), discoverStation("charlie"))
+	if got := keyHint(m, "z"); got != "Surprise Me" {
+		t.Errorf("z in a station list = %q, want Surprise Me", got)
+	}
+	seen := map[string]bool{}
+	for range 60 {
+		before := m.libTop().cursor
+		m = libPress(t, m, "z")
+		f := m.libTop()
+		if f.cursor == before {
+			t.Fatalf("z stayed on %q", f.entries[before].Title)
+		}
+		seen[f.entries[f.cursor].Title] = true
+	}
+	if len(seen) != 3 {
+		t.Errorf("z picked %d of the 3 stations: %v", len(seen), seen)
+	}
+	if m.playlist.Len() != 0 || m.activeScreen() != screenLibrary {
+		t.Fatalf("z queued %d tracks, screen %v", m.playlist.Len(), m.activeScreen())
+	}
+	// Enter plays the station picked, as on any row.
+	picked := m.libTop().entries[m.libTop().cursor].Title
+	m = libPress(t, m, "enter")
+	if tr, _ := m.playlist.Track(m.playlist.Index()); tr.Title != picked {
+		t.Errorf("Enter played %q, want %q", tr.Title, picked)
+	}
+}
+
+// Without another station to pick, z is not offered and does nothing.
+func TestContextualSurpriseMeNeedsStations(t *testing.T) {
+	m := openTrending(t, discoverStation("alone"))
+	if got := keyHint(m, "z"); got != "" {
+		t.Errorf("z with one station = %q, want none", got)
+	}
+	m = libPress(t, m, "esc") // Discover's menu
+	if got := keyHint(m, "z"); got != "" {
+		t.Errorf("z on a menu = %q, want none", got)
+	}
+	m = libPress(t, m, "z")
+	if f := m.libTop(); f.entries[f.cursor].Title != "Trending Stations" {
+		t.Errorf("z on a menu moved to %q", f.entries[f.cursor].Title)
+	}
+}

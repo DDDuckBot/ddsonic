@@ -634,6 +634,8 @@ func (m *Model) handleLibraryKey(msg tea.KeyPressMsg) (cmd tea.Cmd, handled bool
 		return m.libToggleFavorite(), true
 	case "i":
 		return m.libOpenStationDetails(), true
+	case "z":
+		m.libSurprise()
 	default:
 		return nil, !libraryPassthroughKeys[key]
 	}
