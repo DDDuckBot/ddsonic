@@ -145,9 +145,11 @@ For IPC clients, favorite IDs are stable `f:<station URL>` values returned by
 `f:<index>` IDs are not supported. Existing favorites files remain readable.
 
 A station favorited from the Catalog or search results also saves its Radio
-Browser station ID as `stationuuid` in `radio_favorites.toml`. Stations
-favorited from a playlist, and entries saved by an older version, have no such
-line and work exactly as before; favorites are still matched by station URL.
+Browser station ID as `stationuuid` in `radio_favorites.toml`. A station
+favorited any other way has no such line: from the playlist, including the
+playing station, or from the Library's station lists such as Countries and
+Genres. Entries saved by an older version have none either. These favorites
+work exactly as before; favorites are still matched by station URL.
 An older ddsonic reads a file with these lines but drops them when it next
 saves a favorite.
 
@@ -234,13 +236,21 @@ To be asked again, delete the `country` line.
 
 Radio Browser runs several equivalent servers. cliamp always asks its usual
 server first. If that request fails for a reason that may pass, such as a
-network error, a timeout, HTTP 429 or a server error, cliamp reads the
-directory's published server list and tries up to two other Radio Browser
-servers, picked at random. It accepts only `*.api.radio-browser.info` hosts
-from that list. A refused request, such as HTTP 404 or a malformed response, is
-not retried. Each request stops after 10 seconds, and one lookup, retries
-included, after 30. Nothing about the servers is remembered, so the next lookup
-starts on the usual server again.
+network error, a timeout, HTTP 429 or a server error, cliamp looks up the
+directory's other servers in DNS, as Radio Browser's documentation asks. Only
+when DNS fails or names no other server does it read the directory's published
+server list instead. It then tries up to two of those servers, picked at
+random, and accepts only `*.api.radio-browser.info` hosts. A refused request,
+such as HTTP 404 or a malformed response, is not retried. If every server
+fails, the error shown is the one from the last server tried.
+
+Each request, and the DNS lookup, stops after 10 seconds. One lookup, retries
+included, stops after 30. A view that needs several lookups shares those 30
+seconds: a genre the directory spells several ways, or the Countries list
+together with your own country's regions. Leaving a view does not stop a
+lookup that is already running; its result is discarded when it arrives.
+Nothing about the servers is remembered, so the next lookup starts on the
+usual server again.
 
 ## Why not "stations near me"
 

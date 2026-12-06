@@ -1,6 +1,7 @@
 package radio
 
 import (
+	"context"
 	"fmt"
 	"slices"
 
@@ -55,7 +56,11 @@ func (*Provider) BrowseEntries() []provider.BrowseEntry {
 // state at all, so a full country-by-region tree would be mostly empty; one
 // country's worth is the part that earns its API call.
 func (p *Provider) Genres() ([]provider.GenreInfo, error) {
-	countries, err := p.countryIndex()
+	// ddsonic: the country index and the home regions are one listener
+	// action and share one call budget.
+	ctx, cancel := context.WithTimeout(context.Background(), catalogCallBudget)
+	defer cancel()
+	countries, err := p.countryIndex(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -69,7 +74,7 @@ func (p *Provider) Genres() ([]provider.GenreInfo, error) {
 
 	out := make([]provider.GenreInfo, 0, len(countries))
 	if home.Code != "" && countryName(countries, home.Code) != "" {
-		out = append(out, p.homeRegionGenres(home, pinned)...)
+		out = append(out, p.homeRegionGenres(ctx, home, pinned)...)
 	}
 	for _, c := range countries {
 		if c.StationCount <= 0 {
@@ -100,8 +105,8 @@ func (p *Provider) pinnedIDs() map[string]bool {
 // homeRegionGenres returns the home country's regions, grouped under its name
 // so they sort and read as one block at the top of the list. A directory that
 // knows no regions for the country contributes nothing.
-func (p *Provider) homeRegionGenres(home Place, pinned map[string]bool) []provider.GenreInfo {
-	states, err := p.stateIndex(home.Name)
+func (p *Provider) homeRegionGenres(ctx context.Context, home Place, pinned map[string]bool) []provider.GenreInfo {
+	states, err := p.stateIndex(ctx, home.Name)
 	if err != nil || len(states) == 0 {
 		// Regions are a convenience; losing them must not cost the country list.
 		return nil
@@ -275,7 +280,7 @@ func (p *Provider) homeLocked() Place {
 
 // countryIndex returns the directory's country list, fetching it once per
 // process. Refresh drops the cache.
-func (p *Provider) countryIndex() ([]Country, error) {
+func (p *Provider) countryIndex(ctx context.Context) ([]Country, error) {
 	p.mu.Lock()
 	cached := p.countries
 	p.mu.Unlock()
@@ -283,7 +288,7 @@ func (p *Provider) countryIndex() ([]Country, error) {
 		return cached, nil
 	}
 
-	countries, err := FetchCountries()
+	countries, err := fetchCountries(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("radio: list countries: %w", err)
 	}
@@ -296,7 +301,7 @@ func (p *Provider) countryIndex() ([]Country, error) {
 
 // stateIndex returns the home country's regions, fetching them once per
 // process. Refresh drops the cache.
-func (p *Provider) stateIndex(country string) ([]State, error) {
+func (p *Provider) stateIndex(ctx context.Context, country string) ([]State, error) {
 	p.mu.Lock()
 	cached := p.states
 	p.mu.Unlock()
@@ -304,7 +309,7 @@ func (p *Provider) stateIndex(country string) ([]State, error) {
 		return cached, nil
 	}
 
-	states, err := FetchStates(country)
+	states, err := fetchStates(ctx, country)
 	if err != nil {
 		return nil, err
 	}

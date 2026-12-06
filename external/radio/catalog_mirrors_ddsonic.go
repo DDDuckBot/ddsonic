@@ -1,15 +1,19 @@
 // ddsonic: Radio Browser mirror fallback. Kept in its own file so upstream
 // merges of catalog.go stay small.
 //
-// Radio Browser runs several equivalent API servers and documents how a
-// client finds them: the server listing at all.api.radio-browser.info
-// (/json/servers, each entry naming one server). Every request still goes to
-// the preferred server first, exactly as before; only a transient failure
-// there (a network error, a request timeout, HTTP 408, 429 or 5xx) asks the
-// listing for mirrors and tries at most maxMirrorFallbacks of them, in random
-// order as the directory asks clients to spread their load. There is no
-// ranking and nothing is remembered between calls: each call starts on the
-// preferred server again.
+// Radio Browser runs several equivalent API servers. Its documentation names
+// them through DNS, which is what clients are asked to use, and offers the
+// /json/servers listing at all.api.radio-browser.info for clients that cannot
+// use DNS. Every request still goes to the preferred server first, exactly as
+// before; only a transient failure there (a network error, a request timeout,
+// HTTP 408, 429 or 5xx) looks for mirrors. It asks DNS for the SRV record
+// _api._tcp.radio-browser.info and reads the listing only when DNS fails or
+// names no usable mirror. The listing is served from the same round-robin
+// name as the preferred server, so an overloaded directory can fail both; DNS
+// does not depend on any of the directory's web servers. At most
+// maxMirrorFallbacks mirrors are tried, in random order as the directory asks
+// clients to spread their load. There is no ranking and nothing is
+// remembered between calls: each call starts on the preferred server again.
 
 package radio
 
@@ -20,6 +24,7 @@ import (
 	"fmt"
 	"io"
 	"math/rand/v2"
+	"net"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -30,7 +35,13 @@ import (
 const (
 	// radioBrowserPreferredHost is the host of radioBrowserBase.
 	radioBrowserPreferredHost = "de1.api.radio-browser.info"
-	// radioBrowserServersURL is the directory's documented server listing.
+	// radioBrowserSRV* name the directory's DNS service record,
+	// _api._tcp.radio-browser.info, whose targets are its API servers.
+	radioBrowserSRVService = "api"
+	radioBrowserSRVProto   = "tcp"
+	radioBrowserSRVName    = "radio-browser.info"
+	// radioBrowserServersURL is the directory's server listing, used only
+	// when DNS names no mirror.
 	radioBrowserServersURL = "https://all.api.radio-browser.info/json/servers"
 	// maxMirrorFallbacks bounds how many discovered mirrors one call tries
 	// after the preferred server fails.
@@ -41,16 +52,24 @@ const (
 
 var (
 	// catalogRequestTimeout bounds each single request, the preferred
-	// server's, the listing's, and each mirror's.
+	// server's, the DNS lookup, the listing's, and each mirror's.
 	catalogRequestTimeout = 10 * time.Second
 	// catalogCallBudget bounds one whole call, fallbacks included, when the
 	// caller's context sets no deadline of its own.
 	catalogCallBudget = 30 * time.Second
 )
 
+// srvResolver is the part of *net.Resolver mirror discovery uses.
+type srvResolver interface {
+	LookupSRV(ctx context.Context, service, proto, name string) (string, []*net.SRV, error)
+}
+
+// catalogResolver answers mirror discovery's DNS query; tests replace it.
+var catalogResolver srvResolver = net.DefaultResolver
+
 // mirrorHost is the shape of a Radio Browser API host: one DNS label under
-// api.radio-browser.info. The listing is trusted for nothing else, so it
-// cannot send a request, or the query in it, to any other host.
+// api.radio-browser.info. DNS and the listing are trusted for nothing else,
+// so neither can send a request, or the query in it, to any other host.
 var mirrorHost = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.api\.radio-browser\.info$`)
 
 // StationsContext is Stations, bounded by ctx: cancelling ctx stops the call,
@@ -65,8 +84,8 @@ func StationsContext(ctx context.Context, q StationQuery) ([]CatalogStation, err
 
 // fetchJSONContext reads a JSON document from the Radio Browser API, from
 // the preferred server or, after a transient failure there, from a mirror.
-// The error is the last server's, so a call that cannot be served reports
-// what the listener would have seen before mirrors existed.
+// When no server can serve it, the error is the last one tried: the
+// preferred server's when no mirror was found, otherwise the last mirror's.
 func fetchJSONContext(ctx context.Context, u string, out any) error {
 	if _, ok := ctx.Deadline(); !ok {
 		var cancel context.CancelFunc
@@ -156,10 +175,39 @@ func fetchBody(ctx context.Context, u string, limit int64, decode func([]byte) e
 	return decode(body)
 }
 
-// discoverMirrors asks the server listing for Radio Browser API hosts other
-// than the preferred one, and returns at most maxMirrorFallbacks of them in
-// random order.
+// discoverMirrors returns at most maxMirrorFallbacks Radio Browser API hosts
+// other than the preferred one, in random order. DNS names them; the listing
+// is asked only when DNS fails or names none.
 func discoverMirrors(ctx context.Context) ([]string, error) {
+	if hosts := mirrorsFromDNS(ctx); len(hosts) > 0 {
+		return hosts, nil
+	}
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	return mirrorsFromListing(ctx)
+}
+
+// mirrorsFromDNS reads the directory's SRV record. Its priorities and
+// weights are ignored: mirrors are picked at random, not ranked.
+func mirrorsFromDNS(ctx context.Context) []string {
+	lookup, cancel := context.WithTimeout(ctx, catalogRequestTimeout)
+	defer cancel()
+	_, records, err := catalogResolver.LookupSRV(lookup, radioBrowserSRVService, radioBrowserSRVProto, radioBrowserSRVName)
+	if err != nil {
+		return nil
+	}
+	names := make([]string, 0, len(records))
+	for _, r := range records {
+		if r != nil {
+			names = append(names, r.Target)
+		}
+	}
+	return pickMirrors(names)
+}
+
+// mirrorsFromListing reads the /json/servers listing.
+func mirrorsFromListing(ctx context.Context) ([]string, error) {
 	var servers []struct {
 		Name string `json:"name"`
 	}
@@ -169,10 +217,21 @@ func discoverMirrors(ctx context.Context) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	names := make([]string, 0, len(servers))
+	for _, s := range servers {
+		names = append(names, s.Name)
+	}
+	return pickMirrors(names), nil
+}
+
+// pickMirrors keeps the Radio Browser API hosts among names, other than the
+// preferred one and without repeats, and returns at most maxMirrorFallbacks
+// of them in random order.
+func pickMirrors(names []string) []string {
 	seen := map[string]bool{radioBrowserPreferredHost: true}
 	var hosts []string
-	for _, s := range servers {
-		host := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(s.Name)), ".")
+	for _, name := range names {
+		host := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(name)), ".")
 		if seen[host] || !mirrorHost.MatchString(host) {
 			continue
 		}
@@ -183,7 +242,7 @@ func discoverMirrors(ctx context.Context) ([]string, error) {
 	if len(hosts) > maxMirrorFallbacks {
 		hosts = hosts[:maxMirrorFallbacks]
 	}
-	return hosts, nil
+	return hosts
 }
 
 // withHost returns u addressed to host instead, path and query unchanged.

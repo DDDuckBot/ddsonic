@@ -7,10 +7,10 @@ ddsonic is a fork of [cliamp](https://github.com/bjarneo/cliamp). Versions befor
 ## [Unreleased]
 
 ### Added
-- Radio favorites added from the directory Catalog or search results also save the station's Radio Browser ID (`stationuuid`) in `radio_favorites.toml`. Favorites are still matched by station URL, IPC favorite IDs stay `f:<station URL>`, and existing files are read unchanged. An older ddsonic drops the new line the next time it saves a favorite.
+- Radio favorites added from the directory Catalog or search results also save the station's Radio Browser ID (`stationuuid`) in `radio_favorites.toml`. Stations favorited from the playlist, the playing station or the Library's station lists save no ID. Favorites are still matched by station URL, IPC favorite IDs stay `f:<station URL>`, and existing files are read unchanged. An older ddsonic drops the new line the next time it saves a favorite.
 
 ### Changed
-- Radio directory lookups survive a busy or unreachable Radio Browser server. After a network error, timeout, HTTP 429 or server error, ddsonic tries up to two other Radio Browser servers from the directory's published list. Each request is limited to 10 seconds and the whole lookup to 30.
+- Radio directory lookups survive a busy or unreachable Radio Browser server. After a network error, timeout, HTTP 429 or server error, ddsonic finds the directory's other servers through DNS, or through its published server list when DNS names none, and tries up to two of them. Each request is limited to 10 seconds and the whole lookup to 30, which a genre with several spellings, or the Countries list with your regions, shares. A failing lookup can therefore take up to 30 seconds instead of 10, and leaving the view does not stop it.
 
 ## [1.2.0]
 

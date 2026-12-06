@@ -149,8 +149,12 @@ func Stations(q StationQuery) ([]CatalogStation, error) {
 // Entries without a usable ISO code are dropped, and the directory's handful
 // of lowercase duplicates ("de" beside "DE") are folded into one another.
 func FetchCountries() ([]Country, error) {
+	return fetchCountries(context.Background()) // ddsonic: shared call budget
+}
+
+func fetchCountries(ctx context.Context) ([]Country, error) {
 	var raw []Country
-	if err := fetchJSON(radioBrowserBase+"/countries", &raw); err != nil {
+	if err := fetchJSONContext(ctx, radioBrowserBase+"/countries", &raw); err != nil {
 		return nil, err
 	}
 
@@ -185,12 +189,16 @@ func FetchCountries() ([]Country, error) {
 // its full country name (not its code), most stations first. The directory's
 // "- None -" bucket and its inconsistent casing are cleaned up here.
 func FetchStates(country string) ([]State, error) {
+	return fetchStates(context.Background(), country) // ddsonic: shared call budget
+}
+
+func fetchStates(ctx context.Context, country string) ([]State, error) {
 	country = strings.TrimSpace(country)
 	if country == "" {
 		return nil, nil
 	}
 	var raw []State
-	if err := fetchJSON(radioBrowserBase+"/states/"+url.PathEscape(country)+"/", &raw); err != nil {
+	if err := fetchJSONContext(ctx, radioBrowserBase+"/states/"+url.PathEscape(country)+"/", &raw); err != nil {
 		return nil, err
 	}
 

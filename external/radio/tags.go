@@ -2,6 +2,7 @@ package radio
 
 import (
 	"cmp"
+	"context"
 	"fmt"
 	"math/rand/v2"
 	"slices"
@@ -87,16 +88,20 @@ func (*tagBrowser) GenreSortTypes() []provider.SortType {
 // GenreTracks loads stations carrying exactly the selected tag. Exact matching
 // keeps a tag such as "rock" from also selecting "classic rock" unless a
 // station explicitly carries both tags. A tag listed for several raw
-// spellings loads the stations of every spelling.
+// spellings loads the stations of every spelling. ddsonic: those lookups are
+// one listener action and share one call budget, so a slow directory cannot
+// make the listener wait a full budget per spelling.
 func (b *tagBrowser) GenreTracks(tag, sortType string) ([]playlist.Track, error) {
 	tag = strings.TrimSpace(tag)
 	if tag == "" {
 		return nil, fmt.Errorf("radio: empty station tag")
 	}
 	variants := b.tagVariants(tag)
+	ctx, cancel := context.WithTimeout(context.Background(), catalogCallBudget)
+	defer cancel()
 	var stations []CatalogStation
 	for _, variant := range variants {
-		found, err := Stations(StationQuery{
+		found, err := StationsContext(ctx, StationQuery{
 			Tag:   variant,
 			Order: sortType,
 			Limit: tagTrackLimit,
