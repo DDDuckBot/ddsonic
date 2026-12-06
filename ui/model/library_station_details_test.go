@@ -4,10 +4,12 @@ package model
 // lists (#297), driven through the library's own keys.
 
 import (
+	"context"
 	"slices"
 	"testing"
 
 	"github.com/bjarneo/cliamp/external/radio"
+	"github.com/bjarneo/cliamp/internal/ambient"
 	"github.com/bjarneo/cliamp/library"
 	"github.com/bjarneo/cliamp/playlist"
 )
@@ -157,5 +159,184 @@ func TestContextualSurpriseMeNeedsStations(t *testing.T) {
 	m = libPress(t, m, "z")
 	if f := m.libTop(); f.entries[f.cursor].Title != "Trending Stations" {
 		t.Errorf("z on a menu moved to %q", f.entries[f.cursor].Title)
+	}
+}
+
+// Sounds are Realtime like a station but are no station: in Generated
+// Noise and Ambient Sounds, i and z are not offered and do nothing.
+func TestStationKeysNotInSounds(t *testing.T) {
+	for _, list := range []string{"Generated Noise", "Ambient Sounds"} {
+		t.Run(list, func(t *testing.T) {
+			m := newLibraryModel(library.Root(library.Sources{Sounds: true, AmbientSounds: ambient.Recordings}))
+			m = resized(t, m, 120, 40)
+			m = libEnter(t, m, "Sounds")
+			m = libEnter(t, m, list)
+			if len(m.libTop().entries) < 2 {
+				t.Fatalf("%s has %d rows, want several", list, len(m.libTop().entries))
+			}
+			for _, key := range []string{"i", "z"} {
+				if got := keyHint(m, key); got != "" {
+					t.Errorf("%s on a sound = %q, want none", key, got)
+				}
+			}
+			before := m.libTop().cursor
+			m = libPress(t, m, "z")
+			m = libPress(t, m, "i")
+			if m.activeScreen() != screenLibrary || m.libTop().cursor != before || m.playlist.Len() != 0 {
+				t.Errorf("i, z on a sound: screen %v, cursor %d (was %d), %d queued",
+					m.activeScreen(), m.libTop().cursor, before, m.playlist.Len())
+			}
+		})
+	}
+}
+
+// Station Details is text only: opening it asks for no artwork, even for a
+// station that carries an artwork URL (a searched station can), and draws
+// none. The queue's Track Info on the same station still loads it.
+func TestStationDetailsRequestsNoArtwork(t *testing.T) {
+	station := detailedStation()
+	station.AlbumArtURL = "https://art.example/uno.png"
+	m := openTrending(t, station, discoverStation("bare"))
+	f := &fakeArt{have: map[string]bool{station.AlbumArtURL: true}}
+	m.SetArtwork(f.load)
+	libSelect(t, &m, "Radio Uno")
+	updated, cmd := m.Update(libKey("i"))
+	m = updated.(Model)
+	msgs := msgsOf(cmd)
+	if m.activeScreen() != screenInfo || f.calls != 0 || len(msgs) != 0 || hasArt(m) {
+		t.Fatalf("Station Details: screen %v, %d artwork loads, %d messages, art %v; want text only",
+			m.activeScreen(), f.calls, len(msgs), hasArt(m))
+	}
+	wantInView(t, viewText(m), []string{"Station Details", "Title: Radio Uno"}, nil)
+
+	// Track Info in the queue keeps its artwork.
+	m = libPress(t, m, "i")
+	m = libPress(t, m, "enter")
+	m = libPress(t, m, "tab")
+	m, _ = press(t, m, "i")
+	if f.calls != 1 || !hasArt(m) {
+		t.Fatalf("Track Info: %d artwork loads, art %v; want its artwork", f.calls, hasArt(m))
+	}
+	wantInView(t, viewText(m), []string{"Track Info"}, []string{"Station Details"})
+
+	// Its artwork now loaded, Station Details still draws none.
+	m, _ = press(t, m, "esc")
+	m = libPress(t, m, "tab")
+	libSelect(t, &m, "Radio Uno")
+	m = libPress(t, m, "i")
+	if m.activeScreen() != screenInfo || hasArt(m) || f.calls != 1 {
+		t.Errorf("Station Details again: screen %v, art %v, %d loads; want text only", m.activeScreen(), hasArt(m), f.calls)
+	}
+}
+
+// Favorites holds directory stations and favorite channels: i shows a
+// starred station's details, z picks among its stations only. A channel
+// favorite queues songs and is no station.
+func TestStationKeysInFavorites(t *testing.T) {
+	m, fx := newFavModel(t)
+	m = resized(t, m, 120, 40)
+	for _, s := range []radio.CatalogStation{fx.uno, fx.dos} {
+		if _, err := fx.favs.Toggle(s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := fx.chans.Toggle(radio.ChannelFavorite{ID: "lofi", Name: "Lofi channel"}); err != nil {
+		t.Fatal(err)
+	}
+	m = libEnter(t, m, "Radio")
+	m = libEnter(t, m, "Favorites")
+	if got := libRowTitles(m); !slices.Equal(got, []string{"Lofi channel", "Radio Dos", "Radio Uno"}) {
+		t.Fatalf("Favorites = %v, want the channel and the two stations", got)
+	}
+
+	libSelect(t, &m, "Lofi channel")
+	if got := keyHint(m, "i"); got != "" {
+		t.Errorf("i on a channel favorite = %q, want none", got)
+	}
+	m = libPress(t, m, "i")
+	if m.activeScreen() != screenLibrary {
+		t.Fatalf("i on a channel favorite opened screen %v", m.activeScreen())
+	}
+	// From the channel, z can pick either station, and only those.
+	if got := keyHint(m, "z"); got != "Surprise Me" {
+		t.Errorf("z in Favorites = %q, want Surprise Me", got)
+	}
+	for range 30 {
+		libSelect(t, &m, "Lofi channel")
+		m = libPress(t, m, "z")
+		if f := m.libTop(); !libIsStation(f.entries[f.cursor]) {
+			t.Fatalf("z picked %q, no station", f.entries[f.cursor].Title)
+		}
+	}
+
+	libSelect(t, &m, "Radio Uno")
+	if got := keyHint(m, "i"); got != "Details" {
+		t.Errorf("i on a starred station = %q, want Details", got)
+	}
+	m = libPress(t, m, "i")
+	wantInView(t, viewText(m), []string{"Station Details", "Title: Radio Uno", "Country: Chile", "Codec: MP3"}, nil)
+	if m.playlist.Len() != 0 {
+		t.Errorf("details queued %d tracks", m.playlist.Len())
+	}
+}
+
+// In a list of streams, i and z take the live stations (a directory
+// station, a channel stream, radios.toml's) and leave a song over HTTP and
+// a file alone. A searched station has details too.
+func TestStationKeysOnlyOnLiveStations(t *testing.T) {
+	m, _ := newFavModel(t)
+	m = resized(t, m, 120, 40)
+	m = libEnter(t, m, "Mixed")
+	for title, want := range map[string]string{
+		"Radio Uno [Chile · MP3 128k]": "Details", "Groove": "Details", "cliamp radio": "Details",
+		"A song": "", "A file": "",
+	} {
+		libSelect(t, &m, title)
+		if got := keyHint(m, "i"); got != want {
+			t.Errorf("i on %q = %q, want %q", title, got, want)
+		}
+	}
+	for range 40 {
+		m = libPress(t, m, "z")
+		if f := m.libTop(); !libIsStation(f.entries[f.cursor]) {
+			t.Fatalf("z picked %q, no station", f.entries[f.cursor].Title)
+		}
+	}
+
+	m = libPress(t, m, "esc")
+	m = libEnter(t, m, "Search")
+	m = libPress(t, typeText(t, m, "uno"), "enter")
+	libSelect(t, &m, "Search the radio directory")
+	if got := keyHint(m, "i"); got != "" {
+		t.Errorf("i on a search row = %q, want none", got)
+	}
+	libSelect(t, &m, "Radio Uno")
+	m = libPress(t, m, "i")
+	wantInView(t, viewText(m), []string{"Station Details", "Title: Radio Uno"}, nil)
+}
+
+// A list that is loading or failed offers neither key, and they do nothing
+// to the rows it still shows.
+func TestStationKeysWaitForTheList(t *testing.T) {
+	for name, hold := range map[string]func(*libFrame){
+		"loading": func(f *libFrame) { f.cancel = func() {} },
+		"failed":  func(f *libFrame) { f.err = context.DeadlineExceeded },
+	} {
+		t.Run(name, func(t *testing.T) {
+			m, _ := newFavModel(t)
+			m = resized(t, m, 120, 40)
+			m = libEnter(t, m, "Chile")
+			hold(m.libTop())
+			for _, key := range []string{"i", "z"} {
+				if got := keyHint(m, key); got != "" {
+					t.Errorf("%s on a %s list = %q, want none", key, name, got)
+				}
+			}
+			m = libPress(t, m, "z")
+			m = libPress(t, m, "i")
+			if m.activeScreen() != screenLibrary || m.libTop().cursor != 0 {
+				t.Errorf("i, z on a %s list: screen %v, cursor %d", name, m.activeScreen(), m.libTop().cursor)
+			}
+		})
 	}
 }

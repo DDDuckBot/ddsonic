@@ -17,6 +17,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/bjarneo/cliamp/library"
 	"github.com/bjarneo/cliamp/playlist"
 )
 
@@ -36,10 +37,17 @@ func (m Model) libSelectedStationRow() (playlist.Track, bool) {
 	if f.loading() || f.err != nil || f.cursor < 0 || f.cursor >= len(f.entries) {
 		return playlist.Track{}, false
 	}
-	if track := f.entries[f.cursor].Track; track != nil && track.IsLive() {
-		return *track, true
+	if e := f.entries[f.cursor]; libIsStation(e) {
+		return *e.Track, true
 	}
 	return playlist.Track{}, false
+}
+
+// libIsStation reports whether e is a radio station row: a live stream, as
+// directory stations, radios.toml's, cliamp radio channels and searched
+// stations all are. Sounds are Realtime too but no stream, so no station.
+func libIsStation(e library.Entry) bool {
+	return e.Track != nil && e.Track.Stream && e.Track.Realtime
 }
 
 // libStationDetailsKeys is i's row for the selection: Details on a station.
@@ -59,7 +67,7 @@ func (m *Model) libOpenStationDetails() tea.Cmd {
 	m.lib.details = &track
 	m.showInfo = true
 	m.infoScroll = 0
-	return m.libArtworkOpen() // a station has no artwork: the view stays text
+	return nil // text only: no artwork is asked for, even one a station carries
 }
 
 // infoTitle is the info view's title: Station Details when it was opened
@@ -84,7 +92,7 @@ func (m Model) libSurpriseRows() []int {
 	}
 	var rows []int
 	for i, e := range f.entries {
-		if i != f.cursor && e.Track != nil && e.Track.IsLive() {
+		if i != f.cursor && libIsStation(e) {
 			rows = append(rows, i)
 		}
 	}
