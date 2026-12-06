@@ -262,13 +262,17 @@ type starredStationsLevel struct{ funcLevel }
 func (*starredStationsLevel) StarredStations() {}
 
 // radio returns the Radio source menu: Browse Stations, then Favorites
-// when there are favorites to keep.
+// when there are favorites to keep, then Discover when the directory can
+// discover stations.
 func radio(prov, channels playlist.Provider, channelFavs func() []ChannelRef) Level {
 	entries := []Entry{{Title: "Browse Stations", Open: browseStations(prov, channels)}}
 	// ddsonic: Favorites also lists the favorite channels (#135).
 	fs, ok := prov.(favoriteStations)
 	if ok || (channels != nil && channelFavs != nil) {
 		entries = append(entries, Entry{Title: "Favorites", Open: &starredStationsLevel{funcLevel{"Favorites", radioFavorites(fs, channels, channelFavs)}}})
+	}
+	if d, ok := prov.(stationDiscovery); ok { // ddsonic: #297
+		entries = append(entries, Entry{Title: "Discover", Open: discover(prov, d)})
 	}
 	return Menu("Radio", entries...)
 }
