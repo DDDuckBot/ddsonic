@@ -223,6 +223,18 @@ country = "none"
 
 To be asked again, delete the `country` line.
 
+## When the directory is unavailable
+
+Radio Browser runs several equivalent servers. cliamp always asks its usual
+server first. If that request fails for a reason that may pass, such as a
+network error, a timeout, HTTP 429 or a server error, cliamp reads the
+directory's published server list and tries up to two other Radio Browser
+servers, picked at random. It accepts only `*.api.radio-browser.info` hosts
+from that list. A refused request, such as HTTP 404 or a malformed response, is
+not retried. Each request stops after 10 seconds, and one lookup, retries
+included, after 30. Nothing about the servers is remembered, so the next lookup
+starts on the usual server again.
+
 ## Why not "stations near me"
 
 The directory records coordinates for stations, and it would be reasonable to expect a radius search. cliamp does not offer one, because the data does not support it:

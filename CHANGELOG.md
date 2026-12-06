@@ -6,6 +6,9 @@ ddsonic is a fork of [cliamp](https://github.com/bjarneo/cliamp). Versions befor
 
 ## [Unreleased]
 
+### Changed
+- Radio directory lookups survive a busy or unreachable Radio Browser server. After a network error, timeout, HTTP 429 or server error, ddsonic tries up to two other Radio Browser servers from the directory's published list. Each request is limited to 10 seconds and the whole lookup to 30.
+
 ## [1.2.0]
 
 ddsonic 1.2.0 adds Sounds, Duck Pond and Spotify album saving, makes Spotify and general playback more reliable, and retires YouTube, yt-dlp and other sources and inherited code that ddsonic no longer supports. Your config, catalog, playlists and saved files are kept. Read the notes on `config.toml` under Changed before upgrading if your config has double-quoted values with backslashes.

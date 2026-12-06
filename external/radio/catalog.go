@@ -140,11 +140,7 @@ func (q StationQuery) values() url.Values {
 // endpoint subsumes the directory's /topvote and /byname shortcuts: with no
 // name and no country it returns the same top-voted feed, in the same order.
 func Stations(q StationQuery) ([]CatalogStation, error) {
-	var stations []CatalogStation
-	if err := fetchJSON(radioBrowserBase+"/stations/search?"+q.values().Encode(), &stations); err != nil {
-		return nil, err
-	}
-	return stations, nil
+	return StationsContext(context.Background(), q) // ddsonic: mirror fallback
 }
 
 // FetchCountries returns the directory's country index, most stations first.
@@ -278,24 +274,11 @@ func tagKey(name string) string {
 	return strings.ToLower(sanitizeTagLabel(name))
 }
 
-// fetchJSON reads a JSON document from the Radio Browser API.
+// fetchJSON reads a JSON document from the Radio Browser API, reading at most
+// maxCatalogBody bytes. ddsonic: a transient failure falls back to a mirror
+// (catalog_mirrors_ddsonic.go).
 func fetchJSON(u string, out any) error {
-	if err := getJSON(catalogClient, u, out); err != nil {
-		return fmt.Errorf("radio-browser: %w", err)
-	}
-	return nil
-}
-
-// getJSON performs one GET and decodes the response body, reading at most
-// maxCatalogBody bytes. Callers wrap the error with the name of the service
-// they were talking to.
-func getJSON(client *http.Client, u string, out any) error {
-	resp, err := get(context.Background(), client, u)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	return decodeBounded(resp.Body, maxCatalogBody, out)
+	return fetchJSONContext(context.Background(), u, out)
 }
 
 // decodeBounded decodes the JSON document in r into out, failing when r holds
@@ -327,7 +310,7 @@ func get(ctx context.Context, client *http.Client, u string) (*http.Response, er
 	}
 	if resp.StatusCode != http.StatusOK {
 		resp.Body.Close()
-		return nil, fmt.Errorf("HTTP %d", resp.StatusCode)
+		return nil, &httpStatusError{resp.StatusCode} // ddsonic: classified by mirror fallback
 	}
 	return resp, nil
 }
