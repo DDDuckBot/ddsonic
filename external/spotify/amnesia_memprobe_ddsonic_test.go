@@ -18,7 +18,8 @@ package spotify
 // (natural reads during the idle), AMNESIA_FORCE=0 (no forced GC at the
 // marks). Small residuals need GLIBC_TUNABLES=glibc.malloc.tcache_count=0:
 // glibc.malloc.arena_max=1 and long marks: tcache and per-thread arenas
-// otherwise hide them.
+// otherwise hide them. Prerequisites and how to read the output:
+// docs/ddsonic/memory-probe.md.
 //
 // What is real and what stands in:
 //   - Real: SpotifyProvider.PlaybackStreamer, Session.NewStream (its

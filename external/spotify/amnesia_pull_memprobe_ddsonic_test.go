@@ -62,24 +62,36 @@ func TestAmnPullPacedFailsWithoutAudibleProgress(t *testing.T) {
 	}
 }
 
-// A paced pull that keeps getting audible pairs plays on past the stall
-// limit to the stream's end: the limit is time since the last audible pull,
-// not the track's length.
+// A paced pull whose stream goes quiet for gaps shorter than the stall
+// limit, between audible stretches, plays on past the limit to the stream's
+// end: the limit is time since the last audible pull, not the track's
+// length. The quiet pulls after the first limit has passed are what fail if
+// an audible pull stops renewing the limit.
 func TestAmnPullPacedPlaysPastStallLimit(t *testing.T) {
-	left := spotifySampleRate // one second at real time
+	const (
+		period  = spotifySampleRate / 4       // 250 ms at real time
+		audible = spotifySampleRate * 8 / 100 // 80 ms of tone, then 170 ms quiet
+		total   = spotifySampleRate * 3 / 2   // 1.5 s: five limits long
+		stall   = 300 * time.Millisecond      // each quiet gap is well under it
+	)
+	pos := 0
 	tone := beep.StreamerFunc(func(s [][2]float64) (int, bool) {
-		if left <= 0 {
+		if pos >= total {
 			return 0, false
 		}
-		n := min(len(s), left)
+		n := min(len(s), total-pos)
 		for i := range n {
-			s[i] = [2]float64{0.1, -0.1}
+			if (pos+i)%period < audible {
+				s[i] = [2]float64{0.1, -0.1}
+			} else {
+				s[i] = [2]float64{}
+			}
 		}
-		left -= n
+		pos += n
 		return n, true
 	})
-	msg, finished := amnPullFor(t, tone, 1, 300*time.Millisecond, 10*time.Second)
+	msg, finished := amnPullFor(t, tone, 1, stall, 10*time.Second)
 	if !finished || msg != "" {
-		t.Fatalf("a paced 1 s audible stream: finished %v, failure %q; want it played to its end", finished, msg)
+		t.Fatalf("a paced 1.5 s stream, audible 80 ms in every 250 ms: finished %v, failure %q; want it played to its end", finished, msg)
 	}
 }
