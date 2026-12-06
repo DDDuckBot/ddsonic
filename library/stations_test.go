@@ -138,8 +138,8 @@ var stationsAZ = []string{
 }
 
 func (r *shuffledRadio) FavoriteTracks() []playlist.Track { return slices.Clone(r.stations) }
-func (r *shuffledRadio) SearchStationTracks(string) ([]playlist.Track, error) {
-	return slices.Clone(r.stations), nil
+func (r *shuffledRadio) SearchStations(string) ([]provider.RankedTrack, error) {
+	return unranked(slices.Clone(r.stations)), nil
 }
 func (*shuffledRadio) StationSelection() string { return "Top 200 by votes" }
 func (r *shuffledRadio) BrowseEntries() []provider.BrowseEntry {
@@ -231,7 +231,7 @@ func TestStationListsSortAZ(t *testing.T) {
 	prov := &shuffledRadio{fakeProvider: fakeProvider{name: "Radio"}, stations: unsortedStations}
 	r := radio(prov, nil, nil)
 	browse := child(t, r, "Browse Stations")
-	selected := []string{"Top 200 by votes, listed A–Z."}
+	selected := []string{"Top 200 by votes."} // the header names the order (#297)
 	lists := []struct {
 		name string
 		l    Level

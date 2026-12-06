@@ -8,6 +8,7 @@ import (
 
 	"github.com/bjarneo/cliamp/catalog"
 	"github.com/bjarneo/cliamp/playlist"
+	"github.com/bjarneo/cliamp/provider"
 )
 
 // sortedByName sorts rows A–Z by the name each shows, the way every other
@@ -56,29 +57,62 @@ type stationSelection interface {
 	StationSelection() string
 }
 
-// selectedStationsLevel is a list of directory stations whose note says
-// which of the directory's stations it holds. It has Level's methods and
-// Note only: radio providers do not sign in, so no AuthLevel is hidden.
-type selectedStationsLevel struct {
+// stationsLevel is a list of directory stations, which S sorts by votes
+// (SortableLevel), with a note saying which of the directory's stations it
+// holds when the provider says. It has Level's methods, Note and the sort's
+// only: radio providers do not sign in, so no AuthLevel is hidden.
+type stationsLevel struct {
 	Level
 	note []string
+	// natural names the order the stations load in, when the list opens
+	// in it (SortableLevel.NaturalSort); "" for A–Z.
+	natural string
 }
 
 // Note implements NotedLevel.
-func (l *selectedStationsLevel) Note() []string { return l.note }
+func (l *stationsLevel) Note() []string { return l.note }
+
+// Ranking implements SortableLevel.
+func (*stationsLevel) Ranking() Ranking { return RankVotes }
+
+// NaturalSort implements SortableLevel.
+func (l *stationsLevel) NaturalSort() string { return l.natural }
 
 // directoryStationsLevel lists the directory stations load returns, A–Z,
-// with the provider's selection as the list's note when it has one.
-func directoryStationsLevel(title string, prov playlist.Provider, load func() ([]playlist.Track, error)) Level {
-	l := TrackLevel(title, prov, func(context.Context) ([]playlist.Track, error) {
-		tracks, err := load()
-		return sortedStations(tracks), err
+// each ranked by its votes, with the provider's selection as the list's
+// note when it has one. The header names the order (SortName).
+func directoryStationsLevel(title string, prov playlist.Provider, load func() ([]provider.RankedTrack, error)) Level {
+	l := providerLevel(title, prov, func(context.Context) ([]Entry, error) {
+		ranked, err := load()
+		if err != nil {
+			return nil, err
+		}
+		return sortedByName(rankedEntries(ranked), func(e Entry) string { return e.Title }, rowID), nil
 	})
-	sel, ok := prov.(stationSelection)
-	if !ok || sel.StationSelection() == "" {
-		return l
+	var note []string
+	if sel, ok := prov.(stationSelection); ok && sel.StationSelection() != "" {
+		note = []string{sel.StationSelection() + "."}
 	}
-	return &selectedStationsLevel{l, []string{sel.StationSelection() + ", listed A–Z."}}
+	return &stationsLevel{Level: l, note: note}
+}
+
+// rankedEntries is a row for each station, ranked by its votes.
+func rankedEntries(ranked []provider.RankedTrack) []Entry {
+	entries := make([]Entry, len(ranked))
+	for i := range ranked {
+		t := &ranked[i].Track
+		entries[i] = Entry{Title: t.DisplayName(), Track: t, Rank: ranked[i].Votes}
+	}
+	return entries
+}
+
+// unranked is tracks as stations whose votes are unknown.
+func unranked(tracks []playlist.Track) []provider.RankedTrack {
+	ranked := make([]provider.RankedTrack, len(tracks))
+	for i, t := range tracks {
+		ranked[i] = provider.RankedTrack{Track: t}
+	}
+	return ranked
 }
 
 // sortedPlaylists is a provider whose Playlists come A–Z by the name each

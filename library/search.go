@@ -65,9 +65,10 @@ const (
 	noMatches     = "No matches in your library"
 )
 
-// stationSearcher is the radio provider's directory search.
+// stationSearcher is the radio provider's directory search, each station
+// with its votes.
 type stationSearcher interface {
-	SearchStationTracks(query string) ([]playlist.Track, error)
+	SearchStations(query string) ([]provider.RankedTrack, error)
 }
 
 // catalogView reads the catalog across sources, for search and the Library
@@ -322,8 +323,8 @@ func (s *catalogView) beyond(q catalog.Query, source string) []Entry {
 	}
 	if st, ok := s.radioProv.(stationSearcher); ok && source == catalog.Radio {
 		entries = append(entries, Entry{Section: beyondSection, Title: "Search the radio directory for “" + text + "”",
-			Open: directoryStationsLevel("Radio directory", s.radioProv, func() ([]playlist.Track, error) {
-				return st.SearchStationTracks(text)
+			Open: directoryStationsLevel("Radio directory", s.radioProv, func() ([]provider.RankedTrack, error) {
+				return st.SearchStations(text)
 			}), Source: catalog.Radio})
 	}
 	return entries

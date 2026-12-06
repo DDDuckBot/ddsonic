@@ -35,6 +35,9 @@ type GenreInfo struct {
 	Name     string
 	Group    string
 	Favorite bool
+	// Stations is how many stations the category holds, as its source
+	// counted them; unknown where the source does not count. ddsonic: #297.
+	Stations Count
 }
 
 // SortType describes one sort option for album listing.

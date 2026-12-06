@@ -307,29 +307,47 @@ func browseStations(prov, channels playlist.Provider) Level {
 	return Menu("Browse Stations", entries...)
 }
 
-// genresLevel lists a GenreBrowser's categories in the browser's order (for
-// radio: countries by region, tags most stations first); each opens its
-// stations, A–Z. The directory still picks which stations a category shows
-// (its first sort type, most voted for radio); only their order is the
-// library's, and the provider's StationSelection says which they are.
+// categoriesLevel is a GenreBrowser's categories, which S sorts by their
+// stations (SortableLevel), opening A–Z. It has Level's methods and the
+// sort's only: radio providers do not sign in, so no AuthLevel is hidden.
+type categoriesLevel struct{ Level }
+
+// Ranking implements SortableLevel.
+func (categoriesLevel) Ranking() Ranking { return RankStations }
+
+// NaturalSort implements SortableLevel: the categories open A–Z.
+func (categoriesLevel) NaturalSort() string { return "" }
+
+// genresLevel lists a GenreBrowser's categories, each region's under its
+// heading (for radio: the home country's regions, then countries by
+// region), each ranked by its stations; the UI shows them A–Z within each
+// heading until S sorts them. Each opens its stations, A–Z. The directory
+// still picks which stations a category shows (its first sort type, most
+// voted for radio); only their order is the library's, and the provider's
+// StationSelection says which they are.
 func genresLevel(prov playlist.Provider, gb provider.GenreBrowser, title string) Level {
 	sort := ""
 	if types := gb.GenreSortTypes(); len(types) > 0 {
 		sort = types[0].ID
 	}
-	return providerLevel(title, prov, func(context.Context) ([]Entry, error) {
+	return categoriesLevel{providerLevel(title, prov, func(context.Context) ([]Entry, error) {
 		genres, err := gb.Genres()
 		if err != nil {
 			return nil, err
 		}
 		entries := make([]Entry, len(genres))
 		for i, g := range genres {
-			entries[i] = Entry{Title: g.Name, Section: g.Group, Favorite: g.Favorite, Open: directoryStationsLevel(g.Name, prov, func() ([]playlist.Track, error) {
-				return gb.GenreTracks(g.ID, sort)
-			})}
+			load := func() ([]provider.RankedTrack, error) {
+				tracks, err := gb.GenreTracks(g.ID, sort)
+				return unranked(tracks), err
+			}
+			if rb, ok := gb.(provider.RankedGenreBrowser); ok { // ddsonic: votes for S (#297)
+				load = func() ([]provider.RankedTrack, error) { return rb.GenreStations(g.ID, sort) }
+			}
+			entries[i] = Entry{Title: g.Name, Section: g.Group, Favorite: g.Favorite, Rank: g.Stations, Open: directoryStationsLevel(g.Name, prov, load)}
 		}
 		return groupBySection(entries), nil
-	})
+	})}
 }
 
 // groupBySection gathers rows under one heading per section, sections in

@@ -165,6 +165,9 @@ func (m *Model) libHeaderLine() string {
 	if ol, ok := f.level.(library.OrderedLevel); ok {
 		label += " · " + ol.OrderName()
 	}
+	if name := m.libSortName(); name != "" { // ddsonic: #297
+		label += " · " + name
+	}
 	if badge := m.libSyncBadge(); badge != "" {
 		label += "  " + badge
 	}

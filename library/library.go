@@ -12,6 +12,7 @@ import (
 	"context"
 
 	"github.com/bjarneo/cliamp/playlist"
+	"github.com/bjarneo/cliamp/provider"
 )
 
 // Level is one screen of the navigation hierarchy.
@@ -108,6 +109,10 @@ type Entry struct {
 	Section string
 	// Favorite marks a pinned or starred row; the UI draws the marker.
 	Favorite bool
+	// Rank, in a SortableLevel, is the number the row ranks by: a
+	// station's votes, a category's stations. Unknown where the source
+	// gave none. ddsonic: #297.
+	Rank provider.Count
 
 	// Open drills into a child level.
 	Open Level

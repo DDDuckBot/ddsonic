@@ -47,12 +47,12 @@ func openTags(t *testing.T) Model {
 	return m
 }
 
-// The tags keep the browser's order, most stations first, and the row the
-// cursor is on is the tag that opens. Back returns to that row, and opening
+// The tags open A–Z, not in the browser's order (most stations first;
+// #297), and the row the cursor is on is the tag that opens. Back returns to that row, and opening
 // it again opens the same tag.
 func TestRadioTagsOpenTheRowSelected(t *testing.T) {
 	m := openTags(t)
-	if got, want := libRowTitles(m), []string{"rock (900)", "jazz (400)", "ambient (300)"}; !slices.Equal(got, want) {
+	if got, want := libRowTitles(m), []string{"ambient (300)", "jazz (400)", "rock (900)"}; !slices.Equal(got, want) {
 		t.Fatalf("tags = %q, want %q", got, want)
 	}
 	m.libTop().cursor = 1
@@ -73,7 +73,7 @@ func TestRadioTagsOpenTheRowSelected(t *testing.T) {
 // A tag's stations say above them which they are, on one line where it
 // fits, wrapped and never cut where it does not.
 func TestRadioStationListNoteFits(t *testing.T) {
-	const note = "Top 200 by votes, listed A–Z."
+	const note = "Top 200 by votes." // the header names the order (#297)
 	for _, size := range []struct{ w, h int }{{40, 30}, {56, 30}, {80, 24}, {120, 40}} {
 		t.Run(fmt.Sprintf("%dx%d", size.w, size.h), func(t *testing.T) {
 			m := openTags(t)

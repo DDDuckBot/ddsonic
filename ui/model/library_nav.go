@@ -210,6 +210,12 @@ type libFrame struct {
 	// tabs, on search, are every source tab's rows, of which entries are
 	// the shown tab's (library_search_tabs.go).
 	tabs *libSearchTabs
+	// In a list S sorts (library_sort.go): the rows as the last load
+	// returned them, the order they show in, and which loaded row each
+	// shown row is.
+	loaded []library.Entry
+	sort   library.Sort
+	order  []int
 }
 
 func (f *libFrame) loading() bool { return f.cancel != nil }
@@ -288,7 +294,7 @@ func (m *Model) libFrameByGen(gen uint64) *libFrame {
 }
 
 func (m *Model) libraryPush(level library.Level, source string) tea.Cmd {
-	m.lib.stack = append(m.lib.stack, libFrame{level: level, source: source})
+	m.lib.stack = append(m.lib.stack, libFrame{level: level, source: source, sort: libOpeningSort(level)})
 	return m.libraryLoad()
 }
 
@@ -438,7 +444,7 @@ func (m *Model) handleLibraryMsg(msg tea.Msg) (tea.Cmd, bool) {
 		f.err = msg.err
 		if msg.err == nil {
 			if !m.libSearchLoaded(f, msg.entries) { // search's tabs keep their own cursors
-				f.setEntries(msg.entries)
+				f.setLoaded(msg.entries) // in its order, where S sorts it (library_sort.go)
 				f.cursor = min(f.cursor, max(len(f.entries)-1, 0))
 				if f.keepID != "" {
 					for i, e := range f.entries {
@@ -636,6 +642,9 @@ func (m *Model) handleLibraryKey(msg tea.KeyPressMsg) (cmd tea.Cmd, handled bool
 		return m.libOpenStationDetails(), true
 	case "z":
 		m.libSurprise()
+	case "S":
+		// Sort the list S sorts; elsewhere S does nothing, as before.
+		m.libSort()
 	default:
 		return nil, !libraryPassthroughKeys[key]
 	}

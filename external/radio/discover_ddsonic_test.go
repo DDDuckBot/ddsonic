@@ -5,10 +5,12 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 
 	"github.com/bjarneo/cliamp/playlist"
+	"github.com/bjarneo/cliamp/provider"
 )
 
 // discoverDirectory serves body to every station search and records each
@@ -49,14 +51,30 @@ func trackTitles(tracks []playlist.Track) []string {
 // build them; streams that are not http(s) are dropped.
 func TestTrendingStations(t *testing.T) {
 	asked := discoverDirectory(t, `[
-		{"name":"Zulu FM","url_resolved":"https://z.example/live","country":"Norway","bitrate":128,"codec":"MP3","tags":"pop","clicktrend":90},
-		{"name":"Local File","url_resolved":"/etc/passwd","clicktrend":80},
-		{"name":"Alpha","url_resolved":"http://a.example/live","clicktrend":70}
+		{"name":"Zulu FM","url_resolved":"https://z.example/live","country":"Norway","bitrate":128,"codec":"MP3","tags":"pop","clicktrend":90,"votes":12},
+		{"name":"Local File","url_resolved":"/etc/passwd","clicktrend":80,"votes":99},
+		{"name":"Alpha","url_resolved":"http://a.example/live","clicktrend":70,"votes":0}
 	]`)
 	p := newTestProvider(t)
-	tracks, err := p.TrendingStations()
+	ranked, err := p.TrendingStations()
 	if err != nil {
 		t.Fatalf("TrendingStations: %v", err)
+	}
+	// Each station's votes come beside it (#297), a real 0 included, and
+	// never in the track's ProviderMeta, which favorites save.
+	var tracks []playlist.Track
+	for i, want := range []provider.Count{provider.Counted(12), provider.Counted(0)} {
+		if i < len(ranked) && ranked[i].Votes != want {
+			t.Errorf("station %d votes = %+v, want %+v", i, ranked[i].Votes, want)
+		}
+	}
+	for _, r := range ranked {
+		for k := range r.Track.ProviderMeta {
+			if strings.Contains(k, "vote") {
+				t.Errorf("%s carries %s in ProviderMeta", r.Track.Title, k)
+			}
+		}
+		tracks = append(tracks, r.Track)
 	}
 	want := []string{"Zulu FM [128k] · Norway <https://z.example/live>", "Alpha <http://a.example/live>"}
 	if got := trackTitles(tracks); !slices.Equal(got, want) {

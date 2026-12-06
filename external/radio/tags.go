@@ -69,8 +69,9 @@ func (b *tagBrowser) Genres() ([]provider.GenreInfo, error) {
 			variants[tag.Name] = tag.variants
 		}
 		genres = append(genres, provider.GenreInfo{
-			ID:   tag.Name,
-			Name: fmt.Sprintf("%s (%d)", label, tag.StationCount),
+			ID:       tag.Name,
+			Name:     fmt.Sprintf("%s (%d)", label, tag.StationCount),
+			Stations: provider.Counted(tag.StationCount), // ddsonic: #297
 		})
 	}
 	b.mu.Lock()
@@ -89,6 +90,16 @@ func (*tagBrowser) GenreSortTypes() []provider.SortType {
 // station explicitly carries both tags. A tag listed for several raw
 // spellings loads the stations of every spelling.
 func (b *tagBrowser) GenreTracks(tag, sortType string) ([]playlist.Track, error) {
+	stations, err := b.tagStations(tag, sortType)
+	if err != nil {
+		return nil, err
+	}
+	return stationTracks(stations), nil
+}
+
+// tagStations is a tag's streamable stations, as GenreTracks lists them.
+// ddsonic: shared with GenreStations (#297).
+func (b *tagBrowser) tagStations(tag, sortType string) ([]CatalogStation, error) {
 	tag = strings.TrimSpace(tag)
 	if tag == "" {
 		return nil, fmt.Errorf("radio: empty station tag")
@@ -109,7 +120,7 @@ func (b *tagBrowser) GenreTracks(tag, sortType string) ([]playlist.Track, error)
 	if len(variants) > 1 {
 		stations = mergeTagStations(stations, sortType)
 	}
-	return stationTracks(streamableStations(stations)), nil
+	return streamableStations(stations), nil
 }
 
 // tagVariants returns the raw spellings this browser listed under tag, or

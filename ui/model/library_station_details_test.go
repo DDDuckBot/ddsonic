@@ -12,6 +12,7 @@ import (
 	"github.com/bjarneo/cliamp/internal/ambient"
 	"github.com/bjarneo/cliamp/library"
 	"github.com/bjarneo/cliamp/playlist"
+	"github.com/bjarneo/cliamp/provider"
 )
 
 // stationsRadio is a radio directory whose Trending Stations are stations.
@@ -20,8 +21,8 @@ type stationsRadio struct {
 	stations []playlist.Track
 }
 
-func (r *stationsRadio) TrendingStations() ([]playlist.Track, error) {
-	return slices.Clone(r.stations), nil
+func (r *stationsRadio) TrendingStations() ([]provider.RankedTrack, error) {
+	return unvoted(r.stations...), nil
 }
 func (r *stationsRadio) SurpriseStation() ([]playlist.Track, error) { return nil, nil }
 

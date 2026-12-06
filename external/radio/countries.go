@@ -81,6 +81,7 @@ func (p *Provider) Genres() ([]provider.GenreInfo, error) {
 			Name:     fmt.Sprintf("%s (%d)", c.Name, c.StationCount),
 			Group:    Region(c.Code),
 			Favorite: pinned[id],
+			Stations: provider.Counted(c.StationCount), // ddsonic: #297
 		})
 	}
 	return out, nil
@@ -115,6 +116,7 @@ func (p *Provider) homeRegionGenres(home Place, pinned map[string]bool) []provid
 			Name:     fmt.Sprintf("%s (%d)", s.Name, s.StationCount),
 			Group:    home.Name,
 			Favorite: pinned[id],
+			Stations: provider.Counted(s.StationCount), // ddsonic: #297
 		})
 	}
 	return out
@@ -139,6 +141,16 @@ func radioSortTypes() []provider.SortType {
 // GenreTracks returns a place's stations as a playlist, so that next and
 // previous scan through the stations of one country or region.
 func (p *Provider) GenreTracks(genreID, sortType string) ([]playlist.Track, error) {
+	stations, err := placeStations(genreID, sortType)
+	if err != nil {
+		return nil, err
+	}
+	return stationTracks(stations), nil
+}
+
+// placeStations is a place's streamable stations, as GenreTracks lists
+// them. ddsonic: shared with GenreStations (#297).
+func placeStations(genreID, sortType string) ([]CatalogStation, error) {
 	code, state, ok := parsePlaceID(genreID)
 	if !ok {
 		return nil, fmt.Errorf("radio: unknown place %q", genreID)
@@ -153,7 +165,7 @@ func (p *Provider) GenreTracks(genreID, sortType string) ([]playlist.Track, erro
 	if err != nil {
 		return nil, fmt.Errorf("radio: list stations for %s: %w", genreID, err)
 	}
-	return stationTracks(streamableStations(stations)), nil
+	return streamableStations(stations), nil
 }
 
 // ToggleGenreFavorite pins or unpins a place. Pinned places show in the radio

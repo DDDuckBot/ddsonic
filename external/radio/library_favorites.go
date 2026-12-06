@@ -8,6 +8,7 @@ import (
 	"sync"
 
 	"github.com/bjarneo/cliamp/playlist"
+	"github.com/bjarneo/cliamp/provider"
 )
 
 // FavoriteTracks returns the favorite stations as playable tracks, in saved
@@ -85,13 +86,14 @@ func (f *Favorites) toggled() {
 	}
 }
 
-// SearchStationTracks searches the Radio Browser directory by station name
-// and returns the playable stations, most voted first. Unlike SearchCatalog
-// it leaves the provider's own search results alone.
-func (p *Provider) SearchStationTracks(query string) ([]playlist.Track, error) {
+// SearchStations searches the Radio Browser directory by station name and
+// returns the playable stations, most voted first, each with its votes
+// (#297). Unlike SearchCatalog it leaves the provider's own search results
+// alone.
+func (p *Provider) SearchStations(query string) ([]provider.RankedTrack, error) {
 	stations, err := Stations(StationQuery{Name: query, Order: SortVotes, Limit: searchLimit})
 	if err != nil {
 		return nil, err
 	}
-	return stationTracks(streamableStations(stations)), nil
+	return rankedStations(streamableStations(stations)), nil
 }

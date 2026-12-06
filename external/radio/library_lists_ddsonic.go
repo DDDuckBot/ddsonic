@@ -4,7 +4,11 @@
 
 package radio
 
-import "fmt"
+import (
+	"fmt"
+
+	"github.com/bjarneo/cliamp/provider"
+)
 
 // StationSelection says which of the directory's stations a country's or a
 // tag's list and a directory search hold: the most voted, up to the limit
@@ -12,4 +16,39 @@ import "fmt"
 // the same). The library lists them A–Z and shows this above them.
 func (*Provider) StationSelection() string {
 	return fmt.Sprintf("Top %d by votes", countryTrackLimit)
+}
+
+// rankedStations is stationTracks with each station's votes beside its
+// track, for the library's popularity sorts (#297). Votes is the
+// directory's "votes" field, the listeners' votes for the station over its
+// life (not its clicks, nor its trend). The directory always sends it; a
+// station listed without it would read as 0. The votes are not put in the
+// track's ProviderMeta, which a favorite or a queued track saves.
+func rankedStations(stations []CatalogStation) []provider.RankedTrack {
+	tracks := stationTracks(stations)
+	ranked := make([]provider.RankedTrack, len(tracks))
+	for i := range tracks {
+		ranked[i] = provider.RankedTrack{Track: tracks[i], Votes: provider.Counted(stations[i].Votes)}
+	}
+	return ranked
+}
+
+// GenreStations is GenreTracks with each station's votes (#297).
+// Implements provider.RankedGenreBrowser.
+func (*Provider) GenreStations(genreID, sortType string) ([]provider.RankedTrack, error) {
+	stations, err := placeStations(genreID, sortType)
+	if err != nil {
+		return nil, err
+	}
+	return rankedStations(stations), nil
+}
+
+// GenreStations is GenreTracks with each station's votes (#297).
+// Implements provider.RankedGenreBrowser.
+func (b *tagBrowser) GenreStations(tag, sortType string) ([]provider.RankedTrack, error) {
+	stations, err := b.tagStations(tag, sortType)
+	if err != nil {
+		return nil, err
+	}
+	return rankedStations(stations), nil
 }

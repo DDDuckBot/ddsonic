@@ -11,6 +11,7 @@ import (
 
 	"github.com/bjarneo/cliamp/catalog"
 	"github.com/bjarneo/cliamp/playlist"
+	"github.com/bjarneo/cliamp/provider"
 )
 
 // searchable is a Spotify provider that can also search live, and a radio
@@ -23,8 +24,8 @@ func (*searchable) SearchTracks(context.Context, string, int) ([]playlist.Track,
 
 type directoryRadio struct{ fakeProvider }
 
-func (*directoryRadio) SearchStationTracks(q string) ([]playlist.Track, error) {
-	return []playlist.Track{{Path: "https://dir/" + q, Title: "Directory " + q}}, nil
+func (*directoryRadio) SearchStations(q string) ([]provider.RankedTrack, error) {
+	return unranked([]playlist.Track{{Path: "https://dir/" + q, Title: "Directory " + q}}), nil
 }
 
 func lref3(p, id string) catalog.Ref { return catalog.Ref{Provider: p, ProviderID: id} }
