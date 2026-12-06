@@ -8,8 +8,8 @@ package main
 // the directory's call budget, and stall every other control, state read and
 // tick. Such a job's lookup runs in its own goroutine with the job's
 // context, so job.cancel reaches the request. Its result comes back to the
-// control loop, which alone checks whether the job was cancelled or a newer
-// load replaced it, commits any playlist change, and finishes the job, as
+// control loop, which alone checks whether the job was cancelled or a later
+// control superseded it (supersedeDirectoryLoad), commits any playlist change, and finishes the job, as
 // the loop does for every other job. Providers without the directory
 // interfaces, and every other operation, keep the synchronous path.
 
@@ -134,7 +134,12 @@ func (d *daemon) startDirectoryJob(ctx context.Context, msg daemonV2JobRequest) 
 }
 
 // supersedeDirectoryLoad stops the directory load in flight, if any, so it
-// cannot replace the playlist after a later load. Runs on the control loop.
+// cannot replace the playlist or restart playback after a later control.
+// Each accepted later load, live-queue change (queue, url.load, queue.*,
+// track.*, playnext.* edits) and conflicting playback intent (stop, a pause or
+// a toggle that pauses, next, a prev that acts) calls it once it has applied;
+// rejected and no-op controls, and controls a load does not undo (volume,
+// seek, play, modes), leave the load alone. Runs on the control loop.
 func (d *daemon) supersedeDirectoryLoad() {
 	d.directoryLoadSeq++
 	if d.directoryLoadCancel != nil {

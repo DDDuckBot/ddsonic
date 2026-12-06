@@ -270,3 +270,146 @@ func TestDaemonDirectorySearchAndCatalogRunOffTheLoop(t *testing.T) {
 		t.Fatalf("catalog job = %#v", job)
 	}
 }
+
+// ddsonic (#297 r2): a directory provider.load still looking up must not
+// replace the queue or restart playback after a later successful queue change
+// or explicit playback intent. That later control supersedes the load: its
+// lookup is cancelled and the late answer is dropped on the control loop.
+func TestDaemonDirectoryLoadSupersededByALaterQueueChangeOrPlaybackIntent(t *testing.T) {
+	cases := []struct {
+		name      string
+		operation string
+		params    string
+		check     func(t *testing.T, d *daemon, engine *daemonV2Engine)
+	}{
+		{"queue.clear", "queue.clear", `{}`, func(t *testing.T, d *daemon, engine *daemonV2Engine) {
+			if d.playlist.Len() != 0 || engine.playing {
+				t.Fatalf("cleared queue len=%d playing=%v", d.playlist.Len(), engine.playing)
+			}
+		}},
+		{"explicit track.play", "track.play", `{"track":{"path":"https://example.com/mine","title":"Mine","stream":true}}`, func(t *testing.T, d *daemon, engine *daemonV2Engine) {
+			if track, _ := d.playlist.Current(); track.Title != "Mine" || engine.playing != true {
+				t.Fatalf("current=%q playing=%v", track.Title, engine.playing)
+			}
+		}},
+		{"url.load", "url.load", `{"path":"https://example.com/live.mp3"}`, func(t *testing.T, d *daemon, _ *daemonV2Engine) {
+			if d.playlist.Len() != 3 || d.playlist.Tracks()[2].Path != "https://example.com/live.mp3" {
+				t.Fatalf("url.load queue = %#v", d.playlist.Tracks())
+			}
+		}},
+		{"url.load play", "url.load", `{"path":"https://example.com/live.mp3","play":true}`, func(t *testing.T, d *daemon, _ *daemonV2Engine) {
+			if track, _ := d.playlist.Current(); track.Path != "https://example.com/live.mp3" {
+				t.Fatalf("current = %q", track.Path)
+			}
+		}},
+		{"queue append", "queue", `{"path":"https://example.com/three"}`, nil},
+		{"track.queue", "track.queue", `{"track":{"path":"https://example.com/mine","title":"Mine","stream":true}}`, nil},
+		{"queue.play", "queue.play", `{"index":1}`, nil},
+		{"queue.enqueue", "queue.enqueue", `{"index":0}`, nil},
+		{"queue.remove", "queue.remove", `{"index":1}`, nil},
+		{"queue.move", "queue.move", `{"index":0,"to":1}`, nil},
+		{"playnext.clear", "playnext.clear", `{}`, nil},
+		{"stop", "stop", `{}`, func(t *testing.T, _ *daemon, engine *daemonV2Engine) {
+			if engine.playing {
+				t.Fatal("a late load restarted playback after stop")
+			}
+		}},
+		{"pause", "pause", `{}`, func(t *testing.T, _ *daemon, engine *daemonV2Engine) {
+			if !engine.playing || !engine.paused {
+				t.Fatalf("after pause playing=%v paused=%v", engine.playing, engine.paused)
+			}
+		}},
+		{"toggle that pauses", "toggle", `{}`, nil},
+		{"next", "next", `{}`, nil},
+		{"prev", "prev", `{}`, nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			d, dir, jobs, dispatcher := newDirectoryDaemon(t)
+			engine := d.player.(*daemonV2Engine)
+
+			loadJob := submitJob(t, dispatcher, "provider.load", `{"provider":"radio","playlist":"p:0"}`)
+			handleNext(t, d)
+			call := dir.nextCall(t)
+
+			later := submitJob(t, dispatcher, tc.operation, tc.params)
+			handleNext(t, d)
+			if job := jobState(t, jobs, later); job.State != ipc.JobSucceeded {
+				t.Fatalf("%s job = %#v", tc.operation, job)
+			}
+			select {
+			case <-call.ctx.Done():
+			case <-time.After(5 * time.Second):
+				t.Fatalf("%s did not cancel the pending load's lookup", tc.operation)
+			}
+
+			// The lookup answers anyway; the loop must drop it.
+			call.release <- []playlist.Track{{Path: "https://example.com/late", Title: "Late", Stream: true}}
+			handleNext(t, d)
+
+			if job := jobState(t, jobs, loadJob); job.State != ipc.JobCanceled {
+				t.Fatalf("superseded load = %s, want canceled", job.State)
+			}
+			if d.loadedPlaylist == "radio:p:0" {
+				t.Fatal("the superseded load committed")
+			}
+			for _, track := range d.playlist.Tracks() {
+				if track.Title == "Late" {
+					t.Fatal("the superseded load's tracks reached the queue")
+				}
+			}
+			if tc.check != nil {
+				tc.check(t, d, engine)
+			}
+		})
+	}
+}
+
+// Rejected, no-op and unrelated controls leave a pending directory load to
+// commit, as it did before it ran off the loop.
+func TestDaemonDirectoryLoadSurvivesRejectedAndUnrelatedControls(t *testing.T) {
+	cases := []struct {
+		name      string
+		operation string
+		params    string
+		accepted  bool
+	}{
+		{"volume", "volume", `{"value":-20}`, true},
+		{"seek", "seek", `{"value":5}`, true},
+		{"repeat", "repeat", `{"name":"all"}`, true},
+		{"play while playing", "play", `{}`, true},
+		{"queue.play out of range", "queue.play", `{"index":9}`, false},
+		{"queue.move invalid", "queue.move", `{"index":0,"to":9}`, false},
+		{"queue.remove out of range", "queue.remove", `{"index":9}`, false},
+		{"track.play without a track", "track.play", `{}`, false},
+		{"playnext.remove out of range", "playnext.remove", `{"index":9}`, false},
+		{"url.load without a path", "url.load", `{}`, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			d, dir, jobs, dispatcher := newDirectoryDaemon(t)
+
+			loadJob := submitJob(t, dispatcher, "provider.load", `{"provider":"radio","playlist":"p:0"}`)
+			handleNext(t, d)
+			call := dir.nextCall(t)
+
+			later := submitJob(t, dispatcher, tc.operation, tc.params)
+			handleNext(t, d)
+			if job := jobState(t, jobs, later); (job.State == ipc.JobSucceeded) != tc.accepted {
+				t.Fatalf("%s job = %#v", tc.operation, job)
+			}
+			if call.ctx.Err() != nil {
+				t.Fatalf("%s cancelled the pending load", tc.operation)
+			}
+
+			call.release <- []playlist.Track{{Path: "https://example.com/station", Title: "Station", Stream: true}}
+			handleNext(t, d)
+			if job := jobState(t, jobs, loadJob); job.State != ipc.JobSucceeded {
+				t.Fatalf("load job = %#v", job)
+			}
+			if d.loadedPlaylist != "radio:p:0" || d.playlist.Len() != 1 {
+				t.Fatalf("loaded=%q len=%d", d.loadedPlaylist, d.playlist.Len())
+			}
+		})
+	}
+}

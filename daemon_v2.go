@@ -374,6 +374,7 @@ func (d *daemon) handleV2PlayNext(request ipc.Request) (ipc.Response, *ipc.V2Err
 	case "playnext.clear":
 		d.playlist.ClearQueue()
 	}
+	d.supersedeDirectoryLoad() // ddsonic (#297)
 	return d.playNextResponse(), nil
 }
 

@@ -258,8 +258,12 @@ starting a new search in the radio pane or leaving that search. An IPC client
 that cancels its job stops the lookup too. In [headless mode](headless.md), a
 country's or region's stations, a catalog page and a station search are looked
 up without holding up other controls, so playback, volume and state requests
-keep answering meanwhile. A later playlist load stops a radio load that is
-still looking up, so the older one never replaces the playlist. The radio
+keep answering meanwhile. A radio load that is still looking up is stopped,
+and never replaces the queue or starts playing, once a later control changes
+the queue or the playback: another load, adding, playing, removing, moving or
+clearing tracks (`url.load`, `queue`, `queue.*`, `track.*`, `playnext.*`),
+stop, a pause, next or previous. Controls that are refused or change nothing,
+and volume, seek, play or mode changes, let it finish. The radio
 pane's catalog pages and its older genre browser are not stopped early; their
 results are discarded when they arrive.
 

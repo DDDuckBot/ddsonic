@@ -20,7 +20,8 @@ type DirectoryTracksLoader interface {
 }
 
 // DirectoryCatalogLoader is CatalogLoader.LoadCatalogPage bounded by ctx.
-// A cancelled page adds nothing.
+// A context that has already ended sends no request and adds nothing; a
+// cancellation that arrives once the page is in may still leave it added.
 type DirectoryCatalogLoader interface {
 	LoadCatalogPageContext(ctx context.Context, offset, limit int) (added int, err error)
 }
