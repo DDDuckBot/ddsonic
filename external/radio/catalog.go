@@ -33,6 +33,8 @@ type CatalogStation struct {
 	ClickCount  int    `json:"clickcount"`
 	ClickTrend  int    `json:"clicktrend"`
 	Homepage    string `json:"homepage"`
+
+	StationUUID string `json:"stationuuid"` // ddsonic: Radio Browser's ID; may be empty
 }
 
 // Country is one entry of the directory's country index.

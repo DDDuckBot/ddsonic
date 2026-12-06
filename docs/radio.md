@@ -144,6 +144,13 @@ For IPC clients, favorite IDs are stable `f:<station URL>` values returned by
 `provider.playlists`. Use those IDs for subsequent operations; positional
 `f:<index>` IDs are not supported. Existing favorites files remain readable.
 
+A station favorited from the Catalog or search results also saves its Radio
+Browser station ID as `stationuuid` in `radio_favorites.toml`. Stations
+favorited from a playlist, and entries saved by an older version, have no such
+line and work exactly as before; favorites are still matched by station URL.
+An older ddsonic reads a file with these lines but drops them when it next
+saves a favorite.
+
 In a saved local playlist, `f` still bookmarks the track in that playlist instead.
 The footer distinguishes **Favorite station** from **Bookmark track**. The `n`
 key remains the separate cross-playlist heart favorite, available when the
