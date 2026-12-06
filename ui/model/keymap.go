@@ -106,7 +106,7 @@ func (m Model) keymapContext() (commandMode, string) {
 		}
 		return commandModeSubs, "Subscriptions"
 	case screenInfo:
-		return commandModeInfo, "Track Info"
+		return commandModeInfo, m.infoTitle()
 	case screenSearch:
 		return commandModeSearch, "Playlist Filter"
 	case screenURLInput:
