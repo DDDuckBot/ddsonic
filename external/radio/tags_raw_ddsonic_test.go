@@ -71,8 +71,14 @@ func TestLibraryTagIndexIsTheDirectorysRaw(t *testing.T) {
 			t.Errorf("%q shows a control character", g.Name)
 		}
 	}
-	if got := d.lastQuery; got.Get("order") != "stationcount" || got.Get("reverse") != "true" || got.Get("hidebroken") != "true" {
-		t.Errorf("tag index asked with %v, want the index request as before", got)
+	if got := d.lastQuery; !strings.HasSuffix(d.lastPath, "/tags") || got.Get("order") != "stationcount" || got.Get("reverse") != "true" || got.Get("limit") != "100000" {
+		t.Errorf("tag index asked at %s with %v, want the index request as before", d.lastPath, got)
+	}
+	// The directory's hidebroken (default false) leaves broken stations out
+	// of every tag's count, so the raw index asks for the unfiltered counts:
+	// no hidebroken, or hidebroken=false.
+	if got := d.lastQuery; got.Has("hidebroken") && got.Get("hidebroken") != "false" {
+		t.Errorf("tag index asked with hidebroken=%q, want the unfiltered index", got.Get("hidebroken"))
 	}
 	if _, ok := libraryTags(t, p).(interface{ OpensMostStations() }); !ok {
 		t.Error("the library's Genres & Tags does not open Most Stations")
@@ -126,6 +132,9 @@ func TestOtherViewsKeepTheConsolidatedTagIndex(t *testing.T) {
 	genres, err := p.GenreBrowserFor(browseTagsID).Genres()
 	if err != nil {
 		t.Fatal(err)
+	}
+	if got := d.lastQuery; got.Get("hidebroken") != "true" {
+		t.Errorf("the consolidated index asked with %v, want hidebroken=true as before", got)
 	}
 	for _, g := range genres {
 		if g.ID == "Jazz" || g.ID == " jazz " || g.ID == "zero" {

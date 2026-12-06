@@ -201,13 +201,13 @@ func TestSortStationsCyclesOnLoadedRows(t *testing.T) {
 // Countries open A–Z, each region's countries under its heading and the
 // home country's regions first under theirs, and S cycles Z–A (headings
 // kept, Latin names first), Most Stations and Fewest Stations. Ranked, the
-// countries leave their headings for one worldwide list; the home
-// country's regions are no countries: they follow the list under their own
-// heading, ranked among themselves. A–Z brings the headings back. A
+// countries are one worldwide list without any heading; the home
+// country's regions are no countries and are not listed. A–Z brings the
+// headings and the home country's regions back. A
 // category whose stations were not counted comes after the counted ones.
 // The row highlighted stays highlighted and is the one Enter opens; Back
 // comes back to it, in the order S left the list in, without asking again.
-func TestSortCountriesRankWorldwideAndKeepRegionsApart(t *testing.T) {
+func TestSortCountriesRankWorldwide(t *testing.T) {
 	m, asked := openSortCategories(t, "Countries", &sortTags{
 		genres: []provider.GenreInfo{
 			{ID: "de/Bavaria", Name: "Bavaria (50)", Group: "Germany", Stations: provider.Counted(50), Subdivision: true},
@@ -250,10 +250,8 @@ func TestSortCountriesRankWorldwideAndKeepRegionsApart(t *testing.T) {
 		{"Z–A", []row{{"Berlin (70)", "Germany"}, {"Bavaria (50)", "Germany"},
 			{"Germany (900)", "Europe"}, {"Austria (100)", "Europe"}, {"Atlantis", "Europe"},
 			{"USA (800)", "Americas"}, {"Brazil (300)", "Americas"}}, true},
-		{"Most Stations", []row{{"Germany (900)", ""}, {"USA (800)", ""}, {"Brazil (300)", ""}, {"Austria (100)", ""}, {"Atlantis", ""},
-			{"Berlin (70)", "Germany"}, {"Bavaria (50)", "Germany"}}, false},
-		{"Fewest Stations", []row{{"Austria (100)", ""}, {"Brazil (300)", ""}, {"USA (800)", ""}, {"Germany (900)", ""}, {"Atlantis", ""},
-			{"Bavaria (50)", "Germany"}, {"Berlin (70)", "Germany"}}, false},
+		{"Most Stations", []row{{"Germany (900)", ""}, {"USA (800)", ""}, {"Brazil (300)", ""}, {"Austria (100)", ""}, {"Atlantis", ""}}, false},
+		{"Fewest Stations", []row{{"Austria (100)", ""}, {"Brazil (300)", ""}, {"USA (800)", ""}, {"Germany (900)", ""}, {"Atlantis", ""}}, false},
 	} {
 		m = libPress(t, m, "S")
 		if got := rows(m); !slices.Equal(got, step.want) {
@@ -289,6 +287,93 @@ func TestSortCountriesRankWorldwideAndKeepRegionsApart(t *testing.T) {
 	}
 	if *asked != before+1 {
 		t.Errorf("asked the directory %d more times, want once (Austria's stations)", *asked-before)
+	}
+}
+
+// homeCountries is a Countries index with the home country's regions.
+func homeCountries() *sortTags {
+	return &sortTags{
+		genres: []provider.GenreInfo{
+			{ID: "de/Bavaria", Name: "Bavaria (50)", Group: "Germany", Stations: provider.Counted(50), Subdivision: true},
+			{ID: "de/Berlin", Name: "Berlin (70)", Group: "Germany", Stations: provider.Counted(70), Subdivision: true},
+			{ID: "de", Name: "Germany (900)", Group: "Europe", Stations: provider.Counted(900)},
+			{ID: "us", Name: "USA (800)", Group: "Americas", Stations: provider.Counted(800)},
+			{ID: "at", Name: "Austria (100)", Group: "Europe", Stations: provider.Counted(100)},
+		},
+		stations: []provider.RankedTrack{voted("Uno", "https://uno.example", 1)},
+	}
+}
+
+// Ranked, Countries is one worldwide list: no heading at all and no row
+// besides the countries, though the home country has regions. With a
+// region highlighted, the ranked orders, where it is not listed, highlight
+// their first row; the region stays the one selected, and A–Z or Z–A
+// highlights it again, back under its heading, where Enter opens it. A row
+// highlighted in a ranked order is the one selected from then on.
+func TestSortCountriesRankedHideHomeRegions(t *testing.T) {
+	m, _ := openSortCategories(t, "Countries", homeCountries())
+	countries := []string{"Germany (900)", "USA (800)", "Austria (100)"}
+	headings := func(m Model) []string {
+		var out []string
+		for _, r := range m.libTop().rows {
+			if r.section != "" {
+				out = append(out, r.section)
+			}
+		}
+		return out
+	}
+	highlighted := func(m Model) string {
+		f := m.libTop()
+		if f.cursor < 0 || f.cursor >= len(f.entries) {
+			t.Fatalf("cursor %d outside %d rows", f.cursor, len(f.entries))
+		}
+		return f.entries[f.cursor].Title
+	}
+	libSelect(t, &m, "Berlin (70)")
+	m = libPress(t, m, "S") // Z–A
+	if got := highlighted(m); got != "Berlin (70)" {
+		t.Fatalf("Z–A highlights %q, want Berlin (70)", got)
+	}
+	for _, step := range []struct{ name, first string }{{"Most Stations", "Germany (900)"}, {"Fewest Stations", "Austria (100)"}} {
+		m = libPress(t, m, "S")
+		if h := headerOf(m); !strings.Contains(h, "Countries · "+step.name) {
+			t.Fatalf("header %q, want %s", h, step.name)
+		}
+		got := libRowTitles(m)
+		if !slices.Equal(slices.Sorted(slices.Values(got)), slices.Sorted(slices.Values(countries))) {
+			t.Errorf("%s lists %q, want only the countries %q", step.name, got, countries)
+		}
+		if h := headings(m); len(h) != 0 {
+			t.Errorf("%s shows the headings %q, want none", step.name, h)
+		}
+		wantInView(t, viewText(m), []string{"Germany (900)"}, []string{"Berlin", "Bavaria", "Europe", "Americas"})
+		if got := highlighted(m); got != step.first {
+			t.Errorf("%s highlights %q, want the first row %q", step.name, got, step.first)
+		}
+	}
+	m = libPress(t, m, "S") // A–Z
+	if h := headings(m); !slices.Equal(h, []string{"Germany", "Europe", "Americas"}) {
+		t.Errorf("A–Z headings = %q, want the home country's and the regions'", h)
+	}
+	if got := highlighted(m); got != "Berlin (70)" {
+		t.Fatalf("A–Z highlights %q, want Berlin (70) again", got)
+	}
+	m = libPress(t, m, "enter")
+	if f := m.libTop(); f.level.Title() != "Berlin (70)" {
+		t.Fatalf("Enter opened %q, want Berlin (70)", f.level.Title())
+	}
+	m = libPress(t, m, "esc")
+	m = libPress(t, m, "S") // Z–A
+	m = libPress(t, m, "S") // Most Stations, on Germany
+	m = libPress(t, m, "down")
+	if got := highlighted(m); got != "USA (800)" {
+		t.Fatalf("down highlights %q, want USA (800)", got)
+	}
+	for _, name := range []string{"Fewest Stations", "A–Z"} {
+		m = libPress(t, m, "S")
+		if got := highlighted(m); got != "USA (800)" {
+			t.Errorf("%s highlights %q, want USA (800), selected in Most Stations", name, got)
+		}
 	}
 }
 

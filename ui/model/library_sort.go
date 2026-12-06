@@ -33,7 +33,7 @@ func (f *libFrame) setLoaded(entries []library.Entry) {
 		f.setEntries(entries)
 		return
 	}
-	f.loaded = entries
+	f.loaded, f.holding = entries, false
 	f.applySort()
 }
 
@@ -72,21 +72,30 @@ func (m *Model) libSortKeys() []libKeyHelp {
 }
 
 // libSort moves the top list to its next order, keeping the cursor on the
-// row it was on.
+// row it was on. Where the new order leaves that row out (a home country's
+// region, in the ranked Countries), the cursor goes to the first row and
+// the row is held: the next order that lists it highlights it again, if
+// the cursor is still on the first row.
 func (m *Model) libSort() {
 	if _, ok := m.libSortable(); !ok {
 		return
 	}
 	f := m.libTop()
 	at := -1
-	if f.cursor >= 0 && f.cursor < len(f.order) {
+	if f.holding && f.cursor == 0 {
+		at = f.held
+	} else if f.cursor >= 0 && f.cursor < len(f.order) {
 		at = f.order[f.cursor]
 	}
 	f.sort = library.NextSort(f.level.(library.SortableLevel), f.sort)
 	f.applySort()
+	f.holding = false
 	if i := slices.Index(f.order, at); i >= 0 {
 		f.cursor = i
+	} else if at >= 0 {
+		f.cursor, f.held, f.holding = 0, at, true
 	}
+	f.cursor = min(f.cursor, max(len(f.entries)-1, 0))
 }
 
 // libSortName is the header's name for the top list's order, "" for a list

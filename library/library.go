@@ -115,7 +115,8 @@ type Entry struct {
 	Rank provider.Count
 	// Subdivision marks a category that is part of another one listed
 	// beside it (the home country's regions, beside the countries). A
-	// FlatRankedLevel ranks it apart, under its heading. ddsonic: #297.
+	// FlatRankedLevel's ranked orders leave it out; its alphabetical ones
+	// list it under its heading. ddsonic: #297.
 	Subdivision bool
 
 	// Open drills into a child level.

@@ -97,13 +97,16 @@ func (b *rawTagBrowser) index() ([]Tag, error) {
 	return tags, nil
 }
 
-// fetchRawTags reads the directory's tag index with FetchTags' request and
-// returns it as the directory gave it.
+// fetchRawTags reads the directory's tag index, most stations first, and
+// returns it as the directory gave it. Unlike FetchTags it sends no
+// hidebroken: the directory's default (false) counts every station of a
+// tag, broken ones included, so the counts and the rows are the unfiltered
+// index's. A tag's stations are still only the playable ones
+// (rawTagStations).
 func fetchRawTags() ([]Tag, error) {
 	v := url.Values{}
 	v.Set("order", "stationcount")
 	v.Set("reverse", "true")
-	v.Set("hidebroken", "true")
 	v.Set("limit", "100000")
 	var raw []Tag
 	if err := fetchJSON(radioBrowserBase+"/tags?"+v.Encode(), &raw); err != nil {

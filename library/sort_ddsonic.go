@@ -141,8 +141,8 @@ func SortedRows(l SortableLevel, entries []Entry) int {
 // FlatRankedLevel is a SortableLevel whose ranked orders list its rows in
 // one list without headings, however its alphabetical orders group them:
 // Countries, ranked worldwide by their stations. A row marked Subdivision
-// (a home country's region) is no peer of the others: ranked, it stays
-// under its heading, after the one list, ranked among its own section.
+// (a home country's region) is no peer of the others: the ranked orders
+// leave it out, and the alphabetical ones list it under its heading.
 type FlatRankedLevel interface {
 	FlatRanking()
 }
@@ -154,16 +154,17 @@ func flatRanked(l SortableLevel, s Sort) bool {
 }
 
 // Arrange is l's rows as loaded, entries, in order s: order holds each
-// row's index in entries, and rows the rows as the list shows them. A row
-// a FlatRankedLevel lists flat shows without its heading; nothing else of
-// a row changes.
+// shown row's index in entries, and rows the rows as the list shows them.
+// A FlatRankedLevel's ranked orders show its rows without their headings
+// and leave out its Subdivision rows, so order may hold fewer indexes than
+// entries; nothing else of a row changes.
 func Arrange(l SortableLevel, entries []Entry, s Sort) (order []int, rows []Entry) {
 	order = LevelOrder(l, entries, s)
 	flat := flatRanked(l, s)
 	rows = make([]Entry, len(order))
 	for i, j := range order {
 		rows[i] = entries[j]
-		if flat && !rows[i].Subdivision {
+		if flat {
 			rows[i].Section = ""
 		}
 	}
@@ -173,7 +174,8 @@ func Arrange(l SortableLevel, entries []Entry, s Sort) (order []int, rows []Entr
 // LevelOrder returns the indexes of entries, l's rows as loaded, in order
 // s (SortedOrder). A row S does not move in l keeps its index; the rows it
 // moves fill the other places in order s. A FlatRankedLevel's ranked
-// orders rank its rows in one list (FlatRankedLevel).
+// orders rank its rows in one list, without its Subdivision rows
+// (FlatRankedLevel).
 func LevelOrder(l SortableLevel, entries []Entry, s Sort) []int {
 	if _, ok := l.(MixedLevel); !ok {
 		return sortedOrder(entries, s, flatRanked(l, s))
@@ -214,13 +216,13 @@ func SortedOrder(entries []Entry, s Sort) []int {
 }
 
 // sortedOrder is SortedOrder; flat ranks the rows that are no Subdivision
-// in one list ahead of the sections of those that are.
+// in one list and leaves out those that are.
 func sortedOrder(entries []Entry, s Sort, flat bool) []int {
 	section := map[string]int{}
 	sectionOf := make([]int, len(entries))
 	for i, e := range entries {
-		if flat && !e.Subdivision {
-			continue // section 0, the one list
+		if flat {
+			continue // section 0, the one list; Subdivisions are left out below
 		}
 		if _, ok := section[e.Section]; !ok {
 			section[e.Section] = len(section) + 1
@@ -279,6 +281,9 @@ func sortedOrder(entries []Entry, s Sort, flat bool) []int {
 		}
 		return byName(a, b)
 	})
+	if flat {
+		order = slices.DeleteFunc(order, func(i int) bool { return entries[i].Subdivision })
+	}
 	return order
 }
 

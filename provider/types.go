@@ -40,7 +40,7 @@ type GenreInfo struct {
 	Stations Count
 	// Subdivision marks a category that is part of another one listed
 	// beside it, such as a region of a listed country. A list ranking the
-	// categories by size ranks it apart. ddsonic: #297.
+	// categories by size leaves it out. ddsonic: #297.
 	Subdivision bool
 }
 

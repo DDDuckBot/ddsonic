@@ -118,7 +118,7 @@ func (p *Provider) homeRegionGenres(home Place, pinned map[string]bool) []provid
 			Favorite: pinned[id],
 			Stations: provider.Counted(s.StationCount), // ddsonic: #297
 			// ddsonic: a region is part of a listed country, so a ranking
-			// of the countries by size keeps it apart (#297).
+			// of the countries by size leaves it out (#297).
 			Subdivision: true,
 		})
 	}
