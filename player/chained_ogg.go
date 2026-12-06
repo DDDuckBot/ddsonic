@@ -97,12 +97,19 @@ func (cs *chainedOggStreamer) notifyMeta() {
 // live radio — this prevents the gapless streamer from treating a partial
 // fill at a chain boundary as track exhaustion.
 func (cs *chainedOggStreamer) Stream(samples [][2]float64) (int, bool) {
+	if cs.Err() != nil {
+		return 0, false // terminal: never re-enter a failed reader
+	}
 	total := 0
 	for total < len(samples) {
 		n, ok := cs.stream.Stream(samples[total:])
 		total += n
 		if ok {
 			continue
+		}
+		// A read error is terminal; do not chain on a failed reader.
+		if cs.raw.err != nil {
+			break
 		}
 		// Stream exhausted — chain to the next logical bitstream.
 		if err := cs.chain(); err != nil {
@@ -146,11 +153,17 @@ func (cs *chainedOggStreamer) Close() error {
 	return cs.rc.Close()
 }
 
+// vorbisSampleReader is the subset of *oggvorbis.Reader that
+// rawVorbisStreamer uses to read interleaved samples.
+type vorbisSampleReader interface {
+	Read(p []float32) (int, error)
+}
+
 // rawVorbisStreamer reads audio samples from an oggvorbis.Reader.
 // It mirrors beep's vorbis decoder but gives us direct access to the
 // underlying reader for Vorbis comment extraction.
 type rawVorbisStreamer struct {
-	reader      *oggvorbis.Reader
+	reader      vorbisSampleReader
 	tmp         []float32 // per-frame buffer (channels wide)
 	left, right int       // channel indices
 	err         error
@@ -163,19 +176,17 @@ func (s *rawVorbisStreamer) Stream(samples [][2]float64) (int, bool) {
 	var n int
 	for i := range samples {
 		dn, err := s.reader.Read(s.tmp)
-		if dn == 0 {
-			break
+		// Record a read error before looking at dn so it is never lost.
+		if err != nil && err != io.EOF {
+			s.err = err
 		}
 		if dn < len(s.tmp) {
-			break // partial frame — treat as EOS
+			break // no samples or partial frame — EOS or error
 		}
 		samples[i][0] = float64(s.tmp[s.left])
 		samples[i][1] = float64(s.tmp[s.right])
 		n++
 		if err != nil {
-			if err != io.EOF {
-				s.err = err
-			}
 			break
 		}
 	}
