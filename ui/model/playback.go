@@ -568,6 +568,7 @@ func (m *Model) beginPlaybackTrack(track playlist.Track) (playlist.Track, tea.Cm
 	m.reconnect.attempts = 0
 	m.reconnect.at = time.Time{}
 	m.streamTitle = ""
+	m.libArtworkForgetRecording() // ddsonic: a new play's recording is unidentified (library_info.go)
 	m.lyrics.lines = nil
 	m.lyrics.err = nil
 	m.lyrics.query = ""

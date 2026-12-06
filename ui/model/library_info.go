@@ -3,6 +3,9 @@ package model
 // ddsonic: album artwork in the track info view (i in the queue).
 //
 // The artwork package finds and loads a track's artwork; kittyimg draws it.
+// For live radio the view shows, best first, album artwork identified for
+// the recording playing now (RecordingArtworkMsg), the station artwork its
+// provider may show (artwork.StationArtMeta), or nothing (#38).
 // This file lays the info view out with the artwork beside the metadata and
 // runs the load: opening the view asks for the selected track's artwork in
 // the background, the result is kept for the session under its key, and the
@@ -74,10 +77,25 @@ type libArt struct {
 	// flight could reach the terminal in either order; one at a time, each
 	// acknowledged, keeps the terminal in step with the latest state.
 	writing bool
-	// selected is the track the info view showed at the last sync; a change
-	// (a queue replaced under the open view) syncs again.
+	// selected is the artwork key the info view wanted at the last sync; a
+	// change (a queue replaced under the open view, the next song on a
+	// station, a missing image falling back to the next candidate) syncs
+	// again.
 	selected string
+
+	// recording is the album artwork identified for StreamTitle on the
+	// station at Station, kept until playback starts anew.
+	recording RecordingArtworkMsg
 }
+
+// RecordingArtworkMsg reports the album artwork reliably identified for the
+// recording a live station is playing: URL (an http(s) or file:// URL) for
+// the stream title StreamTitle on the station whose track Path is Station.
+// It is taken only while that station plays that title, and shown only
+// until the title changes, playback stops or another track starts. Nothing
+// sends it yet: identifying recordings and the permission to show their
+// artwork are owner decisions (#38, #37).
+type RecordingArtworkMsg struct{ Station, StreamTitle, URL string }
 
 // artworkWrittenMsg acknowledges an image write: tea.Sequence delivers it
 // after the write's raw output.
@@ -131,7 +149,7 @@ func (m *Model) libArtworkOpen() tea.Cmd {
 		a.queried = true
 		cmds = append(cmds, tea.Raw(kittyimg.CellSizeQuery))
 	}
-	ref := artwork.Resolve(m.selectedMetadataTrack())
+	ref := m.libArtRef()
 	if ref.IsZero() || a.images[ref.Key] != nil || slices.Contains(a.missing, ref.Key) || a.busy[ref.Key] {
 		return tea.Batch(cmds...)
 	}
@@ -161,11 +179,16 @@ func (m *Model) handleArtworkMsg(msg tea.Msg) bool {
 		delete(a.busy, msg.key)
 		switch {
 		case msg.err == nil:
-			a.keep(msg.key, msg.art, artwork.Resolve(m.selectedMetadataTrack()).Key)
+			a.keep(msg.key, msg.art, m.libArtRef().Key)
 		case errors.Is(msg.err, artwork.ErrNone):
 			a.miss(msg.key) // none: not asked for again while remembered
 		default:
 			applog.Info("artwork: %v", msg.err) // tried again at the next open
+		}
+		return true
+	case RecordingArtworkMsg:
+		if a != nil && msg.StreamTitle != "" && msg.StreamTitle == m.streamTitle && msg.Station == m.liveStationPlaying() {
+			a.recording = msg
 		}
 		return true
 	case uv.CellSizeEvent:
@@ -216,11 +239,41 @@ func (m Model) libInfoArt() (*libArtImage, string) {
 	if a == nil || !m.showInfo || m.lib.details != nil { // ddsonic: Station Details is text only (#297)
 		return nil, ""
 	}
-	ref := artwork.Resolve(m.selectedMetadataTrack())
+	ref := m.libArtRef()
 	if ref.IsZero() {
 		return nil, ""
 	}
 	return a.images[ref.Key], ref.Key
+}
+
+// libArtRef is the artwork the info view wants for the selected track: the
+// first of its candidates not known to have none, or the zero Ref.
+func (m Model) libArtRef() artwork.Ref {
+	a := m.lib.art
+	if a == nil {
+		return artwork.Ref{}
+	}
+	track := m.selectedMetadataTrack()
+	var recording artwork.Ref
+	if r := a.recording; r.Station != "" && r.Station == track.Path && r.Station == m.liveStationPlaying() && r.StreamTitle == m.streamTitle {
+		recording = artwork.URLRef(r.URL)
+	}
+	for _, ref := range artwork.Candidates(track, recording) {
+		if !slices.Contains(a.missing, ref.Key) {
+			return ref
+		}
+	}
+	return artwork.Ref{}
+}
+
+// liveStationPlaying is the Path of the live station playing now, as the
+// info view's "Playing" line reads it, or "".
+func (m Model) liveStationPlaying() string {
+	playing, _ := m.currentPlaybackTrack()
+	if m.player == nil || !m.player.IsPlaying() || !playing.IsLive() {
+		return ""
+	}
+	return playing.Path
 }
 
 // artBox returns the cells an image of size fills beside the metadata in a
@@ -312,7 +365,7 @@ func (m *Model) libArtworkSync(msg tea.Msg, cmd tea.Cmd) tea.Cmd {
 	var out []tea.Cmd
 	selected := ""
 	if m.showInfo {
-		selected = m.selectedMetadataTrack().Path
+		selected = m.libArtRef().Key
 	}
 	switch msg.(type) {
 	case tea.WindowSizeMsg:
@@ -333,8 +386,8 @@ func (m *Model) libArtworkSync(msg tea.Msg, cmd tea.Cmd) tea.Cmd {
 		return tea.Batch(append(out, cmd)...) // the image stays with the terminal for the next open
 	}
 	if changed {
-		// A track selected under the open view loads its artwork. (A failed
-		// load is not retried here, only at the next open.)
+		// Artwork wanted anew under the open view loads. (A failed load is
+		// not retried here, only at the next open.)
 		out = append(out, m.libArtworkOpen())
 	}
 	// The update may have changed what the layout depends on (the info view
@@ -356,4 +409,12 @@ func (m *Model) libArtworkSync(msg tea.Msg, cmd tea.Cmd) tea.Cmd {
 		out = append(out, tea.Sequence(tea.Raw(seq), func() tea.Msg { return artworkWrittenMsg{} }))
 	}
 	return tea.Batch(append(out, cmd)...)
+}
+
+// libArtworkForgetRecording drops the identified recording's artwork as
+// playback starts anew.
+func (m *Model) libArtworkForgetRecording() {
+	if a := m.lib.art; a != nil {
+		a.recording = RecordingArtworkMsg{}
+	}
 }

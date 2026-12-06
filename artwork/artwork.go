@@ -1,12 +1,14 @@
-// Package artwork resolves a track to its album artwork and loads it: from a
-// remote URL through an on-disk cache, from a local image file, or from a
-// local audio file's embedded picture or its folder's cover file. It knows
-// nothing of terminals or layout; the UI asks it for an image.
+// Package artwork resolves a track to its album artwork, or its station's,
+// and loads it: from a remote URL through an on-disk cache, from a local
+// image file, or from a local audio file's embedded picture or its folder's
+// cover file. It knows nothing of terminals or layout; the UI asks it for an
+// image.
 package artwork
 
 import (
 	"errors"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/bjarneo/cliamp/playlist"
@@ -28,20 +30,14 @@ type Ref struct {
 // IsZero reports whether r locates no artwork.
 func (r Ref) IsZero() bool { return r.Key == "" }
 
-// Resolve returns where t's artwork is, or the zero Ref. Providers record
+// Resolve returns where t's album artwork is, or the zero Ref. Providers record
 // artwork as the track's AlbumArtURL (an http(s) URL, or a file:// URL for
 // embedded art cliamp extracted); a local file with none is looked up from
 // the file itself when loaded. Streams and tracks addressed by a URI (a
 // provider's, like spotify:track:…) have none unless their provider set it.
 func Resolve(t playlist.Track) Ref {
-	art := strings.TrimSpace(t.AlbumArtURL)
-	switch {
-	case strings.HasPrefix(art, "https://"), strings.HasPrefix(art, "http://"):
-		return Ref{Key: art, URL: art}
-	case strings.HasPrefix(art, "file://"):
-		if u, err := url.Parse(art); err == nil && u.Path != "" {
-			return Ref{Key: "file:" + u.Path, File: u.Path}
-		}
+	if r := URLRef(t.AlbumArtURL); !r.IsZero() {
+		return r
 	}
 	if t.Path != "" && !t.Stream && !hasScheme(t.Path) {
 		return Ref{Key: "audio:" + t.Path, Audio: t.Path}
@@ -64,4 +60,40 @@ func hasScheme(path string) bool {
 		}
 	}
 	return true
+}
+
+// URLRef locates the image at art, an http(s) URL or a file:// URL, or is
+// the zero Ref for anything else.
+func URLRef(art string) Ref {
+	art = strings.TrimSpace(art)
+	switch {
+	case strings.HasPrefix(art, "https://"), strings.HasPrefix(art, "http://"):
+		return Ref{Key: art, URL: art}
+	case strings.HasPrefix(art, "file://"):
+		if u, err := url.Parse(art); err == nil && u.Path != "" {
+			return Ref{Key: "file:" + u.Path, File: u.Path}
+		}
+	}
+	return Ref{}
+}
+
+// StationArtMeta is the ProviderMeta key under which a provider records the
+// station artwork it is permitted to show for a track (an http(s) or
+// file:// URL). No provider sets it yet: each source of station artwork
+// needs its permission established first (#38).
+const StationArtMeta = "artwork.station"
+
+// Candidates returns where t's artwork may be, best first: the album
+// artwork reliably identified for the recording playing on t now
+// (recording, the zero Ref when there is none), t's own album artwork
+// (Resolve), then its permitted station artwork. The info view shows the
+// first that has an image, and nothing when none has: no placeholder.
+func Candidates(t playlist.Track, recording Ref) []Ref {
+	var refs []Ref
+	for _, r := range []Ref{recording, Resolve(t), URLRef(t.Meta(StationArtMeta))} {
+		if !r.IsZero() && !slices.Contains(refs, r) {
+			refs = append(refs, r)
+		}
+	}
+	return refs
 }
