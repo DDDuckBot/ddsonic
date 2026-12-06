@@ -39,11 +39,8 @@ func (f *libFrame) setLoaded(entries []library.Entry) {
 
 // applySort shows the loaded rows in the frame's order.
 func (f *libFrame) applySort() {
-	f.order = library.LevelOrder(f.level.(library.SortableLevel), f.loaded, f.sort)
-	rows := make([]library.Entry, len(f.order))
-	for i, j := range f.order {
-		rows[i] = f.loaded[j]
-	}
+	var rows []library.Entry
+	f.order, rows = library.Arrange(f.level.(library.SortableLevel), f.loaded, f.sort)
 	f.setEntries(rows)
 }
 
@@ -85,7 +82,7 @@ func (m *Model) libSort() {
 	if f.cursor >= 0 && f.cursor < len(f.order) {
 		at = f.order[f.cursor]
 	}
-	f.sort = library.NextSort(f.sort)
+	f.sort = library.NextSort(f.level.(library.SortableLevel), f.sort)
 	f.applySort()
 	if i := slices.Index(f.order, at); i >= 0 {
 		f.cursor = i

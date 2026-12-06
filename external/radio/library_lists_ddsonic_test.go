@@ -94,6 +94,13 @@ func TestLibraryListsCarryTheDirectoryCounts(t *testing.T) {
 	if !reflect.DeepEqual(counts, want) {
 		t.Errorf("category stations = %+v, want %+v", counts, want)
 	}
+	// The home country's regions are parts of a listed country, which a
+	// ranking by size keeps apart from the countries.
+	for _, g := range append(genres, tags...) {
+		if want := g.ID == "NO/Oslo"; g.Subdivision != want {
+			t.Errorf("%s: Subdivision = %v, want %v", g.ID, g.Subdivision, want)
+		}
+	}
 
 	searcher, ok := any(p).(interface {
 		SearchStations(string) ([]provider.RankedTrack, error)

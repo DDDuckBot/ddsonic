@@ -113,6 +113,10 @@ type Entry struct {
 	// station's votes, a category's stations. Unknown where the source
 	// gave none. ddsonic: #297.
 	Rank provider.Count
+	// Subdivision marks a category that is part of another one listed
+	// beside it (the home country's regions, beside the countries). A
+	// FlatRankedLevel ranks it apart, under its heading. ddsonic: #297.
+	Subdivision bool
 
 	// Open drills into a child level.
 	Open Level

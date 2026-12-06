@@ -1,0 +1,178 @@
+// ddsonic: the library's Genres & Tags lists the directory's raw tag index
+// (#297). Kept in its own file so upstream merges stay conflict-free; the
+// provider pane's tag browser (tags.go) and its consolidated index are left
+// as they are.
+
+package radio
+
+import (
+	"errors"
+	"fmt"
+	"net/url"
+	"strconv"
+	"strings"
+	"sync"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/bjarneo/cliamp/playlist"
+	"github.com/bjarneo/cliamp/provider"
+)
+
+// rawTagBrowser is the library's Genres & Tags: the directory's tag index
+// record for record, as the directory gives it. No spelling is merged,
+// trimmed or folded, no record is left out (a tag with no stations stays,
+// with its real 0), and each tag's stations are asked for by its raw name.
+type rawTagBrowser struct {
+	provider *Provider
+
+	mu         sync.Mutex
+	tags       []Tag  // nil until read
+	generation uint64 // the provider's tagGeneration tags were read in
+}
+
+var (
+	_ provider.GenreBrowser       = (*rawTagBrowser)(nil)
+	_ provider.GenreLabeler       = (*rawTagBrowser)(nil)
+	_ provider.RankedGenreBrowser = (*rawTagBrowser)(nil)
+)
+
+// LibraryGenreBrowserFor resolves the library's category routes: Countries
+// as GenreBrowserFor does, and Genres & Tags as the raw tag index.
+func (p *Provider) LibraryGenreBrowserFor(entryID string) provider.GenreBrowser {
+	if entryID == browseTagsID {
+		return &rawTagBrowser{provider: p}
+	}
+	return p.GenreBrowserFor(entryID)
+}
+
+// GenreLabel names the tag index.
+func (*rawTagBrowser) GenreLabel() string { return "Genres & Tags" }
+
+// OpensMostStations makes the library open the tags most stations first.
+func (*rawTagBrowser) OpensMostStations() {}
+
+// GenreSortTypes returns the station orders available for one tag.
+func (*rawTagBrowser) GenreSortTypes() []provider.SortType { return radioSortTypes() }
+
+// Genres lists every tag of the directory's index, in its order (most
+// stations first). A tag's ID is its raw name; its label shows the name as
+// written, or quoted when a terminal would not show it as it is
+// (rawTagLabel).
+func (b *rawTagBrowser) Genres() ([]provider.GenreInfo, error) {
+	tags, err := b.index()
+	if err != nil {
+		return nil, err
+	}
+	genres := make([]provider.GenreInfo, len(tags))
+	for i, tag := range tags {
+		genres[i] = provider.GenreInfo{
+			ID:       tag.Name,
+			Name:     fmt.Sprintf("%s (%d)", rawTagLabel(tag.Name), tag.StationCount),
+			Stations: provider.Counted(tag.StationCount),
+		}
+	}
+	return genres, nil
+}
+
+// index returns the raw tag index, read once and again after the
+// provider's Refresh.
+func (b *rawTagBrowser) index() ([]Tag, error) {
+	b.provider.mu.Lock()
+	generation := b.provider.tagGeneration
+	b.provider.mu.Unlock()
+	b.mu.Lock()
+	cached, at := b.tags, b.generation
+	b.mu.Unlock()
+	if cached != nil && at == generation {
+		return cached, nil
+	}
+	tags, err := fetchRawTags()
+	if err != nil {
+		return nil, fmt.Errorf("radio: list tags: %w", err)
+	}
+	b.mu.Lock()
+	b.tags, b.generation = tags, generation
+	b.mu.Unlock()
+	return tags, nil
+}
+
+// fetchRawTags reads the directory's tag index with FetchTags' request and
+// returns it as the directory gave it.
+func fetchRawTags() ([]Tag, error) {
+	v := url.Values{}
+	v.Set("order", "stationcount")
+	v.Set("reverse", "true")
+	v.Set("hidebroken", "true")
+	v.Set("limit", "100000")
+	var raw []Tag
+	if err := fetchJSON(radioBrowserBase+"/tags?"+v.Encode(), &raw); err != nil {
+		return nil, fmt.Errorf("fetch tags: %w", err)
+	}
+	if raw == nil {
+		raw = []Tag{}
+	}
+	return raw, nil
+}
+
+// GenreTracks loads the stations carrying exactly the raw tag.
+func (b *rawTagBrowser) GenreTracks(tag, sortType string) ([]playlist.Track, error) {
+	stations, err := rawTagStations(tag, sortType)
+	if err != nil {
+		return nil, err
+	}
+	return stationTracks(stations), nil
+}
+
+// GenreStations implements provider.RankedGenreBrowser: GenreTracks' one
+// request, each station with its votes.
+func (b *rawTagBrowser) GenreStations(tag, sortType string) ([]provider.RankedTrack, error) {
+	stations, err := rawTagStations(tag, sortType)
+	if err != nil {
+		return nil, err
+	}
+	return rankedStations(stations), nil
+}
+
+// errEmptyTag stops a lookup of the empty tag, which the directory would
+// read as no tag at all and answer with every station.
+var errEmptyTag = errors.New("radio: the directory cannot list the stations of an empty tag")
+
+// rawTagStations is the streamable stations carrying exactly tag, as the
+// directory wrote it: the tag browser's request (tagStations), with the
+// tag not trimmed.
+func rawTagStations(tag, sortType string) ([]CatalogStation, error) {
+	if tag == "" {
+		return nil, errEmptyTag
+	}
+	v := StationQuery{Order: sortType, Limit: tagTrackLimit}.values()
+	v.Set("tag", tag)
+	v.Set("tagExact", "true")
+	var stations []CatalogStation
+	if err := fetchJSON(radioBrowserBase+"/stations/search?"+v.Encode(), &stations); err != nil {
+		return nil, fmt.Errorf("radio: list stations tagged %q: %w", tag, err)
+	}
+	return streamableStations(stations), nil
+}
+
+// rawTagLabel is how a raw tag name shows. An ordinary name shows as
+// written. A name a terminal would not show as it is shows quoted, Go
+// style, its controls and other unprintable characters escaped: an empty
+// name, one with a space at either end, invalid UTF-8, or any character
+// strconv.IsPrint rejects (terminal controls, tabs, line breaks, format
+// characters). A name starting with a quote is quoted too, so a quoted
+// label never reads as another tag's name: every name has its own label.
+func rawTagLabel(name string) string {
+	ordinary := name != "" && utf8.ValidString(name) && !strings.HasPrefix(name, `"`) &&
+		strings.TrimFunc(name, unicode.IsSpace) == name
+	for _, r := range name {
+		if !ordinary {
+			break
+		}
+		ordinary = strconv.IsPrint(r)
+	}
+	if ordinary {
+		return name
+	}
+	return strconv.Quote(name)
+}

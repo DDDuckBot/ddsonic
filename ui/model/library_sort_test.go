@@ -28,12 +28,18 @@ type sortRadio struct {
 func (r sortRadio) GenreBrowserFor(string) provider.GenreBrowser { return r.tags }
 
 type sortTags struct {
+	label    string
 	genres   []provider.GenreInfo
 	stations []provider.RankedTrack
 	asked    *int
 }
 
-func (*sortTags) GenreLabel() string                  { return "Genres & Tags" }
+func (b *sortTags) GenreLabel() string {
+	if b.label == "" {
+		return "Genres & Tags"
+	}
+	return b.label
+}
 func (*sortTags) GenreSortTypes() []provider.SortType { return []provider.SortType{{ID: "votes"}} }
 func (b *sortTags) Genres() ([]provider.GenreInfo, error) {
 	*b.asked++
@@ -75,11 +81,19 @@ func unvoted(tracks ...playlist.Track) []provider.RankedTrack {
 // openSortTags opens Radio → Browse Stations → Genres & Tags on tags.
 func openSortTags(t *testing.T, tags *sortTags) (Model, *int) {
 	t.Helper()
+	return openSortCategories(t, "Genres & Tags", tags)
+}
+
+// openSortCategories opens Radio → Browse Stations → label on tags, a
+// category browser that names itself label.
+func openSortCategories(t *testing.T, label string, tags *sortTags) (Model, *int) {
+	t.Helper()
 	asked := new(int)
 	tags.asked = asked
+	tags.label = label
 	m := newLibraryModel(library.Root(library.Sources{Radio: sortRadio{tags: tags, asked: asked}}))
 	m = resized(t, m, 120, 40)
-	for _, title := range []string{"Radio", "Browse Stations", "Genres & Tags"} {
+	for _, title := range []string{"Radio", "Browse Stations", label} {
 		m = libEnter(t, m, title)
 	}
 	return m, asked
@@ -126,8 +140,9 @@ func headerOf(m Model) string {
 	return ""
 }
 
-// S cycles a tag's stations A–Z, Z–A, most votes first and fewest first,
-// from the rows already loaded: it asks the directory nothing, plays
+// A tag's stations open Most Popular, the directory's votes, and S cycles
+// Least Popular, A–Z, Z–A and Most Popular again, from the rows already
+// loaded: it asks the directory nothing, plays
 // nothing, and the highlighted station stays highlighted, even the second
 // of two stations with one name. A station whose votes the directory did
 // not give comes after every counted one, a real 0 included.
@@ -145,24 +160,24 @@ func TestSortStationsCyclesOnLoadedRows(t *testing.T) {
 	m = libEnter(t, m, "jazz (5)")
 	before := *asked
 	const a, b1, b2, c, d = "https://a.example", "https://b1.example", "https://b2.example", "https://c.example", "https://d.example"
-	if got, want := rowPaths(m), []string{a, b1, b2, c, d}; !slices.Equal(got, want) {
-		t.Fatalf("opened = %q, want A–Z %q", got, want)
+	if got, want := rowPaths(m), []string{a, b2, b1, c, d}; !slices.Equal(got, want) {
+		t.Fatalf("opened = %q, want Most Popular %q", got, want)
 	}
 	if got := keyHint(m, "S"); got != "Sort" {
 		t.Errorf("S in a tag's stations = %q, want Sort", got)
 	}
-	if h := headerOf(m); !strings.Contains(h, "jazz (5) · A–Z") {
-		t.Errorf("header %q does not name the order A–Z", h)
+	if h := headerOf(m); !strings.Contains(h, "jazz (5) · Most Popular") {
+		t.Errorf("header %q does not name the order Most Popular", h)
 	}
 	selectPath(t, &m, b2)
 	for _, step := range []struct {
 		name string
 		want []string
 	}{
-		{"Z–A", []string{d, c, b2, b1, a}},
-		{"Most Popular", []string{a, b2, b1, c, d}},
 		{"Least Popular", []string{c, b1, b2, a, d}},
 		{"A–Z", []string{a, b1, b2, c, d}},
+		{"Z–A", []string{d, c, b2, b1, a}},
+		{"Most Popular", []string{a, b2, b1, c, d}},
 	} {
 		m = libPress(t, m, "S")
 		if got := rowPaths(m); !slices.Equal(got, step.want) {
@@ -183,14 +198,20 @@ func TestSortStationsCyclesOnLoadedRows(t *testing.T) {
 	}
 }
 
-// Countries and Genres & Tags open A–Z, each region's countries under its
-// heading, and S cycles Z–A, most stations first and fewest first. A
+// Countries open A–Z, each region's countries under its heading and the
+// home country's regions first under theirs, and S cycles Z–A (headings
+// kept, Latin names first), Most Stations and Fewest Stations. Ranked, the
+// countries leave their headings for one worldwide list; the home
+// country's regions are no countries: they follow the list under their own
+// heading, ranked among themselves. A–Z brings the headings back. A
 // category whose stations were not counted comes after the counted ones.
 // The row highlighted stays highlighted and is the one Enter opens; Back
 // comes back to it, in the order S left the list in, without asking again.
-func TestSortCategoriesKeepsRegionsAndRow(t *testing.T) {
-	m, asked := openSortTags(t, &sortTags{
+func TestSortCountriesRankWorldwideAndKeepRegionsApart(t *testing.T) {
+	m, asked := openSortCategories(t, "Countries", &sortTags{
 		genres: []provider.GenreInfo{
+			{ID: "de/Bavaria", Name: "Bavaria (50)", Group: "Germany", Stations: provider.Counted(50), Subdivision: true},
+			{ID: "de/Berlin", Name: "Berlin (70)", Group: "Germany", Stations: provider.Counted(70), Subdivision: true},
 			{ID: "de", Name: "Germany (900)", Group: "Europe", Stations: provider.Counted(900)},
 			{ID: "us", Name: "USA (800)", Group: "Americas", Stations: provider.Counted(800)},
 			{ID: "br", Name: "Brazil (300)", Group: "Americas", Stations: provider.Counted(300)},
@@ -200,38 +221,52 @@ func TestSortCategoriesKeepsRegionsAndRow(t *testing.T) {
 		stations: []provider.RankedTrack{voted("Uno", "https://uno.example", 1), voted("Due", "https://due.example", 2)},
 	})
 	before := *asked
-	if got, want := libRowTitles(m), []string{"Atlantis", "Austria (100)", "Germany (900)", "Brazil (300)", "USA (800)"}; !slices.Equal(got, want) {
-		t.Fatalf("opened = %q, want A–Z within each region %q", got, want)
+	type row struct{ title, section string }
+	rows := func(m Model) []row {
+		var out []row
+		for _, e := range m.libTop().entries {
+			out = append(out, row{e.Title, e.Section})
+		}
+		return out
 	}
-	if h := headerOf(m); !strings.Contains(h, "Genres & Tags · A–Z") {
+	az := []row{{"Bavaria (50)", "Germany"}, {"Berlin (70)", "Germany"},
+		{"Atlantis", "Europe"}, {"Austria (100)", "Europe"}, {"Germany (900)", "Europe"},
+		{"Brazil (300)", "Americas"}, {"USA (800)", "Americas"}}
+	if got := rows(m); !slices.Equal(got, az) {
+		t.Fatalf("opened = %v, want A–Z under the headings %v", got, az)
+	}
+	if h := headerOf(m); !strings.Contains(h, "Countries · A–Z") {
 		t.Errorf("header %q does not name the order A–Z", h)
 	}
 	if got := keyHint(m, "S"); got != "Sort" {
-		t.Errorf("S in the categories = %q, want Sort", got)
+		t.Errorf("S in Countries = %q, want Sort", got)
 	}
 	libSelect(t, &m, "Austria (100)")
 	for _, step := range []struct {
-		name string
-		want []string
+		name     string
+		want     []row
+		headings bool
 	}{
-		{"Z–A", []string{"Germany (900)", "Austria (100)", "Atlantis", "USA (800)", "Brazil (300)"}},
-		{"Most Stations", []string{"Germany (900)", "Austria (100)", "Atlantis", "USA (800)", "Brazil (300)"}},
-		{"Fewest Stations", []string{"Austria (100)", "Germany (900)", "Atlantis", "Brazil (300)", "USA (800)"}},
+		{"Z–A", []row{{"Berlin (70)", "Germany"}, {"Bavaria (50)", "Germany"},
+			{"Germany (900)", "Europe"}, {"Austria (100)", "Europe"}, {"Atlantis", "Europe"},
+			{"USA (800)", "Americas"}, {"Brazil (300)", "Americas"}}, true},
+		{"Most Stations", []row{{"Germany (900)", ""}, {"USA (800)", ""}, {"Brazil (300)", ""}, {"Austria (100)", ""}, {"Atlantis", ""},
+			{"Berlin (70)", "Germany"}, {"Bavaria (50)", "Germany"}}, false},
+		{"Fewest Stations", []row{{"Austria (100)", ""}, {"Brazil (300)", ""}, {"USA (800)", ""}, {"Germany (900)", ""}, {"Atlantis", ""},
+			{"Bavaria (50)", "Germany"}, {"Berlin (70)", "Germany"}}, false},
 	} {
 		m = libPress(t, m, "S")
-		if got := libRowTitles(m); !slices.Equal(got, step.want) {
-			t.Fatalf("%s = %q, want %q", step.name, got, step.want)
+		if got := rows(m); !slices.Equal(got, step.want) {
+			t.Fatalf("%s = %v, want %v", step.name, got, step.want)
 		}
 		if f := m.libTop(); f.entries[f.cursor].Title != "Austria (100)" {
 			t.Errorf("%s: highlighted %q, want Austria (100)", step.name, f.entries[f.cursor].Title)
 		}
-		if h := headerOf(m); !strings.Contains(h, "Genres & Tags · "+step.name) {
+		if h := headerOf(m); !strings.Contains(h, "Countries · "+step.name) {
 			t.Errorf("%s: header %q", step.name, h)
 		}
-		for _, e := range m.libTop().entries[:3] {
-			if e.Section != "Europe" {
-				t.Errorf("%s: %q left the Europe heading", step.name, e.Title)
-			}
+		if got := strings.Contains(viewText(m), "Europe"); got != step.headings {
+			t.Errorf("%s: region headings shown %v, want %v", step.name, got, step.headings)
 		}
 	}
 	if *asked != before {
@@ -242,11 +277,18 @@ func TestSortCategoriesKeepsRegionsAndRow(t *testing.T) {
 		t.Fatalf("Enter opened %q, want Austria (100)", f.level.Title())
 	}
 	m = libPress(t, m, "esc")
-	if got, want := libRowTitles(m), []string{"Austria (100)", "Germany (900)", "Atlantis", "Brazil (300)", "USA (800)"}; !slices.Equal(got, want) {
-		t.Errorf("back to %q, want the order S left, %q", got, want)
-	}
 	if f := m.libTop(); f.entries[f.cursor].Title != "Austria (100)" || !strings.Contains(headerOf(m), "Fewest Stations") {
 		t.Errorf("back on %q with header %q, want Austria (100), Fewest Stations", f.entries[f.cursor].Title, headerOf(m))
+	}
+	m = libPress(t, m, "S")
+	if got := rows(m); !slices.Equal(got, az) {
+		t.Errorf("A–Z again = %v, want the headings back %v", got, az)
+	}
+	if !strings.Contains(viewText(m), "Europe") {
+		t.Error("A–Z again shows no region heading")
+	}
+	if *asked != before+1 {
+		t.Errorf("asked the directory %d more times, want once (Austria's stations)", *asked-before)
 	}
 }
 
@@ -264,8 +306,8 @@ func (r trendRadio) TrendingStations() ([]provider.RankedTrack, error) {
 func (r trendRadio) SurpriseStation() ([]playlist.Track, error) { return nil, nil }
 
 // Trending Stations opens in the directory's order, most trending first,
-// and says so. The first S lists them A–Z; from there S cycles as in any
-// station list, without coming back to the trending order or asking again.
+// and says so. S cycles A–Z, Z–A, Most and Least Popular, and then back to
+// the directory's trending order, without asking again.
 func TestSortTrendingOpensMostTrending(t *testing.T) {
 	asked := new(int)
 	m := newLibraryModel(library.Root(library.Sources{Radio: trendRadio{asked: asked, trending: []provider.RankedTrack{
@@ -294,6 +336,7 @@ func TestSortTrendingOpensMostTrending(t *testing.T) {
 		{"Z–A", []string{z, mk, a}},
 		{"Most Popular", []string{mk, a, z}},
 		{"Least Popular", []string{z, a, mk}},
+		{"Most Trending", []string{z, mk, a}},
 		{"A–Z", []string{a, mk, z}},
 	} {
 		m = libPress(t, m, "S")
@@ -340,8 +383,8 @@ func TestSortLeavesPlaybackAndLowercaseStops(t *testing.T) {
 	shiftS := tea.KeyPressMsg{Code: 's', ShiftedCode: 'S', Mod: tea.ModShift}
 	updated, cmd := m.Update(shiftS)
 	m = libRun(t, updated.(Model), cmd)
-	if got, want := rowPaths(m), []string{"https://c.example", "https://b.example", "https://a.example"}; !slices.Equal(got, want) {
-		t.Fatalf("Shift+s = %q, want Z–A %q", got, want)
+	if got, want := rowPaths(m), []string{"https://a.example", "https://b.example", "https://c.example"}; !slices.Equal(got, want) {
+		t.Fatalf("Shift+s = %q, want Least Popular %q", got, want)
 	}
 	if !slices.Equal(e.playCalls, plays) || !slices.Equal(queued(), queue) || e.stopCalls != stops || !e.playing {
 		t.Errorf("S changed playback: plays %q, queue %q, %d stops, playing %v", e.playCalls, queued(), e.stopCalls, e.playing)
@@ -453,20 +496,20 @@ func TestSortAcrossLoads(t *testing.T) {
 	updated, load := m.Update(libKey("enter"))
 	m = libPress(t, updated.(Model), "S") // while it loads
 	m = libRun(t, m, load)
-	if got, want := rowPaths(m), []string{"https://a.example", "https://b.example", "https://c.example"}; !slices.Equal(got, want) {
-		t.Fatalf("landed = %q, want A–Z %q", got, want)
+	if got, want := rowPaths(m), []string{"https://c.example", "https://b.example", "https://a.example"}; !slices.Equal(got, want) {
+		t.Fatalf("landed = %q, want Most Popular %q", got, want)
 	}
-	m = libPress(t, libPress(t, m, "S"), "S") // Z–A, Most Popular
+	m = libPress(t, libPress(t, m, "S"), "S") // Least Popular, A–Z
 	selectPath(t, &m, "https://a.example")
 	before := *asked
 	m = libRun(t, m, m.libraryRefresh())
 	if *asked != before+1 {
 		t.Fatalf("the reload asked %d times, want once", *asked-before)
 	}
-	if got, want := rowPaths(m), []string{"https://c.example", "https://b.example", "https://a.example"}; !slices.Equal(got, want) {
-		t.Errorf("reloaded = %q, want Most Popular kept %q", got, want)
+	if got, want := rowPaths(m), []string{"https://a.example", "https://b.example", "https://c.example"}; !slices.Equal(got, want) {
+		t.Errorf("reloaded = %q, want A–Z kept %q", got, want)
 	}
-	if h := headerOf(m); !strings.Contains(h, "jazz (3) · Most Popular") {
+	if h := headerOf(m); !strings.Contains(h, "jazz (3) · A–Z") {
 		t.Errorf("header after the reload = %q", h)
 	}
 }
@@ -500,9 +543,9 @@ func shiftS(t *testing.T, m Model) Model {
 	return libRun(t, updated.(Model), cmd)
 }
 
-// A station list whose rows carry no votes still cycles all four orders:
-// Most and Least Popular have nothing to rank, guess nothing and list the
-// stations A–Z. S asks the directory nothing.
+// A station list whose rows carry no votes still opens Most Popular and
+// cycles all four orders: Most and Least Popular have nothing to rank,
+// guess nothing and list the stations A–Z. S asks the directory nothing.
 func TestSortKeepsEveryOrderWithoutVotes(t *testing.T) {
 	m, asked := openSortTags(t, &sortTags{
 		genres: []provider.GenreInfo{{ID: "jazz", Name: "jazz (3)", Stations: provider.Counted(3)}},
@@ -513,15 +556,18 @@ func TestSortKeepsEveryOrderWithoutVotes(t *testing.T) {
 	m = libEnter(t, m, "jazz (3)")
 	before := *asked
 	const a, b, c = "https://a.example", "https://b.example", "https://c.example"
+	if got, want := rowPaths(m), []string{a, b, c}; !slices.Equal(got, want) {
+		t.Fatalf("opened = %q, want Most Popular with no votes, A–Z, %q", got, want)
+	}
 	selectPath(t, &m, b)
 	for _, step := range []struct {
 		name string
 		want []string
 	}{
-		{"Z–A", []string{c, b, a}},
-		{"Most Popular", []string{a, b, c}},
 		{"Least Popular", []string{a, b, c}},
 		{"A–Z", []string{a, b, c}},
+		{"Z–A", []string{c, b, a}},
+		{"Most Popular", []string{a, b, c}},
 	} {
 		m = shiftS(t, m)
 		if got := rowPaths(m); !slices.Equal(got, step.want) {
@@ -544,9 +590,8 @@ func TestSortKeepsEveryOrderWithoutVotes(t *testing.T) {
 	}
 }
 
-// In Favorites S sorts the starred stations and leaves each favorite
-// channel where the list opened it: A–Z, Z–A, then Most and Least Popular,
-// which with no votes kept list the stations A–Z. The highlighted station
+// In Favorites S sorts the starred stations A–Z and Z–A only, and leaves
+// each favorite channel where the list opened it. The highlighted station
 // stays highlighted; its details, f and the list's reload work in the
 // order S chose. With one station left, S is not offered.
 func TestSortFavoritesAroundTheirChannels(t *testing.T) {
@@ -579,8 +624,6 @@ func TestSortFavoritesAroundTheirChannels(t *testing.T) {
 		want []string
 	}{
 		{"Z–A", []string{lofi, uno, jazz, dos}},
-		{"Most Popular", []string{lofi, dos, jazz, uno}},
-		{"Least Popular", []string{lofi, dos, jazz, uno}},
 		{"A–Z", []string{lofi, dos, jazz, uno}},
 		{"Z–A", []string{lofi, uno, jazz, dos}},
 	} {
@@ -622,5 +665,64 @@ func TestSortFavoritesAroundTheirChannels(t *testing.T) {
 	m = shiftS(t, m)
 	if !slices.Equal(libRowTitles(m), rows) {
 		t.Errorf("S with one station reordered %q to %q", rows, libRowTitles(m))
+	}
+}
+
+// rawTagRadio is a radio directory whose library browses tags through
+// their own raw index (LibraryGenreBrowserFor), while its other views keep
+// the consolidated one (GenreBrowserFor).
+type rawTagRadio struct {
+	orderRadio
+	raw, consolidated *sortTags
+}
+
+func (r rawTagRadio) GenreBrowserFor(string) provider.GenreBrowser { return r.consolidated }
+func (r rawTagRadio) LibraryGenreBrowserFor(string) provider.GenreBrowser {
+	return mostStationsFirst{r.raw}
+}
+
+// mostStationsFirst is a tag browser whose categories open ranked.
+type mostStationsFirst struct{ *sortTags }
+
+func (mostStationsFirst) OpensMostStations() {}
+
+// Genres & Tags lists the library's own raw tag index, every tag the
+// directory gave as it gave it, a tag with no stations included, and opens
+// Most Stations: S cycles Fewest Stations, A–Z, Z–A and Most Stations again.
+// A count tie keeps the name order, scripts unpartitioned.
+func TestSortGenresAndTagsOpenMostStations(t *testing.T) {
+	asked := new(int)
+	raw := &sortTags{asked: asked, genres: []provider.GenreInfo{
+		{ID: "jazz", Name: "jazz (40)", Stations: provider.Counted(40)},
+		{ID: "Jazz", Name: "Jazz (7)", Stations: provider.Counted(7)},
+		{ID: "джаз", Name: "джаз (7)", Stations: provider.Counted(7)},
+		{ID: "blues", Name: "blues (7)", Stations: provider.Counted(7)},
+		{ID: "zero", Name: "zero (0)", Stations: provider.Counted(0)},
+	}}
+	consolidated := &sortTags{asked: asked, genres: []provider.GenreInfo{{ID: "jazz", Name: "jazz (47)", Stations: provider.Counted(47)}}}
+	m := newLibraryModel(library.Root(library.Sources{Radio: rawTagRadio{raw: raw, consolidated: consolidated}}))
+	m = resized(t, m, 120, 40)
+	for _, title := range []string{"Radio", "Browse Stations", "Genres & Tags"} {
+		m = libEnter(t, m, title)
+	}
+	if got, want := libRowTitles(m), []string{"jazz (40)", "blues (7)", "Jazz (7)", "джаз (7)", "zero (0)"}; !slices.Equal(got, want) {
+		t.Fatalf("opened = %q, want the raw tags, Most Stations, %q", got, want)
+	}
+	if h := headerOf(m); !strings.Contains(h, "Genres & Tags · Most Stations") {
+		t.Errorf("header %q does not name Most Stations", h)
+	}
+	for _, step := range []struct {
+		name string
+		want []string
+	}{
+		{"Fewest Stations", []string{"zero (0)", "blues (7)", "Jazz (7)", "джаз (7)", "jazz (40)"}},
+		{"A–Z", []string{"blues (7)", "jazz (40)", "Jazz (7)", "zero (0)", "джаз (7)"}},
+		{"Z–A", []string{"zero (0)", "Jazz (7)", "jazz (40)", "blues (7)", "джаз (7)"}},
+		{"Most Stations", []string{"jazz (40)", "blues (7)", "Jazz (7)", "джаз (7)", "zero (0)"}},
+	} {
+		m = libPress(t, m, "S")
+		if got := libRowTitles(m); !slices.Equal(got, step.want) {
+			t.Fatalf("%s = %q, want %q", step.name, got, step.want)
+		}
 	}
 }

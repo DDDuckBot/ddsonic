@@ -261,15 +261,18 @@ type starredStationsLevel struct{ funcLevel }
 
 func (*starredStationsLevel) StarredStations() {}
 
-// ddsonic: S sorts the starred stations (#297). Favorites keep no votes, so
-// Most and Least Popular list them A–Z; the favorite channels stay where
-// the A–Z list puts them.
+// ddsonic: S sorts the starred stations (#297), A–Z or Z–A; the favorite
+// channels stay where the A–Z list puts them.
 
 // Ranking implements SortableLevel.
 func (*starredStationsLevel) Ranking() Ranking { return RankVotes }
 
-// NaturalSort implements SortableLevel: Favorites open A–Z.
+// NaturalSort implements SortableLevel.
 func (*starredStationsLevel) NaturalSort() string { return "" }
+
+// Sorts implements SortableLevel: Favorites open A–Z, and S turns them Z–A
+// and back. They keep no votes to rank by.
+func (*starredStationsLevel) Sorts() []Sort { return sortsAlphabetical }
 
 // SortsRow implements MixedLevel: S moves the stations, not the channels.
 func (*starredStationsLevel) SortsRow(e Entry) bool { return e.Channel == nil && e.Track != nil }
@@ -308,7 +311,11 @@ func browseStations(prov, channels playlist.Provider) Level {
 			if be.Mode != provider.BrowseGenres {
 				continue
 			}
-			if gb := router.GenreBrowserFor(be.ID); gb != nil {
+			gb := router.GenreBrowserFor(be.ID)
+			if lr, ok := prov.(libraryGenreRouter); ok { // ddsonic: #297
+				gb = lr.LibraryGenreBrowserFor(be.ID)
+			}
+			if gb != nil {
 				title := be.Name
 				if gl, ok := gb.(provider.GenreLabeler); ok {
 					title = gl.GenreLabel()
@@ -320,21 +327,47 @@ func browseStations(prov, channels playlist.Provider) Level {
 	return Menu("Browse Stations", entries...)
 }
 
+// libraryGenreRouter is a GenreBrowseRouter with browsers of its own for
+// the library, where a category route lists its categories differently
+// from the provider's other views: radio's Genres & Tags lists the
+// directory's raw tag index (#297).
+type libraryGenreRouter interface {
+	LibraryGenreBrowserFor(entryID string) provider.GenreBrowser
+}
+
 // categoriesLevel is a GenreBrowser's categories, which S sorts by their
-// stations (SortableLevel), opening A–Z. It has Level's methods and the
-// sort's only: radio providers do not sign in, so no AuthLevel is hidden.
-type categoriesLevel struct{ Level }
+// stations (SortableLevel). It has Level's methods and the sort's only:
+// radio providers do not sign in, so no AuthLevel is hidden.
+type categoriesLevel struct {
+	Level
+	sorts []Sort
+}
+
+// rankedCategories is implemented by a GenreBrowser whose categories open
+// ranked by their stations, most first: radio's Genres & Tags (#297).
+// Other browsers' categories (Countries) open A–Z under their headings.
+type rankedCategories interface {
+	OpensMostStations()
+}
+
+// FlatRanking implements FlatRankedLevel: ranked by their stations, the
+// categories (countries) leave their headings for one list.
+func (categoriesLevel) FlatRanking() {}
 
 // Ranking implements SortableLevel.
 func (categoriesLevel) Ranking() Ranking { return RankStations }
 
-// NaturalSort implements SortableLevel: the categories open A–Z.
+// NaturalSort implements SortableLevel.
 func (categoriesLevel) NaturalSort() string { return "" }
+
+// Sorts implements SortableLevel.
+func (l categoriesLevel) Sorts() []Sort { return l.sorts }
 
 // genresLevel lists a GenreBrowser's categories, each region's under its
 // heading (for radio: the home country's regions, then countries by
 // region), each ranked by its stations; the UI shows them A–Z within each
-// heading until S sorts them. Each opens its stations, A–Z. The directory
+// heading (or, for a rankedCategories browser, most stations first) until
+// S sorts them. Each opens its stations, most popular first. The directory
 // still picks which stations a category shows (its first sort type, most
 // voted for radio); only their order is the library's, and the provider's
 // StationSelection says which they are.
@@ -343,7 +376,11 @@ func genresLevel(prov playlist.Provider, gb provider.GenreBrowser, title string)
 	if types := gb.GenreSortTypes(); len(types) > 0 {
 		sort = types[0].ID
 	}
-	return categoriesLevel{providerLevel(title, prov, func(context.Context) ([]Entry, error) {
+	sorts := sortsByName
+	if _, ok := gb.(rankedCategories); ok {
+		sorts = sortsByRank
+	}
+	return categoriesLevel{sorts: sorts, Level: providerLevel(title, prov, func(context.Context) ([]Entry, error) {
 		genres, err := gb.Genres()
 		if err != nil {
 			return nil, err
@@ -357,7 +394,7 @@ func genresLevel(prov playlist.Provider, gb provider.GenreBrowser, title string)
 			if rb, ok := gb.(provider.RankedGenreBrowser); ok { // ddsonic: votes for S (#297)
 				load = func() ([]provider.RankedTrack, error) { return rb.GenreStations(g.ID, sort) }
 			}
-			entries[i] = Entry{Title: g.Name, Section: g.Group, Favorite: g.Favorite, Rank: g.Stations, Open: directoryStationsLevel(g.Name, prov, load)}
+			entries[i] = Entry{Title: g.Name, Section: g.Group, Favorite: g.Favorite, Rank: g.Stations, Subdivision: g.Subdivision, Open: directoryStationsLevel(g.Name, prov, load)}
 		}
 		return groupBySection(entries), nil
 	})}

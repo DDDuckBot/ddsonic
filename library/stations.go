@@ -65,7 +65,7 @@ type stationsLevel struct {
 	Level
 	note []string
 	// natural names the order the stations load in, when the list opens
-	// in it (SortableLevel.NaturalSort); "" for A–Z.
+	// in it (SortableLevel.NaturalSort); "" when it opens Most Popular.
 	natural string
 }
 
@@ -78,9 +78,22 @@ func (*stationsLevel) Ranking() Ranking { return RankVotes }
 // NaturalSort implements SortableLevel.
 func (l *stationsLevel) NaturalSort() string { return l.natural }
 
-// directoryStationsLevel lists the directory stations load returns, A–Z,
-// each ranked by its votes, with the provider's selection as the list's
-// note when it has one. The header names the order (SortName).
+// Sorts implements SortableLevel: a directory station list (a country's, a
+// tag's, a directory search) opens Most Popular, by the directory's votes,
+// the order the directory chose its stations in; Trending opens in its own
+// order. The directory ranks a search by votes too: it has no relevance
+// order to open in.
+func (l *stationsLevel) Sorts() []Sort {
+	if l.natural != "" {
+		return sortsNaturalFirst
+	}
+	return sortsByRank
+}
+
+// directoryStationsLevel lists the directory stations load returns, each
+// ranked by its votes (the list opens Most Popular), with the provider's
+// selection as the list's note when it has one. The header names the order
+// (SortName).
 func directoryStationsLevel(title string, prov playlist.Provider, load func() ([]provider.RankedTrack, error)) Level {
 	l := providerLevel(title, prov, func(context.Context) ([]Entry, error) {
 		ranked, err := load()

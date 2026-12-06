@@ -7,6 +7,7 @@ import (
 	"cmp"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/bjarneo/cliamp/catalog"
 )
@@ -42,15 +43,37 @@ const (
 // returned; S never loads them again.
 type SortableLevel interface {
 	Ranking() Ranking
-	// NaturalSort names the order the rows load in when the list opens in
-	// that order ("Most Trending"); "" when it opens A–Z.
+	// Sorts is the orders S cycles through, each once, the first the order
+	// the list opens in. After the last, S comes back to the first, so a
+	// list that opens in its own ranking (most trending, most popular) can
+	// always be brought back to it.
+	Sorts() []Sort
+	// NaturalSort names SortNatural, the order the rows load in when that
+	// order has a purpose of its own ("Most Trending"); "" when Sorts has
+	// no SortNatural.
 	NaturalSort() string
 }
 
+// Opening orders and cycles of the radio lists (#297). Each starts with the
+// order its list opens in.
+var (
+	// sortsByName opens A–Z: Countries, under their headings.
+	sortsByName = []Sort{SortAZ, SortZA, SortMost, SortLeast}
+	// sortsByRank opens ranked, largest first: directory station lists
+	// (Most Popular), Genres & Tags (Most Stations).
+	sortsByRank = []Sort{SortMost, SortLeast, SortAZ, SortZA}
+	// sortsNaturalFirst opens in the load's own order (Trending, most
+	// trending first), then cycles as sortsByName does.
+	sortsNaturalFirst = []Sort{SortNatural, SortAZ, SortZA, SortMost, SortLeast}
+	// sortsAlphabetical is A–Z and Z–A only: Favorites, which keep no
+	// numbers to rank by.
+	sortsAlphabetical = []Sort{SortAZ, SortZA}
+)
+
 // OpeningSort is the order l opens in.
 func OpeningSort(l SortableLevel) Sort {
-	if l.NaturalSort() != "" {
-		return SortNatural
+	if sorts := l.Sorts(); len(sorts) > 0 {
+		return sorts[0]
 	}
 	return SortAZ
 }
@@ -77,21 +100,17 @@ func SortName(l SortableLevel, s Sort) string {
 	return "A–Z"
 }
 
-// NextSort is the order S moves to from s: A–Z, Z–A, most, least, and A–Z
-// again. A list that opened in its natural order moves to A–Z and does not
-// come back to it until it is opened again. The ranked orders stay in the
-// cycle when no row has a known rank: they then list the rows A–Z
-// (SortedOrder), guessing no rank.
-func NextSort(s Sort) Sort {
-	switch s {
-	case SortAZ:
-		return SortZA
-	case SortZA:
-		return SortMost
-	case SortMost:
-		return SortLeast
+// NextSort is the order S moves l to from s: the next of l's Sorts, the
+// first after the last. The ranked orders stay in the cycle when no row
+// has a known rank: they then list the rows A–Z (SortedOrder), guessing no
+// rank.
+func NextSort(l SortableLevel, s Sort) Sort {
+	sorts := l.Sorts()
+	if len(sorts) == 0 {
+		return SortAZ
 	}
-	return SortAZ
+	i := slices.Index(sorts, s)
+	return sorts[(i+1)%len(sorts)]
 }
 
 // MixedLevel is a SortableLevel some of whose rows S leaves where they
@@ -119,12 +138,45 @@ func SortedRows(l SortableLevel, entries []Entry) int {
 	return n
 }
 
+// FlatRankedLevel is a SortableLevel whose ranked orders list its rows in
+// one list without headings, however its alphabetical orders group them:
+// Countries, ranked worldwide by their stations. A row marked Subdivision
+// (a home country's region) is no peer of the others: ranked, it stays
+// under its heading, after the one list, ranked among its own section.
+type FlatRankedLevel interface {
+	FlatRanking()
+}
+
+// flatRanked reports whether l lists its rows flat in order s.
+func flatRanked(l SortableLevel, s Sort) bool {
+	_, ok := l.(FlatRankedLevel)
+	return ok && (s == SortMost || s == SortLeast)
+}
+
+// Arrange is l's rows as loaded, entries, in order s: order holds each
+// row's index in entries, and rows the rows as the list shows them. A row
+// a FlatRankedLevel lists flat shows without its heading; nothing else of
+// a row changes.
+func Arrange(l SortableLevel, entries []Entry, s Sort) (order []int, rows []Entry) {
+	order = LevelOrder(l, entries, s)
+	flat := flatRanked(l, s)
+	rows = make([]Entry, len(order))
+	for i, j := range order {
+		rows[i] = entries[j]
+		if flat && !rows[i].Subdivision {
+			rows[i].Section = ""
+		}
+	}
+	return order, rows
+}
+
 // LevelOrder returns the indexes of entries, l's rows as loaded, in order
 // s (SortedOrder). A row S does not move in l keeps its index; the rows it
-// moves fill the other places in order s.
+// moves fill the other places in order s. A FlatRankedLevel's ranked
+// orders rank its rows in one list (FlatRankedLevel).
 func LevelOrder(l SortableLevel, entries []Entry, s Sort) []int {
 	if _, ok := l.(MixedLevel); !ok {
-		return SortedOrder(entries, s)
+		return sortedOrder(entries, s, flatRanked(l, s))
 	}
 	var moved []int
 	var rows []Entry
@@ -146,20 +198,40 @@ func LevelOrder(l SortableLevel, entries []Entry, s Sort) []int {
 
 // SortedOrder returns the indexes of entries, the rows as loaded, in order
 // s. Rows stay under their section headings, sections in the order they
-// first appear. A–Z is the library's name order (sortedByName); Z–A is its
-// reverse. The ranked orders put rows with a known rank first, by rank,
-// ties A–Z; rows without one follow, A–Z. Rows equal in every key keep
-// their loaded order.
+// first appear.
+//
+// A–Z is the library's name order (catalog.SortKey: case and accents
+// folded, leading punctuation dropped), Latin names first: a name whose
+// first letter is not Latin follows every Latin one, and every name with no
+// letter at all. Z–A reverses the names within each of the two groups and
+// keeps the Latin names first. The ranked orders put rows with a known rank
+// first, by rank; rows without a rank follow. Ties, and the rows without a
+// rank, are in name order with no Latin-first group: a ranking has no
+// script partition. Rows equal in every key keep their loaded
+// order.
 func SortedOrder(entries []Entry, s Sort) []int {
+	return sortedOrder(entries, s, false)
+}
+
+// sortedOrder is SortedOrder; flat ranks the rows that are no Subdivision
+// in one list ahead of the sections of those that are.
+func sortedOrder(entries []Entry, s Sort, flat bool) []int {
 	section := map[string]int{}
-	for _, e := range entries {
-		if _, ok := section[e.Section]; !ok {
-			section[e.Section] = len(section)
+	sectionOf := make([]int, len(entries))
+	for i, e := range entries {
+		if flat && !e.Subdivision {
+			continue // section 0, the one list
 		}
+		if _, ok := section[e.Section]; !ok {
+			section[e.Section] = len(section) + 1
+		}
+		sectionOf[i] = section[e.Section]
 	}
 	keys := make([]string, len(entries))
+	latin := make([]bool, len(entries))
 	for i, e := range entries {
 		keys[i] = catalog.SortKey(e.Title)
+		latin[i] = latinFirst(keys[i])
 	}
 	byName := func(a, b int) int {
 		return cmp.Or(
@@ -168,18 +240,29 @@ func SortedOrder(entries []Entry, s Sort) []int {
 			strings.Compare(rowID(entries[a]), rowID(entries[b])),
 		)
 	}
+	latinGroup := func(a, b int) int {
+		if latin[a] == latin[b] {
+			return 0
+		}
+		if latin[a] {
+			return -1
+		}
+		return 1
+	}
 	order := make([]int, len(entries))
 	for i := range order {
 		order[i] = i
 	}
 	slices.SortStableFunc(order, func(a, b int) int {
-		ea, eb := entries[a], entries[b]
-		if c := cmp.Compare(section[ea.Section], section[eb.Section]); c != 0 || s == SortNatural {
+		if c := cmp.Compare(sectionOf[a], sectionOf[b]); c != 0 || s == SortNatural {
 			return c
 		}
+		ea, eb := entries[a], entries[b]
 		switch s {
+		case SortAZ:
+			return cmp.Or(latinGroup(a, b), byName(a, b))
 		case SortZA:
-			return byName(b, a)
+			return cmp.Or(latinGroup(a, b), byName(b, a))
 		case SortMost, SortLeast:
 			if ea.Rank.Known != eb.Rank.Known {
 				if ea.Rank.Known {
@@ -197,6 +280,17 @@ func SortedOrder(entries []Entry, s Sort) []int {
 		return byName(a, b)
 	})
 	return order
+}
+
+// latinFirst reports whether a name with sort key key files with the Latin
+// names: its first letter is Latin, or it has no letter at all.
+func latinFirst(key string) bool {
+	for _, r := range key {
+		if unicode.IsLetter(r) {
+			return unicode.Is(unicode.Latin, r)
+		}
+	}
+	return true
 }
 
 // rowID tells apart rows of one name: a station's stream URL, else the
