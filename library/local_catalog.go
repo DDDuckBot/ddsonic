@@ -28,11 +28,15 @@ func localBrowser(cat catalog.Catalog, prov playlist.Provider, dir string) *cata
 }
 
 func (b *catalogBrowser) localAlbums(ctx context.Context) ([]Entry, error) {
-	albums, err := b.cat.Albums(ctx, b.provider, catalog.AlbumOrder(b.albumOrder.Load()))
+	albums, err := b.cat.Albums(ctx, b.provider, catalog.ByTitle)
 	if err != nil {
 		return nil, err
 	}
-	return b.syncingPlaceholder(ctx, b.localAlbumEntries(albums))
+	entries := b.localAlbumEntries(albums)
+	for i, a := range albums {
+		entries[i] = albumSortKeys(entries[i], a)
+	}
+	return b.syncingPlaceholder(ctx, entries)
 }
 
 func (b *catalogBrowser) localAlbumEntries(albums []catalog.Album) []Entry {

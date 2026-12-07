@@ -33,7 +33,7 @@ func TestMusicHasNoAllMusic(t *testing.T) {
 		t.Error("Search is not a catalog level of every source")
 	}
 
-	// Each source's Albums is its own, opens its own rows and sorts with o.
+	// Each source's Albums is its own, opens its own rows and sorts with S.
 	// (The fake catalog lists every album to every source, so rows are
 	// picked by catalog ID.)
 	for _, tt := range []struct{ source, provider, id, path string }{
@@ -44,11 +44,10 @@ func TestMusicHasNoAllMusic(t *testing.T) {
 		if cl, ok := albums.(CatalogLevel); !ok || cl.CatalogProvider() != tt.provider {
 			t.Errorf("%s Albums is not %s's catalog level", tt.source, tt.provider)
 		}
-		ol, ok := albums.(OrderedLevel)
-		if !ok {
-			t.Errorf("%s Albums cannot be reordered", tt.source)
-		} else if got := ol.NextOrder(); got != "by artist" {
-			t.Errorf("%s Albums o = %q, want by artist", tt.source, got)
+		if sl, ok := albums.(SortableLevel); !ok {
+			t.Errorf("%s Albums cannot be sorted", tt.source)
+		} else if got := SortName(sl, NextSort(sl, OpeningSort(sl))); got != "Album Z–A" {
+			t.Errorf("%s Albums S = %q, want Album Z–A", tt.source, got)
 		}
 		rows := load(t, albums)
 		i := slices.IndexFunc(rows, func(e Entry) bool { return e.ID == tt.id })

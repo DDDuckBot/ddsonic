@@ -16,8 +16,6 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
-
-	"github.com/bjarneo/cliamp/library"
 )
 
 // libKeyHelp is one row of a view's keys.
@@ -46,7 +44,6 @@ var (
 	libPauseKey   = libKeyHelp{[]string{"space"}, "Space", "Pause"}
 	libQuitKey    = libKeyHelp{[]string{"q"}, "q", "Quit"}
 	libQueueKey   = libKeyHelp{[]string{"tab"}, "Tab", "Queue"}
-	libOrderKey   = libKeyHelp{[]string{"o"}, "o", "Order"}
 	libRefreshKey = libKeyHelp{[]string{"r"}, "r", "Sync"}
 	// libEQKey passes in the queue always; it is listed only where e
 	// cycles the preset (eqCycleEnabled).
@@ -151,9 +148,6 @@ func (m Model) libraryKeyView() libKeyView {
 		own = append(own, libBackKey)
 	}
 	own = append(own, libSearchKey)
-	if _, ok := m.libTop().level.(library.OrderedLevel); ok {
-		own = append(own, libOrderKey)
-	}
 	own = append(own, m.libSortKeys()...) // ddsonic: #297
 	own = append(own, libPauseKey, libSkipKey, libQueueKey)
 	if m.lib.refresh != nil {
