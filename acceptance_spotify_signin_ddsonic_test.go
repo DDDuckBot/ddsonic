@@ -75,11 +75,14 @@ func (idleEngine) Mono() bool                                          { return 
 func (idleEngine) EQBands() [10]float64                                { return [10]float64{} }
 func (idleEngine) StreamErr() error                                    { return nil }
 func (idleEngine) StreamTitle() string                                 { return "" }
-func (idleEngine) StreamBytes() (downloaded, total int64)              { return 0, 0 }
-func (idleEngine) SamplesInto([]float64) int                           { return 0 }
-func (idleEngine) WaveformSamplesInto([]float64) int                   { return 0 }
-func (idleEngine) StereoSamplesInto([][2]float64) int                  { return 0 }
-func (idleEngine) SampleRate() int                                     { return 44100 }
+func (idleEngine) StreamTitleEvidence() player.StreamTitleEvidence {
+	return player.StreamTitleEvidence{}
+}
+func (idleEngine) StreamBytes() (downloaded, total int64) { return 0, 0 }
+func (idleEngine) SamplesInto([]float64) int              { return 0 }
+func (idleEngine) WaveformSamplesInto([]float64) int      { return 0 }
+func (idleEngine) StereoSamplesInto([][2]float64) int     { return 0 }
+func (idleEngine) SampleRate() int                        { return 44100 }
 
 // signInHome is one start of ddsonic over a catalog file: the runtime, the
 // model as main wires it, and the sync messages the runtime sends it.

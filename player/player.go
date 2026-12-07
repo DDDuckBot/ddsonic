@@ -67,7 +67,7 @@ type Player struct {
 
 	lastPlayedDuration time.Duration // real duration of the track finished by the last gapless swap
 
-	streamTitle      atomic.Value               // stores string: the shown slot's latest title (stream_title_ddsonic.go)
+	streamTitle      atomic.Value               // stores StreamTitleEvidence: the shown slot's (stream_title_ddsonic.go)
 	customFactories  map[string]StreamerFactory // URI scheme prefix -> factory (e.g. "spotify:" -> fn)
 	bufferedURLMatch func(string) bool          // optional: returns true for URLs needing navBuffer pipeline
 	sourceResolvers  map[string]SourceResolver  // URI scheme prefix -> play-time source resolver (e.g. "tidal://")
@@ -170,7 +170,8 @@ func (p *Player) handleGaplessSwap(token uint64) {
 		}
 	}
 	p.mu.Unlock()
-	p.showStreamTitle(next.title) // ddsonic: stream_title_ddsonic.go
+	p.installStreamTitle(next.title, 0) // ddsonic: no generation names it yet
+	p.showStreamTitle(next.title)       // ddsonic: stream_title_ddsonic.go
 	if old != nil {
 		go old.close()
 	}
@@ -339,6 +340,13 @@ func (p *Player) playPipelineForGeneration(tp *trackPipeline, generation uint64)
 	if !started {
 		speaker.Play(p.ctrl)
 	}
+	// ddsonic: installed under the generation just checked, or for a start
+	// that names none, the one current (stream_title_ddsonic.go).
+	installedGen := generation
+	if installedGen == 0 {
+		installedGen = p.playGen.Load()
+	}
+	p.installStreamTitle(tp.title, installedGen)
 	p.lifecycleMu.Unlock()
 	p.showStreamTitle(tp.title) // ddsonic: stream_title_ddsonic.go
 	// Start API-based now-playing polling for streams without ICY metadata
@@ -787,8 +795,7 @@ func (p *Player) HasPreload() bool {
 // StreamTitle returns the current ICY stream title (e.g., "Artist - Song").
 // Returns "" when no ICY metadata has been received from the playing stream.
 func (p *Player) StreamTitle() string {
-	v, _ := p.streamTitle.Load().(string)
-	return v
+	return p.StreamTitleEvidence().Title // ddsonic: stream_title_ddsonic.go
 }
 
 // RegisterStreamMetadataResolver installs a resolver used to pull now-playing

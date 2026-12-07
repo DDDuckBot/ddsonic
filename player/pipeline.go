@@ -161,7 +161,7 @@ func (p *Player) buildPipeline(path string) (tp *trackPipeline, err error) {
 	// ddsonic: the pipeline's titles go to its own slot, shown once it plays
 	// (stream_title_ddsonic.go). A build no longer clears the shown title: a
 	// preload does not end the playing stream's, and playAt clears it for a play.
-	title := p.newStreamTitleSlot()
+	title := p.newStreamTitleSlotFor(path)
 	defer func() {
 		if tp != nil {
 			tp.title = title

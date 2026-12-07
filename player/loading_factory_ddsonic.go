@@ -107,7 +107,7 @@ func (p *Player) buildPlayPipeline(path string, generation uint64, requireCurren
 	}
 	tp := p.customPipeline(decoder, format, dur)
 	tp.load = load
-	tp.title = p.newStreamTitleSlot() // it reports none (stream_title_ddsonic.go)
+	tp.title = p.newStreamTitleSlotFor(path) // it reports none (stream_title_ddsonic.go)
 	return tp, load, nil
 }
 

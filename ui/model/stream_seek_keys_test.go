@@ -7,6 +7,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/bjarneo/cliamp/internal/playback"
+	"github.com/bjarneo/cliamp/player"
 )
 
 type fakeEngine struct {
@@ -54,11 +55,14 @@ func (f *fakeEngine) SetEQBand(int, float64)                              {}
 func (f *fakeEngine) EQBands() [10]float64                                { return [10]float64{} }
 func (f *fakeEngine) StreamErr() error                                    { return nil }
 func (f *fakeEngine) StreamTitle() string                                 { return "" }
-func (f *fakeEngine) StreamBytes() (downloaded, total int64)              { return 0, 0 }
-func (f *fakeEngine) SamplesInto([]float64) int                           { return 0 }
-func (f *fakeEngine) WaveformSamplesInto([]float64) int                   { return 0 }
-func (f *fakeEngine) StereoSamplesInto([][2]float64) int                  { return 0 }
-func (f *fakeEngine) SampleRate() int                                     { return 44100 }
+func (f *fakeEngine) StreamTitleEvidence() player.StreamTitleEvidence {
+	return player.StreamTitleEvidence{}
+}
+func (f *fakeEngine) StreamBytes() (downloaded, total int64) { return 0, 0 }
+func (f *fakeEngine) SamplesInto([]float64) int              { return 0 }
+func (f *fakeEngine) WaveformSamplesInto([]float64) int      { return 0 }
+func (f *fakeEngine) StereoSamplesInto([][2]float64) int     { return 0 }
+func (f *fakeEngine) SampleRate() int                        { return 44100 }
 
 func assertStreamSeekCmd(t *testing.T, eng *fakeEngine, cmd tea.Cmd, want time.Duration) {
 	t.Helper()
