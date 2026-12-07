@@ -317,14 +317,26 @@ func genresLevel(prov playlist.Provider, gb provider.GenreBrowser, title string)
 	if types := gb.GenreSortTypes(); len(types) > 0 {
 		sort = types[0].ID
 	}
-	return providerLevel(title, prov, func(context.Context) ([]Entry, error) {
-		genres, err := gb.Genres()
+	// ddsonic (#297): a directory browser is given the load's context, so
+	// leaving or reloading the level stops its lookup.
+	dgb, _ := gb.(provider.DirectoryGenreBrowser)
+	return providerLevel(title, prov, func(ctx context.Context) ([]Entry, error) {
+		var genres []provider.GenreInfo
+		var err error
+		if dgb != nil {
+			genres, err = dgb.GenresContext(ctx)
+		} else {
+			genres, err = gb.Genres()
+		}
 		if err != nil {
 			return nil, err
 		}
 		entries := make([]Entry, len(genres))
 		for i, g := range genres {
-			entries[i] = Entry{Title: g.Name, Section: g.Group, Favorite: g.Favorite, Open: directoryStationsLevel(g.Name, prov, func() ([]playlist.Track, error) {
+			entries[i] = Entry{Title: g.Name, Section: g.Group, Favorite: g.Favorite, Open: directoryStationsLevel(g.Name, prov, func(ctx context.Context) ([]playlist.Track, error) {
+				if dgb != nil {
+					return dgb.GenreTracksContext(ctx, g.ID, sort)
+				}
 				return gb.GenreTracks(g.ID, sort)
 			})}
 		}
