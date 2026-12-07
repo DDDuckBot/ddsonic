@@ -226,3 +226,58 @@ func TestNoDowngrade(t *testing.T) {
 		}
 	}
 }
+
+// The info view's artwork policy (#38): album artwork reliably identified
+// for the recording playing now, then the track's own album artwork, then
+// the station artwork permitted for it, else none. No placeholder. Station
+// artwork never comes from the track's metadata.
+func TestCandidates(t *testing.T) {
+	live := playlist.Track{Path: "https://radio.invalid/live", Stream: true, Realtime: true}
+	recording := Ref{Key: "https://art.invalid/album.png", URL: "https://art.invalid/album.png"}
+	logo := Ref{Key: "https://radio.invalid/logo.png", URL: "https://radio.invalid/logo.png"}
+	album := Ref{Key: "https://i.scdn.co/image/ab", URL: "https://i.scdn.co/image/ab"}
+	metaOnly := live
+	metaOnly.ProviderMeta = map[string]string{"artwork.station": logo.URL}
+	for _, tt := range []struct {
+		name               string
+		track              playlist.Track
+		recording, station Ref
+		want               []Ref
+	}{
+		{"recording, then station", live, recording, logo, []Ref{recording, logo}},
+		{"station alone", live, Ref{}, logo, []Ref{logo}},
+		{"recording alone", live, recording, Ref{}, []Ref{recording}},
+		{"stream without art", live, Ref{}, Ref{}, nil},
+		{"station art in metadata is not station art", metaOnly, Ref{}, Ref{}, nil},
+		{"album, then station", playlist.Track{Path: "spotify:track:x", AlbumArtURL: album.URL}, Ref{}, logo, []Ref{album, logo}},
+		{"same art once", playlist.Track{Path: "spotify:track:x", AlbumArtURL: album.URL}, album, album, []Ref{album}},
+		{"local file unchanged", playlist.Track{Path: "/m/Album/01.flac"}, Ref{}, Ref{}, []Ref{{Key: "audio:/m/Album/01.flac", Audio: "/m/Album/01.flac"}}},
+		{"nothing", playlist.Track{}, Ref{}, Ref{}, nil},
+	} {
+		got := Candidates(tt.track, tt.recording, tt.station)
+		if len(got) != len(tt.want) {
+			t.Errorf("%s: Candidates = %+v, want %+v", tt.name, got, tt.want)
+			continue
+		}
+		for i := range got {
+			if got[i] != tt.want[i] {
+				t.Errorf("%s: Candidates = %+v, want %+v", tt.name, got, tt.want)
+				break
+			}
+		}
+	}
+	if got := URLRef("http://art.invalid/a.jpg"); got != (Ref{Key: "http://art.invalid/a.jpg", URL: "http://art.invalid/a.jpg"}) {
+		t.Errorf("URLRef = %+v", got)
+	}
+	if got := URLRef("ftp://art.invalid/a.jpg"); !got.IsZero() {
+		t.Errorf("URLRef(ftp) = %+v, want none", got)
+	}
+	if got := URLRef("file:///tmp/logo.png"); got != (Ref{Key: "file:/tmp/logo.png", File: "/tmp/logo.png"}) {
+		t.Errorf("URLRef(file) = %+v", got)
+	}
+	for _, art := range []string{"logo.png", "  "} {
+		if got := URLRef(art); !got.IsZero() {
+			t.Errorf("URLRef(%q) = %+v, want none", art, got)
+		}
+	}
+}

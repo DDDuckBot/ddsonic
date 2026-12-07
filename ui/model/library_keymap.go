@@ -155,6 +155,8 @@ func (m Model) libraryKeyView() libKeyView {
 		own = append(own, libOrderKey)
 	}
 	own = append(own, m.libSortKeys()...) // ddsonic: #297
+	// ddsonic: X clears Recently Played (library_recent.go).
+	own = append(own, m.libClearKeys()...)
 	own = append(own, libPauseKey, libSkipKey, libQueueKey)
 	if m.lib.refresh != nil {
 		own = append(own, libRefreshKey)

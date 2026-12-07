@@ -423,9 +423,20 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 	defer cat.close()
 	src := librarySources(providers, cfg.InitialDirectory, cat) // ddsonic: #135
 	src.ChannelFavorites = channelFavorites(&m)                 // ddsonic: #135
+	// ddsonic: Radio → Recently Played, kept in the config directory only.
+	src.RecentlyPlayed = m.SetRecentStations(radio.LoadRecentStations())
 	m.SetLibrary(library.Root(src))
 	m.SetFrameBorder(cfg.Ddsonic.Border)
 	m.SetArtwork(artworkLoader(cfg.Ddsonic.Artwork)) // ddsonic: main_ddsonic.go
+	// ddsonic: metadata_enrichment is off by default and routes nothing
+	// anywhere; on, Track Info looks the playing track up on MusicBrainz
+	// (main_metadata_ddsonic.go).
+	m.SetMetadataEnrichment(cfg.Ddsonic.MetadataEnrichment)
+	lookupSend := &programSend{}
+	if err := wireMetadataLookup(&m, cfg.Ddsonic.MetadataEnrichment, lookupSend); err != nil {
+		applog.Warn("metadata lookup unavailable: %v", err)
+	}
+	defer m.CloseMetadataLookup() // ddsonic: after the program ends: cancels and waits, bounded
 	cat.configure(&m)
 	if spotifyProv != nil {
 		librarySignIn(&m, spotifyProv) // ddsonic: main_ddsonic.go
@@ -478,6 +489,7 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 		progOpts[0] = tea.WithFPS(lowPowerUIFPS)
 	}
 	prog := tea.NewProgram(m, progOpts...)
+	lookupSend.p.Store(prog) // ddsonic: the metadata lookup's answers reach this program
 
 	if spotifyProv != nil {
 		spotify.SetAuthURLObserver(func(u string) {

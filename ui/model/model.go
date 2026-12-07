@@ -422,6 +422,9 @@ type Model struct {
 
 	// Live stream title from ICY metadata (e.g., "Artist - Song")
 	streamTitle string
+	// ddsonic: the start requested last, for title admission
+	// (stream_title_admission_ddsonic.go)
+	streamRequest streamRequestRecord
 
 	// playingTrack is the track currently owned by the audio engine. It can differ
 	// from playlist.Current() after browsing loads a new provider playlist while
@@ -456,6 +459,8 @@ type Model struct {
 	// ddsonic: #135. Favorite cliamp radio channels; on Model, not in the
 	// library state, which SetLibrary replaces.
 	channelFavs *radio.ChannelFavorites
+	// ddsonic: Radio → Recently Played's history (library_recent.go).
+	recentStations *radio.RecentStations
 	// Shared across Model value copies; keyed by input revisions, not handlers.
 	radioMarkers *radioMarkerCache
 

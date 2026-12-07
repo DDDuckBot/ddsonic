@@ -57,6 +57,7 @@ type Engine interface {
 	// Stream info
 	StreamErr() error
 	StreamTitle() string
+	StreamTitleEvidence() StreamTitleEvidence // ddsonic: stream_title_ddsonic.go
 	StreamBytes() (downloaded, total int64)
 
 	// Audio samples for visualizer

@@ -1,0 +1,16 @@
+{
+  "count": 3, "offset": 0,
+  "recordings": [
+    {"id": "11111111-1111-4111-8111-111111111111", "score": 100, "title": "Don’t Stop Example", "disambiguation": "",
+     "artist-credit": [{"name": "The Example Band", "joinphrase": "", "artist": {"id": "33333333-3333-4333-8333-333333333333", "name": "The Example Band", "sort-name": "Example Band, The",
+       "aliases": [{"name": "Example Band Collective", "sort-name": "Example Band Collective"}]}}],
+     "releases": [{"id": "22222222-2222-4222-8222-222222222222", "title": "First Light", "status": "Official",
+       "release-group": {"id": "44444444-4444-4444-8444-444444444444", "primary-type": "Album", "secondary-types": []}}]},
+    {"id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "score": 90, "title": "Don't Stop Example (Live)", "disambiguation": "",
+     "artist-credit": [{"name": "The Example Band", "joinphrase": "", "artist": {"id": "33333333-3333-4333-8333-333333333333", "name": "The Example Band", "sort-name": "Example Band, The"}}],
+     "releases": []},
+    {"id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", "score": 80, "title": "Don't Stop Example", "disambiguation": "",
+     "artist-credit": [{"name": "Example Tribute Band", "joinphrase": "", "artist": {"id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc", "name": "Example Tribute Band", "sort-name": "Example Tribute Band"}}],
+     "releases": []}
+  ]
+}

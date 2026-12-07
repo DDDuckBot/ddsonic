@@ -9,7 +9,7 @@
 | Spotify | the album cover (300×300) the catalog stores with each saved album |
 | Local files | the picture embedded in the file, else a `cover`, `folder`, `front`, `album` or `albumart` .jpg/.jpeg/.png in its folder |
 | Any track with a cover URL (as MPRIS reports it) | that image |
-| Radio, other streams | none yet |
+| Radio, other streams | none yet: no source of radio artwork is enabled (#38) |
 
 Downloaded images are kept in `~/.cache/ddsonic/artwork` (`$XDG_CACHE_HOME/ddsonic/artwork`), named by a hash of their URL, so each is downloaded once; the folder is trimmed, oldest first, past 100 MB, and can be deleted at any time. Local artwork is read from the files each session.
 
@@ -30,11 +30,16 @@ The artwork sits left of the metadata and keeps its shape: its size in cells com
 [ddsonic]
 # never show artwork (default: true, in terminals that can)
 artwork = false
+# take metadata enrichment in Track Info (default: false)
+metadata_enrichment = false
 ```
+
+`metadata_enrichment` is off by default. Off, Track Info shows the source's own metadata and artwork, or none, and ends with a muted "Metadata enrichment disabled"; Station Details does not. On, the line is gone, and Track Info looks the track playing up on MusicBrainz: it shows the recording MusicBrainz identified and, only for a verified release, the release, and for a local track with no artwork of its own, that release's Cover Art Archive front cover, held in memory only. [musicbrainz.md](musicbrainz.md) says exactly what is sent where (#297).
 
 ## For contributors
 
 - `artwork/` resolves a `playlist.Track` to a `Ref` (a URL, an image file, or a local audio file) and loads it: the disk cache and download, embedded pictures and cover files, decoding, and scaling to at most 512 px. A new source is a new case in `Resolve` or `Loader.Load`.
+- Live radio's order is ready for when a source is permitted (#38): album artwork reliably identified for the recording playing now (a `RecordingArtworkMsg`, taken and shown only while that station plays that stream title, and forgotten when playback starts anew), then the station artwork permitted for that station, then nothing. Station artwork reaches the view only through `stationArtworkMsg`, which is unexported in `ui/model`; track metadata never sets it, so a `provider_meta` key in `favorites.toml` or sent over IPC cannot turn it on. `artwork.Candidates` gives the order; the info view shows the first candidate not known to have no image. A candidate whose load failed for now (a network error, not "no image") is passed over to the next one until the view is next opened, when it is tried again first. Both are taken only with `metadata_enrichment` on; off, the info view shows the track's own artwork or none. Nothing sends either message yet.
 - `artwork/` refuses images over 8,000 px a side before decoding them, reads at most 10 MB per image, drops a cached file that no longer decodes, and refuses redirects from https to http.
 - `ui/kittyimg/` is the protocol: sending an image (as PNG, which keeps transparent covers' colors), giving it a virtual placement (removing the old ones first), deleting it, and the placeholder rows. Nothing else writes graphics sequences.
 - `ui/model/library_info.go` runs it: opening `i` starts a background load, which also builds the sequence that sends the image, so the UI never encodes; results are kept for the session by artwork key (the view shows only the selected track's, so a late result never lands on another track). A hook at the end of `Update`, for the messages that can change the artwork's box (keys, resizes, the cell size, a finished load), sends the image once, places it anew when its box changes, asks for the cell size again after a resize, and frees the image before ddsonic quits; `main` frees it too when a signal ends ddsonic without reaching `Update`.

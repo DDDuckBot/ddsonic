@@ -12,6 +12,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/bjarneo/cliamp/history"
 	"github.com/bjarneo/cliamp/ipc"
+	"github.com/bjarneo/cliamp/player"
 	"github.com/bjarneo/cliamp/playlist"
 	"github.com/bjarneo/cliamp/ui"
 )
@@ -37,6 +38,7 @@ type playbackFakeEngine struct {
 	preloadGeneration  uint64
 	hasPreload         bool
 	eqBands            [eqBandCount]float64
+	titleEvidence      player.StreamTitleEvidence
 }
 
 func (f *playbackFakeEngine) Play(path string, _ time.Duration) error {
@@ -111,18 +113,21 @@ func (f *playbackFakeEngine) Duration() time.Duration           { return f.durat
 func (f *playbackFakeEngine) PositionAndDuration() (time.Duration, time.Duration) {
 	return f.position, f.duration
 }
-func (f *playbackFakeEngine) SetVolumeMin(float64)                   {}
-func (f *playbackFakeEngine) VolumeMin() float64                     { return -50 }
-func (f *playbackFakeEngine) SetVolume(float64)                      {}
-func (f *playbackFakeEngine) Volume() float64                        { return 0 }
-func (f *playbackFakeEngine) SetSpeed(float64)                       {}
-func (f *playbackFakeEngine) Speed() float64                         { return 1 }
-func (f *playbackFakeEngine) ToggleMono()                            {}
-func (f *playbackFakeEngine) Mono() bool                             { return false }
-func (f *playbackFakeEngine) SetEQBand(band int, gain float64)       { f.eqBands[band] = gain }
-func (f *playbackFakeEngine) EQBands() [10]float64                   { return f.eqBands }
-func (f *playbackFakeEngine) StreamErr() error                       { return nil }
-func (f *playbackFakeEngine) StreamTitle() string                    { return "" }
+func (f *playbackFakeEngine) SetVolumeMin(float64)             {}
+func (f *playbackFakeEngine) VolumeMin() float64               { return -50 }
+func (f *playbackFakeEngine) SetVolume(float64)                {}
+func (f *playbackFakeEngine) Volume() float64                  { return 0 }
+func (f *playbackFakeEngine) SetSpeed(float64)                 {}
+func (f *playbackFakeEngine) Speed() float64                   { return 1 }
+func (f *playbackFakeEngine) ToggleMono()                      {}
+func (f *playbackFakeEngine) Mono() bool                       { return false }
+func (f *playbackFakeEngine) SetEQBand(band int, gain float64) { f.eqBands[band] = gain }
+func (f *playbackFakeEngine) EQBands() [10]float64             { return f.eqBands }
+func (f *playbackFakeEngine) StreamErr() error                 { return nil }
+func (f *playbackFakeEngine) StreamTitle() string              { return "" }
+func (f *playbackFakeEngine) StreamTitleEvidence() player.StreamTitleEvidence {
+	return f.titleEvidence
+}
 func (f *playbackFakeEngine) StreamBytes() (downloaded, total int64) { return 0, 0 }
 func (f *playbackFakeEngine) SamplesInto([]float64) int              { return 0 }
 func (f *playbackFakeEngine) WaveformSamplesInto([]float64) int      { return 0 }

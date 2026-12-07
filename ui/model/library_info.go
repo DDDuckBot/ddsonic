@@ -3,6 +3,13 @@ package model
 // ddsonic: album artwork in the track info view (i in the queue).
 //
 // The artwork package finds and loads a track's artwork; kittyimg draws it.
+// For a playing local track without artwork of its own, a cover of the
+// release MusicBrainz verified for it follows (metadata_lookup_ddsonic.go).
+// For live radio the view shows, best first, album artwork identified for
+// the recording playing now (RecordingArtworkMsg), the station artwork
+// permitted for it (stationArtworkMsg, from inside this package only), or
+// nothing (#38); both only with metadata_enrichment on, which, off, adds a
+// muted "Metadata enrichment disabled" to Track Info (#297).
 // This file lays the info view out with the artwork beside the metadata and
 // runs the load: opening the view asks for the selected track's artwork in
 // the background, the result is kept for the session under its key, and the
@@ -74,10 +81,40 @@ type libArt struct {
 	// flight could reach the terminal in either order; one at a time, each
 	// acknowledged, keeps the terminal in step with the latest state.
 	writing bool
-	// selected is the track the info view showed at the last sync; a change
-	// (a queue replaced under the open view) syncs again.
+	// selected is the artwork key the info view wanted at the last sync; a
+	// change (a queue replaced under the open view, the next song on a
+	// station, a missing image falling back to the next candidate) syncs
+	// again.
 	selected string
+
+	// recording is the album artwork identified for StreamTitle on the
+	// station at Station, kept until playback starts anew.
+	recording RecordingArtworkMsg
+	// stations is the station artwork permitted for each live station, by
+	// its track Path, as stationArtworkMsg set it.
+	stations map[string]artwork.Ref
+	// failed is the keys whose load failed for now (not ErrNone) since the
+	// info view opened: the view falls back past them to the next
+	// candidate, and they are tried again at the next open.
+	failed []string
 }
+
+// stationArtworkMsg sets the station artwork permitted for the live station
+// whose track Path is station: URL, an http(s) or file:// URL, or "" for
+// none. It is unexported so that only a source this package wires in, once
+// its permission is established, can send it; track metadata (ProviderMeta
+// persisted in favorites or sent over IPC) never sets station artwork.
+// Nothing sends it yet (#38).
+type stationArtworkMsg struct{ station, url string }
+
+// RecordingArtworkMsg reports the album artwork reliably identified for the
+// recording a live station is playing: URL (an http(s) or file:// URL) for
+// the stream title StreamTitle on the station whose track Path is Station.
+// It is taken only while that station plays that title, and shown only
+// until the title changes, playback stops or another track starts. Nothing
+// sends it yet: identifying recordings and the permission to show their
+// artwork are owner decisions (#38, #37).
+type RecordingArtworkMsg struct{ Station, StreamTitle, URL string }
 
 // artworkWrittenMsg acknowledges an image write: tea.Sequence delivers it
 // after the write's raw output.
@@ -108,6 +145,28 @@ func (m *Model) SetArtwork(load func(context.Context, artwork.Ref) (image.Image,
 	m.lib.art = &libArt{id: 1 + os.Getpid()%255, load: load, images: map[string]*libArtImage{}, busy: map[string]bool{}}
 }
 
+// SetMetadataEnrichment sets whether Track Info takes metadata enrichment
+// (metadata_enrichment, off by default): RecordingArtworkMsg and
+// stationArtworkMsg. Off, it shows the track's own artwork or none, and
+// libInfoHint says enrichment is disabled. It turns no source on.
+func (m *Model) SetMetadataEnrichment(on bool) {
+	m.lib.enrich = on
+	m.lookupEnable(on) // metadata_lookup_ddsonic.go
+}
+
+// enrichHint is Track Info's last line while enrichment is off.
+const enrichHint = "Metadata enrichment disabled"
+
+// libInfoHint is the muted line Track Info ends with while metadata
+// enrichment is off, or "": not with enrichment on, nor in Station Details.
+// infoLines leaves it out when there is no track to enrich.
+func (m Model) libInfoHint() string {
+	if m.lib.enrich || m.lib.details != nil {
+		return ""
+	}
+	return dimStyle.Render("  " + enrichHint)
+}
+
 // ArtworkCleanup returns what frees the image ddsonic left with the terminal,
 // or "". main writes it after the program ends, for the ways out (a signal)
 // that never reach Update's quit.
@@ -131,12 +190,15 @@ func (m *Model) libArtworkOpen() tea.Cmd {
 		a.queried = true
 		cmds = append(cmds, tea.Raw(kittyimg.CellSizeQuery))
 	}
-	ref := artwork.Resolve(m.selectedMetadataTrack())
+	ref := m.libArtRef()
 	if ref.IsZero() || a.images[ref.Key] != nil || slices.Contains(a.missing, ref.Key) || a.busy[ref.Key] {
 		return tea.Batch(cmds...)
 	}
 	a.busy[ref.Key] = true
 	load, id, parent := a.load, a.id, m.libContext()
+	if cover := m.lookupCoverLoad(ref.Key); cover != nil { // ddsonic: metadata_lookup_ddsonic.go
+		load = cover
+	}
 	cmds = append(cmds, func() tea.Msg {
 		ctx, cancel := context.WithTimeout(parent, artLoadTimeout)
 		defer cancel()
@@ -160,12 +222,33 @@ func (m *Model) handleArtworkMsg(msg tea.Msg) bool {
 		}
 		delete(a.busy, msg.key)
 		switch {
+		case m.lookupCoverStale(msg.key): // ddsonic: another playback's, or enrichment went off
 		case msg.err == nil:
-			a.keep(msg.key, msg.art, artwork.Resolve(m.selectedMetadataTrack()).Key)
+			a.keep(msg.key, msg.art, m.libArtRef().Key)
 		case errors.Is(msg.err, artwork.ErrNone):
 			a.miss(msg.key) // none: not asked for again while remembered
 		default:
 			applog.Info("artwork: %v", msg.err) // tried again at the next open
+			if !slices.Contains(a.failed, msg.key) && len(a.failed) < artMissSize {
+				a.failed = append(a.failed, msg.key) // meanwhile the next candidate
+			}
+		}
+		return true
+	case RecordingArtworkMsg:
+		if a != nil && m.lib.enrich && msg.StreamTitle != "" && msg.StreamTitle == m.streamTitle && msg.Station == m.liveStationPlaying() {
+			a.recording = msg
+		}
+		return true
+	case stationArtworkMsg:
+		if a != nil && m.lib.enrich && msg.station != "" {
+			if ref := artwork.URLRef(msg.url); ref.IsZero() {
+				delete(a.stations, msg.station)
+			} else {
+				if a.stations == nil {
+					a.stations = map[string]artwork.Ref{}
+				}
+				a.stations[msg.station] = ref
+			}
 		}
 		return true
 	case uv.CellSizeEvent:
@@ -216,11 +299,52 @@ func (m Model) libInfoArt() (*libArtImage, string) {
 	if a == nil || !m.showInfo || m.lib.details != nil { // ddsonic: Station Details is text only (#297)
 		return nil, ""
 	}
-	ref := artwork.Resolve(m.selectedMetadataTrack())
+	ref := m.libArtRef()
 	if ref.IsZero() {
 		return nil, ""
 	}
 	return a.images[ref.Key], ref.Key
+}
+
+// libArtRef is the artwork the info view wants for the selected track: the
+// first of its candidates not known to have none and not failed since the
+// view opened, or the zero Ref.
+func (m Model) libArtRef() artwork.Ref {
+	a := m.lib.art
+	if a == nil {
+		return artwork.Ref{}
+	}
+	track := m.selectedMetadataTrack()
+	// Off, metadata enrichment adds nothing: the track's own, or none.
+	var recording, cover, station artwork.Ref
+	if m.lib.enrich {
+		cover = m.lookupCoverRef(track) // ddsonic: a verified release's cover, after the track's own
+		if r := a.recording; r.Station != "" && r.Station == track.Path && r.Station == m.liveStationPlaying() && r.StreamTitle == m.streamTitle {
+			recording = artwork.URLRef(r.URL)
+		}
+		if track.IsLive() {
+			station = a.stations[track.Path]
+		}
+	}
+	for _, ref := range append(artwork.Candidates(track, recording, artwork.Ref{}), cover, station) {
+		if ref.IsZero() {
+			continue
+		}
+		if !slices.Contains(a.missing, ref.Key) && !slices.Contains(a.failed, ref.Key) {
+			return ref
+		}
+	}
+	return artwork.Ref{}
+}
+
+// liveStationPlaying is the Path of the live station playing now, as the
+// info view's "Playing" line reads it, or "".
+func (m Model) liveStationPlaying() string {
+	playing, _ := m.currentPlaybackTrack()
+	if m.player == nil || !m.player.IsPlaying() || !playing.IsLive() {
+		return ""
+	}
+	return playing.Path
 }
 
 // artBox returns the cells an image of size fills beside the metadata in a
@@ -312,7 +436,7 @@ func (m *Model) libArtworkSync(msg tea.Msg, cmd tea.Cmd) tea.Cmd {
 	var out []tea.Cmd
 	selected := ""
 	if m.showInfo {
-		selected = m.selectedMetadataTrack().Path
+		selected = m.libArtRef().Key
 	}
 	switch msg.(type) {
 	case tea.WindowSizeMsg:
@@ -330,11 +454,14 @@ func (m *Model) libArtworkSync(msg tea.Msg, cmd tea.Cmd) tea.Cmd {
 	changed := selected != a.selected
 	a.selected = selected
 	if !m.showInfo {
+		// A load that failed is tried again at the next open.
+		a.failed = nil
 		return tea.Batch(append(out, cmd)...) // the image stays with the terminal for the next open
 	}
 	if changed {
-		// A track selected under the open view loads its artwork. (A failed
-		// load is not retried here, only at the next open.)
+		// Artwork wanted anew under the open view loads. (A failed load is
+		// not retried here, only at the next open; meanwhile the view falls
+		// back to the next candidate.)
 		out = append(out, m.libArtworkOpen())
 	}
 	// The update may have changed what the layout depends on (the info view
@@ -356,4 +483,12 @@ func (m *Model) libArtworkSync(msg tea.Msg, cmd tea.Cmd) tea.Cmd {
 		out = append(out, tea.Sequence(tea.Raw(seq), func() tea.Msg { return artworkWrittenMsg{} }))
 	}
 	return tea.Batch(append(out, cmd)...)
+}
+
+// libArtworkForgetRecording drops the identified recording's artwork as
+// playback starts anew.
+func (m *Model) libArtworkForgetRecording() {
+	if a := m.lib.art; a != nil {
+		a.recording = RecordingArtworkMsg{}
+	}
 }

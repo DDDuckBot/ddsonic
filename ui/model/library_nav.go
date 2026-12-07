@@ -34,6 +34,11 @@ type libraryState struct {
 	border bool
 	// art is the info view's artwork, nil when off (ddsonic: library_info.go).
 	art *libArt
+	// enrich is the metadata_enrichment setting (ddsonic: library_info.go).
+	enrich bool
+	// lookup is Track Info's metadata lookup, nil when no service is wired
+	// in (ddsonic: metadata_lookup_ddsonic.go).
+	lookup *lookupState
 
 	// ctx is the library's lifetime: foreground work (loads, plays,
 	// artwork) derives its timeouts from it, and quitting cancels it, so
@@ -79,6 +84,10 @@ type libraryState struct {
 	// ddsonic: #135. The IDs of the channels whose f is still being saved
 	// (library_channel_favorite.go).
 	chanSaving map[string]bool
+
+	// clearArmed is set by a first X in Recently Played: a second X
+	// clears it, any other key cancels (library_recent.go).
+	clearArmed bool
 
 	// details is the station Station Details shows while the info view is
 	// open from a station list (library_station_details.go); nil for the
@@ -280,6 +289,7 @@ func (m Model) libContext() context.Context {
 
 // libStop cancels foreground library work as ddsonic quits.
 func (m *Model) libStop() {
+	m.lookupQuit() // ddsonic: metadata_lookup_ddsonic.go
 	if m.lib.stop != nil {
 		m.lib.stop()
 	}
@@ -442,6 +452,9 @@ func (m *Model) libraryCatalogChanged(provider string) tea.Cmd {
 // was consumed; the auth URL is also left for cliamp's handler.
 func (m *Model) handleLibraryMsg(msg tea.Msg) (tea.Cmd, bool) {
 	if m.handleArtworkMsg(msg) { // the info view's artwork (library_info.go)
+		return nil, true
+	}
+	if m.handleLookupMsg(msg) { // Track Info's metadata lookup (metadata_lookup_ddsonic.go)
 		return nil, true
 	}
 	switch msg := msg.(type) {
@@ -616,10 +629,15 @@ func (m *Model) handleLibraryKey(msg tea.KeyPressMsg) (cmd tea.Cmd, handled bool
 		}
 	}
 
+	if key != "X" {
+		m.lib.clearArmed = false // ddsonic: a second X clears (library_recent.go)
+	}
 	f := m.libTop()
 	n := len(f.entries)
 	page := max(m.libListBudget()-1, 1)
 	switch key {
+	case "X":
+		return m.libClearRecent(), true
 	case "up", "k":
 		if n > 0 {
 			f.cursor = (f.cursor - 1 + n) % n
@@ -733,11 +751,12 @@ func (m *Model) libraryActivate() tea.Cmd {
 		gen := nextRequest(&m.lib.gen)
 		m.lib.playGen = gen
 		m.status.Showf(statusTTLLong, "Loading %s…", e.Title)
-		play, title, parent := e.Play, e.Title, m.libContext()
+		play, title, parent, channel := e.Play, e.Title, m.libContext(), e.Channel
 		return func() tea.Msg {
 			ctx, cancel := context.WithTimeout(parent, libraryLoadTimeout)
 			defer cancel()
 			tracks, err := play(ctx)
+			tracks = withChannel(tracks, channel) // ddsonic: Recently Played knows the channel
 			return libraryPlayMsg{gen: gen, title: title, source: source, tracks: tracks, err: err}
 		}
 	case e.Intent == library.IntentSignIn:

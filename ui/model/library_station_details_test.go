@@ -6,6 +6,7 @@ package model
 import (
 	"context"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/bjarneo/cliamp/external/radio"
@@ -78,9 +79,9 @@ func TestStationDetails(t *testing.T) {
 	}
 	wantInView(t, viewText(m), []string{
 		"Station Details", "Title: Radio Uno", "Tags: jazz,swing", "Country: France",
-		"Region: Île-de-France", "Codec: MP3", "Bitrate: 128 kbps",
+		"Region: Île-de-France", "Reported codec: MP3", "Reported bitrate: 128 kbps",
 		"Homepage: https://uno.example", "Type: Live radio",
-	}, []string{"Track Info"})
+	}, []string{"Track Info", "  Codec:", "  Bitrate:", "Detected", "Verified", "Bit-perfect", "Hz"})
 	if m.playlist.Len() != 0 {
 		t.Fatalf("details queued %d tracks", m.playlist.Len())
 	}
@@ -93,7 +94,7 @@ func TestStationDetails(t *testing.T) {
 	libSelect(t, &m, "bare")
 	m = libPress(t, m, "i")
 	wantInView(t, viewText(m), []string{"Station Details", "Title: bare", "Type: Live radio"},
-		[]string{"Country:", "Region:", "Codec:", "Bitrate:", "Homepage:", "Tags:"})
+		[]string{"Country:", "Region:", "codec:", "Codec:", "bitrate:", "Bitrate:", "Homepage:", "Tags:"})
 	m = libPress(t, m, "i") // i closes, as in Track Info
 
 	// The queue's i still shows the queued track's Track Info.
@@ -275,7 +276,7 @@ func TestStationKeysInFavorites(t *testing.T) {
 		t.Errorf("i on a starred station = %q, want Details", got)
 	}
 	m = libPress(t, m, "i")
-	wantInView(t, viewText(m), []string{"Station Details", "Title: Radio Uno", "Country: Chile", "Codec: MP3"}, nil)
+	wantInView(t, viewText(m), []string{"Station Details", "Title: Radio Uno", "Country: Chile", "Reported codec: MP3"}, nil)
 	if m.playlist.Len() != 0 {
 		t.Errorf("details queued %d tracks", m.playlist.Len())
 	}
@@ -359,7 +360,10 @@ func TestInfoViewIgnoresCtrlIInLibrary(t *testing.T) {
 			if m.activeScreen() != screenInfo {
 				t.Fatalf("%s in %s: screen %v, want it to stay open", key, title, m.activeScreen())
 			}
-			wantInView(t, viewText(m), []string{title}, []string{"Ctrl+I", "Metadata"})
+			// Track Info's muted metadata_enrichment hint is not the key bar's
+			// "Ctrl+I Metadata"; any other "Metadata" still fails.
+			view := strings.ReplaceAll(viewText(m), enrichHint, "")
+			wantInView(t, view, []string{title}, []string{"Ctrl+I", "Metadata"})
 		}
 		if len(saver.values) != 0 || !m.showMetadata {
 			t.Fatalf("in %s: saved %v, metadata %v; want nothing saved and the preference kept", title, saver.values, m.showMetadata)
