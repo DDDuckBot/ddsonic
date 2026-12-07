@@ -19,6 +19,8 @@ type Result struct {
 	Query      Query
 	Resolution Resolution
 	Err        error
+
+	gen uint64 // the request that produced it; checked by Admit
 }
 
 // DefaultMaxEntries bounds a Session's cache when SessionConfig leaves it 0.
@@ -28,12 +30,19 @@ const DefaultMaxEntries = 256
 type SessionConfig struct {
 	Resolver Resolver
 	// Deliver receives each accepted Result, on the Session's own goroutine
-	// and never with the Session's lock held. Required.
+	// and never with the Session's lock held. Close waits for it to return,
+	// so Deliver must hand the Result off without blocking on its consumer
+	// (for a Bubble Tea program, go prog.Send(msg), not prog.Send(msg)) and
+	// must never call Close. The consumer then calls Admit before showing
+	// the Result. Required.
 	Deliver func(Result)
 	// Enabled reports whether the user has opted in to lookups. It is checked
 	// before anything is sent and again when an answer arrives; an answer
 	// that arrives opted out is neither delivered nor cached. It is called
-	// with the Session's lock held, so it must not call the Session. Required.
+	// with the Session's lock held, so it must not call the Session. Turning
+	// the opt-in off does not by itself empty the cache: the caller also
+	// calls Request (which, opted out, empties it) when the user opts out.
+	// Required.
 	Enabled func() bool
 	// MaxEntries bounds the in-memory cache of definitive answers; 0 is
 	// DefaultMaxEntries. The cache lives only as long as the Session.
@@ -46,9 +55,16 @@ type SessionConfig struct {
 //   - Requesting the identity already in flight starts nothing new.
 //   - An answer is delivered only if, when it arrives, its Query is still the
 //     latest identity and the request that produced it has not been replaced.
+//     The caller admits it again with Admit when it handles it.
 //   - Definitive answers (nil Err, including tracks that do not resolve) are
-//     kept in a bounded in-memory cache keyed by the exact Query; a retryable
-//     failure is not, so the next Request for it asks again.
+//     kept in a bounded in-memory cache keyed by the exact Query, once Admit
+//     has admitted them; a retryable failure is not, so the next Request for
+//     it asks again. An answer to a superseded request is never cached.
+//
+// The Query is track metadata, not a playback identity: the same Query can
+// be played twice in a row. A caller that starts a new playback (another
+// station, a restart, a repeat) calls Stop and then Request, even if the
+// Query is unchanged, so Results from the earlier playback are refused.
 //
 // Delivered Resolutions may share pointers with the cache: treat them as
 // read-only.
@@ -68,6 +84,8 @@ type Session struct {
 	cache    map[Query]*list.Element // of *cacheEntry, most recent at the front
 	lru      *list.List
 	wg       sync.WaitGroup
+
+	finished func() // tests only: runs after each answer is accepted or dropped
 }
 
 type cacheEntry struct {
@@ -97,18 +115,23 @@ func NewSession(cfg SessionConfig) (*Session, error) {
 // Request makes q the latest identity and looks it up, from the cache if it
 // holds a definitive answer for exactly q. The Result arrives through Deliver.
 // While the user is opted out, Request acts as Stop, also empties the cache,
-// and sends nothing.
+// and sends nothing, even if q is already in flight. Opted in, a Request for
+// the q already in flight starts nothing new; call Stop first for a new
+// playback of the same q.
 func (s *Session) Request(q Query) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.closed || (s.active && s.inflight && q == s.current) {
+	if s.closed {
 		return
 	}
-	if !s.enabled() {
+	if !s.enabled() { // before the duplicate check: opting out always stops
 		s.stopLocked()
 		s.current, s.active = Query{}, false
 		clear(s.cache)
 		s.lru.Init()
+		return
+	}
+	if s.active && s.inflight && q == s.current {
 		return
 	}
 	s.stopLocked()
@@ -117,14 +140,14 @@ func (s *Session) Request(q Query) {
 	s.wg.Add(1)
 	if e, ok := s.cache[q]; ok {
 		s.lru.MoveToFront(e)
-		go s.finish(gen, Result{Query: q, Resolution: e.Value.(*cacheEntry).res})
+		go s.finish(Result{Query: q, Resolution: e.Value.(*cacheEntry).res, gen: gen})
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	s.cancel = cancel
 	go func() {
 		res, err := s.r.Resolve(ctx, q)
-		s.finish(gen, Result{Query: q, Resolution: res, Err: err})
+		s.finish(Result{Query: q, Resolution: res, Err: err, gen: gen})
 	}()
 }
 
@@ -137,18 +160,34 @@ func (s *Session) Stop() {
 	s.current, s.active = Query{}, false
 }
 
-// Current reports whether q is the latest identity. A caller that hands a
-// delivered Result to another goroutine (a UI event loop, say) checks it
-// again there: the Session cannot see transitions the caller has not told it
-// about yet.
-func (s *Session) Current(q Query) bool {
+// Admit reports whether r may be shown now: the request that produced it is
+// still the latest one, the user is still opted in, and the Session is open.
+// A caller that hands a delivered Result to another goroutine (a UI event
+// loop, say) calls Admit there, when it handles the event, and drops r if it
+// returns false. Matching r.Query is not enough: after A→B→A a Result for the
+// first A request has the current Query but a superseded request.
+func (s *Session) Admit(r Result) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.active && !s.closed && q == s.current
+	if !s.currentLocked(r) {
+		return false
+	}
+	if r.Err == nil {
+		s.remember(r.Query, r.Resolution)
+	}
+	return true
+}
+
+// currentLocked reports whether r answers the latest request, opted in.
+func (s *Session) currentLocked(r Result) bool {
+	return !s.closed && s.active && r.gen != 0 && r.gen == s.gen && r.Query == s.current && s.enabled()
 }
 
 // Close cancels any request in flight, forgets the latest identity and the
-// cache, delivers nothing more, and waits for the Session's goroutines.
+// cache, delivers nothing more, and waits for the Session's goroutines: for
+// the Resolver to return (a Resolver that ignores ctx delays Close; *Client
+// does not) and for any Deliver call already running. So Close must not be
+// called from Deliver, nor from a goroutine that Deliver can block on.
 func (s *Session) Close() {
 	s.mu.Lock()
 	s.closed = true
@@ -171,15 +210,11 @@ func (s *Session) stopLocked() {
 }
 
 // finish is where an answer is accepted or dropped.
-func (s *Session) finish(gen uint64, r Result) {
+func (s *Session) finish(r Result) {
 	defer s.wg.Done()
 	s.mu.Lock()
-	ok := !s.closed && s.enabled()
-	if ok && r.Err == nil {
-		s.remember(r.Query, r.Resolution)
-	}
-	accept := ok && s.active && gen == s.gen && r.Query == s.current
-	if s.active && gen == s.gen {
+	accept := s.currentLocked(r)
+	if s.active && r.gen == s.gen {
 		s.inflight = false
 		if s.cancel != nil {
 			s.cancel()
@@ -189,6 +224,9 @@ func (s *Session) finish(gen uint64, r Result) {
 	s.mu.Unlock()
 	if accept {
 		s.deliver(r)
+	}
+	if s.finished != nil {
+		s.finished()
 	}
 }
 

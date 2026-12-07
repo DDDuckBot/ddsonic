@@ -25,20 +25,29 @@ A `Session` sits between a player and the resolver. It follows the track that is
 ```go
 s, err := musicbrainz.NewSession(musicbrainz.SessionConfig{
 	Resolver: client,         // anything with Resolve; *Client is one
-	Deliver:  func(r musicbrainz.Result) { /* hand to the UI loop */ },
+	Deliver:  func(r musicbrainz.Result) { go prog.Send(lookupMsg{r}) }, // never blocks
 	Enabled:  optedIn,        // func() bool, required: the user's opt-in
 	// MaxEntries: 256 by default
 })
 s.Request(q) // the track changed: q is now the latest identity
-s.Stop()     // a station or track with no identity
+s.Stop()     // a station or track with no identity, or before a new playback of the same q
 s.Close()    // cancel, deliver nothing more, wait for goroutines
+
+// On the UI event loop:
+case lookupMsg:
+	if !s.Admit(msg.r) { // superseded, opted out or closed: drop it
+		break
+	}
+	// show msg.r
 ```
 
-- **Latest identity only.** `Request` with a new `Query` cancels the request in flight, and `Stop` cancels it and forgets the identity. An answer is delivered only if, when it arrives, its request is still the latest one. A late answer for a track the player has left, including a cancelled request that answers anyway, is dropped. That also holds when the player returns to the same track.
-- **Duplicates.** `Request` for the identity already in flight starts nothing new.
-- **Opt-in.** `Enabled` is checked before anything is sent and again when an answer arrives. An answer that arrives after the user opts out is neither delivered nor cached. `Request` while opted out sends nothing, acts as `Stop` and empties the cache.
-- **Cache.** Answers with no error, including tracks that don't resolve (`no-match`, `ambiguous`, `not-found`, …), are definitive. They are kept in memory for the Session's lifetime, at most `MaxEntries` of them, least recently used first out. The key is the exact `Query`: a different album, version title or source is a different identity. A later `Request` for that `Query` is answered from memory through `Deliver`. A `Result` with a non-nil `Err` (network, service, rate limit) is retryable. It is delivered but not cached, so the next `Request` for that identity asks again, still spaced by the `Gate`.
-- **Delivery.** `Deliver` runs on the Session's goroutine, never with its lock held, and that includes cache hits. A caller that passes a `Result` on to another goroutine, such as a UI event loop, checks it again there with `s.Current(result.Query)`, or compares `result.Query` with its own latest identity and opt-in. A transition the Session has not been told about yet can't be seen by the Session.
+- **Latest identity only.** `Request` with a new `Query` cancels the request in flight, and `Stop` cancels it and forgets the identity. An answer is delivered only if, when it arrives, its request is still the latest one. A late answer for a track the player has left, including a cancelled request that answers anyway, is dropped: neither delivered nor cached. That also holds when the player returns to the same track.
+- **Query is not playback.** A `Query` is track metadata. The same `Query` can belong to two playbacks, such as a repeat, a restart or another station playing the same track. On every new playback the caller calls `Stop` and then `Request`, even if the `Query` is unchanged, so `Admit` refuses Results from the earlier playback.
+- **Duplicates.** Opted in, `Request` for the identity already in flight starts nothing new.
+- **Opt-in.** `Enabled` is checked before anything is sent, when an answer arrives, and at `Admit`. `Request` while opted out sends nothing, acts as `Stop` and empties the cache, even for the identity already in flight. Turning the setting off doesn't empty the cache by itself, so the caller also calls `Request` (or `Stop` and `Request`) when the user opts out.
+- **Admission.** Each `Result` carries an opaque marker of the request that produced it. The caller's event loop calls `s.Admit(result)` before showing it, for cache hits too. `Admit` is true only if that request is still the latest one, the user is opted in, and the Session is open. Comparing `result.Query` with the current identity is not enough: after A→B→A, a queued `Result` from the first A has the current `Query` but a superseded request.
+- **Cache.** Answers with no error, including tracks that don't resolve (`no-match`, `ambiguous`, `not-found`, …), are definitive. A definitive answer is cached only when `Admit` admits it, so an answer to a superseded request, or to one made before an opt-out, never fills or overwrites the cache. Entries are kept in memory for the Session's lifetime, at most `MaxEntries` of them, least recently used first out. The key is the exact `Query`: a different album, version title or source is a different identity. A later `Request` for that `Query` is answered from memory through `Deliver`. A `Result` with a non-nil `Err` (network, service, rate limit) is retryable. It is delivered but not cached, so the next `Request` for that identity asks again, still spaced by the `Gate`.
+- **Delivery and Close.** `Deliver` runs on the Session's goroutine, never with its lock held, and that includes cache hits. `Close` waits for the Resolver to return and for any `Deliver` call already running. `*Client` returns promptly once cancelled; a Resolver that ignores its context delays `Close`. So `Deliver` must hand the `Result` off without blocking on its consumer and must never call `Close`. In the TUI, Bubble Tea's `prog.Send` blocks until the event loop reads the message. If `Deliver` called it directly and the event loop called `Close`, both would wait forever. Use `go prog.Send(msg)`, as `main.go` does for other messages, or another non-blocking hand-off. A `Deliver` accepted just before a transition can still run after it, which is why the check that counts is `Admit` on the event loop, not one inside `Deliver`.
 
 Nothing is written to disk. The Session never retains identities after `Close`, and doesn't record which tracks were played.
 
