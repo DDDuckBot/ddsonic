@@ -44,6 +44,42 @@ func TestLoadDdsonicSection(t *testing.T) {
 	}
 }
 
+func TestLoadRadioDirectoryRefresh(t *testing.T) {
+	tests := []struct {
+		name string
+		toml string
+		want time.Duration
+	}{
+		{"weekly by default", "volume = -3\n", DefaultRadioDirectoryRefresh},
+		{"a longer period", "[ddsonic]\nradio_directory_refresh = \"720h\"\n", 720 * time.Hour},
+		{"daily is the shortest", "[ddsonic]\nradio_directory_refresh = \"24h\"\n", 24 * time.Hour},
+		{"off", "[ddsonic]\nradio_directory_refresh = \"off\"\n", 0},
+		{"zero is off", "[ddsonic]\nradio_directory_refresh = \"0s\"\n", 0},
+		{"shorter than a day keeps the default", "[ddsonic]\nradio_directory_refresh = \"1h\"\n", DefaultRadioDirectoryRefresh},
+		{"invalid keeps the default", "[ddsonic]\nradio_directory_refresh = \"weekly\"\n", DefaultRadioDirectoryRefresh},
+		{"negative keeps the default", "[ddsonic]\nradio_directory_refresh = \"-168h\"\n", DefaultRadioDirectoryRefresh},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("HOME", t.TempDir())
+			path := filepath.Join(os.Getenv("HOME"), ".config", "ddsonic", "config.toml")
+			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, []byte(tt.toml), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			cfg, err := Load()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if cfg.Ddsonic.RadioDirectoryRefresh != tt.want {
+				t.Errorf("RadioDirectoryRefresh = %v, want %v", cfg.Ddsonic.RadioDirectoryRefresh, tt.want)
+			}
+		})
+	}
+}
+
 // A section that follows [ddsonic] gets its own keys back.
 func TestDdsonicSectionDoesNotLeak(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())

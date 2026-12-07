@@ -27,13 +27,15 @@ import (
 )
 
 // schemaVersion is the database's PRAGMA user_version for this schema.
-const schemaVersion = 1
+const schemaVersion = 2
 
 // ErrSchemaTooNew means a newer ddsonic created the database.
 var ErrSchemaTooNew = errors.New("radio directory database was created by a newer version")
 
 // stateSchema is created once: directory_state is one row describing the
-// committed generation and its synchronization state.
+// committed generation and its synchronization state. failures counts the
+// refreshes that failed since the last success; install_seed, random and
+// positive, spreads this install's schedule (Jitter).
 const stateSchema = `
 CREATE TABLE directory_state (
     id            INTEGER PRIMARY KEY CHECK (id = 1),
@@ -47,9 +49,19 @@ CREATE TABLE directory_state (
     source_sha256 TEXT    NOT NULL DEFAULT '',
     failed_at     INTEGER NOT NULL DEFAULT 0,
     failure       TEXT    NOT NULL DEFAULT '',
-    retry_at      INTEGER NOT NULL DEFAULT 0
+    retry_at      INTEGER NOT NULL DEFAULT 0,
+    failures      INTEGER NOT NULL DEFAULT 0,
+    install_seed  INTEGER NOT NULL DEFAULT 0
 );
-INSERT INTO directory_state (id) VALUES (1);
+INSERT INTO directory_state (id, install_seed) VALUES (1, 1 + (random() & 9223372036854775806));
+`
+
+// migrateV1 adds version 2's schedule state to a version 1 database (the
+// first candidate's, never released), keeping its generation.
+const migrateV1 = `
+ALTER TABLE directory_state ADD COLUMN failures INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE directory_state ADD COLUMN install_seed INTEGER NOT NULL DEFAULT 0;
+UPDATE directory_state SET install_seed = 1 + (random() & 9223372036854775806);
 `
 
 // A generation is the committed result of one successful Replace. Replace
@@ -232,12 +244,17 @@ func initSchema(ctx context.Context, wdb *sql.DB) error {
 		return nil
 	case version > schemaVersion:
 		return fmt.Errorf("%w (database v%d, supported v%d)", ErrSchemaTooNew, version, schemaVersion)
+	case version == 1:
+		if _, err := tx.ExecContext(ctx, migrateV1); err != nil {
+			return fmt.Errorf("radio directory schema: migrate v1: %w", err)
+		}
 	case version != 0:
 		return fmt.Errorf("radio directory schema: unknown version %d", version)
-	}
-	for _, q := range []string{stateSchema, dataTables, dataIndexes} {
-		if _, err := tx.ExecContext(ctx, q); err != nil {
-			return fmt.Errorf("radio directory schema: %w", err)
+	default:
+		for _, q := range []string{stateSchema, dataTables, dataIndexes} {
+			if _, err := tx.ExecContext(ctx, q); err != nil {
+				return fmt.Errorf("radio directory schema: %w", err)
+			}
 		}
 	}
 	if _, err := tx.ExecContext(ctx, fmt.Sprintf(`PRAGMA user_version = %d`, schemaVersion)); err != nil {
@@ -274,6 +291,11 @@ type Status struct {
 	FailedAt time.Time
 	Failure  string
 	RetryAt  time.Time
+	// Failures counts the refreshes that failed since the last success.
+	Failures int
+	// Seed is a positive number chosen when the database was created, for
+	// this install's schedule offset (Jitter).
+	Seed int64
 }
 
 // Status reports the committed generation and synchronization state.
@@ -281,10 +303,11 @@ func (s *Store) Status(ctx context.Context) (Status, error) {
 	var st Status
 	var imported, checked, failed, retry int64
 	err := s.db.QueryRowContext(ctx, `SELECT generation, station_count, imported_at, checked_at,
-			etag, last_modified, source_url, source_sha256, failed_at, failure, retry_at
+			etag, last_modified, source_url, source_sha256, failed_at, failure, retry_at,
+			failures, install_seed
 		FROM directory_state WHERE id = 1`).Scan(&st.Generation, &st.Stations, &imported, &checked,
 		&st.Validators.ETag, &st.Validators.LastModified, &st.SourceURL, &st.SHA256,
-		&failed, &st.Failure, &retry)
+		&failed, &st.Failure, &retry, &st.Failures, &st.Seed)
 	if err != nil {
 		return Status{}, fmt.Errorf("radio directory status: %w", err)
 	}
@@ -295,12 +318,12 @@ func (s *Store) Status(ctx context.Context) (Status, error) {
 
 // MarkNotModified records that the source confirmed the committed
 // generation current, as after an HTTP 304, without rewriting it. It clears
-// any recorded failure.
+// any recorded failure and the failure count.
 func (s *Store) MarkNotModified(ctx context.Context) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	res, err := s.wdb.ExecContext(ctx, `UPDATE directory_state
-		SET checked_at = ?, failed_at = 0, failure = '', retry_at = 0
+		SET checked_at = ?, failed_at = 0, failure = '', retry_at = 0, failures = 0
 		WHERE id = 1 AND generation > 0`, s.opts.Now().UnixMilli())
 	if err != nil {
 		return fmt.Errorf("radio directory: record check: %w", err)
@@ -315,8 +338,9 @@ func (s *Store) MarkNotModified(ctx context.Context) error {
 const maxFailure = 500
 
 // RecordFailure records a failed refresh that never reached Replace, such
-// as a transport error. retryAt, if not zero, is the earliest time the
-// source should be contacted again. The committed generation is unchanged.
+// as a transport error, and counts it in Status.Failures. retryAt, if not
+// zero, is the earliest time the source should be contacted again. The
+// committed generation is unchanged.
 func (s *Store) RecordFailure(ctx context.Context, reason string, retryAt time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -333,7 +357,7 @@ func (s *Store) recordFailure(ctx context.Context, reason string, retryAt time.T
 		retry = retryAt.UnixMilli()
 	}
 	if _, err := s.wdb.ExecContext(ctx, `UPDATE directory_state
-		SET failed_at = ?, failure = ?, retry_at = ? WHERE id = 1`,
+		SET failed_at = ?, failure = ?, retry_at = ?, failures = failures + 1 WHERE id = 1`,
 		s.opts.Now().UnixMilli(), reason, retry); err != nil {
 		return fmt.Errorf("radio directory: record failure: %w", err)
 	}

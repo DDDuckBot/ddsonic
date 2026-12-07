@@ -166,7 +166,7 @@ func TestReplacementRemovesAbsentStationsAndKeepsValidators(t *testing.T) {
 	now := testOptions().Now()
 	want := Status{Generation: 2, Stations: 5, ImportedAt: now, CheckedAt: now,
 		Validators: Validators{ETag: `"v2"`, LastModified: "Mon, 07 Dec 2026 02:29:12 GMT"},
-		SourceURL:  "https://backups.example/latest.json.gz", SHA256: st.SHA256}
+		SourceURL:  "https://backups.example/latest.json.gz", SHA256: st.SHA256, Seed: st.Seed}
 	if !reflect.DeepEqual(st, want) || len(st.SHA256) != 64 {
 		t.Errorf("Status() after reopen = %+v, want %+v", st, want)
 	}

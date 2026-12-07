@@ -157,7 +157,7 @@ func (s *Store) replace(ctx context.Context, r io.Reader, src Source) (Result, e
 	now := s.opts.Now().UnixMilli()
 	if _, err := tx.ExecContext(ctx, `UPDATE directory_state SET generation = ?, station_count = ?,
 			imported_at = ?, checked_at = ?, etag = ?, last_modified = ?, source_url = ?, source_sha256 = ?,
-			failed_at = 0, failure = '', retry_at = 0
+			failed_at = 0, failure = '', retry_at = 0, failures = 0
 		WHERE id = 1`, res.Generation, res.Stations, now, now,
 		src.ETag, src.LastModified, src.URL, sum); err != nil {
 		return Result{}, fmt.Errorf("radio directory replace: record generation: %w", err)
