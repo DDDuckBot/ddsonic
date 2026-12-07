@@ -41,12 +41,12 @@ func TestDiscoverShelvesAppearOnceTheDirectoryIsImported(t *testing.T) {
 	}
 }
 
-// High-Fidelity lists the stations whose own directory tags name a
-// lossless format, and says plainly that this is the station's report:
-// not the stream's codec checked, not verified playback, not bit-perfect.
-// Its tags are a fixed, visible set; no bitrate tag ranks or admits a
-// station.
-func TestHighFidelityIsTheStationsOwnLosslessTags(t *testing.T) {
+// High-Fidelity lists the stations tagged with a lossless format in the
+// station directory, which anyone may edit, and says so: the tags are the
+// directory's, not the station's own report, and not the stream's codec
+// checked, not verified playback, not bit-perfect. Its tags are a fixed,
+// visible set; no bitrate tag ranks or admits a station.
+func TestHighFidelityIsTheDirectorysLosslessTags(t *testing.T) {
 	dir := &fakeDirectory{names: []string{"Alpha", "Beta", "Gamma"}, size: 2, imported: true}
 	hifi := child(t, discoverWithDirectory(t, dir), "High-Fidelity")
 
@@ -70,12 +70,12 @@ func TestHighFidelityIsTheStationsOwnLosslessTags(t *testing.T) {
 		t.Fatal("High-Fidelity has no note")
 	}
 	note := strings.Join(nl.Note(false), " ")
-	for _, want := range []string{"alac, flac, lossless", "reported by each station", "not verified"} {
-		if !strings.Contains(note, want) {
+	for _, want := range []string{"tagged alac, flac, lossless in the station directory", "not verified"} {
+		if !strings.Contains(strings.ToLower(note), want) {
 			t.Errorf("note %q does not say %q", note, want)
 		}
 	}
-	for _, claim := range []string{"bit-perfect", "kbps", "bitrate"} {
+	for _, claim := range []string{"bit-perfect", "kbps", "bitrate", "report", "station's", "own"} {
 		if strings.Contains(strings.ToLower(note), claim) {
 			t.Errorf("note %q mentions %q", note, claim)
 		}

@@ -11,9 +11,10 @@ import (
 	"strings"
 )
 
-// highFidelityTags are the tags by which a station reports a lossless
-// stream. The local directory keeps no codec, so they are the station's
-// claim, which High-Fidelity says. A bitrate is never a quality claim here.
+// highFidelityTags are the directory tags naming a lossless format. The
+// directory accepts tags from anyone and the local copy keeps no codec, so
+// High-Fidelity says the stream is not verified. A bitrate is never a
+// quality claim here.
 var highFidelityTags = []string{"alac", "flac", "lossless"}
 
 // genresAndMoods is the curated Genres & Moods menu, A–Z: each shelf names
@@ -52,8 +53,8 @@ func withDiscoverShelves(entries []Entry, dir StationDirectory) Level {
 	}
 	hifi := Entry{Title: "High-Fidelity", Open: &tagShelfLevel{dir: dir, title: "High-Fidelity", tags: highFidelityTags,
 		note: []string{
-			"Stations whose own directory tags include " + strings.Join(highFidelityTags, ", ") + ".",
-			"This is reported by each station, not verified: the local directory keeps no codec, so the stream itself has not been checked.",
+			"Stations tagged " + strings.Join(highFidelityTags, ", ") + " in the station directory.",
+			"Not verified: the stream's codec has not been checked.",
 		}}}
 	more := []Entry{hifi, {Title: "Genres & Moods", Open: Menu("Genres & Moods", shelves...)}}
 	return NewLevel("Discover", func(ctx context.Context) ([]Entry, error) {
