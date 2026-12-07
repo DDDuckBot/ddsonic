@@ -134,7 +134,13 @@ func (m Model) libraryKeyView() libKeyView {
 		}
 		return libKeyView{title: "Queue", own: slices.Concat(libQueueKeys, m.libFavoriteKeys()), pass: pass}
 	}
-	own := slices.Concat(libMoveKeys, []libKeyHelp{libOpenKey}, m.libFavoriteKeys(), m.libStationDetailsKeys(), m.libSurpriseKeys())
+	if m.lib.adding != nil { // the form takes every other key as text
+		return m.libAddFormKeyView()
+	}
+	if m.lib.removing != nil { // the question takes every key
+		return libKeyView{title: "Remove Station", own: libRemoveStationKeys}
+	}
+	own := slices.Concat(libMoveKeys, []libKeyHelp{libOpenKey}, m.libFavoriteKeys(), m.libAddStationKeys(), m.libEditStationKeys(), m.libStationDetailsKeys(), m.libSurpriseKeys())
 	if _, searching := m.libSearchLevel(); searching {
 		if m.lib.searchInput { // the input takes every other key as text
 			return libKeyView{title: "Library Search", own: slices.Concat(libSearchInputKeys, m.libSearchTabsKey())}
@@ -188,6 +194,9 @@ func (m Model) libraryQuitsOnQ() bool {
 		m.devicePicker.visible, m.plPicker.visible, m.fileBrowser.visible, m.spotSearch.visible,
 		m.navBrowser.visible, m.themePicker.visible, m.visPicker.visible, m.plManager.visible, m.subs.visible:
 		return false
+	}
+	if m.lib.visible && (m.lib.adding != nil || m.lib.removing != nil) {
+		return false // the add-station form takes q as text, the question as No
 	}
 	_, searching := m.libSearchLevel()
 	return !(m.lib.visible && searching && m.lib.searchInput)

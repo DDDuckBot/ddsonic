@@ -113,6 +113,7 @@ func (m *Model) libListBudget() int {
 		}
 	}
 	budget -= len(m.libNote())
+	budget -= len(m.libAddStationLines())
 	return max(budget, 1)
 }
 
@@ -246,6 +247,9 @@ func (m *Model) renderLibraryBody() string {
 		return m.libSearchPrompt(sl) + "\n" + body
 	}
 	var b strings.Builder
+	for _, line := range m.libAddStationLines() {
+		b.WriteString(line + "\n")
+	}
 	for _, line := range m.libNote() {
 		b.WriteString(dimStyle.Render(libNoteIndent+line) + "\n")
 	}

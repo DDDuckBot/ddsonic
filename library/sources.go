@@ -279,9 +279,19 @@ func (*starredStationsLevel) Sorts() []Sort { return sortsAlphabetical }
 func radio(prov, channels playlist.Provider, channelFavs func() []ChannelRef) Level {
 	entries := []Entry{{Title: "Browse Stations", Open: browseStations(prov, channels)}}
 	// ddsonic: Favorites also lists the favorite channels (#135).
+	// ddsonic: and the listener's own stations (radios.toml).
 	fs, ok := prov.(favoriteStations)
-	if ok || (channels != nil && channelFavs != nil) {
-		entries = append(entries, Entry{Title: "Favorites", Open: &starredStationsLevel{funcLevel{"Favorites", radioFavorites(fs, channels, channelFavs)}}})
+	custom, _ := prov.(customStations)
+	if ok || custom != nil || (channels != nil && channelFavs != nil) {
+		var favorites Level = &starredStationsLevel{funcLevel{"Favorites", radioFavorites(fs, custom, channels, channelFavs)}}
+		if adder, ok := prov.(StationAdder); ok {
+			addable := addableStarredStations{favorites.(*starredStationsLevel), adder}
+			favorites = addable
+			if editor, ok := prov.(StationEditor); ok {
+				favorites = editableStarredStations{addable, editor}
+			}
+		}
+		entries = append(entries, Entry{Title: "Favorites", Open: favorites})
 	}
 	if d, ok := prov.(stationDiscovery); ok { // ddsonic: #297
 		entries = append(entries, Entry{Title: "Discover", Open: discover(prov, d)})
