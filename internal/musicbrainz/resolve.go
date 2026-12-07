@@ -255,7 +255,8 @@ const searchLimit = 25
 // search finds q's recording by artist and title. A candidate counts only if
 // its title and an artist name match exactly after normalize. One candidate
 // resolves; several, or a lone live/remaster/etc. version the source title
-// does not name, resolve only if the source's album picks out exactly one.
+// does not name, resolve only if the source's album picks out exactly one and
+// every other candidate's release list is complete enough to rule it out.
 func (c *Client) search(ctx context.Context, res Resolution, q Query) (Resolution, error) {
 	if strings.TrimSpace(q.Artist) == "" || strings.TrimSpace(q.Title) == "" {
 		res.Reason = ReasonMissingInput
@@ -297,17 +298,21 @@ func (c *Client) search(ctx context.Context, res Resolution, q Query) (Resolutio
 		return withRelease(res, exact[0].recording(), q.Album), nil
 	}
 	if album := normalize(q.Album); album != "" {
-		var onAlbum []*mbRecording
+		// A candidate is ruled off the album only by a complete release
+		// list; one that may be truncated could still be on it, so the
+		// album cannot pick between them.
+		var onAlbum []*Recording
+		ruledOut := true // every candidate off onAlbum has a complete list
 		for _, r := range exact {
-			for _, rel := range r.Releases {
-				if normalize(rel.Title) == album {
-					onAlbum = append(onAlbum, r)
-					break
-				}
+			rec := r.recording()
+			if listsAlbum(rec, album) {
+				onAlbum = append(onAlbum, rec)
+			} else if rec.releasesIncomplete {
+				ruledOut = false
 			}
 		}
-		if len(onAlbum) == 1 {
-			return withRelease(res, onAlbum[0].recording(), q.Album), nil
+		if len(onAlbum) == 1 && ruledOut {
+			return withRelease(res, onAlbum[0], q.Album), nil
 		}
 	}
 	if len(exact) == 1 {
@@ -316,6 +321,17 @@ func (c *Client) search(ctx context.Context, res Resolution, q Query) (Resolutio
 		res.Reason = ReasonAmbiguous
 	}
 	return res, nil
+}
+
+// listsAlbum reports whether one of rec's listed releases is titled album
+// (already normalized).
+func listsAlbum(rec *Recording, album string) bool {
+	for _, rel := range rec.Releases {
+		if normalize(rel.Title) == album {
+			return true
+		}
+	}
+	return false
 }
 
 // luceneQuote escapes s for use inside a quoted Lucene phrase.
