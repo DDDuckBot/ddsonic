@@ -69,9 +69,9 @@ func (l *selectedStationsLevel) Note() []string { return l.note }
 
 // directoryStationsLevel lists the directory stations load returns, A–Z,
 // with the provider's selection as the list's note when it has one.
-func directoryStationsLevel(title string, prov playlist.Provider, load func() ([]playlist.Track, error)) Level {
-	l := TrackLevel(title, prov, func(context.Context) ([]playlist.Track, error) {
-		tracks, err := load()
+func directoryStationsLevel(title string, prov playlist.Provider, load func(context.Context) ([]playlist.Track, error)) Level {
+	l := TrackLevel(title, prov, func(ctx context.Context) ([]playlist.Track, error) {
+		tracks, err := load(ctx) // ddsonic (#297): the load's context reaches the lookup
 		return sortedStations(tracks), err
 	})
 	sel, ok := prov.(stationSelection)
