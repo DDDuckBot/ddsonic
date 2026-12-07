@@ -134,7 +134,13 @@ func (l *stationsLevel) Sorts() []Sort {
 // The load's context reaches the lookup (ddsonic, #297), so leaving or
 // reloading the list stops it.
 func directoryStationsLevel(title string, prov playlist.Provider, load stationsLoad) Level {
-	l := &stationsLevel{limit: limitOf(prov)}
+	return limitedStationsLevel(title, prov, limitOf(prov), load)
+}
+
+// limitedStationsLevel is directoryStationsLevel with a limit of its own:
+// Popular Stations, which holds more of the directory than a category.
+func limitedStationsLevel(title string, prov playlist.Provider, limit int, load stationsLoad) Level {
+	l := &stationsLevel{limit: max(limit, 0)}
 	l.load = func(ctx context.Context) ([]Entry, bool, error) {
 		ranked, cut, err := load(ctx)
 		if err != nil {

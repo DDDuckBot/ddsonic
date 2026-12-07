@@ -1,7 +1,9 @@
 package library
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"testing"
 
@@ -108,5 +110,112 @@ func TestRadioDiscoverErrors(t *testing.T) {
 func TestRadioWithoutDiscover(t *testing.T) {
 	if got := titles(load(t, radio(&fakeRadio{fakeProvider{name: "Radio"}}, nil, nil, nil))); slices.Contains(got, "Discover") {
 		t.Errorf("radio menu = %q, want no Discover", got)
+	}
+}
+
+// The radio directory offers Popular Stations.
+var _ popularStations = (*radiodir.Provider)(nil)
+
+// popularRadio is a discoverRadio whose directory can also list its
+// most-voted stations, at most limit of them. It counts each request.
+type popularRadio struct {
+	discoverRadio
+	popular []provider.RankedTrack
+	cut     bool
+}
+
+func (r *popularRadio) PopularLimit() int { return 1000 }
+
+func (r *popularRadio) PopularStationsContext(ctx context.Context) ([]provider.RankedTrack, bool, error) {
+	r.asked = append(r.asked, "popular")
+	return slices.Clone(r.popular), r.cut, ctx.Err()
+}
+
+// Popular Stations follows Trending in Discover. Opening Discover asks
+// nothing; the list asks the directory once per opening, opens Most
+// Popular by the directory's votes, and S sorts the loaded rows without
+// asking again. It says "Limited to 1000 stations" only when the
+// directory's reply reached the limit. Trending is unchanged.
+func TestRadioDiscoverPopular(t *testing.T) {
+	top, next, tieA, tieZ := st("Top", "https://top"), st("Next", "https://next"), st("Ann", "https://ann"), st("Zed", "https://zed")
+	prov := &popularRadio{
+		discoverRadio: discoverRadio{fakeRadio: fakeRadio{fakeProvider{name: "Radio"}}, trending: []playlist.Track{st("Trend", "https://t")}},
+		popular: []provider.RankedTrack{
+			{Track: top, Votes: provider.Counted(900)},
+			{Track: tieZ, Votes: provider.Counted(500)},
+			{Track: next, Votes: provider.Counted(700)},
+			{Track: tieA, Votes: provider.Counted(500)},
+		},
+		cut: true,
+	}
+	discover := child(t, radio(prov, nil, nil, nil), "Discover")
+	if got := titles(load(t, discover)); !slices.Equal(got, []string{"Trending Stations", "Popular Stations", "Surprise Me"}) {
+		t.Fatalf("discover = %q", got)
+	}
+	if len(prov.asked) != 0 {
+		t.Fatalf("opening Discover asked %q", prov.asked)
+	}
+
+	popular := child(t, discover, "Popular Stations")
+	capped, ok := popular.(CappedLevel)
+	if !ok {
+		t.Fatal("Popular Stations cannot say the limit cut it")
+	}
+	entries, cut, err := capped.LoadCapped(context.Background())
+	if err != nil || !cut {
+		t.Fatalf("LoadCapped = cut %v, %v; want cut", cut, err)
+	}
+	if got, want := noteOf(popular, cut), []string{"Limited to 1000 stations"}; !slices.Equal(got, want) {
+		t.Errorf("note = %q, want %q", got, want)
+	}
+	if noteOf(popular, false) != nil {
+		t.Error("an uncut list has a note")
+	}
+	sl, ok := popular.(SortableLevel)
+	if !ok {
+		t.Fatal("Popular Stations does not sort")
+	}
+	if s := OpeningSort(sl); SortName(sl, s) != "Most Popular" {
+		t.Errorf("opens %q, want Most Popular", SortName(sl, s))
+	}
+	_, rows := Arrange(sl, entries, OpeningSort(sl))
+	want := stationNames([]playlist.Track{top, next, tieA, tieZ})
+	if got := trackRows(t, rows); !slices.Equal(got, want) {
+		t.Errorf("Most Popular = %q, want %q", got, want)
+	}
+	for s := NextSort(sl, OpeningSort(sl)); s != OpeningSort(sl); s = NextSort(sl, s) {
+		Arrange(sl, entries, s)
+	}
+	if !slices.Equal(prov.asked, []string{"popular"}) {
+		t.Errorf("asked %q, want one popular request for the opening and S", prov.asked)
+	}
+
+	// Trending stays as it was: its own order and no note.
+	if noteOf(child(t, discover, "Trending Stations"), true) != nil {
+		t.Error("trending has a note")
+	}
+}
+
+// BenchmarkPopularSorts measures S on a full Popular Stations list: every
+// order of the cycle, as the UI arranges the loaded rows.
+func BenchmarkPopularSorts(b *testing.B) {
+	for _, n := range []int{500, 1000} {
+		b.Run(fmt.Sprint(n), func(b *testing.B) {
+			ranked := make([]provider.RankedTrack, n)
+			for i := range ranked {
+				ranked[i] = provider.RankedTrack{Track: st(fmt.Sprintf("Station %d · Ünïcode %d", n-i, i%7), fmt.Sprintf("https://s%d.example/", i)), Votes: provider.Counted(i % 97)}
+			}
+			prov := &popularRadio{discoverRadio: discoverRadio{fakeRadio: fakeRadio{fakeProvider{name: "Radio"}}}, popular: ranked}
+			l := limitedStationsLevel("Popular Stations", prov, 1000, prov.PopularStationsContext).(SortableLevel)
+			entries, _, err := l.(CappedLevel).LoadCapped(context.Background())
+			if err != nil {
+				b.Fatal(err)
+			}
+			for b.Loop() {
+				for _, s := range l.Sorts() {
+					Arrange(l, entries, s)
+				}
+			}
+		})
 	}
 }

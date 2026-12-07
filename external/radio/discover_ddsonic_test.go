@@ -1,9 +1,13 @@
 package radio
 
 import (
+	"context"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -140,5 +144,82 @@ func TestDiscoverDirectoryFails(t *testing.T) {
 	}
 	if _, err := p.SurpriseStation(); err == nil {
 		t.Error("surprise: no error from a failed directory")
+	}
+}
+
+// Popular Stations is one bounded request for the directory's most-voted
+// working stations, in the directory's order, each with its votes. It says
+// the limit cut the list when the reply was as long as the limit, and
+// stops when the caller's context ends.
+func TestPopularStations(t *testing.T) {
+	asked := discoverDirectory(t, `[
+		{"name":"Top","url_resolved":"https://top.example/live","votes":900},
+		{"name":"Bad","url_resolved":"ftp://bad.example/","votes":800},
+		{"name":"Next","url_resolved":"https://next.example/live","votes":700}
+	]`)
+	p := newTestProvider(t)
+	ranked, cut, err := p.PopularStationsContext(context.Background())
+	if err != nil {
+		t.Fatalf("PopularStationsContext: %v", err)
+	}
+	if cut {
+		t.Error("a 3-station reply says the limit cut it")
+	}
+	var tracks []playlist.Track
+	for _, r := range ranked {
+		tracks = append(tracks, r.Track)
+	}
+	if got, want := trackTitles(tracks), []string{"Top <https://top.example/live>", "Next <https://next.example/live>"}; !slices.Equal(got, want) {
+		t.Errorf("popular = %q, want %q", got, want)
+	}
+	if len(ranked) == 2 && (ranked[0].Votes != provider.Counted(900) || ranked[1].Votes != provider.Counted(700)) {
+		t.Errorf("votes = %+v, %+v", ranked[0].Votes, ranked[1].Votes)
+	}
+	q := asked()
+	if len(q) != 1 {
+		t.Fatalf("asked %d times, want once", len(q))
+	}
+	want := url.Values{"order": {"votes"}, "reverse": {"true"}, "limit": {"1000"}, "offset": {"0"}, "hidebroken": {"true"}}
+	if !reflect.DeepEqual(q[0], want) {
+		t.Errorf("asked %v, want %v", q[0], want)
+	}
+	if p.PopularLimit() != 1000 {
+		t.Errorf("PopularLimit = %d, want 1000", p.PopularLimit())
+	}
+}
+
+// A reply as long as the limit says the limit cut it, though a few of its
+// stations could not play.
+func TestPopularStationsCut(t *testing.T) {
+	var b strings.Builder
+	b.WriteString("[")
+	for i := range 1000 {
+		if i > 0 {
+			b.WriteString(",")
+		}
+		scheme := "https"
+		if i%100 == 0 {
+			scheme = "file"
+		}
+		fmt.Fprintf(&b, `{"name":"S%04d","url_resolved":"%s://s%d.example/","votes":%d}`, i, scheme, i, 5000-i)
+	}
+	b.WriteString("]")
+	discoverDirectory(t, b.String())
+	ranked, cut, err := newTestProvider(t).PopularStationsContext(context.Background())
+	if err != nil || !cut || len(ranked) != 990 {
+		t.Errorf("popular = %d stations, cut %v, %v; want 990, cut, no error", len(ranked), cut, err)
+	}
+}
+
+// Leaving the list stops its request.
+func TestPopularStationsCancelled(t *testing.T) {
+	asked := discoverDirectory(t, `[]`)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, _, err := newTestProvider(t).PopularStationsContext(ctx); !errors.Is(err, context.Canceled) {
+		t.Errorf("err = %v, want context.Canceled", err)
+	}
+	if n := len(asked()); n != 0 {
+		t.Errorf("a cancelled load asked %d times", n)
 	}
 }
