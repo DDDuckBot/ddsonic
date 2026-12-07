@@ -293,7 +293,11 @@ func radioWithRecent(prov, channels playlist.Provider, channelFavs func() []Chan
 	if ok || custom != nil || (channels != nil && channelFavs != nil) {
 		var favorites Level = &starredStationsLevel{funcLevel{"Favorites", radioFavorites(fs, custom, channels, channelFavs)}}
 		if adder, ok := prov.(StationAdder); ok {
-			favorites = addableStarredStations{favorites.(*starredStationsLevel), adder}
+			addable := addableStarredStations{favorites.(*starredStationsLevel), adder}
+			favorites = addable
+			if editor, ok := prov.(StationEditor); ok {
+				favorites = editableStarredStations{addable, editor}
+			}
 		}
 		entries = append(entries, Entry{Title: "Favorites", Open: favorites})
 	}

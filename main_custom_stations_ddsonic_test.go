@@ -4,7 +4,8 @@ package main
 // chain: the provider reads the file, radio's catalog sync indexes it,
 // and the library lists it in Radio → Favorites and finds it in search,
 // where Enter plays its stream alone. One added from ddsonic follows the
-// same way once the UI is told the catalog changed.
+// same way once the UI is told the catalog changed, and so does one edited
+// or removed.
 
 import (
 	"context"
@@ -118,5 +119,55 @@ func TestCustomStationsReachFavoritesAndSearch(t *testing.T) {
 	}
 	if added := search("synthetic jazz"); added.Title != "Added Synthetic Jazz" {
 		t.Errorf("search found %q, want the added station", added.Title)
+	}
+
+	// Edited and removed from ddsonic, the same way.
+	changed := func() {
+		t.Helper()
+		select {
+		case m := <-sent:
+			if msg, ok := m.(model.CatalogChangedMsg); !ok || msg.Provider != catalog.Radio {
+				t.Fatalf("sent %+v, want radio's change", m)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("the UI was not told the catalog changed")
+		}
+	}
+	if _, err := rp.EditStation("http://127.0.0.1:18731/jazz", "Edited Synthetic Blues", "http://127.0.0.1:18731/blues"); err != nil {
+		t.Fatal(err)
+	}
+	changed()
+	want = []string{"Edited Synthetic Blues http://127.0.0.1:18731/blues", "Zebra Synthetic FM http://127.0.0.1:18731/zebra"}
+	if got := favorites(); !slices.Equal(got, want) {
+		t.Errorf("Favorites after editing = %v, want %v", got, want)
+	}
+	edited := search("synthetic blues")
+	if played, _, err := edited.PlayFrom(context.Background()); err != nil || len(played) != 1 || played[0].Path != "http://127.0.0.1:18731/blues" {
+		t.Errorf("Enter on the edited station plays %+v, %v; want its new stream", played, err)
+	}
+
+	if err := rp.RemoveStation("http://127.0.0.1:18731/zebra"); err != nil {
+		t.Fatal(err)
+	}
+	changed()
+	if got, want := favorites(), []string{"Edited Synthetic Blues http://127.0.0.1:18731/blues"}; !slices.Equal(got, want) {
+		t.Errorf("Favorites after removing = %v, want %v", got, want)
+	}
+	sl := open(root, "Search").(library.SearchLevel).WithQuery("zebra")
+	rows, err := sl.Load(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range rows {
+		if e.Track != nil && e.Source == catalog.Radio {
+			t.Errorf("search still finds the removed station: %+v", e)
+		}
+	}
+	data, err := os.ReadFile(filepath.Join(configDir, "radios.toml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "[[station]]\nname = \"Edited Synthetic Blues\"\nurl = \"http://127.0.0.1:18731/blues\"\n"; string(data) != want {
+		t.Errorf("radios.toml = %q, want %q", data, want)
 	}
 }

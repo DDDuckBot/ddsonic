@@ -92,6 +92,10 @@ type libraryState struct {
 	// adding is the add-station form while a has it open in Favorites
 	// (library_add_station.go).
 	adding *libAddStation
+
+	// removing is the question x asks before removing a station of the
+	// listener's own (library_edit_station.go).
+	removing *libRemoveStation
 }
 
 // libSync is one provider's catalog sync status as the library shows it.
@@ -521,6 +525,9 @@ func (m *Model) handleLibraryMsg(msg tea.Msg) (tea.Cmd, bool) {
 	case libStationAddedMsg: // ddsonic: library_add_station.go
 		return m.libStationAdded(msg), true
 
+	case libStationRemovedMsg: // ddsonic: library_edit_station.go
+		return m.libStationRemoved(msg), true
+
 	case libChannelFavoriteSavedMsg: // ddsonic: #135
 		return m.libChannelFavoriteSaved(msg), true
 
@@ -589,6 +596,9 @@ func (m *Model) handleLibraryKey(msg tea.KeyPressMsg) (cmd tea.Cmd, handled bool
 
 	if m.lib.adding != nil { // ddsonic: the form takes the keys (library_add_station.go)
 		return m.handleLibAddStationKey(msg), true
+	}
+	if m.lib.removing != nil { // ddsonic: the question takes the keys (library_edit_station.go)
+		return m.handleLibRemoveStationKey(msg), true
 	}
 
 	if sl, ok := m.libSearchLevel(); ok {
@@ -669,6 +679,12 @@ func (m *Model) handleLibraryKey(msg tea.KeyPressMsg) (cmd tea.Cmd, handled bool
 		return m.libToggleFavorite(), true
 	case "a":
 		m.libOpenAddStation()
+		return nil, true
+	case "e":
+		m.libOpenEditStation()
+		return nil, true
+	case "x":
+		m.libAskRemoveStation()
 		return nil, true
 	case "i":
 		return m.libOpenStationDetails(), true

@@ -28,6 +28,37 @@ type addableStarredStations struct {
 	StationAdder
 }
 
+// StationEditor is implemented by Radio → Favorites when its provider can
+// edit and remove the listener's own stations, the rows CustomStation
+// names: e edits one, x removes one. Both wait for the disk: call them off
+// the UI goroutine.
+type StationEditor interface {
+	// EditStation gives the station playing the stream at url the name
+	// name and the stream at newURL, and returns it.
+	EditStation(url, name, newURL string) (playlist.Track, error)
+	// RemoveStation removes the station playing the stream at url.
+	RemoveStation(url string) error
+}
+
+// editableStarredStations is Favorites over a provider that adds, edits
+// and removes the listener's own stations.
+type editableStarredStations struct {
+	addableStarredStations
+	StationEditor
+}
+
+// CustomStation reports whether e is one of the listener's own stations
+// in Favorites, and the stream that is its identity there. A starred
+// station is not one, even when radios.toml has its stream too.
+func CustomStation(e Entry) (url string, ok bool) {
+	if e.Track == nil || e.Detail != customStationMarker || e.ID != customStationID(e.Track.Path) {
+		return "", false
+	}
+	return e.Track.Path, true
+}
+
+func customStationID(url string) string { return "custom:" + url }
+
 // customStationMarker is an added station's Detail, which tells it apart
 // from a starred one in Favorites.
 const customStationMarker = "custom station"
@@ -49,7 +80,7 @@ func customStationEntries(tracks []playlist.Track, listed []Entry) []Entry {
 		}
 		seen[tracks[i].Path] = true
 		entries = append(entries, Entry{
-			ID: "custom:" + tracks[i].Path, Title: tracks[i].DisplayName(),
+			ID: customStationID(tracks[i].Path), Title: tracks[i].DisplayName(),
 			Detail: customStationMarker, Track: &tracks[i],
 		})
 	}
