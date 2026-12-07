@@ -157,7 +157,7 @@ It builds the service with `metadataService(true, …)`, the production endpoint
 | 1 | known release ID | release `76df3287-6cda-33eb-8e9a-044b5e15ffdd` (Cover Art Archive API documentation example) | 1 MusicBrainz | verified release, same ID |
 | 2 | verified image | that release's front cover | 1 Cover Art Archive + redirect | an image that `artwork.Decode` decodes, in memory |
 | 3 | source vs release | recording `b9ad642e-b012-41c7-b72a-42cf4911f9ff` (MusicBrainz API documentation example), no album | 1 MusicBrainz | recording identified, `release-unknown`, no release |
-| 4 | source album | the same recording, album = its first release's title | 1 MusicBrainz | a verified release among the recording's releases with that title, or `release-ambiguous` |
+| 4 | source album | the same recording, album = its first release's title | 1 MusicBrainz | a verified release among the recording's releases with that title, `release-ambiguous`, or `release-incomplete` (the recording kept) when its release list reached MusicBrainz's 25-release cap |
 | 5 | image or missing | case 4's verified release's front cover, if any | ≤ 1 Cover Art Archive + redirect | an image, or `ErrNoFrontCover` |
 | 6 | ordinary text | case 3's title and credit, no IDs | 1 MusicBrainz | one recording and no release, or nothing |
 | 7 | ambiguous | "Nirvana" – "Smells Like Teen Spirit", no album | 1 MusicBrainz | `ambiguous`, nothing identified |

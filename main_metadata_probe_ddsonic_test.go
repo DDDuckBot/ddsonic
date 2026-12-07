@@ -209,17 +209,8 @@ func TestMetadataLiveProbe(t *testing.T) {
 		album = rec.Recording.Releases[0].Title
 	}
 	byAlbum := resolve("known recording ID, source album", musicbrainz.Query{Source: "local", RecordingID: probeRecordingID, Album: album})
-	switch {
-	case byAlbum.Match == musicbrainz.MatchRelease:
-		ok := false
-		for _, r := range rec.Recording.Releases {
-			ok = ok || (r.ID == byAlbum.Release.ID() && r.Title == byAlbum.Release.Title())
-		}
-		if !ok {
-			t.Errorf("source album: verified a release that is not one of the recording's titled %q", album)
-		}
-	case byAlbum.Reason != musicbrainz.ReasonReleaseAmbiguous || byAlbum.Release != nil:
-		t.Errorf("source album %q: want a verified release or release-ambiguous", album)
+	if err := probeSourceAlbumOutcome(byAlbum, rec.Recording, album); err != nil {
+		t.Error(err)
 	}
 
 	// 5. That release's front cover, if one was verified: an image, or
@@ -343,5 +334,53 @@ func TestMetadataLiveProbeOffByDefault(t *testing.T) {
 	mb, caa, hops, _ := liveProbeBudget.counts()
 	if mb+caa+hops != 0 {
 		t.Fatalf("probe sent %d requests while off", mb+caa+hops)
+	}
+}
+
+// probeSourceAlbumOutcome checks probe case 4: the recording's first
+// release's title as the source album either verifies one of the
+// recording's releases with that title, or verifies none: release-ambiguous,
+// or release-incomplete when the recording's release list reached
+// MusicBrainz's linked-entity cap (the recording is kept).
+func probeSourceAlbumOutcome(byAlbum musicbrainz.Resolution, rec *musicbrainz.Recording, album string) error {
+	switch {
+	case byAlbum.Match == musicbrainz.MatchRelease:
+		for _, r := range rec.Releases {
+			if r.ID == byAlbum.Release.ID() && r.Title == byAlbum.Release.Title() {
+				return nil
+			}
+		}
+		return fmt.Errorf("source album: verified a release that is not one of the recording's titled %q", album)
+	case byAlbum.Reason == musicbrainz.ReasonReleaseIncomplete:
+		if byAlbum.Match != musicbrainz.MatchRecording || byAlbum.Release != nil || byAlbum.Recording == nil || byAlbum.Recording.ID != rec.ID {
+			return fmt.Errorf("source album %q: release-incomplete must keep the recording and verify no release", album)
+		}
+	case byAlbum.Reason != musicbrainz.ReasonReleaseAmbiguous || byAlbum.Release != nil:
+		return fmt.Errorf("source album %q: want a verified release, release-ambiguous or release-incomplete", album)
+	}
+	return nil
+}
+
+// Case 4 offline: since release safety (3f4ef800a), a recording whose
+// release list reached MusicBrainz's 25-entity cap keeps the recording and
+// verifies no release (release-incomplete). The probe accepts that, as it
+// accepts release-ambiguous, and still rejects any other outcome.
+func TestProbeSourceAlbumOutcome(t *testing.T) {
+	rec := &musicbrainz.Recording{ID: probeRecordingID, Releases: []musicbrainz.ReleaseRef{{ID: probeReleaseID, Title: "Album"}}}
+	for _, tt := range []struct {
+		name string
+		res  musicbrainz.Resolution
+		ok   bool
+	}{
+		{"release-ambiguous", musicbrainz.Resolution{Match: musicbrainz.MatchRecording, Reason: musicbrainz.ReasonReleaseAmbiguous, Recording: rec}, true},
+		{"release-incomplete", musicbrainz.Resolution{Match: musicbrainz.MatchRecording, Reason: musicbrainz.ReasonReleaseIncomplete, Recording: rec}, true},
+		{"release-incomplete without the recording", musicbrainz.Resolution{Match: musicbrainz.MatchNone, Reason: musicbrainz.ReasonReleaseIncomplete}, false},
+		{"release-no-match", musicbrainz.Resolution{Match: musicbrainz.MatchRecording, Reason: musicbrainz.ReasonReleaseNoMatch, Recording: rec}, false},
+		{"release-unknown", musicbrainz.Resolution{Match: musicbrainz.MatchRecording, Reason: musicbrainz.ReasonReleaseUnknown, Recording: rec}, false},
+		{"unassociated", musicbrainz.Resolution{Match: musicbrainz.MatchNone, Reason: musicbrainz.ReasonUnassociated}, false},
+	} {
+		if err := probeSourceAlbumOutcome(tt.res, rec, "Album"); (err == nil) != tt.ok {
+			t.Errorf("%s: err=%v, want ok=%v", tt.name, err, tt.ok)
+		}
 	}
 }
