@@ -7,10 +7,13 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -299,5 +302,126 @@ func TestRadioDirectoryUnavailableBrowsesOnline(t *testing.T) {
 	rt.refresh(catalog.Radio)
 	if n := len(export.sent()); n != 0 {
 		t.Errorf("r made %d requests without a directory", n)
+	}
+}
+
+// awaitRadioRows waits for the radio catalog's quiet sync of favorites and
+// radios.toml to change the rows search reads.
+func awaitRadioRows(t *testing.T, sent <-chan tea.Msg) {
+	t.Helper()
+	for {
+		select {
+		case m := <-sent:
+			if msg, ok := m.(model.CatalogChangedMsg); ok && msg.Provider == catalog.Radio {
+				return
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatal("the radio catalog did not sync")
+		}
+	}
+}
+
+// radioTabOf is the Radio tab of search for query, from the library root
+// main builds (librarySources with the runtime's directory).
+func radioTabOf(t *testing.T, src library.Sources, query string) []library.Entry {
+	t.Helper()
+	search, ok := openEntry(t, library.Root(src), "Search").(library.SearchLevel)
+	if !ok {
+		t.Fatal("Search is not a search level")
+	}
+	var tab []library.Entry
+	for _, e := range loadEntries(t, context.Background(), search.WithQuery(query)) {
+		if e.Source == catalog.Radio {
+			tab = append(tab, e)
+		}
+	}
+	return tab
+}
+
+// searchRow is what a search row shows, without what it opens.
+type searchRow struct{ section, title, detail string }
+
+func searchRowsOf(es []library.Entry) []searchRow {
+	out := make([]searchRow, len(es))
+	for i, e := range es {
+		out[i] = searchRow{e.Section, e.Title, e.Detail}
+	}
+	return out
+}
+
+// After a manual r imports the export through the runtime's one store,
+// search's explicit "Search the radio directory" row reads that store,
+// best match first, a page at a time; before it, the row is the online
+// search (not opened here: nothing leaves the process). Search's synced
+// radio rows, a favorite and a radios.toml station, stay as they were.
+func TestRadioDirectoryManualImportThroughSearch(t *testing.T) {
+	export := &fakeExport{t: t}
+	useFakeExport(t, export)
+	cfgDir := os.Getenv("CLIAMP_CONFIG_DIR")
+	if err := os.MkdirAll(cfgDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for name, body := range map[string]string{
+		"radios.toml":          "[[station]]\nname = \"Jazz Custom\"\nurl = \"https://custom.example/live\"\n",
+		"radio_favorites.toml": "[[station]]\nname = \"Jazz Favorite\"\nurl = \"https://favorite.example/live\"\n",
+	} {
+		if err := os.WriteFile(filepath.Join(cfgDir, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rp := radio.New(radio.Options{Country: radio.CountryDeclined})
+	rt := openCatalog(nil, rp, config.Config{}) // automatic refresh off
+	defer rt.close()
+	sent := make(chan tea.Msg, 16)
+	rt.send = func(m tea.Msg) { sent <- m }
+	rt.startRuns()
+	awaitRadioRows(t, sent)
+
+	src := librarySources([]model.ProviderEntry{{Key: "radio", Provider: rp}}, "", rt)
+	src.RadioDirectory = rt.radioDirectory() // as main does
+	if d, ok := src.RadioDirectory.(radioDirectory); !ok || d.store != rt.dirStore {
+		t.Fatalf("search reads %#v, want the runtime's store %p", src.RadioDirectory, rt.dirStore)
+	}
+
+	before := radioTabOf(t, src, "jazz")
+	joined := fmt.Sprint(titlesOf(before))
+	if !strings.Contains(joined, "Jazz Custom") || !strings.Contains(joined, "Jazz Favorite") {
+		t.Fatalf("Radio tab before an import = %q, want the favorite and the radios.toml station", titlesOf(before))
+	}
+	row := before[len(before)-1]
+	if row.Title != "Search the radio directory for “jazz”" {
+		t.Fatalf("last Radio row %q, want the directory search", row.Title)
+	}
+	if _, ok := row.Open.(library.PagedLevel); ok {
+		t.Fatal("before an import the directory row opens the persistent directory")
+	}
+
+	rt.refresh(catalog.Radio)
+	for {
+		if m := awaitDirectory(t, sent); m.Phase == model.CatalogSyncFinished {
+			if m.Err != nil {
+				t.Fatalf("import: %v", m.Err)
+			}
+			break
+		}
+	}
+
+	after := radioTabOf(t, src, "jazz")
+	if got, want := searchRowsOf(after), searchRowsOf(before); !slices.Equal(got, want) {
+		t.Fatalf("Radio tab after the import =\n%v\nwant as before\n%v", got, want)
+	}
+	local, ok := after[len(after)-1].Open.(library.PagedLevel)
+	if !ok {
+		t.Fatalf("after an import the directory row opens %T, not the persistent directory", after[len(after)-1].Open)
+	}
+	rows, next, err := local.LoadPage(context.Background(), library.SortNatural, "")
+	if err != nil || next != "" {
+		t.Fatalf("directory search page: next %q, %v", next, err)
+	}
+	if got := titlesOf(rows); len(got) != 3 || got[0] != "Charlie Jazz · Sweden" {
+		t.Errorf("directory search for jazz = %q, want Charlie Jazz first of all 3 tagged jazz", got)
+	}
+	if n := len(export.sent()); n != 1 {
+		t.Errorf("%d export requests, want the one import", n)
 	}
 }
