@@ -5,17 +5,21 @@ package player
 // Only the built-in decoders read the source's own format: MP3 (its rate;
 // the decoder always gives two channels, so not its channels), FLAC and WAV
 // (rate and channels) over HTTP, and chained Ogg Vorbis (rate and channels of
-// each logical stream). On every FFmpeg path the pipeline knows only the
-// output format, the device rate in stereo, so nothing is reported there.
-// No bitrate is read on any path. Nothing here opens a connection: it is
-// what the decoder of the playing stream already found.
+// each logical stream). An HTTP Ogg FLAC stream is decoded by ffmpeg, but
+// the pages of the body ffmpeg is fed declare its rate, channels and bit
+// depth in each logical stream's STREAMINFO (ogg_flac_ddsonic.go). On every
+// other FFmpeg path the pipeline knows only the output format, the device
+// rate in stereo, so nothing is reported there. No bitrate is read on any
+// path. Nothing here opens a connection: it is what was read of the
+// playing stream's own body.
 
 // SourceFormat is what playback's decoder read from the source itself. A
 // zero field was not observed.
 type SourceFormat struct {
-	Codec      string // the built-in decoder that accepted the source: MP3, FLAC, WAV, Vorbis
+	Codec      string // what read the source: MP3, FLAC, WAV, Vorbis decoders; Ogg FLAC pages
 	SampleRate int    // Hz
 	Channels   int
+	BitDepth   int // bits per sample, where the source declares it
 }
 
 // DetectedSource returns the source format of the current track and the

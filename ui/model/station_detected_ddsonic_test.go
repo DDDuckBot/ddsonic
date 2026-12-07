@@ -109,3 +109,23 @@ func TestDetectedStationValues(t *testing.T) {
 		}
 	}
 }
+
+// An Ogg FLAC station's own STREAMINFO: its codec, rate and bit depth, not
+// the device's output.
+func TestStationDetailsShowsADeclaredBitDepth(t *testing.T) {
+	mine, uno := customStation(), detailedStation()
+	m := openTrending(t, mine, uno)
+	eng := &detectingEngine{}
+	m.player = eng
+	m.setPlaybackTrack(uno)
+	eng.playing = true
+	eng.path, eng.format = uno.Path, player.SourceFormat{Codec: "Ogg FLAC", SampleRate: 48000, Channels: 2, BitDepth: 24}
+	wantInView(t, stationDetailsView(t, m, "Radio Uno"),
+		[]string{"Title: Radio Uno", "Detected codec: Ogg FLAC", "Detected sample rate: 48 kHz",
+			"Detected channels: Stereo", "Detected bit depth: 24-bit"},
+		[]string{"Playing:", "44.1 kHz"})
+
+	// A source that declares no depth shows none.
+	eng.format = player.SourceFormat{Codec: "MP3", SampleRate: 44100}
+	wantInView(t, stationDetailsView(t, m, "Radio Uno"), []string{"Detected codec: MP3"}, []string{"bit depth"})
+}

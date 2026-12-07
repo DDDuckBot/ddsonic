@@ -44,7 +44,16 @@ func (m Model) stationDetected(track playlist.Track) []metadataField {
 		{"Detected codec", f.Codec},
 		{"Detected sample rate", detectedRate(f.SampleRate)},
 		{"Detected channels", detectedChannels(f.Channels)},
+		{"Detected bit depth", detectedDepth(f.BitDepth)},
 	}
+}
+
+// detectedDepth is the bits per sample a source declares, "" when unknown.
+func detectedDepth(bits int) string {
+	if bits <= 0 {
+		return ""
+	}
+	return strconv.Itoa(bits) + "-bit"
 }
 
 // detectedRate is a sample rate in kHz, "" when unknown.

@@ -36,7 +36,8 @@ type trackPipeline struct {
 	live bool
 
 	// source is what the decoder read of the source's own format; nil
-	// when it read nothing of it (every FFmpeg path). ddsonic (#297)
+	// when it read nothing of it (every FFmpeg path but Ogg FLAC's pages,
+	// ogg_flac_ddsonic.go). ddsonic (#297)
 	source func() SourceFormat
 
 	// livePrefetch is set when stream is wrapped in a livePrefetchStreamer
@@ -333,8 +334,21 @@ func (p *Player) buildPipeline(path string) (tp *trackPipeline, err error) {
 
 	// For OGG HTTP streams, use the chained decoder so Icecast radio
 	// continues across song boundaries instead of stopping at EOS.
-	// If Vorbis init fails (e.g. OggFLAC or OggOpus), fall back to ffmpeg.
+	// If Vorbis init fails (e.g. OggOpus), fall back to ffmpeg.
 	if isURL(path) && ext == ".ogg" {
+		// ddsonic: an Ogg FLAC head goes to ffmpeg with this same body
+		// (ogg_flac_ddsonic.go); anything else is read back unchanged.
+		ogg := newOggFLACReader(rc)
+		if ogg.prime() {
+			tp, err := p.buildOggFLACPipeline(ogg, path, src)
+			if err != nil {
+				return nil, fmt.Errorf("decode: %w", err)
+			}
+			tp.bytesRead = byteCounter
+			return tp, nil
+		}
+		ogg.stopWatching()
+		rc = ogg
 		tp, err := p.buildChainedOggPipeline(rc, onMeta)
 		if err != nil {
 			rc.Close()
