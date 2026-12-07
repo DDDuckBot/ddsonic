@@ -58,7 +58,8 @@ func TestSleepOperationStatus(t *testing.T) {
 		t.Errorf("off: %s", got)
 	}
 	r.press(1) // Z: 15 minutes
-	r.now = sleepT0.Add(5*time.Minute + 30*time.Second + 500*time.Millisecond) // 569.5 s left: rounded up, as the badge is
+	// 569.5 s left: rounded up, as the badge is.
+	r.now = sleepT0.Add(5*time.Minute + 30*time.Second + 500*time.Millisecond)
 	if got := string(r.sleepOp(`{"name":"status"}`).Result); got != `{"ok":true,"sleep":{"active":true,"remaining_seconds":570}}` {
 		t.Errorf("armed: %s", got)
 	}
