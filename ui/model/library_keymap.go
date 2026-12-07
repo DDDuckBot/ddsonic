@@ -236,11 +236,16 @@ var libMinimalKeys = []string{"up", "enter", "esc", "/", "space", "tab", "q", "c
 
 // libMinimalRows keeps the rows of a view's table that Minimal shows. A question
 // or form (Add Station, Remove Station) keeps all its rows: each answers it.
+// A pending confirmation keeps the row that answers it (ddsonic: X Confirm
+// clear, while Recently Played's X has asked; library_recent.go).
 func (m Model) libMinimalRows(rows []libKeyHelp) []libKeyHelp {
 	if m.lib.visible && (m.lib.adding != nil || m.lib.removing != nil) {
 		return rows
 	}
 	return slices.DeleteFunc(slices.Clone(rows), func(r libKeyHelp) bool {
+		if r.label == libConfirmRecentKey.label {
+			return false
+		}
 		return !slices.ContainsFunc(r.keys, func(k string) bool { return slices.Contains(libMinimalKeys, k) })
 	})
 }
