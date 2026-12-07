@@ -8,6 +8,7 @@ ddsonic is a fork of [cliamp](https://github.com/bjarneo/cliamp). Versions befor
 
 ### Added
 - Radio favorites added from the directory Catalog or search results also save the station's Radio Browser ID (`stationuuid`) in `radio_favorites.toml`. Stations favorited from the playlist, the playing station or the Library's station lists save no ID. Favorites are still matched by station URL, IPC favorite IDs stay `f:<station URL>`, and existing files are read unchanged. An older ddsonic drops the new line the next time it saves a favorite.
+- `metadata_enrichment` in `[ddsonic]`, off by default. While it is off, Track Info ends with a muted "Metadata enrichment disabled". No enrichment source is available yet: turning it on only removes the line and looks nothing up.
 
 ### Changed
 - Radio directory lookups survive a busy or unreachable Radio Browser server. After a network error, timeout, HTTP 429 or server error, ddsonic finds the directory's other servers through DNS, or through its published server list when DNS names none, and tries up to two of them. Each request is limited to 10 seconds and the whole lookup to 30, which a genre with several spellings, or the Countries list with your regions, shares. A failing lookup can therefore take up to 30 seconds instead of 10. Within one genre with several spellings, a mirror that answered after the usual server failed is asked first for the remaining spellings.
@@ -15,6 +16,9 @@ ddsonic is a fork of [cliamp](https://github.com/bjarneo/cliamp). Versions befor
 
 ### Removed
 - **All Music** is no longer on the Music root. It repeated each source's own Albums and Artists in one list, so the root now starts with your first source. Browse a source's albums and artists from its own entry, or find them across sources with Search (`/`), which shows each source in its own tab. Nothing you saved is affected: your catalog, config, playlists, history and resume state are unchanged, and ddsonic never stored anything for All Music.
+
+### Fixed
+- Switching radio stations could show a song from the previous station as the new one's now-playing title. The previous station keeps playing while the next one connects, and a title it sent then, or one its NTS or FIP now-playing lookup returned, was shown for the new station until that station sent its own, or for as long as it played if it sends none. A station's titles are now shown only while it plays. If the new station fails to start, the station still playing keeps its title, and preparing the next queued track no longer clears the title of the station playing.
 
 ## [1.2.0]
 

@@ -45,7 +45,10 @@ func (e *daemonV2Engine) Speed() float64          { return e.speed }
 func (e *daemonV2Engine) Mono() bool              { return e.mono }
 func (e *daemonV2Engine) EQBands() [10]float64    { return e.eq }
 func (*daemonV2Engine) StreamTitle() string       { return "" }
-func (*daemonV2Engine) StreamErr() error          { return nil }
+func (*daemonV2Engine) StreamTitleEvidence() player.StreamTitleEvidence {
+	return player.StreamTitleEvidence{}
+}
+func (*daemonV2Engine) StreamErr() error { return nil }
 func (e *daemonV2Engine) PositionAndDuration() (time.Duration, time.Duration) {
 	return e.position, e.duration
 }

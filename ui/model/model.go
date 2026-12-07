@@ -422,6 +422,9 @@ type Model struct {
 
 	// Live stream title from ICY metadata (e.g., "Artist - Song")
 	streamTitle string
+	// ddsonic: the start requested last, for title admission
+	// (stream_title_admission_ddsonic.go)
+	streamRequest streamRequestRecord
 
 	// playingTrack is the track currently owned by the audio engine. It can differ
 	// from playlist.Current() after browsing loads a new provider playlist while

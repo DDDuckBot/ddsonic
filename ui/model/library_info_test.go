@@ -22,6 +22,7 @@ import (
 type fakeArt struct {
 	have  map[string]bool
 	err   error
+	errs  map[string]error // per key, before have
 	calls int
 }
 
@@ -29,6 +30,9 @@ func (f *fakeArt) load(_ context.Context, r artwork.Ref) (image.Image, error) {
 	f.calls++
 	if f.err != nil {
 		return nil, f.err
+	}
+	if err := f.errs[r.Key]; err != nil {
+		return nil, err
 	}
 	if f.have[r.Key] {
 		return image.NewRGBA(image.Rect(0, 0, 300, 300)), nil
