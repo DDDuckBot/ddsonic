@@ -16,12 +16,22 @@ import (
 	"github.com/bjarneo/cliamp/config"
 	"github.com/bjarneo/cliamp/external/radio/directory"
 	"github.com/bjarneo/cliamp/internal/appdir"
+	"github.com/bjarneo/cliamp/library"
 	"github.com/bjarneo/cliamp/ui/model"
 )
 
 // radioDirectoryProvider is the directory's name in the library's sync
 // status and in refresh; it is not a catalog provider.
 const radioDirectoryProvider = "radio directory"
+
+// radioDirectoryOptions and radioDirectoryFetcher are how the runtime
+// opens and fetches the directory: the store's defaults and the export's
+// Fetcher. Variables for tests, which accept a small export and fetch it
+// from memory.
+var (
+	radioDirectoryOptions directory.Options
+	radioDirectoryFetcher *directory.Fetcher
+)
 
 // directorySync is the part of *directory.Syncer the runtime uses.
 type directorySync interface {
@@ -39,7 +49,7 @@ func (rt *catalogRuntime) openRadioDirectory(cfg config.Config) {
 	var st directory.Status
 	if err == nil {
 		ctx, cancel := context.WithTimeout(rt.ctx, catalogOpenTimeout)
-		store, err = directory.Open(ctx, path, directory.Options{})
+		store, err = directory.Open(ctx, path, radioDirectoryOptions)
 		if err == nil {
 			st, err = store.Status(ctx)
 			if err != nil {
@@ -55,10 +65,22 @@ func (rt *catalogRuntime) openRadioDirectory(cfg config.Config) {
 	rt.dirStore = store
 	rt.dirStatus = model.CatalogStatus{LastSuccess: st.CheckedAt, LastError: st.Failure}
 	rt.dir = directory.NewSyncer(store, directory.SyncerOptions{
+		Fetcher: radioDirectoryFetcher,
 		TempDir: filepath.Dir(path), // the download lands beside the database
 		Period:  cfg.Ddsonic.RadioDirectoryRefresh,
 		Notify:  rt.notifyDirectory,
 	})
+}
+
+// radioDirectory is the directory for All Stations: the store the
+// runtime opened and keeps current, read through the same handle, so one
+// process opens the database once and closes it once (close). nil when
+// the directory is not open: Radio then browses online alone.
+func (rt *catalogRuntime) radioDirectory() library.StationDirectory {
+	if rt.dirStore == nil {
+		return nil
+	}
+	return radioDirectory{rt.dirStore}
 }
 
 // refreshesDirectory reports whether r for provider covers the directory:
