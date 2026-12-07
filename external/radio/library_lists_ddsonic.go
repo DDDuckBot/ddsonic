@@ -11,8 +11,9 @@ import (
 // StationLimit is how many of the directory's stations a country's or a
 // tag's list and a directory search hold at most: the limit each query asks
 // for (countryTrackLimit, tagTrackLimit, searchLimit, all the same). The
-// library says above those lists that they are limited to it. When the
-// library lists the full directory, this goes, and so does the note.
+// library says above such a list that it is limited to it when the list
+// came back that long. When the library lists the full directory, this
+// goes, and so does the note.
 func (*Provider) StationLimit() int {
 	return countryTrackLimit
 }

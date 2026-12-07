@@ -1,6 +1,9 @@
 package library
 
 import (
+	"context"
+	"errors"
+	"fmt"
 	"math/rand/v2"
 	"reflect"
 	"slices"
@@ -225,30 +228,28 @@ func noteOf(l Level) []string {
 
 // Favorites, a country's and a tag's stations, and the radio directory's
 // search results all list stations A–Z, whatever order the provider gave.
-// The directory's lists say they are limited, and to how many stations,
-// and nothing of an order; Favorites, all of them, says nothing.
+// None of these short lists says it is limited: the directory's limit of
+// 200 did not cut them (TestStationListNoteFollowsTheLimit).
 func TestStationListsSortAZ(t *testing.T) {
 	prov := &shuffledRadio{fakeProvider: fakeProvider{name: "Radio"}, stations: unsortedStations}
 	r := radio(prov, nil, nil)
 	browse := child(t, r, "Browse Stations")
-	selected := []string{"Limited to 200 stations"} // the header names the order (#297)
 	lists := []struct {
 		name string
 		l    Level
-		note []string
 	}{
-		{"Favorites", child(t, r, "Favorites"), nil},
-		{"a country's stations", child(t, child(t, browse, "Countries"), "Sweden"), selected},
-		{"a tag's stations", child(t, child(t, browse, "Genres & Tags"), "jazz (100)"), selected},
-		{"radio directory's search", directorySearch(t, prov), selected},
+		{"Favorites", child(t, r, "Favorites")},
+		{"a country's stations", child(t, child(t, browse, "Countries"), "Sweden")},
+		{"a tag's stations", child(t, child(t, browse, "Genres & Tags"), "jazz (100)")},
+		{"radio directory's search", directorySearch(t, prov)},
 	}
 	for _, tc := range lists {
 		entries := load(t, tc.l)
 		if got := trackRows(t, entries); !slices.Equal(got, stationsAZ) {
 			t.Errorf("%s = %q\nwant %q", tc.name, got, stationsAZ)
 		}
-		if got := noteOf(tc.l); !slices.Equal(got, tc.note) {
-			t.Errorf("%s note = %q, want %q", tc.name, got, tc.note)
+		if got := noteOf(tc.l); got != nil {
+			t.Errorf("%s note = %q, want none", tc.name, got)
 		}
 		// Playing from the list queues it as shown.
 		if queued, at := Tracks(entries, 2); !slices.Equal(stationNames(queued), stationsAZ) || at != 2 {
@@ -372,8 +373,68 @@ func TestUnboundedStationListsHaveNoNote(t *testing.T) {
 		"a country's stations": child(t, child(t, browse, "Countries"), "Sweden"),
 		"a tag's stations":     child(t, child(t, browse, "Genres & Tags"), "jazz (100)"),
 	} {
+		load(t, l)
 		if got := noteOf(l); got != nil {
 			t.Errorf("%s note = %q, want none", name, got)
+		}
+	}
+}
+
+// limitedRadio is a radio directory whose search returns rows, or err,
+// and whose lists hold at most 200 stations.
+type limitedRadio struct {
+	fakeProvider
+	rows []provider.RankedTrack
+	err  error
+}
+
+func (r *limitedRadio) SearchStations(string) ([]provider.RankedTrack, error) {
+	return slices.Clone(r.rows), r.err
+}
+func (*limitedRadio) StationLimit() int { return 200 }
+
+// manyStations is n distinct directory stations.
+func manyStations(n int) []provider.RankedTrack {
+	rows := make([]provider.RankedTrack, n)
+	for i := range rows {
+		rows[i] = provider.RankedTrack{Track: st(fmt.Sprintf("Station %03d", i), fmt.Sprintf("https://%03d", i))}
+	}
+	return rows
+}
+
+// A directory station list says it is limited only when the limit cut it:
+// its last successful load returned as many stations as the limit. A list
+// not yet loaded, or one that came back shorter, says nothing; a reload
+// decides again, and a failed one leaves what the rows shown last said.
+func TestStationListNoteFollowsTheLimit(t *testing.T) {
+	limited := []string{"Limited to 200 stations"}
+	prov := &limitedRadio{fakeProvider: fakeProvider{name: "Radio"}, rows: manyStations(200)}
+	l := directorySearch(t, prov)
+	if got := noteOf(l); got != nil {
+		t.Errorf("before loading: note = %q, want none", got)
+	}
+	steps := []struct {
+		name string
+		rows []provider.RankedTrack
+		err  error
+		want []string
+	}{
+		{"200 stations, the limit", manyStations(200), nil, limited},
+		{"199 stations", manyStations(199), nil, nil},
+		{"3 stations", manyStations(3), nil, nil},
+		{"200 again", manyStations(200), nil, limited},
+		{"a failed reload", nil, errors.New("directory down"), limited},
+		{"1 station", manyStations(1), nil, nil},
+		{"none", nil, nil, nil},
+	}
+	for _, s := range steps {
+		prov.rows, prov.err = s.rows, s.err
+		rows, err := l.Load(context.Background())
+		if (err != nil) != (s.err != nil) || len(rows) != len(s.rows) {
+			t.Fatalf("%s: loaded %d rows, err %v", s.name, len(rows), err)
+		}
+		if got := noteOf(l); !slices.Equal(got, s.want) {
+			t.Errorf("after %s: note = %q, want %q", s.name, got, s.want)
 		}
 	}
 }

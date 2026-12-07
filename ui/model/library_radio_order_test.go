@@ -35,6 +35,13 @@ func (orderTags) Genres() ([]provider.GenreInfo, error) {
 }
 func (orderTags) GenreSortTypes() []provider.SortType { return []provider.SortType{{ID: "votes"}} }
 func (orderTags) GenreTracks(id, _ string) ([]playlist.Track, error) {
+	if id == "rock" { // the directory's limit of 200 cuts rock (900)
+		tracks := make([]playlist.Track, 200)
+		for i := range tracks {
+			tracks[i] = playlist.Track{Path: fmt.Sprintf("https://rock/%03d", i), Title: fmt.Sprintf("in rock %03d", i), Stream: true, Realtime: true}
+		}
+		return tracks, nil
+	}
 	return []playlist.Track{{Path: "https://" + id, Title: "in " + id, Stream: true, Realtime: true}}, nil
 }
 
@@ -70,14 +77,14 @@ func TestRadioTagsOpenTheRowSelected(t *testing.T) {
 	}
 }
 
-// A tag's stations say above them which they are, on one line where it
-// fits, wrapped and never cut where it does not.
+// A tag's stations that the directory's limit cut say so above them, on
+// one line where it fits, wrapped and never cut where it does not.
 func TestRadioStationListNoteFits(t *testing.T) {
 	const note = "Limited to 200 stations" // the header names the order (#297)
 	for _, size := range []struct{ w, h int }{{40, 30}, {56, 30}, {80, 24}, {120, 40}} {
 		t.Run(fmt.Sprintf("%dx%d", size.w, size.h), func(t *testing.T) {
 			m := openTags(t)
-			m = resized(t, libEnter(t, m, "jazz (400)"), size.w, size.h)
+			m = resized(t, libEnter(t, m, "rock (900)"), size.w, size.h)
 			width, rows := m.bodySize()
 			lines := strings.Split(ansi.Strip(m.renderLibraryBody()), "\n")
 			shown := len(m.libNote())
@@ -92,7 +99,7 @@ func TestRadioStationListNoteFits(t *testing.T) {
 			if got := strings.Join(strings.Fields(strings.Join(lines[:shown], " ")), " "); got != note {
 				t.Errorf("note reads %q, want %q", got, note)
 			}
-			if !strings.Contains(lines[shown], "in jazz") {
+			if !strings.Contains(lines[shown], "in rock") {
 				t.Errorf("first row after the note = %q, want the station", lines[shown])
 			}
 			checkFrame(t, m, size.w, size.h)

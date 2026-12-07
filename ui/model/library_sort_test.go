@@ -634,6 +634,55 @@ func TestSortAcrossLoads(t *testing.T) {
 	}
 }
 
+// A tag's stations say "Limited to 200 stations" above their rows only
+// while the directory's limit cut them: the rows loaded last are as many as
+// the limit. A short list says nothing. Every order S picks keeps what the
+// note says, and a reload decides it again from the rows it brings.
+func TestSortKeepsTheLimitNoteToCutLists(t *testing.T) {
+	const note = "Limited to 200 stations"
+	stations := func(n int) []provider.RankedTrack {
+		var rows []provider.RankedTrack
+		for i := range n {
+			rows = append(rows, voted(fmt.Sprintf("Station %03d", i), fmt.Sprintf("https://%03d.example", i), i))
+		}
+		return rows
+	}
+	hasNote := func(m Model) bool { return strings.Contains(viewText(m), note) }
+	for _, tc := range []struct {
+		name string
+		n    int
+		want bool
+	}{{"at the limit", 200, true}, {"short", 3, false}} {
+		t.Run(tc.name, func(t *testing.T) {
+			tags := &sortTags{
+				genres:   []provider.GenreInfo{{ID: "jazz", Name: "jazz (1134)", Stations: provider.Counted(1134)}},
+				stations: stations(tc.n),
+			}
+			m, _ := openSortTags(t, tags)
+			m = libEnter(t, m, "jazz (1134)")
+			if hasNote(m) != tc.want {
+				t.Fatalf("opened with %d stations: note shown %v, want %v", tc.n, hasNote(m), tc.want)
+			}
+			for _, order := range []string{"Least Popular", "A–Z", "Z–A", "Most Popular"} {
+				m = shiftS(t, m)
+				if h := headerOf(m); !strings.Contains(h, "jazz (1134) · "+order) {
+					t.Fatalf("header after S = %q, want %s", h, order)
+				}
+				if hasNote(m) != tc.want {
+					t.Errorf("%s: note shown %v, want %v", order, hasNote(m), tc.want)
+				}
+			}
+			// A reload that brings the other count says the other thing.
+			other := map[int]int{200: 3, 3: 200}[tc.n]
+			tags.stations = stations(other)
+			m = libRun(t, m, m.libraryRefresh())
+			if len(rowPaths(m)) != other || hasNote(m) == tc.want {
+				t.Errorf("reloaded %d rows: note shown %v, want %v", len(rowPaths(m)), hasNote(m), !tc.want)
+			}
+		})
+	}
+}
+
 // Over a sorted list, an overlay that takes S first keeps it: the Spotify
 // search's S (save album) runs before the library's keys, so the list
 // stays as it is. With the overlay closed, S sorts again.

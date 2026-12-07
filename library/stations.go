@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync/atomic"
 
 	"github.com/bjarneo/cliamp/catalog"
 	"github.com/bjarneo/cliamp/playlist"
@@ -52,38 +53,60 @@ func sortedStations(tracks []playlist.Track) []playlist.Track {
 
 // stationLimit is implemented by a radio provider whose directory station
 // lists (a country's, a tag's, a directory search) hold at most
-// StationLimit stations of the directory rather than all of it. The list
-// then says so, and only so ("Limited to 200 stations"): it names no order,
-// which the header does. A provider whose lists hold every station (a full
-// directory) reports 0, or does not implement it, and its lists say
-// nothing.
+// StationLimit stations of the directory rather than all of it. A list the
+// limit cut then says so, and only so ("Limited to 200 stations"): it names
+// no order, which the header does. A provider whose lists hold every
+// station (a full directory) reports 0, or does not implement it, and its
+// lists say nothing.
 type stationLimit interface {
 	StationLimit() int
 }
 
-// limitNote is the note above a directory station list from prov: that it
-// is limited, and to how many stations; none for an unbounded list.
-func limitNote(prov playlist.Provider) []string {
-	if sl, ok := prov.(stationLimit); ok && sl.StationLimit() > 0 {
-		return []string{fmt.Sprintf("Limited to %d stations", sl.StationLimit())}
+// limitOf is the most stations prov's directory lists hold; 0 for none.
+func limitOf(prov playlist.Provider) int {
+	if sl, ok := prov.(stationLimit); ok {
+		return max(sl.StationLimit(), 0)
 	}
-	return nil
+	return 0
 }
 
 // stationsLevel is a list of directory stations, which S sorts by votes
-// (SortableLevel), with a note saying it is limited when the provider
-// limits it. It has Level's methods, Note and the sort's
-// only: radio providers do not sign in, so no AuthLevel is hidden.
+// (SortableLevel), with a note saying it is limited when the provider's
+// limit cut it. It has Level's methods, Note and the sort's only: radio
+// providers do not sign in, so no AuthLevel is hidden.
 type stationsLevel struct {
 	Level
-	note []string
+	// limit is the most stations the list holds; 0 when unlimited.
+	limit int
+	// cut says the last successful load returned limit stations, so the
+	// limit, not the directory, decided where the list ends. Set by Load,
+	// which the UI runs off its own goroutine, and read by Note.
+	cut atomic.Bool
 	// natural names the order the stations load in, when the list opens
 	// in it (SortableLevel.NaturalSort); "" when it opens Most Popular.
 	natural string
 }
 
-// Note implements NotedLevel.
-func (l *stationsLevel) Note() []string { return l.note }
+// Note implements NotedLevel: "Limited to N stations" while the rows loaded
+// last are as many as the limit; nothing for a shorter list, one not yet
+// loaded, or an unlimited provider's. Only the rows' count decides, so the
+// order S shows them in does not change it.
+func (l *stationsLevel) Note() []string {
+	if !l.cut.Load() {
+		return nil
+	}
+	return []string{fmt.Sprintf("Limited to %d stations", l.limit)}
+}
+
+// Load implements Level: the stations, which also decide the note. A
+// failed load leaves the note as the rows shown last had it.
+func (l *stationsLevel) Load(ctx context.Context) ([]Entry, error) {
+	entries, err := l.Level.Load(ctx)
+	if err == nil {
+		l.cut.Store(l.limit > 0 && len(entries) >= l.limit)
+	}
+	return entries, err
+}
 
 // Ranking implements SortableLevel.
 func (*stationsLevel) Ranking() Ranking { return RankVotes }
@@ -105,8 +128,8 @@ func (l *stationsLevel) Sorts() []Sort {
 
 // directoryStationsLevel lists the directory stations load returns, each
 // ranked by its votes (the list opens Most Popular), with a note saying it
-// is limited when the provider limits it (limitNote). The header names the order
-// (SortName).
+// is limited when the provider's limit cut it (stationsLevel.Note). The
+// header names the order (SortName).
 func directoryStationsLevel(title string, prov playlist.Provider, load func() ([]provider.RankedTrack, error)) Level {
 	l := providerLevel(title, prov, func(context.Context) ([]Entry, error) {
 		ranked, err := load()
@@ -115,7 +138,7 @@ func directoryStationsLevel(title string, prov playlist.Provider, load func() ([
 		}
 		return sortedByName(rankedEntries(ranked), func(e Entry) string { return e.Title }, rowID), nil
 	})
-	return &stationsLevel{Level: l, note: limitNote(prov)}
+	return &stationsLevel{Level: l, limit: limitOf(prov)}
 }
 
 // rankedEntries is a row for each station, ranked by its votes.
