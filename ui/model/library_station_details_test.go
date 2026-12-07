@@ -341,3 +341,43 @@ func TestStationKeysWaitForTheList(t *testing.T) {
 		})
 	}
 }
+
+// In the library, the info view has no Ctrl+I (#37): a distinguished Ctrl+I
+// and Tab, which is what most terminals send for Ctrl+I, both leave Station
+// Details and Track Info as they are and save nothing. The key bar offers no
+// Ctrl+I, and Esc and i still close. A saved Metadata preference is kept.
+func TestInfoViewIgnoresCtrlIInLibrary(t *testing.T) {
+	m := openTrending(t, detailedStation())
+	saver := &recordingConfigSaver{}
+	m.configSaver = saver
+	m.showMetadata = true
+
+	stays := func(m Model, title string) {
+		t.Helper()
+		for _, key := range []string{"ctrl+i", "tab"} {
+			m = queuePress(m, key)
+			if m.activeScreen() != screenInfo {
+				t.Fatalf("%s in %s: screen %v, want it to stay open", key, title, m.activeScreen())
+			}
+			wantInView(t, viewText(m), []string{title}, []string{"Ctrl+I", "Metadata"})
+		}
+		if len(saver.values) != 0 || !m.showMetadata {
+			t.Fatalf("in %s: saved %v, metadata %v; want nothing saved and the preference kept", title, saver.values, m.showMetadata)
+		}
+	}
+
+	libSelect(t, &m, "Radio Uno")
+	m = libPress(t, m, "i")
+	stays(m, "Station Details")
+	if m = libPress(t, m, "esc"); m.activeScreen() != screenLibrary {
+		t.Fatalf("esc from Station Details: screen %v, want the list", m.activeScreen())
+	}
+
+	m = libPress(t, m, "enter")
+	m = libPress(t, m, "tab")
+	m = libPress(t, m, "i")
+	stays(m, "Track Info")
+	if m = libPress(t, m, "i"); m.activeScreen() != screenMain {
+		t.Fatalf("i from Track Info: screen %v, want the queue", m.activeScreen())
+	}
+}
