@@ -6,7 +6,8 @@ package model
 // For live radio the view shows, best first, album artwork identified for
 // the recording playing now (RecordingArtworkMsg), the station artwork
 // permitted for it (stationArtworkMsg, from inside this package only), or
-// nothing (#38).
+// nothing (#38); both only with metadata_enrichment on, which, off, adds a
+// muted "Metadata enrichment disabled" to Track Info (#297).
 // This file lays the info view out with the artwork beside the metadata and
 // runs the load: opening the view asks for the selected track's artwork in
 // the background, the result is kept for the session under its key, and the
@@ -142,6 +143,25 @@ func (m *Model) SetArtwork(load func(context.Context, artwork.Ref) (image.Image,
 	m.lib.art = &libArt{id: 1 + os.Getpid()%255, load: load, images: map[string]*libArtImage{}, busy: map[string]bool{}}
 }
 
+// SetMetadataEnrichment sets whether Track Info takes metadata enrichment
+// (metadata_enrichment, off by default): RecordingArtworkMsg and
+// stationArtworkMsg. Off, it shows the track's own artwork or none, and
+// libInfoHint says enrichment is disabled. It turns no source on.
+func (m *Model) SetMetadataEnrichment(on bool) { m.lib.enrich = on }
+
+// enrichHint is Track Info's last line while enrichment is off.
+const enrichHint = "Metadata enrichment disabled"
+
+// libInfoHint is the muted line Track Info ends with while metadata
+// enrichment is off, or "": not with enrichment on, nor in Station Details.
+// infoLines leaves it out when there is no track to enrich.
+func (m Model) libInfoHint() string {
+	if m.lib.enrich || m.lib.details != nil {
+		return ""
+	}
+	return dimStyle.Render("  " + enrichHint)
+}
+
 // ArtworkCleanup returns what frees the image ddsonic left with the terminal,
 // or "". main writes it after the program ends, for the ways out (a signal)
 // that never reach Update's quit.
@@ -206,12 +226,12 @@ func (m *Model) handleArtworkMsg(msg tea.Msg) bool {
 		}
 		return true
 	case RecordingArtworkMsg:
-		if a != nil && msg.StreamTitle != "" && msg.StreamTitle == m.streamTitle && msg.Station == m.liveStationPlaying() {
+		if a != nil && m.lib.enrich && msg.StreamTitle != "" && msg.StreamTitle == m.streamTitle && msg.Station == m.liveStationPlaying() {
 			a.recording = msg
 		}
 		return true
 	case stationArtworkMsg:
-		if a != nil && msg.station != "" {
+		if a != nil && m.lib.enrich && msg.station != "" {
 			if ref := artwork.URLRef(msg.url); ref.IsZero() {
 				delete(a.stations, msg.station)
 			} else {
@@ -286,13 +306,15 @@ func (m Model) libArtRef() artwork.Ref {
 		return artwork.Ref{}
 	}
 	track := m.selectedMetadataTrack()
-	var recording artwork.Ref
-	if r := a.recording; r.Station != "" && r.Station == track.Path && r.Station == m.liveStationPlaying() && r.StreamTitle == m.streamTitle {
-		recording = artwork.URLRef(r.URL)
-	}
-	var station artwork.Ref
-	if track.IsLive() {
-		station = a.stations[track.Path]
+	// Off, metadata enrichment adds nothing: the track's own, or none.
+	var recording, station artwork.Ref
+	if m.lib.enrich {
+		if r := a.recording; r.Station != "" && r.Station == track.Path && r.Station == m.liveStationPlaying() && r.StreamTitle == m.streamTitle {
+			recording = artwork.URLRef(r.URL)
+		}
+		if track.IsLive() {
+			station = a.stations[track.Path]
+		}
 	}
 	for _, ref := range artwork.Candidates(track, recording, station) {
 		if !slices.Contains(a.missing, ref.Key) && !slices.Contains(a.failed, ref.Key) {

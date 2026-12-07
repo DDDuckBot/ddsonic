@@ -108,6 +108,12 @@ eq = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 # Plain HTTP: the artist and title are sent unencrypted. See docs/lyrics.md.
 # netease_lyrics = false
 #
+# Metadata enrichment in Track Info (default: false). Off, Track Info shows
+# the source's own metadata and artwork and says "Metadata enrichment
+# disabled". No enrichment source is available yet: turning it on sends
+# nothing anywhere. See docs/ddsonic/artwork.md.
+# metadata_enrichment = false
+#
 # The sleep timer (Z) fades out over this many seconds before it pauses
 # playback; 0 pauses without a fade, at most 3600 (default: 30).
 # See docs/ddsonic/navigation.md.

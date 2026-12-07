@@ -33,6 +33,7 @@ func radioArtModel(t *testing.T, f *fakeArt) (Model, *soundEngine) {
 	m, eng := newQueueModel(t)
 	m.SetFrameBorder(true)
 	m.SetArtwork(f.load)
+	m.SetMetadataEnrichment(true) // the identified and station artwork are enrichment
 	m = resized(t, m, 120, 40)
 	a := playlist.Track{Path: radioA, Title: "Station A", Stream: true, Realtime: true}
 	b := playlist.Track{Path: radioB, Title: "Station B", Stream: true, Realtime: true}
