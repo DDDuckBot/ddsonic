@@ -35,6 +35,13 @@ type GenreInfo struct {
 	Name     string
 	Group    string
 	Favorite bool
+	// Stations is how many stations the category holds, as its source
+	// counted them; unknown where the source does not count. ddsonic: #297.
+	Stations Count
+	// Subdivision marks a category that is part of another one listed
+	// beside it, such as a region of a listed country. A list ranking the
+	// categories by size leaves it out. ddsonic: #297.
+	Subdivision bool
 }
 
 // SortType describes one sort option for album listing.

@@ -16,6 +16,9 @@ var (
 	_ provider.DirectorySearcher      = (*Provider)(nil)
 	_ provider.DirectoryGenreBrowser  = (*Provider)(nil)
 	_ provider.DirectoryGenreBrowser  = (*tagBrowser)(nil)
+
+	_ provider.DirectoryCappedGenreBrowser = (*Provider)(nil)
+	_ provider.DirectoryCappedGenreBrowser = (*tagBrowser)(nil)
 )
 
 // SearchDirectoryContext searches the directory by station name and returns
@@ -34,13 +37,4 @@ func (p *Provider) SearchDirectoryContext(ctx context.Context, query string) ([]
 		tracks[i] = stationTrack(s)
 	}
 	return tracks, nil
-}
-
-// SearchStationTracksContext is SearchStationTracks, stopped when ctx ends.
-func (p *Provider) SearchStationTracksContext(ctx context.Context, query string) ([]playlist.Track, error) {
-	stations, err := StationsContext(ctx, StationQuery{Name: query, Order: SortVotes, Limit: searchLimit})
-	if err != nil {
-		return nil, err
-	}
-	return stationTracks(streamableStations(stations)), nil
 }

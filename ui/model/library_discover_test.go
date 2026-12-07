@@ -10,6 +10,7 @@ import (
 	"github.com/bjarneo/cliamp/external/radio"
 	"github.com/bjarneo/cliamp/library"
 	"github.com/bjarneo/cliamp/playlist"
+	"github.com/bjarneo/cliamp/provider"
 )
 
 // discoverRadio is a radio directory with trending stations and a random
@@ -25,12 +26,12 @@ func discoverStation(name string) playlist.Track {
 		ProviderMeta: map[string]string{"radio.name": name, "radio.url": "https://" + name + ".example/live"}}
 }
 
-func (r *discoverRadio) TrendingStations() ([]playlist.Track, error) {
+func (r *discoverRadio) TrendingStations() ([]provider.RankedTrack, error) {
 	r.asked = append(r.asked, "trending")
 	if r.err != nil {
 		return nil, r.err
 	}
-	return []playlist.Track{discoverStation("zulu"), discoverStation("alpha"), discoverStation("mike")}, nil
+	return unvoted(discoverStation("zulu"), discoverStation("alpha"), discoverStation("mike")), nil
 }
 
 func (r *discoverRadio) SurpriseStation() ([]playlist.Track, error) {

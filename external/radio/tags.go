@@ -75,8 +75,9 @@ func (b *tagBrowser) GenresContext(ctx context.Context) ([]provider.GenreInfo, e
 			variants[tag.Name] = tag.variants
 		}
 		genres = append(genres, provider.GenreInfo{
-			ID:   tag.Name,
-			Name: fmt.Sprintf("%s (%d)", label, tag.StationCount),
+			ID:       tag.Name,
+			Name:     fmt.Sprintf("%s (%d)", label, tag.StationCount),
+			Stations: provider.Counted(tag.StationCount), // ddsonic: #297
 		})
 	}
 	b.mu.Lock()
@@ -104,9 +105,21 @@ func (b *tagBrowser) GenreTracks(tag, sortType string) ([]playlist.Track, error)
 
 // GenreTracksContext is GenreTracks, stopped when ctx ends. ddsonic (#297).
 func (b *tagBrowser) GenreTracksContext(ctx context.Context, tag, sortType string) ([]playlist.Track, error) {
+	stations, _, err := b.tagStations(ctx, tag, sortType)
+	if err != nil {
+		return nil, err
+	}
+	return stationTracks(stations), nil
+}
+
+// tagStations is a tag's streamable stations, as GenreTracks lists them,
+// stopped when ctx ends. ddsonic: shared with GenreStations (#297); cut
+// reports that a spelling's reply reached the limit before unplayable
+// stations were dropped.
+func (b *tagBrowser) tagStations(ctx context.Context, tag, sortType string) (_ []CatalogStation, cut bool, _ error) {
 	tag = strings.TrimSpace(tag)
 	if tag == "" {
-		return nil, fmt.Errorf("radio: empty station tag")
+		return nil, false, fmt.Errorf("radio: empty station tag")
 	}
 	variants := b.tagVariants(tag)
 	ctx, cancel := context.WithTimeout(ctx, catalogCallBudget)
@@ -120,14 +133,15 @@ func (b *tagBrowser) GenreTracksContext(ctx context.Context, tag, sortType strin
 			Limit: tagTrackLimit,
 		})
 		if err != nil {
-			return nil, fmt.Errorf("radio: list stations tagged %q: %w", variant, err)
+			return nil, false, fmt.Errorf("radio: list stations tagged %q: %w", variant, err)
 		}
+		cut = cut || len(found) >= tagTrackLimit
 		stations = append(stations, found...)
 	}
 	if len(variants) > 1 {
 		stations = mergeTagStations(stations, sortType)
 	}
-	return stationTracks(streamableStations(stations)), nil
+	return streamableStations(stations), cut, nil
 }
 
 // tagVariants returns the raw spellings this browser listed under tag, or
