@@ -33,14 +33,19 @@ const (
 	libAddNameField = "lib-add-station-name"
 )
 
-// libAddStation is the add-station form while it is open.
+// libAddStation is the add-station form while it is open, and the
+// edit-station form e opens (library_edit_station.go).
 type libAddStation struct {
-	adder  library.StationAdder
-	step   int
-	url    string
-	name   string
-	err    string // why the last Enter was refused, until the next edit
-	saving bool   // the save is running; the form takes no keys but Esc
+	adder library.StationAdder
+	// editor and editing are the edit form's: its provider, and the
+	// stream of the station it edits. editing is "" in the add form.
+	editor  library.StationEditor
+	editing string
+	step    int
+	url     string
+	name    string
+	err     string // why the last Enter was refused, until the next edit
+	saving  bool   // the save is running; the form takes no keys but Esc
 }
 
 var (
@@ -60,7 +65,7 @@ var (
 // libStationAdder is the list in front's StationAdder, when a can add a
 // station there: in a loaded Favorites, with no form open.
 func (m Model) libStationAdder() (library.StationAdder, bool) {
-	if !m.libraryEnabled() || !m.lib.visible || m.lib.adding != nil {
+	if !m.libraryEnabled() || !m.lib.visible || m.lib.adding != nil || m.lib.removing != nil {
 		return nil, false
 	}
 	if _, searching := m.libSearchLevel(); searching {
@@ -81,10 +86,14 @@ func (m Model) libAddStationKeys() []libKeyHelp {
 
 // libAddFormKeyView is the form's key table.
 func (m Model) libAddFormKeyView() libKeyView {
-	if m.lib.adding.step == addStepName {
-		return libKeyView{title: "Add Station", own: libAddFormSaveKeys}
+	title := "Add Station"
+	if m.lib.adding.editing != "" {
+		title = "Edit Station"
 	}
-	return libKeyView{title: "Add Station", own: libAddFormKeys}
+	if m.lib.adding.step == addStepName {
+		return libKeyView{title: title, own: libAddFormSaveKeys}
+	}
+	return libKeyView{title: title, own: libAddFormKeys}
 }
 
 // libOpenAddStation opens the form where a adds a station.
@@ -133,9 +142,14 @@ func (m *Model) handleLibAddStationKey(msg tea.KeyPressMsg) tea.Cmd {
 		return nil
 	}
 	a.saving = true
-	adder, name, url := a.adder, a.name, a.url
+	adder, editor, editing, name, url := a.adder, a.editor, a.editing, a.name, a.url
 	return func() tea.Msg {
-		_, err := adder.AddStation(name, url)
+		var err error
+		if editing != "" {
+			_, err = editor.EditStation(editing, name, url)
+		} else {
+			_, err = adder.AddStation(name, url)
+		}
 		return libStationAddedMsg{form: a, name: strings.TrimSpace(name), err: err}
 	}
 }
@@ -165,15 +179,19 @@ func (m *Model) libStationAdded(msg libStationAddedMsg) tea.Cmd {
 	a := msg.form
 	a.saving = false
 	open := m.lib.adding == a // Esc may have closed it meanwhile
+	done, notDone := "Added station: %s", "Station not added: %s"
+	if a.editing != "" {
+		done, notDone = "Saved station: %s", "Station not saved: %s"
+	}
 	switch {
 	case msg.err == nil:
 		if open {
 			m.lib.adding = nil
 		}
-		m.status.Showf(statusTTLMedium, "Added station: %s", msg.name)
+		m.status.Showf(statusTTLMedium, done, msg.name)
 		return m.libraryCatalogChanged(catalog.Radio)
 	case !open:
-		m.status.Errorf(statusTTLDefault, "Station not added: %s", libAddStationError(msg.err))
+		m.status.Errorf(statusTTLDefault, notDone, libAddStationError(msg.err))
 	case errors.Is(msg.err, radio.ErrStationURL), errors.Is(msg.err, radio.ErrStationExists):
 		a.step, a.err = addStepURL, libAddStationError(msg.err)
 	default:
@@ -186,7 +204,7 @@ func (m *Model) libStationAdded(msg libStationAddedMsg) tea.Cmd {
 // with an upper-case start.
 func libAddStationError(err error) string {
 	text := err.Error()
-	for _, reason := range []error{radio.ErrStationURL, radio.ErrStationName, radio.ErrStationExists} {
+	for _, reason := range []error{radio.ErrStationURL, radio.ErrStationName, radio.ErrStationExists, radio.ErrStationGone} {
 		if errors.Is(err, reason) {
 			text = reason.Error()
 		}
@@ -198,7 +216,7 @@ func libAddStationError(err error) string {
 func (m Model) libAddStationLines() []string {
 	a := m.lib.adding
 	if a == nil {
-		return nil
+		return m.libRemoveStationLines()
 	}
 	var lines []string
 	if a.step == addStepURL {
@@ -210,7 +228,11 @@ func (m Model) libAddStationLines() []string {
 	}
 	switch {
 	case a.saving:
-		lines = append(lines, dimStyle.Render("  Adding…"))
+		saving := "  Adding…"
+		if a.editing != "" {
+			saving = "  Saving…"
+		}
+		lines = append(lines, dimStyle.Render(saving))
 	case a.err != "":
 		lines = append(lines, errorStyle.Render(truncate("  "+a.err, ui.PanelWidth)))
 	}
