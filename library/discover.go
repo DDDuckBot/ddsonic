@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/bjarneo/cliamp/playlist"
+	"github.com/bjarneo/cliamp/provider"
 )
 
 // stationDiscovery is implemented by a radio provider whose directory can
@@ -11,22 +12,27 @@ import (
 // one bounded directory request.
 type stationDiscovery interface {
 	// TrendingStations lists the directory's trending stations, most
-	// trending first.
-	TrendingStations() ([]playlist.Track, error)
+	// trending first, each with its votes.
+	TrendingStations() ([]provider.RankedTrack, error)
 	// SurpriseStation draws one station at random: one track, or none when
 	// the draw found nothing playable.
 	SurpriseStation() ([]playlist.Track, error)
 }
 
-// discover returns Radio → Discover: the trending stations, in the
-// directory's order, and Surprise Me, a station drawn at random each time it
-// opens. Each is an ordinary station list: nothing plays until Enter, and
-// nothing is asked of the directory until the list opens.
+// discover returns Radio → Discover: the trending stations, opening in the
+// directory's order (S sorts them as any station list), and Surprise Me, a
+// station drawn at random each time it opens. Each is an ordinary station
+// list: nothing plays until Enter, and nothing is asked of the directory
+// until the list opens.
 func discover(prov playlist.Provider, d stationDiscovery) Level {
 	return Menu("Discover",
-		Entry{Title: "Trending Stations", Open: TrackLevel("Trending Stations", prov, func(context.Context) ([]playlist.Track, error) {
-			return d.TrendingStations()
-		})},
+		Entry{Title: "Trending Stations", Open: &stationsLevel{Level: providerLevel("Trending Stations", prov, func(context.Context) ([]Entry, error) {
+			ranked, err := d.TrendingStations()
+			if err != nil {
+				return nil, err
+			}
+			return rankedEntries(ranked), nil
+		}), natural: "Most Trending"}},
 		Entry{Title: "Surprise Me", Open: TrackLevel("Surprise Me", prov, func(context.Context) ([]playlist.Track, error) {
 			return d.SurpriseStation()
 		})},

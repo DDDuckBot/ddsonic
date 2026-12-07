@@ -7,6 +7,7 @@ import (
 
 	radiodir "github.com/bjarneo/cliamp/external/radio"
 	"github.com/bjarneo/cliamp/playlist"
+	"github.com/bjarneo/cliamp/provider"
 )
 
 // The radio directory offers Discover.
@@ -22,9 +23,9 @@ type discoverRadio struct {
 	asked    []string
 }
 
-func (r *discoverRadio) TrendingStations() ([]playlist.Track, error) {
+func (r *discoverRadio) TrendingStations() ([]provider.RankedTrack, error) {
 	r.asked = append(r.asked, "trending")
-	return slices.Clone(r.trending), r.err
+	return unranked(slices.Clone(r.trending)), r.err
 }
 
 func (r *discoverRadio) SurpriseStation() ([]playlist.Track, error) {
@@ -47,7 +48,7 @@ func TestRadioDiscover(t *testing.T) {
 		trending:  trending,
 		draws:     [][]playlist.Track{{st("First Draw", "https://1")}, {st("Second Draw", "https://2")}},
 	}
-	r := radio(prov, nil, nil)
+	r := radio(prov, nil, nil, nil)
 	if got := titles(load(t, r)); !slices.Equal(got, []string{"Browse Stations", "Favorites", "Discover"}) {
 		t.Fatalf("radio menu = %q", got)
 	}
@@ -68,7 +69,7 @@ func TestRadioDiscover(t *testing.T) {
 	if queued, at := Tracks(rows, 1); !slices.Equal(stationNames(queued), stationNames(trending)) || at != 1 {
 		t.Errorf("trending plays %q from %d, want the list as shown from 1", stationNames(queued), at)
 	}
-	if noteOf(child(t, discover, "Trending Stations")) != nil {
+	if noteOf(child(t, discover, "Trending Stations"), true) != nil {
 		t.Error("trending has a note")
 	}
 
@@ -95,7 +96,7 @@ func TestRadioDiscover(t *testing.T) {
 func TestRadioDiscoverErrors(t *testing.T) {
 	boom := errors.New("radio-browser: HTTP 503")
 	prov := &discoverRadio{fakeRadio: fakeRadio{fakeProvider{name: "Radio"}}, err: boom}
-	discover := child(t, radio(prov, nil, nil), "Discover")
+	discover := child(t, radio(prov, nil, nil, nil), "Discover")
 	for _, title := range []string{"Trending Stations", "Surprise Me"} {
 		if _, err := child(t, discover, title).Load(t.Context()); !errors.Is(err, boom) {
 			t.Errorf("%s: err = %v, want %v", title, err, boom)
@@ -105,7 +106,7 @@ func TestRadioDiscoverErrors(t *testing.T) {
 
 // A radio provider that cannot discover stations has no Discover row.
 func TestRadioWithoutDiscover(t *testing.T) {
-	if got := titles(load(t, radio(&fakeRadio{fakeProvider{name: "Radio"}}, nil, nil))); slices.Contains(got, "Discover") {
+	if got := titles(load(t, radio(&fakeRadio{fakeProvider{name: "Radio"}}, nil, nil, nil))); slices.Contains(got, "Discover") {
 		t.Errorf("radio menu = %q, want no Discover", got)
 	}
 }

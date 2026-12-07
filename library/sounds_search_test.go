@@ -68,10 +68,12 @@ func TestSoundsSearchTab(t *testing.T) {
 		// The list's name, as an album's.
 		{"album:ambient rain", []soundRow{{"Ambient Sounds", "Rain"}}},
 		{"generated gray", []soundRow{{"Generated Noise", "Gray noise"}}},
-		// Search's word rules: accents and case ignored, a single letter a
-		// whole word, a phrase in order.
+		// Search's word rules: accents and case ignored, a single letter
+		// alone a whole word but beside a longer word a prefix, a phrase in
+		// order.
 		{"CÓFFEE", []soundRow{{"Ambient Sounds", "Coffee Shop"}}},
 		{"s", none},
+		{"coffee s", []soundRow{{"Ambient Sounds", "Coffee Shop"}}},
 		{`"cockpit hum"`, []soundRow{{"Ambient Sounds", "Spaceship 1"}}},
 		{`"hum cockpit"`, none},
 		// Fields and operators a sound cannot meet.

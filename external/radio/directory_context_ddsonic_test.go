@@ -13,6 +13,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/bjarneo/cliamp/provider"
 )
 
 const (
@@ -159,6 +161,27 @@ func TestDirectoryLookupsHonourAnEndedContext(t *testing.T) {
 	}
 	if _, err := p.SearchDirectoryContext(ctx, "jazz"); !errors.Is(err, context.Canceled) {
 		t.Errorf("SearchDirectoryContext err = %v", err)
+	}
+	// ddsonic (#297): the library's ranked, capped station lists and its
+	// raw tag index (Genres & Tags).
+	if _, _, err := p.GenreStationsCappedContext(ctx, "NO", SortVotes); !errors.Is(err, context.Canceled) {
+		t.Errorf("place GenreStationsCappedContext err = %v", err)
+	}
+	if _, _, err := tags.GenreStationsCappedContext(ctx, "jazz", SortVotes); !errors.Is(err, context.Canceled) {
+		t.Errorf("tag GenreStationsCappedContext err = %v", err)
+	}
+	if _, _, err := p.SearchStationsCappedContext(ctx, "jazz"); !errors.Is(err, context.Canceled) {
+		t.Errorf("SearchStationsCappedContext err = %v", err)
+	}
+	raw := p.LibraryGenreBrowserFor(browseTagsID)
+	if _, err := raw.(provider.DirectoryGenreBrowser).GenresContext(ctx); !errors.Is(err, context.Canceled) {
+		t.Errorf("raw tags GenresContext err = %v", err)
+	}
+	if _, err := raw.(provider.DirectoryGenreBrowser).GenreTracksContext(ctx, "jazz", SortVotes); !errors.Is(err, context.Canceled) {
+		t.Errorf("raw tag GenreTracksContext err = %v", err)
+	}
+	if _, _, err := raw.(provider.DirectoryCappedGenreBrowser).GenreStationsCappedContext(ctx, "jazz", SortVotes); !errors.Is(err, context.Canceled) {
+		t.Errorf("raw tag GenreStationsCappedContext err = %v", err)
 	}
 	if got := f.requests(); len(got) != 0 {
 		t.Fatalf("hosts = %v, want no request with an ended context", got)

@@ -1,6 +1,9 @@
 package library
 
 import (
+	"context"
+	"errors"
+	"fmt"
 	"math/rand/v2"
 	"reflect"
 	"slices"
@@ -138,10 +141,10 @@ var stationsAZ = []string{
 }
 
 func (r *shuffledRadio) FavoriteTracks() []playlist.Track { return slices.Clone(r.stations) }
-func (r *shuffledRadio) SearchStationTracks(string) ([]playlist.Track, error) {
-	return slices.Clone(r.stations), nil
+func (r *shuffledRadio) SearchStations(string) ([]provider.RankedTrack, error) {
+	return unranked(slices.Clone(r.stations)), nil
 }
-func (*shuffledRadio) StationSelection() string { return "Top 200 by votes" }
+func (*shuffledRadio) StationLimit() int { return 200 }
 func (r *shuffledRadio) BrowseEntries() []provider.BrowseEntry {
 	return []provider.BrowseEntry{
 		{ID: "Countries", Name: "Browse all countries", Mode: provider.BrowseGenres},
@@ -207,7 +210,7 @@ func trackRows(t *testing.T, entries []Entry) []string {
 
 func directorySearch(t *testing.T, prov playlist.Provider) Level {
 	t.Helper()
-	for _, e := range (&catalogView{radioProv: prov}).beyond(catalog.ParseQuery("jazz"), catalog.Radio) {
+	for _, e := range (&catalogView{radioProv: prov}).beyond(catalog.ParseQuery("jazz"), catalog.Radio, nil) {
 		if e.Open != nil {
 			return e.Open
 		}
@@ -216,39 +219,53 @@ func directorySearch(t *testing.T, prov playlist.Provider) Level {
 	return nil
 }
 
-func noteOf(l Level) []string {
+// cutOf is whether a load of l says the limit cut it; false for a level
+// that cannot say.
+func cutOf(t *testing.T, l Level) bool {
+	t.Helper()
+	cl, ok := l.(CappedLevel)
+	if !ok {
+		return false
+	}
+	_, cut, err := cl.LoadCapped(context.Background())
+	if err != nil {
+		t.Fatalf("load %s: %v", l.Title(), err)
+	}
+	return cut
+}
+
+// noteOf is l's note over a list whose load the limit cut, or not.
+func noteOf(l Level, cut bool) []string {
 	if nl, ok := l.(NotedLevel); ok {
-		return nl.Note()
+		return nl.Note(cut)
 	}
 	return nil
 }
 
 // Favorites, a country's and a tag's stations, and the radio directory's
 // search results all list stations A–Z, whatever order the provider gave.
-// The directory's lists say which of its stations they are; Favorites,
-// all of them, says nothing.
+// None of these short lists says it is limited: the directory's limit of
+// 200 did not cut them (TestStationListNoteFollowsTheLimit).
 func TestStationListsSortAZ(t *testing.T) {
 	prov := &shuffledRadio{fakeProvider: fakeProvider{name: "Radio"}, stations: unsortedStations}
-	r := radio(prov, nil, nil)
+	r := radio(prov, nil, nil, nil)
 	browse := child(t, r, "Browse Stations")
-	selected := []string{"Top 200 by votes, listed A–Z."}
 	lists := []struct {
 		name string
 		l    Level
-		note []string
 	}{
-		{"Favorites", child(t, r, "Favorites"), nil},
-		{"a country's stations", child(t, child(t, browse, "Countries"), "Sweden"), selected},
-		{"a tag's stations", child(t, child(t, browse, "Genres & Tags"), "jazz (100)"), selected},
-		{"radio directory's search", directorySearch(t, prov), selected},
+		{"Favorites", child(t, r, "Favorites")},
+		{"a country's stations", child(t, child(t, browse, "Countries"), "Sweden")},
+		{"a tag's stations", child(t, child(t, browse, "Genres & Tags"), "jazz (100)")},
+		{"radio directory's search", directorySearch(t, prov)},
 	}
 	for _, tc := range lists {
 		entries := load(t, tc.l)
 		if got := trackRows(t, entries); !slices.Equal(got, stationsAZ) {
 			t.Errorf("%s = %q\nwant %q", tc.name, got, stationsAZ)
 		}
-		if got := noteOf(tc.l); !slices.Equal(got, tc.note) {
-			t.Errorf("%s note = %q, want %q", tc.name, got, tc.note)
+		if got := noteOf(tc.l, cutOf(t, tc.l)); got != nil {
+			t.Errorf("%s note = %q, want none", tc.name, got)
 		}
 		// Playing from the list queues it as shown.
 		if queued, at := Tracks(entries, 2); !slices.Equal(stationNames(queued), stationsAZ) || at != 2 {
@@ -263,7 +280,7 @@ func TestStationListsSortAZ(t *testing.T) {
 // A provider that does not say what its directory lists hold gets no note.
 func TestStationListWithoutSelectionHasNoNote(t *testing.T) {
 	l := directorySearch(t, &directoryRadio{fakeProvider{name: "Radio"}})
-	if note := noteOf(l); note != nil {
+	if note := noteOf(l, true); note != nil {
 		t.Errorf("note = %q, want none", note)
 	}
 	if rows := load(t, l); len(rows) != 1 || rows[0].Track == nil {
@@ -278,7 +295,7 @@ func TestStationListWithoutSelectionHasNoNote(t *testing.T) {
 // order too: grouped by region, the provider's order within one.
 func TestRadioCategories(t *testing.T) {
 	prov := &shuffledRadio{fakeProvider: fakeProvider{name: "Radio"}, stations: unsortedStations}
-	browse := child(t, radio(prov, nil, nil), "Browse Stations")
+	browse := child(t, radio(prov, nil, nil, nil), "Browse Stations")
 
 	tags := load(t, child(t, browse, "Genres & Tags"))
 	want := titles(sliceEntries(tagsByCount))
@@ -339,7 +356,7 @@ func TestCliampRadioChannelsSortAZ(t *testing.T) {
 	for _, l := range lists {
 		channels.tracks[l.ID] = []playlist.Track{st(l.Name, "https://"+l.ID)}
 	}
-	rows := load(t, child(t, child(t, radio(&fakeRadio{fakeProvider{name: "Radio"}}, channels, nil), "Browse Stations"), "cliamp radio"))
+	rows := load(t, child(t, child(t, radio(&fakeRadio{fakeProvider{name: "Radio"}}, channels, nil, nil), "Browse Stations"), "cliamp radio"))
 	if got, want := titles(rows), []string{"ambient", "Ambient · live", "Ambient · live", "Mixed", "Zen"}; !slices.Equal(got, want) {
 		t.Fatalf("channels = %q, want %q", got, want)
 	}
@@ -349,10 +366,107 @@ func TestCliampRadioChannelsSortAZ(t *testing.T) {
 			t.Errorf("row %d (%q) plays %+v, %v; want channel %q", i, rows[i].Title, played, err, wantID)
 		}
 	}
-	if noteOf(child(t, child(t, radio(&fakeRadio{fakeProvider{name: "Radio"}}, channels, nil), "Browse Stations"), "cliamp radio")) != nil {
+	if noteOf(child(t, child(t, radio(&fakeRadio{fakeProvider{name: "Radio"}}, channels, nil, nil), "Browse Stations"), "cliamp radio"), true) != nil {
 		t.Error("the channels have a note")
 	}
 	if !slices.EqualFunc(channels.lists, lists, func(a, b playlist.PlaylistInfo) bool { return a == b }) {
 		t.Error("listing sorted the provider's own channel list")
+	}
+}
+
+// unboundedRadio is a radio directory whose station lists hold all of its
+// stations: it reports no limit.
+type unboundedRadio struct{ *shuffledRadio }
+
+func (unboundedRadio) StationLimit() int { return 0 }
+
+// A directory station list that holds every station the directory has, as
+// a full directory would, is not marked limited: no note at all.
+func TestUnboundedStationListsHaveNoNote(t *testing.T) {
+	prov := unboundedRadio{&shuffledRadio{fakeProvider: fakeProvider{name: "Radio"}, stations: unsortedStations}}
+	browse := child(t, radio(prov, nil, nil, nil), "Browse Stations")
+	for name, l := range map[string]Level{
+		"a country's stations": child(t, child(t, browse, "Countries"), "Sweden"),
+		"a tag's stations":     child(t, child(t, browse, "Genres & Tags"), "jazz (100)"),
+	} {
+		load(t, l)
+		if got := noteOf(l, true); got != nil {
+			t.Errorf("%s note = %q, want none", name, got)
+		}
+	}
+}
+
+// limitedRadio is a radio directory whose search returns rows, or err,
+// and whose lists hold at most 200 stations. cut is what it says about the
+// limit cutting its reply.
+type limitedRadio struct {
+	fakeProvider
+	rows []provider.RankedTrack
+	cut  bool
+	err  error
+}
+
+func (r *limitedRadio) SearchStations(string) ([]provider.RankedTrack, error) {
+	return slices.Clone(r.rows), r.err
+}
+func (r *limitedRadio) SearchStationsCapped(string) ([]provider.RankedTrack, bool, error) {
+	return slices.Clone(r.rows), r.cut, r.err
+}
+func (*limitedRadio) StationLimit() int { return 200 }
+
+// manyStations is n distinct directory stations.
+func manyStations(n int) []provider.RankedTrack {
+	rows := make([]provider.RankedTrack, n)
+	for i := range rows {
+		rows[i] = provider.RankedTrack{Track: st(fmt.Sprintf("Station %03d", i), fmt.Sprintf("https://%03d", i))}
+	}
+	return rows
+}
+
+// A directory station list says it is limited only when the limit cut it,
+// as the load that brought its rows reports: the provider said the
+// directory's reply reached the limit (though fewer stations may have been
+// playable), or the rows themselves are as many as the limit. A short
+// reply is not cut. The list keeps no verdict of its own: Note says what
+// the load the UI accepted reported, so a load decides nothing until the
+// UI takes its rows; a failed load reports nothing.
+func TestStationListNoteFollowsTheLimit(t *testing.T) {
+	limited := []string{"Limited to 200 stations"}
+	prov := &limitedRadio{fakeProvider: fakeProvider{name: "Radio"}}
+	l := directorySearch(t, prov)
+	if got := noteOf(l, false); got != nil {
+		t.Errorf("uncut: note = %q, want none", got)
+	}
+	if got := noteOf(l, true); !slices.Equal(got, limited) {
+		t.Errorf("cut: note = %q, want %q", got, limited)
+	}
+	cl, ok := l.(CappedLevel)
+	if !ok {
+		t.Fatal("a directory station list cannot say whether the limit cut its load")
+	}
+	for _, load := range []struct {
+		name string
+		rows int
+		cut  bool
+		err  error
+		want bool
+	}{
+		{"a full reply, one station unplayable", 199, true, nil, true},
+		{"a full reply, all playable", 200, true, nil, true},
+		{"200 rows, from a provider that says nothing", 200, false, nil, true},
+		{"a short reply", 3, false, nil, false},
+		{"a failed load", 0, true, errors.New("directory down"), false},
+	} {
+		prov.rows, prov.cut, prov.err = manyStations(load.rows), load.cut, load.err
+		entries, cut, err := cl.LoadCapped(context.Background())
+		if (err != nil) != (load.err != nil) || len(entries) != load.rows {
+			t.Fatalf("%s: %d rows, err %v", load.name, len(entries), err)
+		}
+		if cut != load.want {
+			t.Errorf("%s: cut = %v, want %v", load.name, cut, load.want)
+		}
+		if got := noteOf(l, false); got != nil {
+			t.Errorf("%s: note over an uncut load = %q, want none", load.name, got)
+		}
 	}
 }

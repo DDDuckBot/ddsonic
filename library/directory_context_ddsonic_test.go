@@ -2,7 +2,9 @@ package library
 
 // ddsonic (#297): the radio directory lists the library opens pass the load's
 // context to the provider, so leaving or reloading a level (which cancels
-// that context) stops the directory lookup.
+// that context) stops the directory lookup. The station lists use the
+// provider's ranked, capped lookups (votes for S, the limit note), so those
+// are the ones that must receive it.
 
 import (
 	"context"
@@ -26,9 +28,14 @@ func (r *contextRadio) saw(ctx context.Context, what string) {
 	r.seen = append(r.seen, what+"@"+name)
 }
 
-func (r *contextRadio) SearchStationTracksContext(ctx context.Context, _ string) ([]playlist.Track, error) {
+func (r *contextRadio) SearchStationsCappedContext(ctx context.Context, _ string) ([]provider.RankedTrack, bool, error) {
 	r.saw(ctx, "search")
-	return slices.Clone(r.stations), nil
+	return unranked(slices.Clone(r.stations)), false, nil
+}
+
+func (r *contextRadio) SearchStationsCapped(string) ([]provider.RankedTrack, bool, error) {
+	r.seen = append(r.seen, "search without context")
+	return unranked(slices.Clone(r.stations)), false, nil
 }
 
 func (r *contextRadio) GenreBrowserFor(id string) provider.GenreBrowser {
@@ -50,9 +57,21 @@ func (g *contextGenres) GenreTracksContext(ctx context.Context, id, sort string)
 	return g.GenreTracks(id, sort)
 }
 
+func (g *contextGenres) GenreStationsCapped(id, sort string) ([]provider.RankedTrack, bool, error) {
+	g.r.seen = append(g.r.seen, "stations without context:"+id)
+	tracks, err := g.GenreTracks(id, sort)
+	return unranked(tracks), false, err
+}
+
+func (g *contextGenres) GenreStationsCappedContext(ctx context.Context, id, sort string) ([]provider.RankedTrack, bool, error) {
+	g.r.saw(ctx, "stations:"+id)
+	tracks, err := g.GenreTracks(id, sort)
+	return unranked(tracks), false, err
+}
+
 func TestRadioDirectoryListsPassTheirLoadContext(t *testing.T) {
 	prov := &contextRadio{shuffledRadio: shuffledRadio{fakeProvider: fakeProvider{name: "Radio"}, stations: unsortedStations}}
-	browse := child(t, radio(prov, nil, nil), "Browse Stations")
+	browse := child(t, radio(prov, nil, nil, nil), "Browse Stations")
 	countries := child(t, browse, "Countries")
 
 	entries, err := countries.Load(context.WithValue(context.Background(), loadKey{}, "countries"))
@@ -68,14 +87,15 @@ func TestRadioDirectoryListsPassTheirLoadContext(t *testing.T) {
 	if sweden == nil {
 		t.Fatalf("no Sweden row in %v", titles(entries))
 	}
-	if _, err := sweden.Load(context.WithValue(context.Background(), loadKey{}, "sweden")); err != nil {
+	// The UI loads a station list through LoadCapped (the limit note).
+	if _, _, err := sweden.(CappedLevel).LoadCapped(context.WithValue(context.Background(), loadKey{}, "sweden")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := directorySearch(t, prov).Load(context.WithValue(context.Background(), loadKey{}, "search")); err != nil {
+	if _, _, err := directorySearch(t, prov).(CappedLevel).LoadCapped(context.WithValue(context.Background(), loadKey{}, "search")); err != nil {
 		t.Fatal(err)
 	}
 
-	want := []string{"genres@countries", "tracks:jazz@sweden", "search@search"}
+	want := []string{"genres@countries", "stations:jazz@sweden", "search@search"}
 	if !slices.Equal(prov.seen, want) {
 		t.Fatalf("lookups = %q, want %q", prov.seen, want)
 	}
