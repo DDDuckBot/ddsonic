@@ -64,7 +64,11 @@ func buildApp() *cli.Command {
 			if err != nil {
 				return err
 			}
-			return run(ov, c.Args().Slice(), c.Bool("daemon"), c.Bool("visualizer-60fps"))
+			sound, err := chosenSound(c) // ddsonic: --sound (sounds_ddsonic.go, #274)
+			if err != nil {
+				return err
+			}
+			return run(ov, c.Args().Slice(), c.Bool("daemon"), c.Bool("visualizer-60fps"), sound)
 		},
 		Commands: []*cli.Command{
 			upgradeCommand(),

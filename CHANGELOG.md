@@ -7,6 +7,7 @@ ddsonic is a fork of [cliamp](https://github.com/bjarneo/cliamp). Versions befor
 ## [Unreleased]
 
 ### Added
+- Sounds on the command line. `ddsonic --sound pink` starts with Pink noise selected and the other noise colors queued, as Enter on it in Sounds does, and plays it when auto-play is on, as files given on the command line are. A sound is named by its ID or its title, in any case; `ddsonic --sound list` shows them. `ddsonic remote sound rain` plays a sound in the running player through the v2 `track.play` operation. `--sound` is refused beside files, URLs or `--playlist`, and a name that is no sound's is refused before anything starts or is sent. Choosing a sound downloads nothing; an ambient recording downloads on its first play, as before.
 - Radio favorites added from the directory Catalog or search results also save the station's Radio Browser ID (`stationuuid`) in `radio_favorites.toml`. Stations favorited from the playlist, the playing station or the Library's station lists save no ID. Favorites are still matched by station URL, IPC favorite IDs stay `f:<station URL>`, and existing files are read unchanged. An older ddsonic drops the new line the next time it saves a favorite.
 
 ### Changed

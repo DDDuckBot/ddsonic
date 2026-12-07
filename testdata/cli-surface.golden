@@ -17,6 +17,7 @@ ddsonic flag audio-device string default=
 ddsonic flag playlist string default=
 ddsonic flag log-level string default=
 ddsonic flag low-power,no-low-power bool+no default=false
+ddsonic flag sound string default=
 command ddsonic playlist
 command ddsonic playlist list
 command ddsonic playlist create
@@ -84,3 +85,4 @@ ddsonic remote call flag wait bool default=false
 command ddsonic remote job
 command ddsonic remote cancel
 command ddsonic remote events
+command ddsonic remote sound
