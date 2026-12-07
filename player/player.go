@@ -169,9 +169,8 @@ func (p *Player) handleGaplessSwap(token uint64) {
 			p.lastPlayedDuration = old.knownDuration
 		}
 	}
+	p.commitStreamTitleLocked(next.title, 0) // ddsonic: with p.current; no generation names it yet
 	p.mu.Unlock()
-	p.installStreamTitle(next.title, 0) // ddsonic: no generation names it yet
-	p.showStreamTitle(next.title)       // ddsonic: stream_title_ddsonic.go
 	if old != nil {
 		go old.close()
 	}
@@ -279,6 +278,13 @@ func (p *Player) playPipelineForGeneration(tp *trackPipeline, generation uint64)
 	}
 	p.resumeSpeaker(paused)
 
+	// ddsonic: installed under the generation just checked, or for a start
+	// that names none, the one current (stream_title_ddsonic.go).
+	installedGen := generation
+	if installedGen == 0 {
+		installedGen = p.playGen.Load()
+	}
+
 	// Collect old pipelines to close after releasing locks.
 	var oldCurrent, oldNext *trackPipeline
 
@@ -308,6 +314,7 @@ func (p *Player) playPipelineForGeneration(tp *trackPipeline, generation uint64)
 		oldNext = p.nextPipeline
 		p.current = tp
 		p.nextPipeline = nil
+		p.commitStreamTitleLocked(tp.title, installedGen) // ddsonic: with p.current
 		p.playing.Store(true)
 		p.paused.Store(false)
 		p.mu.Unlock()
@@ -332,6 +339,7 @@ func (p *Player) playPipelineForGeneration(tp *trackPipeline, generation uint64)
 		p.started = true
 		p.current = tp
 		p.nextPipeline = nil
+		p.commitStreamTitleLocked(tp.title, installedGen) // ddsonic: with p.current
 		p.playing.Store(true)
 		p.paused.Store(false)
 		p.mu.Unlock()
@@ -340,15 +348,10 @@ func (p *Player) playPipelineForGeneration(tp *trackPipeline, generation uint64)
 	if !started {
 		speaker.Play(p.ctrl)
 	}
-	// ddsonic: installed under the generation just checked, or for a start
-	// that names none, the one current (stream_title_ddsonic.go).
-	installedGen := generation
-	if installedGen == 0 {
-		installedGen = p.playGen.Load()
-	}
-	p.installStreamTitle(tp.title, installedGen)
 	p.lifecycleMu.Unlock()
-	p.showStreamTitle(tp.title) // ddsonic: stream_title_ddsonic.go
+	if testHookAfterInstall != nil {
+		testHookAfterInstall(tp) // ddsonic: stream_title_ddsonic.go
+	}
 	// Start API-based now-playing polling for streams without ICY metadata
 	// (no-op otherwise). Done here, not in buildPipeline, so preloaded
 	// pipelines that may never play don't spawn pollers.

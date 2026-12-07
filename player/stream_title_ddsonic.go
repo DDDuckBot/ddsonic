@@ -98,22 +98,30 @@ func (s *streamTitleSlot) set(title string) {
 	}
 }
 
-// installStreamTitle records that s's pipeline was installed under
-// generation. It is called once, as the pipeline is installed.
-func (p *Player) installStreamTitle(s *streamTitleSlot, generation uint64) {
-	if s == nil {
-		return
-	}
+// commitStreamTitleLocked records that s's pipeline was installed under
+// generation and shows it. The caller holds p.mu and has just made s's
+// pipeline p.current, so the shown slot changes together with p.current:
+// a superseding install or a gapless swap that takes p.current afterwards
+// also shows its own slot afterwards, and nothing shows a replaced pipeline
+// once its successor is installed. Lock order: lifecycleMu, speaker, p.mu,
+// p.titleMu; titleMu is taken last and nothing is locked under it.
+func (p *Player) commitStreamTitleLocked(s *streamTitleSlot, generation uint64) {
 	p.titleMu.Lock()
 	defer p.titleMu.Unlock()
-	s.installed, s.generation = true, generation
-	if p.titleShown == s {
-		p.publishStreamTitleLocked()
+	if s != nil {
+		s.installed, s.generation = true, generation
 	}
+	p.titleShown = s
+	p.publishStreamTitleLocked()
 }
 
+// testHookAfterInstall, when set by a test, runs as an install returns,
+// after it has released its locks. Nothing about the title may happen there.
+var testHookAfterInstall func(*trackPipeline)
+
 // showStreamTitle makes s the slot StreamTitle reports and shows its latest
-// title. A fresh slot, or nil, shows none.
+// title. A fresh slot, or nil, shows none. Only a pending start shows a slot
+// this way; an installed pipeline's is shown by commitStreamTitleLocked.
 func (p *Player) showStreamTitle(s *streamTitleSlot) {
 	p.titleMu.Lock()
 	defer p.titleMu.Unlock()
@@ -126,18 +134,17 @@ func (p *Player) showStreamTitle(s *streamTitleSlot) {
 // pipeline's title is shown again; otherwise a pipeline or a newer start has
 // taken over and nothing changes.
 func (p *Player) releaseStreamTitle(pending *streamTitleSlot) {
-	p.mu.Lock()
-	var current *streamTitleSlot
-	if p.current != nil {
-		current = p.current.title
-	}
-	p.mu.Unlock()
+	p.mu.Lock() // held across, so p.current cannot change before its slot is shown
+	defer p.mu.Unlock()
 	p.titleMu.Lock()
 	defer p.titleMu.Unlock()
 	if p.titleShown != pending {
 		return
 	}
-	p.titleShown = current
+	p.titleShown = nil
+	if p.current != nil {
+		p.titleShown = p.current.title
+	}
 	p.publishStreamTitleLocked()
 }
 

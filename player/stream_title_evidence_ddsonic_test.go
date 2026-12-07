@@ -154,3 +154,45 @@ func TestStreamTitleEvidenceAfterAGaplessSwapNamesNoGeneration(t *testing.T) {
 		t.Errorf("after the gapless swap: evidence = %+v, want the next pipeline, installed, with no generation", e)
 	}
 }
+
+// A start that installed and was then superseded never shows its title over
+// its successor's. B installs for generation 2 and is held as it returns;
+// C installs and shows for generation 3; when B then returns, the evidence
+// still names C, and C's later titles are still published.
+func TestStreamTitleEvidenceOfASupersededInstallIsNeverShown(t *testing.T) {
+	p, _, ea := playingAtGeneration(t)
+	b := newIcyStation(t, readFixture(t, "b.wav"), false, http.StatusOK)
+	b.send("Artist B - Opening Song", 1)
+	b.send("", 4)
+	c := newIcyStation(t, readFixture(t, "a.wav"), false, http.StatusOK)
+	c.send("Artist C - Opening Song", 1)
+
+	bInstalled, releaseB := make(chan struct{}), make(chan struct{})
+	testHookAfterInstall = func(tp *trackPipeline) {
+		if tp.path == b.url() {
+			close(bInstalled)
+			<-releaseB
+		}
+	}
+	t.Cleanup(func() { testHookAfterInstall = nil })
+
+	doneB := startAtGeneration(t, p, b, 2)
+	<-bInstalled
+	if err := <-startAtGeneration(t, p, c, 3); err != nil {
+		t.Fatal(err)
+	}
+	ec := waitEvidence(t, p, func(e StreamTitleEvidence) bool { return e.Title == "Artist C - Opening Song" }, "C's title")
+	close(releaseB)
+	if err := <-doneB; err != nil {
+		t.Fatal(err)
+	}
+	if e := p.StreamTitleEvidence(); e.Pipeline != ec.Pipeline || e.Generation != 3 || !e.Installed {
+		t.Fatalf("after superseded B returned: evidence = %+v, want C's (%+v)", e, ec)
+	}
+	c.send("Artist C - Next Song", 1)
+	c.send("", 4)
+	e := waitEvidence(t, p, func(e StreamTitleEvidence) bool { return e.Title == "Artist C - Next Song" }, "C's next title")
+	if e.Pipeline != ec.Pipeline || e.Pipeline == ea.Pipeline || e.Generation != 3 || e.Path != c.url() || !e.Installed {
+		t.Errorf("C playing: evidence = %+v, want C's pipeline under generation 3", e)
+	}
+}
