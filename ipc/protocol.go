@@ -69,6 +69,7 @@ type Response struct {
 	Lyrics     []LyricLine    `json:"lyrics,omitempty"`
 	History    []HistoryInfo  `json:"history,omitempty"`
 	Devices    []DeviceInfo   `json:"devices,omitempty"`
+	Sleep      *SleepInfo     `json:"sleep,omitempty"` // ddsonic: the sleep operation (sleep_ddsonic.go)
 }
 
 // ThemeInfo carries the active theme name and its resolved hex colors.

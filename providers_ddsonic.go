@@ -69,10 +69,12 @@ func supportedOnly(providers []model.ProviderEntry) []model.ProviderEntry {
 }
 
 // ddsonicOperations is the IPC registry without what 1.0 removed: mono (the
-// UI dropped it in M8). The plugin operations left with Lua plugins.
+// UI dropped it in M8). The plugin operations left with Lua plugins. It adds
+// the sleep timer, which only the TUI has.
 func ddsonicOperations() *ipc.OperationRegistry {
 	ops := ipc.DefaultOperationRegistry()
 	ops.Unregister("mono")
+	ops.Register(sleepOperation) // the sleep timer (sleep_cli_ddsonic.go)
 	return ops
 }
 

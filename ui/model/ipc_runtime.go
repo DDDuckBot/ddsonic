@@ -212,6 +212,9 @@ func (m *Model) handleV2Request(msg V2RequestMsg) tea.Cmd {
 		return m.handleV2Mode(msg.Jobs, msg.JobID, request)
 	case "repeat":
 		return m.handleV2Mode(msg.Jobs, msg.JobID, request)
+	case "sleep": // ddsonic: the sleep timer (sleep_ddsonic.go)
+		m.handleV2Sleep(msg.Jobs, msg.JobID, request)
+		return nil
 	case "load":
 		request.Cmd = "provider.load"
 		request.Provider = "local"

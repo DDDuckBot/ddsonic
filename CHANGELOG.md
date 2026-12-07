@@ -7,6 +7,7 @@ ddsonic is a fork of [cliamp](https://github.com/bjarneo/cliamp). Versions befor
 ## [Unreleased]
 
 ### Added
+- Control the sleep timer from the command line: `ddsonic sleep MINUTES` sets the running player's timer (whole minutes from 1 to 1440), `ddsonic sleep off` turns it off, and `ddsonic sleep status` prints the time left. `ddsonic --sleep MINUTES` starts the player with the timer set. All of them use the same timer as `Z`, with the same fade and pause, and nothing is saved. The control socket offers the matching `sleep` operation; its result adds an optional `sleep` object, which other operations never include. See [Sleep timer](docs/ddsonic/navigation.md#sleep-timer).
 - Radio favorites added from the directory Catalog or search results also save the station's Radio Browser ID (`stationuuid`) in `radio_favorites.toml`. Stations favorited from the playlist, the playing station or the Library's station lists save no ID. Favorites are still matched by station URL, IPC favorite IDs stay `f:<station URL>`, and existing files are read unchanged. An older ddsonic drops the new line the next time it saves a favorite.
 
 ### Changed
