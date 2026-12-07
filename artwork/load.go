@@ -71,11 +71,23 @@ func (l *Loader) Load(ctx context.Context, r Ref) (image.Image, error) {
 	if err != nil {
 		return nil, err
 	}
-	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
-	if err != nil {
-		if cached != "" {
+	if cached != "" {
+		if _, _, err := image.DecodeConfig(bytes.NewReader(data)); err != nil {
 			_ = os.Remove(cached) // damaged on disk: fetched again next time
 		}
+	}
+	return Decode(data)
+}
+
+// Decode decodes an image already in memory as Load decodes one it read:
+// at most maxBytes and maxPixels a side, scaled to at most maxSide. It keeps
+// nothing on disk.
+func Decode(data []byte) (image.Image, error) {
+	if len(data) > maxBytes {
+		return nil, fmt.Errorf("artwork: image over %d MB", maxBytes>>20)
+	}
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil {
 		return nil, fmt.Errorf("artwork: decode: %w", err)
 	}
 	if cfg.Width > maxPixels || cfg.Height > maxPixels {

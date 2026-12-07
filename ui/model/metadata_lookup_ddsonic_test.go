@@ -52,6 +52,7 @@ const fxAmbiguous = `{"count": 2, "recordings": [
 type fxService struct {
 	srv     *httptest.Server
 	hold    chan struct{}
+	cover   []byte // the front cover the Cover Art Archive serves for fxRelease, as PNG; nil: none (404)
 	mu      sync.Mutex
 	queries []string // each request's path and query, in order
 }
@@ -62,7 +63,7 @@ func newFxService(t *testing.T) *fxService {
 	f.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		f.queries = append(f.queries, r.URL.Path+"?"+r.URL.Query().Get("query"))
-		hold := f.hold
+		hold, cover := f.hold, f.cover
 		f.mu.Unlock()
 		if hold != nil {
 			select {
@@ -70,6 +71,11 @@ func newFxService(t *testing.T) *fxService {
 			case <-r.Context().Done():
 				return
 			}
+		}
+		if r.URL.Path == "/caa/release/"+fxRelease+"/front-500" && cover != nil {
+			w.Header().Set("Content-Type", "image/png")
+			_, _ = w.Write(cover)
+			return
 		}
 		if r.URL.Path != "/ws/2/recording" {
 			http.NotFound(w, r)
@@ -441,8 +447,9 @@ func TestLookupNeverSpotify(t *testing.T) {
 	}
 }
 
-// Enrichment adds no artwork: with an answer shown, Track Info loads only
-// the track's own artwork, as before.
+// The track's own artwork stays first: with an answer shown (a verified
+// release included), Track Info loads only the track's own artwork, as
+// before, and fetches no cover (metadata_cover_ddsonic_test.go).
 func TestLookupAddsNoArtwork(t *testing.T) {
 	fx := newFxService(t)
 	f := &fakeArt{have: map[string]bool{"audio:" + localSong.Path: true}}

@@ -6,9 +6,16 @@ package model
 // MusicBrainz says beside the source's own tags, labelled as MusicBrainz's:
 // the recording it identified and the release it verified. Nothing is ever
 // chosen among candidates: anything short of an identification shows
-// nothing, and a release only when MusicBrainz verified it. It adds no
-// artwork: Track Info's artwork stays the track's own, as library_info.go
-// finds it, and no cover is fetched.
+// nothing, and a release only when MusicBrainz verified it.
+//
+// Artwork: for a local track whose release MusicBrainz verified, when the
+// service can fetch covers (*musicbrainz.Client.FrontCover) and Track Info
+// shows artwork, that release's front cover is a candidate after the
+// track's own artwork and before a station's (library_info.go). It is
+// fetched only when Track Info wants it (the track has no artwork of its
+// own), kept in memory under a key naming the playback followed and the
+// release, and refused when it arrives for any other. A station's title is
+// never given a release's cover: it carries no edition to verify.
 //
 // The app wires no service in: there is no default host and nothing here
 // starts a request until a caller injects one.
@@ -23,13 +30,17 @@ package model
 // never waits on them, and they never touch playback.
 
 import (
+	"context"
 	"errors"
+	"fmt"
+	"image"
 	"strings"
 	"sync/atomic"
 
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/bjarneo/cliamp/applog"
+	"github.com/bjarneo/cliamp/artwork"
 	"github.com/bjarneo/cliamp/internal/musicbrainz"
 	"github.com/bjarneo/cliamp/playlist"
 )
@@ -62,7 +73,20 @@ type lookupState struct {
 
 	want  lookupIdentity          // the playback the Session follows; zero: none
 	found *musicbrainz.Resolution // the admitted answer for want, if identified
+	seq   uint64                  // counts the playbacks followed: names want in cover keys
+
+	// cover fetches a verified release's front cover, or is nil when the
+	// service cannot.
+	cover func(context.Context, *musicbrainz.VerifiedRelease) (musicbrainz.CoverImage, error)
 }
+
+// frontCoverer is a service that fetches covers: *musicbrainz.Client.
+type frontCoverer interface {
+	FrontCover(context.Context, *musicbrainz.VerifiedRelease) (musicbrainz.CoverImage, error)
+}
+
+// coverKeyPrefix starts the artwork key of a verified release's cover.
+const coverKeyPrefix = "musicbrainz-cover:"
 
 // metadataLookupMsg is a Session's answer, admitted again when handled.
 type metadataLookupMsg struct{ r musicbrainz.Result }
@@ -76,6 +100,9 @@ func (m *Model) SetMetadataLookup(svc MetadataService, send func(tea.Msg)) error
 		return errors.New("metadata lookup: needs a service and a send")
 	}
 	st := &lookupState{}
+	if c, ok := svc.(frontCoverer); ok {
+		st.cover = c.FrontCover
+	}
 	st.enabled.Store(m.lib.enrich)
 	s, err := musicbrainz.NewSession(musicbrainz.SessionConfig{
 		Resolver: svc,
@@ -140,6 +167,7 @@ func (m *Model) lookupSync() {
 	st.forget()
 	st.session.Stop() // a new playback, even of the same Query
 	if ok {
+		st.seq++
 		st.want = id
 		st.session.Request(id.q)
 	}
@@ -249,4 +277,53 @@ func (m Model) lookupInfoLines() []string {
 		add("MusicBrainz release", res.Release.Title())
 	}
 	return lines
+}
+
+// lookupCoverKey is the artwork key of the front cover of the release
+// verified for the local playback followed now, or "": none verified, a
+// station, or a service that fetches no covers.
+func (m Model) lookupCoverKey() string {
+	st := m.lib.lookup
+	if st == nil || st.cover == nil || !m.lib.enrich || st.found == nil || st.found.Release == nil || st.want.live() {
+		return ""
+	}
+	return fmt.Sprintf("%s%d:%s", coverKeyPrefix, st.seq, st.found.Release.ID())
+}
+
+// lookupCoverRef is the verified release's cover as Track Info's artwork
+// candidate for track, or the zero Ref unless track is the playback
+// followed, playing now.
+func (m Model) lookupCoverRef(track playlist.Track) artwork.Ref {
+	key := m.lookupCoverKey()
+	if key == "" || !m.lookupShows(track) {
+		return artwork.Ref{}
+	}
+	return artwork.Ref{Key: key} // located by its key alone: loaded by lookupCoverLoad
+}
+
+// lookupCoverLoad returns the load for the cover under key, the cover
+// wanted now: it fetches the release's front cover and decodes it in
+// memory. A release without one has no artwork (artwork.ErrNone).
+func (m Model) lookupCoverLoad(key string) func(context.Context, artwork.Ref) (image.Image, error) {
+	if key == "" || key != m.lookupCoverKey() {
+		return nil
+	}
+	fetch, rel := m.lib.lookup.cover, m.lib.lookup.found.Release
+	return func(ctx context.Context, _ artwork.Ref) (image.Image, error) {
+		img, err := fetch(ctx, rel)
+		if errors.Is(err, musicbrainz.ErrNoFrontCover) {
+			return nil, artwork.ErrNone
+		}
+		if err != nil {
+			return nil, err
+		}
+		return artwork.Decode(img.Data)
+	}
+}
+
+// lookupCoverStale reports whether key is a cover's that is not the one
+// wanted now: an earlier playback's, or one fetched before enrichment went
+// off. Its image is dropped, not kept.
+func (m Model) lookupCoverStale(key string) bool {
+	return strings.HasPrefix(key, coverKeyPrefix) && key != m.lookupCoverKey()
 }

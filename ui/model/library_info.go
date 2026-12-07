@@ -3,6 +3,8 @@ package model
 // ddsonic: album artwork in the track info view (i in the queue).
 //
 // The artwork package finds and loads a track's artwork; kittyimg draws it.
+// For a playing local track without artwork of its own, a cover of the
+// release MusicBrainz verified for it follows (metadata_lookup_ddsonic.go).
 // For live radio the view shows, best first, album artwork identified for
 // the recording playing now (RecordingArtworkMsg), the station artwork
 // permitted for it (stationArtworkMsg, from inside this package only), or
@@ -194,6 +196,9 @@ func (m *Model) libArtworkOpen() tea.Cmd {
 	}
 	a.busy[ref.Key] = true
 	load, id, parent := a.load, a.id, m.libContext()
+	if cover := m.lookupCoverLoad(ref.Key); cover != nil { // ddsonic: metadata_lookup_ddsonic.go
+		load = cover
+	}
 	cmds = append(cmds, func() tea.Msg {
 		ctx, cancel := context.WithTimeout(parent, artLoadTimeout)
 		defer cancel()
@@ -217,6 +222,7 @@ func (m *Model) handleArtworkMsg(msg tea.Msg) bool {
 		}
 		delete(a.busy, msg.key)
 		switch {
+		case m.lookupCoverStale(msg.key): // ddsonic: another playback's, or enrichment went off
 		case msg.err == nil:
 			a.keep(msg.key, msg.art, m.libArtRef().Key)
 		case errors.Is(msg.err, artwork.ErrNone):
@@ -310,8 +316,9 @@ func (m Model) libArtRef() artwork.Ref {
 	}
 	track := m.selectedMetadataTrack()
 	// Off, metadata enrichment adds nothing: the track's own, or none.
-	var recording, station artwork.Ref
+	var recording, cover, station artwork.Ref
 	if m.lib.enrich {
+		cover = m.lookupCoverRef(track) // ddsonic: a verified release's cover, after the track's own
 		if r := a.recording; r.Station != "" && r.Station == track.Path && r.Station == m.liveStationPlaying() && r.StreamTitle == m.streamTitle {
 			recording = artwork.URLRef(r.URL)
 		}
@@ -319,7 +326,10 @@ func (m Model) libArtRef() artwork.Ref {
 			station = a.stations[track.Path]
 		}
 	}
-	for _, ref := range artwork.Candidates(track, recording, station) {
+	for _, ref := range append(artwork.Candidates(track, recording, artwork.Ref{}), cover, station) {
+		if ref.IsZero() {
+			continue
+		}
 		if !slices.Contains(a.missing, ref.Key) && !slices.Contains(a.failed, ref.Key) {
 			return ref
 		}
