@@ -75,7 +75,8 @@ eq = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 # Whether the visualizer's bar height follows the volume (default: true)
 # vis_volume_linked = true
 
-# Hide the key bar at the bottom of the screen. Ctrl+G toggles it.
+# Hide the key bar at the bottom of the screen. Ctrl+G cycles it Full,
+# Minimal, Off, and remembers Off here.
 # hide_help_bar = true
 
 # Reduce CPU usage by lowering UI cadence and disabling visualization
