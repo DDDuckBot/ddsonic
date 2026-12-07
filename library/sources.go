@@ -384,12 +384,15 @@ func genresLevel(prov playlist.Provider, gb provider.GenreBrowser, title string)
 		}
 		entries := make([]Entry, len(genres))
 		for i, g := range genres {
-			load := func() ([]provider.RankedTrack, error) {
+			load := rankedLoad(func() ([]provider.RankedTrack, error) {
 				tracks, err := gb.GenreTracks(g.ID, sort)
 				return unranked(tracks), err
-			}
+			})
 			if rb, ok := gb.(provider.RankedGenreBrowser); ok { // ddsonic: votes for S (#297)
-				load = func() ([]provider.RankedTrack, error) { return rb.GenreStations(g.ID, sort) }
+				load = rankedLoad(func() ([]provider.RankedTrack, error) { return rb.GenreStations(g.ID, sort) })
+			}
+			if cb, ok := gb.(provider.CappedGenreBrowser); ok { // ddsonic: the limit note (#297)
+				load = func() ([]provider.RankedTrack, bool, error) { return cb.GenreStationsCapped(g.ID, sort) }
 			}
 			entries[i] = Entry{Title: g.Name, Section: g.Group, Favorite: g.Favorite, Rank: g.Stations, Subdivision: g.Subdivision, Open: directoryStationsLevel(g.Name, prov, load)}
 		}

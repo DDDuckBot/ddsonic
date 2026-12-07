@@ -12,7 +12,7 @@ import (
 // tag's list and a directory search hold at most: the limit each query asks
 // for (countryTrackLimit, tagTrackLimit, searchLimit, all the same). The
 // library says above such a list that it is limited to it when the list
-// came back that long. When the library lists the full directory, this
+// came back that long (GenreStationsCapped, SearchStationsCapped). When the library lists the full directory, this
 // goes, and so does the note.
 func (*Provider) StationLimit() int {
 	return countryTrackLimit
@@ -35,20 +35,34 @@ func rankedStations(stations []CatalogStation) []provider.RankedTrack {
 
 // GenreStations is GenreTracks with each station's votes (#297).
 // Implements provider.RankedGenreBrowser.
-func (*Provider) GenreStations(genreID, sortType string) ([]provider.RankedTrack, error) {
-	stations, err := placeStations(genreID, sortType)
+func (p *Provider) GenreStations(genreID, sortType string) ([]provider.RankedTrack, error) {
+	stations, _, err := p.GenreStationsCapped(genreID, sortType)
+	return stations, err
+}
+
+// GenreStationsCapped is GenreStations, saying too whether the limit cut
+// the directory's reply. Implements provider.CappedGenreBrowser.
+func (*Provider) GenreStationsCapped(genreID, sortType string) ([]provider.RankedTrack, bool, error) {
+	stations, cut, err := placeStations(genreID, sortType)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	return rankedStations(stations), nil
+	return rankedStations(stations), cut, nil
 }
 
 // GenreStations is GenreTracks with each station's votes (#297).
 // Implements provider.RankedGenreBrowser.
 func (b *tagBrowser) GenreStations(tag, sortType string) ([]provider.RankedTrack, error) {
-	stations, err := b.tagStations(tag, sortType)
+	stations, _, err := b.GenreStationsCapped(tag, sortType)
+	return stations, err
+}
+
+// GenreStationsCapped is GenreStations, saying too whether the limit cut
+// a reply of the directory's. Implements provider.CappedGenreBrowser.
+func (b *tagBrowser) GenreStationsCapped(tag, sortType string) ([]provider.RankedTrack, bool, error) {
+	stations, cut, err := b.tagStations(tag, sortType)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	return rankedStations(stations), nil
+	return rankedStations(stations), cut, nil
 }

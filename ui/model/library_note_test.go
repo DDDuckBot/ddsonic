@@ -26,7 +26,7 @@ func (l notedLevel) Load(context.Context) ([]library.Entry, error) {
 	}
 	return entries, nil
 }
-func (l notedLevel) Note(int) []string { return l.note }
+func (l notedLevel) Note(bool) []string { return l.note }
 
 // A level's note is drawn above its rows, populated or empty, inside the
 // body's rows; a body too short for both shows the list alone.

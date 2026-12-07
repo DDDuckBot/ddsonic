@@ -71,6 +71,21 @@ type stationSearcher interface {
 	SearchStations(query string) ([]provider.RankedTrack, error)
 }
 
+// cappedStationSearcher is a stationSearcher that can also say whether the
+// directory's limit cut a search (provider.CappedGenreBrowser's cut).
+type cappedStationSearcher interface {
+	SearchStationsCapped(query string) ([]provider.RankedTrack, bool, error)
+}
+
+// searchLoad is st's search for text, saying whether the limit cut it when
+// st can.
+func searchLoad(st stationSearcher, text string) func() ([]provider.RankedTrack, bool, error) {
+	if cs, ok := st.(cappedStationSearcher); ok {
+		return func() ([]provider.RankedTrack, bool, error) { return cs.SearchStationsCapped(text) }
+	}
+	return rankedLoad(func() ([]provider.RankedTrack, error) { return st.SearchStations(text) })
+}
+
 // catalogView reads the catalog across sources, for search and the Library
 // menu, and builds rows with each source's own builders, so a row opens
 // exactly as it does while browsing that source.
@@ -323,9 +338,7 @@ func (s *catalogView) beyond(q catalog.Query, source string) []Entry {
 	}
 	if st, ok := s.radioProv.(stationSearcher); ok && source == catalog.Radio {
 		entries = append(entries, Entry{Section: beyondSection, Title: "Search the radio directory for “" + text + "”",
-			Open: directoryStationsLevel("Radio directory", s.radioProv, func() ([]provider.RankedTrack, error) {
-				return st.SearchStations(text)
-			}), Source: catalog.Radio})
+			Open: directoryStationsLevel("Radio directory", s.radioProv, searchLoad(st, text)), Source: catalog.Radio})
 	}
 	return entries
 }

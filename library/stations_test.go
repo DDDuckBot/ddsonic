@@ -219,10 +219,25 @@ func directorySearch(t *testing.T, prov playlist.Provider) Level {
 	return nil
 }
 
-// noteOf is l's note over a list showing rows rows.
-func noteOf(l Level, rows int) []string {
+// cutOf is whether a load of l says the limit cut it; false for a level
+// that cannot say.
+func cutOf(t *testing.T, l Level) bool {
+	t.Helper()
+	cl, ok := l.(CappedLevel)
+	if !ok {
+		return false
+	}
+	_, cut, err := cl.LoadCapped(context.Background())
+	if err != nil {
+		t.Fatalf("load %s: %v", l.Title(), err)
+	}
+	return cut
+}
+
+// noteOf is l's note over a list whose load the limit cut, or not.
+func noteOf(l Level, cut bool) []string {
 	if nl, ok := l.(NotedLevel); ok {
-		return nl.Note(rows)
+		return nl.Note(cut)
 	}
 	return nil
 }
@@ -249,7 +264,7 @@ func TestStationListsSortAZ(t *testing.T) {
 		if got := trackRows(t, entries); !slices.Equal(got, stationsAZ) {
 			t.Errorf("%s = %q\nwant %q", tc.name, got, stationsAZ)
 		}
-		if got := noteOf(tc.l, len(entries)); got != nil {
+		if got := noteOf(tc.l, cutOf(t, tc.l)); got != nil {
 			t.Errorf("%s note = %q, want none", tc.name, got)
 		}
 		// Playing from the list queues it as shown.
@@ -265,7 +280,7 @@ func TestStationListsSortAZ(t *testing.T) {
 // A provider that does not say what its directory lists hold gets no note.
 func TestStationListWithoutSelectionHasNoNote(t *testing.T) {
 	l := directorySearch(t, &directoryRadio{fakeProvider{name: "Radio"}})
-	if note := noteOf(l, 200); note != nil {
+	if note := noteOf(l, true); note != nil {
 		t.Errorf("note = %q, want none", note)
 	}
 	if rows := load(t, l); len(rows) != 1 || rows[0].Track == nil {
@@ -351,7 +366,7 @@ func TestCliampRadioChannelsSortAZ(t *testing.T) {
 			t.Errorf("row %d (%q) plays %+v, %v; want channel %q", i, rows[i].Title, played, err, wantID)
 		}
 	}
-	if noteOf(child(t, child(t, radio(&fakeRadio{fakeProvider{name: "Radio"}}, channels, nil), "Browse Stations"), "cliamp radio"), 200) != nil {
+	if noteOf(child(t, child(t, radio(&fakeRadio{fakeProvider{name: "Radio"}}, channels, nil), "Browse Stations"), "cliamp radio"), true) != nil {
 		t.Error("the channels have a note")
 	}
 	if !slices.EqualFunc(channels.lists, lists, func(a, b playlist.PlaylistInfo) bool { return a == b }) {
@@ -375,22 +390,27 @@ func TestUnboundedStationListsHaveNoNote(t *testing.T) {
 		"a tag's stations":     child(t, child(t, browse, "Genres & Tags"), "jazz (100)"),
 	} {
 		load(t, l)
-		if got := noteOf(l, 200); got != nil {
+		if got := noteOf(l, true); got != nil {
 			t.Errorf("%s note = %q, want none", name, got)
 		}
 	}
 }
 
 // limitedRadio is a radio directory whose search returns rows, or err,
-// and whose lists hold at most 200 stations.
+// and whose lists hold at most 200 stations. cut is what it says about the
+// limit cutting its reply.
 type limitedRadio struct {
 	fakeProvider
 	rows []provider.RankedTrack
+	cut  bool
 	err  error
 }
 
 func (r *limitedRadio) SearchStations(string) ([]provider.RankedTrack, error) {
 	return slices.Clone(r.rows), r.err
+}
+func (r *limitedRadio) SearchStationsCapped(string) ([]provider.RankedTrack, bool, error) {
+	return slices.Clone(r.rows), r.cut, r.err
 }
 func (*limitedRadio) StationLimit() int { return 200 }
 
@@ -403,35 +423,50 @@ func manyStations(n int) []provider.RankedTrack {
 	return rows
 }
 
-// A directory station list says it is limited only when the limit cut it:
-// the rows it shows are as many as the limit. A list showing none (not yet
-// loaded) or fewer says nothing. Only the count the UI gives decides: a
-// load, failed or not, changes nothing until the UI shows its rows.
+// A directory station list says it is limited only when the limit cut it,
+// as the load that brought its rows reports: the provider said the
+// directory's reply reached the limit (though fewer stations may have been
+// playable), or the rows themselves are as many as the limit. A short
+// reply is not cut. The list keeps no verdict of its own: Note says what
+// the load the UI accepted reported, so a load decides nothing until the
+// UI takes its rows; a failed load reports nothing.
 func TestStationListNoteFollowsTheLimit(t *testing.T) {
 	limited := []string{"Limited to 200 stations"}
-	prov := &limitedRadio{fakeProvider: fakeProvider{name: "Radio"}, rows: manyStations(200)}
+	prov := &limitedRadio{fakeProvider: fakeProvider{name: "Radio"}}
 	l := directorySearch(t, prov)
-	for _, s := range []struct {
-		rows int
-		want []string
-	}{{0, nil}, {1, nil}, {3, nil}, {199, nil}, {200, limited}} {
-		if got := noteOf(l, s.rows); !slices.Equal(got, s.want) {
-			t.Errorf("over %d rows: note = %q, want %q", s.rows, got, s.want)
-		}
+	if got := noteOf(l, false); got != nil {
+		t.Errorf("uncut: note = %q, want none", got)
+	}
+	if got := noteOf(l, true); !slices.Equal(got, limited) {
+		t.Errorf("cut: note = %q, want %q", got, limited)
+	}
+	cl, ok := l.(CappedLevel)
+	if !ok {
+		t.Fatal("a directory station list cannot say whether the limit cut its load")
 	}
 	for _, load := range []struct {
-		rows []provider.RankedTrack
+		name string
+		rows int
+		cut  bool
 		err  error
-	}{{manyStations(200), nil}, {manyStations(3), nil}, {nil, errors.New("directory down")}} {
-		prov.rows, prov.err = load.rows, load.err
-		if _, err := l.Load(context.Background()); (err != nil) != (load.err != nil) {
-			t.Fatalf("load of %d rows: err %v", len(load.rows), err)
+		want bool
+	}{
+		{"a full reply, one station unplayable", 199, true, nil, true},
+		{"a full reply, all playable", 200, true, nil, true},
+		{"200 rows, from a provider that says nothing", 200, false, nil, true},
+		{"a short reply", 3, false, nil, false},
+		{"a failed load", 0, true, errors.New("directory down"), false},
+	} {
+		prov.rows, prov.cut, prov.err = manyStations(load.rows), load.cut, load.err
+		entries, cut, err := cl.LoadCapped(context.Background())
+		if (err != nil) != (load.err != nil) || len(entries) != load.rows {
+			t.Fatalf("%s: %d rows, err %v", load.name, len(entries), err)
 		}
-		if got := noteOf(l, 3); got != nil {
-			t.Errorf("over 3 rows after a load of %d (err %v): note = %q, want none", len(load.rows), load.err, got)
+		if cut != load.want {
+			t.Errorf("%s: cut = %v, want %v", load.name, cut, load.want)
 		}
-		if got := noteOf(l, 200); !slices.Equal(got, limited) {
-			t.Errorf("over 200 rows after a load of %d (err %v): note = %q, want %q", len(load.rows), load.err, got, limited)
+		if got := noteOf(l, false); got != nil {
+			t.Errorf("%s: note over an uncut load = %q, want none", load.name, got)
 		}
 	}
 }

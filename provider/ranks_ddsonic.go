@@ -30,3 +30,13 @@ type RankedTrack struct {
 type RankedGenreBrowser interface {
 	GenreStations(genreID, sortType string) ([]RankedTrack, error)
 }
+
+// CappedGenreBrowser is a RankedGenreBrowser that can also say whether the
+// directory's limit cut a category's stations. GenreStationsCapped makes
+// GenreStations' one request; cut reports that a reply the directory sent
+// was as long as the limit asked for, counted before the stations that
+// cannot play were dropped, so a cut list may hold fewer stations than the
+// limit.
+type CappedGenreBrowser interface {
+	GenreStationsCapped(genreID, sortType string) (stations []RankedTrack, cut bool, err error)
+}

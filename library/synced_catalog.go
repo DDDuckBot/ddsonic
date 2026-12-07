@@ -27,7 +27,7 @@ type catalogLevel struct {
 func (l *catalogLevel) CatalogProvider() string { return l.provider }
 
 // Note implements NotedLevel; most lists have none.
-func (l *catalogLevel) Note(int) []string { return l.note }
+func (l *catalogLevel) Note(bool) []string { return l.note }
 
 // catalogAlbumsLevel is a catalog Albums list, sorted by title or by artist. The
 // order is the browser's, so it holds while the list is reopened.

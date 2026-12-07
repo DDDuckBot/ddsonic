@@ -32,7 +32,10 @@ type sortTags struct {
 	label    string
 	genres   []provider.GenreInfo
 	stations []provider.RankedTrack
-	asked    *int
+	// cut is what the directory's reply said about the limit cutting it,
+	// which the stations alone may not show.
+	cut   bool
+	asked *int
 }
 
 func (b *sortTags) GenreLabel() string {
@@ -57,6 +60,10 @@ func (b *sortTags) GenreTracks(string, string) ([]playlist.Track, error) {
 func (b *sortTags) GenreStations(string, string) ([]provider.RankedTrack, error) {
 	*b.asked++
 	return slices.Clone(b.stations), nil
+}
+func (b *sortTags) GenreStationsCapped(string, string) ([]provider.RankedTrack, bool, error) {
+	*b.asked++
+	return slices.Clone(b.stations), b.cut, nil
 }
 
 // voted is a directory station named name at url with the votes given; a
@@ -635,34 +642,36 @@ func TestSortAcrossLoads(t *testing.T) {
 }
 
 // A tag's stations say "Limited to 200 stations" above their rows only
-// while the directory's limit cut them: the rows loaded last are as many as
+// while the directory's limit cut them, as the load that brought the rows
+// says: the directory's reply reached the limit, even when a station it
+// sent could not play and 199 rows are left, or the rows are as many as
 // the limit. A short list says nothing. Every order S picks keeps what the
-// note says, and a reload decides it again from the rows it brings.
+// note says, without a request, and a reload decides it again.
 func TestSortKeepsTheLimitNoteToCutLists(t *testing.T) {
 	const note = "Limited to 200 stations"
-	stations := func(n int) []provider.RankedTrack {
-		var rows []provider.RankedTrack
-		for i := range n {
-			rows = append(rows, voted(fmt.Sprintf("Station %03d", i), fmt.Sprintf("https://%03d.example", i), i))
-		}
-		return rows
-	}
 	hasNote := func(m Model) bool { return strings.Contains(viewText(m), note) }
 	for _, tc := range []struct {
 		name string
 		n    int
+		cut  bool
 		want bool
-	}{{"at the limit", 200, true}, {"short", 3, false}} {
+	}{
+		{"cut reply, 199 playable", 199, true, true},
+		{"at the limit", 200, false, true},
+		{"short", 3, false, false},
+	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tags := &sortTags{
 				genres:   []provider.GenreInfo{{ID: "jazz", Name: "jazz (1134)", Stations: provider.Counted(1134)}},
-				stations: stations(tc.n),
+				stations: votedStations(tc.n),
+				cut:      tc.cut,
 			}
-			m, _ := openSortTags(t, tags)
+			m, asked := openSortTags(t, tags)
 			m = libEnter(t, m, "jazz (1134)")
-			if hasNote(m) != tc.want {
-				t.Fatalf("opened with %d stations: note shown %v, want %v", tc.n, hasNote(m), tc.want)
+			if len(rowPaths(m)) != tc.n || hasNote(m) != tc.want {
+				t.Fatalf("opened with %d stations: note shown %v, want %v", len(rowPaths(m)), hasNote(m), tc.want)
 			}
+			before := *asked
 			for _, order := range []string{"Least Popular", "A–Z", "Z–A", "Most Popular"} {
 				m = shiftS(t, m)
 				if h := headerOf(m); !strings.Contains(h, "jazz (1134) · "+order) {
@@ -672,15 +681,30 @@ func TestSortKeepsTheLimitNoteToCutLists(t *testing.T) {
 					t.Errorf("%s: note shown %v, want %v", order, hasNote(m), tc.want)
 				}
 			}
-			// A reload that brings the other count says the other thing.
-			other := map[int]int{200: 3, 3: 200}[tc.n]
-			tags.stations = stations(other)
+			if *asked != before {
+				t.Errorf("S asked the directory %d times", *asked-before)
+			}
+			// A reload that brings the other verdict says the other thing:
+			// a short uncut reply after a cut one, a cut one after a short.
+			tags.stations, tags.cut = votedStations(3), false
+			if !tc.want {
+				tags.stations, tags.cut = votedStations(199), true
+			}
 			m = libRun(t, m, m.libraryRefresh())
-			if len(rowPaths(m)) != other || hasNote(m) == tc.want {
+			if hasNote(m) == tc.want {
 				t.Errorf("reloaded %d rows: note shown %v, want %v", len(rowPaths(m)), hasNote(m), !tc.want)
 			}
 		})
 	}
+}
+
+// votedStations is n directory stations with votes.
+func votedStations(n int) []provider.RankedTrack {
+	var rows []provider.RankedTrack
+	for i := range n {
+		rows = append(rows, voted(fmt.Sprintf("Station %03d", i), fmt.Sprintf("https://%03d.example", i), i))
+	}
+	return rows
 }
 
 // Over a sorted list, an overlay that takes S first keeps it: the Spotify
@@ -916,38 +940,39 @@ func TestSortGenresAndTagsOpenMostStations(t *testing.T) {
 
 // A load the list no longer waits for decides nothing about its note. A
 // tag is entered, left with Back before its stations arrive, and entered
-// again; the old load lands after the new one, with the other count. The
-// UI drops its rows, and the note stays what the rows shown say.
+// again; the old load lands after the new one, with the other verdict (a
+// cut reply of 199 playable stations against a short one). The UI drops
+// its rows, and the note stays what the load it shows said.
 func TestLimitNoteIgnoresASupersededLoad(t *testing.T) {
 	const note = "Limited to 200 stations"
-	stations := func(n int) []provider.RankedTrack {
-		var rows []provider.RankedTrack
-		for i := range n {
-			rows = append(rows, voted(fmt.Sprintf("Station %03d", i), fmt.Sprintf("https://%03d.example", i), i))
-		}
-		return rows
+	type reply struct {
+		n   int
+		cut bool
 	}
 	for _, tc := range []struct {
 		name     string
-		shown    int // the rows the current load brings
-		old      int // the rows the superseded load brings
+		shown    reply // the current load's
+		old      reply // the superseded load's
 		wantNote bool
-	}{{"cut list, short old load", 200, 3, true}, {"short list, cut old load", 3, 200, false}} {
+	}{
+		{"cut list, short old load", reply{199, true}, reply{3, false}, true},
+		{"short list, cut old load", reply{3, false}, reply{199, true}, false},
+	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tags := &sortTags{genres: []provider.GenreInfo{{ID: "jazz", Name: "jazz (1134)", Stations: provider.Counted(1134)}}}
 			m, _ := openSortTags(t, tags)
 			libSelect(t, &m, "jazz (1134)")
 			updated, oldLoad := m.Update(libKey("enter")) // its stations are still on the way
 			m = libPress(t, updated.(Model), "esc")
-			tags.stations = stations(tc.shown)
+			tags.stations, tags.cut = votedStations(tc.shown.n), tc.shown.cut
 			m = libEnter(t, m, "jazz (1134)")
-			if len(rowPaths(m)) != tc.shown {
-				t.Fatalf("re-entered: %d rows, want %d", len(rowPaths(m)), tc.shown)
+			if len(rowPaths(m)) != tc.shown.n {
+				t.Fatalf("re-entered: %d rows, want %d", len(rowPaths(m)), tc.shown.n)
 			}
-			tags.stations = stations(tc.old)
+			tags.stations, tags.cut = votedStations(tc.old.n), tc.old.cut
 			m = libRun(t, m, oldLoad)
-			if len(rowPaths(m)) != tc.shown {
-				t.Fatalf("the old load replaced the rows: %d, want %d", len(rowPaths(m)), tc.shown)
+			if len(rowPaths(m)) != tc.shown.n {
+				t.Fatalf("the old load replaced the rows: %d, want %d", len(rowPaths(m)), tc.shown.n)
 			}
 			if got := strings.Contains(viewText(m), note); got != tc.wantNote {
 				t.Errorf("after the old load: note shown %v, want %v", got, tc.wantNote)

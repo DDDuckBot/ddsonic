@@ -43,7 +43,7 @@ func TestSoundsMenu(t *testing.T) {
 	if rows := load(t, ambient); len(rows) != 0 {
 		t.Errorf("Ambient Sounds = %v, want empty", titles(rows))
 	}
-	if nl, ok := ambient.(NotedLevel); !ok || len(nl.Note(0)) == 0 {
+	if nl, ok := ambient.(NotedLevel); !ok || len(nl.Note(false)) == 0 {
 		t.Error("Ambient Sounds does not say why it is empty")
 	}
 

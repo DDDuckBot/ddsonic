@@ -91,9 +91,17 @@ func (f *Favorites) toggled() {
 // (#297). Unlike SearchCatalog it leaves the provider's own search results
 // alone.
 func (p *Provider) SearchStations(query string) ([]provider.RankedTrack, error) {
+	stations, _, err := p.SearchStationsCapped(query)
+	return stations, err
+}
+
+// SearchStationsCapped is SearchStations, saying too whether the limit cut
+// the directory's reply: it was searchLimit stations long before the
+// unplayable ones were dropped.
+func (*Provider) SearchStationsCapped(query string) ([]provider.RankedTrack, bool, error) {
 	stations, err := Stations(StationQuery{Name: query, Order: SortVotes, Limit: searchLimit})
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	return rankedStations(streamableStations(stations)), nil
+	return rankedStations(streamableStations(stations)), len(stations) >= searchLimit, nil
 }

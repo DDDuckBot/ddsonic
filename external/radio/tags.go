@@ -90,7 +90,7 @@ func (*tagBrowser) GenreSortTypes() []provider.SortType {
 // station explicitly carries both tags. A tag listed for several raw
 // spellings loads the stations of every spelling.
 func (b *tagBrowser) GenreTracks(tag, sortType string) ([]playlist.Track, error) {
-	stations, err := b.tagStations(tag, sortType)
+	stations, _, err := b.tagStations(tag, sortType)
 	if err != nil {
 		return nil, err
 	}
@@ -98,11 +98,12 @@ func (b *tagBrowser) GenreTracks(tag, sortType string) ([]playlist.Track, error)
 }
 
 // tagStations is a tag's streamable stations, as GenreTracks lists them.
-// ddsonic: shared with GenreStations (#297).
-func (b *tagBrowser) tagStations(tag, sortType string) ([]CatalogStation, error) {
+// ddsonic: shared with GenreStations (#297); cut reports that a spelling's
+// reply reached the limit before unplayable stations were dropped.
+func (b *tagBrowser) tagStations(tag, sortType string) (_ []CatalogStation, cut bool, _ error) {
 	tag = strings.TrimSpace(tag)
 	if tag == "" {
-		return nil, fmt.Errorf("radio: empty station tag")
+		return nil, false, fmt.Errorf("radio: empty station tag")
 	}
 	variants := b.tagVariants(tag)
 	var stations []CatalogStation
@@ -113,14 +114,15 @@ func (b *tagBrowser) tagStations(tag, sortType string) ([]CatalogStation, error)
 			Limit: tagTrackLimit,
 		})
 		if err != nil {
-			return nil, fmt.Errorf("radio: list stations tagged %q: %w", variant, err)
+			return nil, false, fmt.Errorf("radio: list stations tagged %q: %w", variant, err)
 		}
+		cut = cut || len(found) >= tagTrackLimit
 		stations = append(stations, found...)
 	}
 	if len(variants) > 1 {
 		stations = mergeTagStations(stations, sortType)
 	}
-	return streamableStations(stations), nil
+	return streamableStations(stations), cut, nil
 }
 
 // tagVariants returns the raw spellings this browser listed under tag, or

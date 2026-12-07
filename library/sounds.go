@@ -143,4 +143,4 @@ type notedLevel struct {
 	note []string
 }
 
-func (l *notedLevel) Note(int) []string { return l.note }
+func (l *notedLevel) Note(bool) []string { return l.note }

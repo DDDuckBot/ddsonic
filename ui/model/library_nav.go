@@ -216,6 +216,9 @@ type libFrame struct {
 	loaded []library.Entry
 	sort   library.Sort
 	order  []int
+	// cut is what the load whose rows the frame shows said about a limit
+	// cutting them (library.CappedLevel), for its note.
+	cut bool
 }
 
 func (f *libFrame) loading() bool { return f.cancel != nil }
@@ -224,6 +227,7 @@ type libraryLoadedMsg struct {
 	gen     uint64
 	entries []library.Entry
 	err     error
+	cut     bool // library.CappedLevel's, kept only with the entries
 	// unchanged: a catalog reread found the rows came from the provider,
 	// so they stay (library.CachedLevel).
 	unchanged bool
@@ -311,6 +315,10 @@ func (m *Model) libraryLoad() tea.Cmd {
 	level, gen := f.level, f.gen
 	return func() tea.Msg {
 		defer cancel()
+		if cl, ok := level.(library.CappedLevel); ok {
+			entries, cut, err := cl.LoadCapped(ctx)
+			return libraryLoadedMsg{gen: gen, entries: entries, err: err, cut: cut}
+		}
 		entries, err := level.Load(ctx)
 		return libraryLoadedMsg{gen: gen, entries: entries, err: err}
 	}
@@ -443,6 +451,7 @@ func (m *Model) handleLibraryMsg(msg tea.Msg) (tea.Cmd, bool) {
 		}
 		f.err = msg.err
 		if msg.err == nil {
+			f.cut = msg.cut                         // a failed load keeps what the rows shown said
 			if !m.libSearchLoaded(f, msg.entries) { // search's tabs keep their own cursors
 				f.setLoaded(msg.entries) // in its order, where S sorts it (library_sort.go)
 				f.cursor = min(f.cursor, max(len(f.entries)-1, 0))

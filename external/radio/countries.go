@@ -144,7 +144,7 @@ func radioSortTypes() []provider.SortType {
 // GenreTracks returns a place's stations as a playlist, so that next and
 // previous scan through the stations of one country or region.
 func (p *Provider) GenreTracks(genreID, sortType string) ([]playlist.Track, error) {
-	stations, err := placeStations(genreID, sortType)
+	stations, _, err := placeStations(genreID, sortType)
 	if err != nil {
 		return nil, err
 	}
@@ -152,11 +152,13 @@ func (p *Provider) GenreTracks(genreID, sortType string) ([]playlist.Track, erro
 }
 
 // placeStations is a place's streamable stations, as GenreTracks lists
-// them. ddsonic: shared with GenreStations (#297).
-func placeStations(genreID, sortType string) ([]CatalogStation, error) {
+// them. ddsonic: shared with GenreStations (#297); cut reports that the
+// directory's reply reached the limit before unplayable stations were
+// dropped.
+func placeStations(genreID, sortType string) (_ []CatalogStation, cut bool, _ error) {
 	code, state, ok := parsePlaceID(genreID)
 	if !ok {
-		return nil, fmt.Errorf("radio: unknown place %q", genreID)
+		return nil, false, fmt.Errorf("radio: unknown place %q", genreID)
 	}
 
 	stations, err := Stations(StationQuery{
@@ -166,9 +168,9 @@ func placeStations(genreID, sortType string) ([]CatalogStation, error) {
 		Limit:       countryTrackLimit,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("radio: list stations for %s: %w", genreID, err)
+		return nil, false, fmt.Errorf("radio: list stations for %s: %w", genreID, err)
 	}
-	return streamableStations(stations), nil
+	return streamableStations(stations), len(stations) >= countryTrackLimit, nil
 }
 
 // ToggleGenreFavorite pins or unpins a place. Pinned places show in the radio

@@ -69,7 +69,7 @@ func TestRadioDiscover(t *testing.T) {
 	if queued, at := Tracks(rows, 1); !slices.Equal(stationNames(queued), stationNames(trending)) || at != 1 {
 		t.Errorf("trending plays %q from %d, want the list as shown from 1", stationNames(queued), at)
 	}
-	if noteOf(child(t, discover, "Trending Stations"), 200) != nil {
+	if noteOf(child(t, discover, "Trending Stations"), true) != nil {
 		t.Error("trending has a note")
 	}
 

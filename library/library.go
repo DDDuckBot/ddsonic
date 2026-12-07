@@ -70,11 +70,21 @@ type OrderedLevel interface {
 // NotedLevel is implemented by levels whose title alone could mislead about
 // what their rows are. The UI shows the note above the rows, in a populated
 // list and an empty one alike, each line wrapped to the panel. No lines
-// means no note. rows is how many rows the list shows now, those of the
-// load it accepted last (0 before any): a note about the rows depends on
-// them alone; a fixed note ignores it.
+// means no note. cut is what the load whose rows the list shows said about
+// a limit cutting them (CappedLevel; false before any load, and for a
+// level that cannot say): a note about the rows depends on it alone; a
+// fixed note ignores it.
 type NotedLevel interface {
-	Note(rows int) []string
+	Note(cut bool) []string
+}
+
+// CappedLevel is implemented by levels whose rows a provider's limit can
+// cut. LoadCapped is Load, also saying whether the limit cut this load's
+// rows, which the provider may know when the rows alone cannot show it
+// (stations it dropped after the directory's reply). The UI loads such a
+// level with LoadCapped and keeps cut with the rows it accepts, for Note.
+type CappedLevel interface {
+	LoadCapped(ctx context.Context) (entries []Entry, cut bool, err error)
 }
 
 // Intent is a UI action an entry requests instead of navigating.

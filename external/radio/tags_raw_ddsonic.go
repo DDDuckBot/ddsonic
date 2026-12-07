@@ -35,6 +35,7 @@ var (
 	_ provider.GenreBrowser       = (*rawTagBrowser)(nil)
 	_ provider.GenreLabeler       = (*rawTagBrowser)(nil)
 	_ provider.RankedGenreBrowser = (*rawTagBrowser)(nil)
+	_ provider.CappedGenreBrowser = (*rawTagBrowser)(nil)
 )
 
 // LibraryGenreBrowserFor resolves the library's category routes: Countries
@@ -120,7 +121,7 @@ func fetchRawTags() ([]Tag, error) {
 
 // GenreTracks loads the stations carrying exactly the raw tag.
 func (b *rawTagBrowser) GenreTracks(tag, sortType string) ([]playlist.Track, error) {
-	stations, err := rawTagStations(tag, sortType)
+	stations, _, err := rawTagStations(tag, sortType)
 	if err != nil {
 		return nil, err
 	}
@@ -130,11 +131,17 @@ func (b *rawTagBrowser) GenreTracks(tag, sortType string) ([]playlist.Track, err
 // GenreStations implements provider.RankedGenreBrowser: GenreTracks' one
 // request, each station with its votes.
 func (b *rawTagBrowser) GenreStations(tag, sortType string) ([]provider.RankedTrack, error) {
-	stations, err := rawTagStations(tag, sortType)
+	stations, _, err := b.GenreStationsCapped(tag, sortType)
+	return stations, err
+}
+
+// GenreStationsCapped implements provider.CappedGenreBrowser.
+func (*rawTagBrowser) GenreStationsCapped(tag, sortType string) ([]provider.RankedTrack, bool, error) {
+	stations, cut, err := rawTagStations(tag, sortType)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	return rankedStations(stations), nil
+	return rankedStations(stations), cut, nil
 }
 
 // errEmptyTag stops a lookup of the empty tag, which the directory would
@@ -143,19 +150,20 @@ var errEmptyTag = errors.New("radio: the directory cannot list the stations of a
 
 // rawTagStations is the streamable stations carrying exactly tag, as the
 // directory wrote it: the tag browser's request (tagStations), with the
-// tag not trimmed.
-func rawTagStations(tag, sortType string) ([]CatalogStation, error) {
+// tag not trimmed. cut reports that the reply reached the limit before
+// unplayable stations were dropped.
+func rawTagStations(tag, sortType string) (_ []CatalogStation, cut bool, _ error) {
 	if tag == "" {
-		return nil, errEmptyTag
+		return nil, false, errEmptyTag
 	}
 	v := StationQuery{Order: sortType, Limit: tagTrackLimit}.values()
 	v.Set("tag", tag)
 	v.Set("tagExact", "true")
 	var stations []CatalogStation
 	if err := fetchJSON(radioBrowserBase+"/stations/search?"+v.Encode(), &stations); err != nil {
-		return nil, fmt.Errorf("radio: list stations tagged %q: %w", tag, err)
+		return nil, false, fmt.Errorf("radio: list stations tagged %q: %w", tag, err)
 	}
-	return streamableStations(stations), nil
+	return streamableStations(stations), len(stations) >= tagTrackLimit, nil
 }
 
 // rawTagLabel is how a raw tag name shows. An ordinary name shows as

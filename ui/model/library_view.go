@@ -133,13 +133,9 @@ func (m *Model) libNote() []string {
 	if !ok || m.libSigningInHere(f) {
 		return nil
 	}
-	shown := len(f.entries)
-	if _, sortable := f.level.(library.SortableLevel); sortable {
-		shown = len(f.loaded) // the rows of the load the frame accepted
-	}
 	width, rows := m.bodySize()
 	var lines []string
-	for _, sentence := range nl.Note(shown) {
+	for _, sentence := range nl.Note(f.cut) { // what the load the frame accepted said
 		lines = append(lines, wrapText(sentence, width-len(libNoteIndent))...)
 	}
 	if len(lines) == 0 || rows-len(lines) < libNoteMinRows {

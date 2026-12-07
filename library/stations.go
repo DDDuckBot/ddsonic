@@ -71,8 +71,8 @@ func limitOf(prov playlist.Provider) int {
 
 // stationsLevel is a list of directory stations, which S sorts by votes
 // (SortableLevel), with a note saying it is limited when the provider's
-// limit cut it. It has Level's methods, Note and the sort's only: radio
-// providers do not sign in, so no AuthLevel is hidden.
+// limit cut it. It has Level's methods, Note, LoadCapped and the sort's
+// only: radio providers do not sign in, so no AuthLevel is hidden.
 type stationsLevel struct {
 	Level
 	// limit is the most stations the list holds; 0 when unlimited.
@@ -80,18 +80,30 @@ type stationsLevel struct {
 	// natural names the order the stations load in, when the list opens
 	// in it (SortableLevel.NaturalSort); "" when it opens Most Popular.
 	natural string
+	// load, when set, is the rows and whether the limit cut them; Level's
+	// Load is the rows alone. Unset, the list cannot say (Trending).
+	load func() ([]Entry, bool, error)
 }
 
-// Note implements NotedLevel: "Limited to N stations" while the rows the
-// list shows are as many as the limit; nothing for a shorter list, one not
-// yet loaded, or an unlimited provider's. Only the rows' count decides, so
-// the order S shows them in does not change it, and a load the list no
-// longer shows, nor one still on its way, has no say.
-func (l *stationsLevel) Note(rows int) []string {
-	if l.limit <= 0 || rows < l.limit {
+// Note implements NotedLevel: "Limited to N stations" when the load whose
+// rows the list shows said the limit cut them; nothing for a shorter list,
+// one not yet loaded, or an unlimited provider's. The order S shows the
+// rows in does not change it, and a load the list no longer shows, nor one
+// still on its way, has no say: the list keeps no verdict of its own.
+func (l *stationsLevel) Note(cut bool) []string {
+	if l.limit <= 0 || !cut {
 		return nil
 	}
 	return []string{fmt.Sprintf("Limited to %d stations", l.limit)}
+}
+
+// LoadCapped implements CappedLevel.
+func (l *stationsLevel) LoadCapped(ctx context.Context) ([]Entry, bool, error) {
+	if l.load == nil {
+		entries, err := l.Load(ctx)
+		return entries, false, err
+	}
+	return l.load()
 }
 
 // Ranking implements SortableLevel.
@@ -114,17 +126,33 @@ func (l *stationsLevel) Sorts() []Sort {
 
 // directoryStationsLevel lists the directory stations load returns, each
 // ranked by its votes (the list opens Most Popular), with a note saying it
-// is limited when the provider's limit cut it (stationsLevel.Note). The
-// header names the order (SortName).
-func directoryStationsLevel(title string, prov playlist.Provider, load func() ([]provider.RankedTrack, error)) Level {
-	l := providerLevel(title, prov, func(context.Context) ([]Entry, error) {
-		ranked, err := load()
+// is limited when the provider's limit cut it (stationsLevel.Note): load
+// says so (the directory's reply reached the limit, though fewer of its
+// stations may be playable), or the stations are as many as the limit.
+// The header names the order (SortName).
+func directoryStationsLevel(title string, prov playlist.Provider, load func() ([]provider.RankedTrack, bool, error)) Level {
+	l := &stationsLevel{limit: limitOf(prov)}
+	l.load = func() ([]Entry, bool, error) {
+		ranked, cut, err := load()
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
-		return sortedByName(rankedEntries(ranked), func(e Entry) string { return e.Title }, rowID), nil
+		cut = l.limit > 0 && (cut || len(ranked) >= l.limit)
+		return sortedByName(rankedEntries(ranked), func(e Entry) string { return e.Title }, rowID), cut, nil
+	}
+	l.Level = providerLevel(title, prov, func(context.Context) ([]Entry, error) {
+		entries, _, err := l.load()
+		return entries, err
 	})
-	return &stationsLevel{Level: l, limit: limitOf(prov)}
+	return l
+}
+
+// rankedLoad is load as a load that cannot say whether the limit cut it.
+func rankedLoad(load func() ([]provider.RankedTrack, error)) func() ([]provider.RankedTrack, bool, error) {
+	return func() ([]provider.RankedTrack, bool, error) {
+		ranked, err := load()
+		return ranked, false, err
+	}
 }
 
 // rankedEntries is a row for each station, ranked by its votes.

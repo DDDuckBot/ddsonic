@@ -2,6 +2,7 @@ package radio
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -148,4 +149,76 @@ func rankedGenre(t *testing.T, b any) provider.RankedGenreBrowser {
 		t.Fatalf("%T cannot list a category's stations with their votes", b)
 	}
 	return rb
+}
+
+// directoryReply is n stations as the directory sends them, the last at an
+// rtmp:// URL the provider drops as unplayable.
+func directoryReply(n int) []CatalogStation {
+	reply := make([]CatalogStation, n)
+	for i := range reply {
+		reply[i] = CatalogStation{Name: fmt.Sprintf("Station %03d", i), URL: fmt.Sprintf("https://%03d.example/live", i), Votes: i}
+	}
+	reply[n-1].URL = "rtmp://unplayable.example/live"
+	return reply
+}
+
+// A list says the directory's limit cut it from the directory's own reply,
+// before the provider drops the stations that cannot play: a reply as long
+// as the limit is cut even when fewer stations reach the library, and a
+// shorter reply is not. The answer comes with the stations, from the same
+// one request.
+func TestLibraryListsSayWhenTheLimitCutTheReply(t *testing.T) {
+	p := newPlaceProvider(t, "NO")
+	limit := p.StationLimit()
+	first := radioSortTypes()[0].ID
+	capped := func(b any) provider.CappedGenreBrowser {
+		cb, ok := b.(provider.CappedGenreBrowser)
+		if !ok {
+			t.Fatalf("%T cannot say whether the limit cut a list", b)
+		}
+		return cb
+	}
+	searcher, ok := any(p).(interface {
+		SearchStationsCapped(string) ([]provider.RankedTrack, bool, error)
+	})
+	if !ok {
+		t.Fatal("the provider cannot say whether the limit cut a search")
+	}
+	lists := map[string]func() ([]provider.RankedTrack, bool, error){
+		"a country": func() ([]provider.RankedTrack, bool, error) { return capped(p).GenreStationsCapped("NO", first) },
+		"a region": func() ([]provider.RankedTrack, bool, error) {
+			return capped(p).GenreStationsCapped(Place{Code: "NO", State: "Oslo"}.ID(), first)
+		},
+		"a library tag": func() ([]provider.RankedTrack, bool, error) {
+			return capped(libraryTags(t, p)).GenreStationsCapped("jazz", first)
+		},
+		"a tag": func() ([]provider.RankedTrack, bool, error) {
+			return capped(p.GenreBrowserFor(browseTagsID)).GenreStationsCapped("jazz", first)
+		},
+		"a directory search": func() ([]provider.RankedTrack, bool, error) { return searcher.SearchStationsCapped("jazz") },
+	}
+	for _, reply := range []struct {
+		name string
+		n    int
+		want bool
+	}{{"full reply", limit, true}, {"short reply", 3, false}} {
+		d := &directory{stations: directoryReply(reply.n)}
+		d.serve(t)
+		for name, list := range lists {
+			d.queries = nil
+			stations, cut, err := list()
+			if err != nil {
+				t.Fatalf("%s, %s: %v", reply.name, name, err)
+			}
+			if len(stations) != reply.n-1 {
+				t.Errorf("%s, %s: %d stations, want the %d playable", reply.name, name, len(stations), reply.n-1)
+			}
+			if cut != reply.want {
+				t.Errorf("%s, %s: cut = %v, want %v", reply.name, name, cut, reply.want)
+			}
+			if len(d.queries) != 1 || d.queries[0].Get("limit") != strconv.Itoa(limit) {
+				t.Errorf("%s, %s: asked %v, want one request with limit %d", reply.name, name, d.queries, limit)
+			}
+		}
+	}
 }
