@@ -60,7 +60,7 @@ Spotify and Local browsing read from a local catalog (`~/.local/share/ddsonic/li
 
 ## Keys
 
-The bar at the bottom of each view lists every key that works there, and only those. It wraps onto more lines when the keys don't fit on one; `Ctrl+G` hides it. Keys that share a row are separated by spaces (`j k`, `[ ]`, `Esc h`); a `/` in the bar is always the `/` key, search (the filter, in the queue). A terminal too short for the whole bar keeps at least three rows for the list and shows the bar's first lines (the queue first takes rows from the visualizer); how the screen uses its size is in [layout.md](layout.md).
+Each view's keys are in one table: `Ctrl+K` opens it as the keymap, which lists every key that works there, and only those. The bar at the bottom shows the same table at one of three levels, cycled with `Ctrl+G`: Full, the whole table, wrapping onto more lines when the keys don't fit on one; Minimal, the essentials (moving, open or play, back, search or filter, pause, `Tab`, `q`, `Ctrl+G` and `Ctrl+K`), in fewer lines; and Off, no bar. Off is remembered in `hide_help_bar`; see [keybindings.md](../keybindings.md). The Add or Edit Station form and the Remove Station question keep all their keys in Minimal. While you type a search or fill in the form, or while the question is open, `Ctrl+K` does not open the keymap; `Esc` first. Keys that share a row are separated by spaces (`j k`, `[ ]`, `Esc h`); a `/` in the bar is always the `/` key, search (the filter, in the queue). A terminal too short for the whole bar keeps at least three rows for the list and shows the bar's first lines (the queue first takes rows from the visualizer); how the screen uses its size is in [layout.md](layout.md).
 
 ### Library
 
@@ -86,9 +86,10 @@ The bar at the bottom of each view lists every key that works there, and only th
 | `p` `n` | Previous / next track |
 | `s` | Stop |
 | `+` `-` | Volume |
-| `Ctrl+G` | Hide or show the key bar |
+| `Ctrl+G` | Key bar: Full, Minimal, Off |
+| `Ctrl+K` | Keymap: every key of this view |
 
-`f` works on the highlighted station, whether or not anything is playing: in a country's or a tag's list, in the results of "Search the radio directory", in Favorites, and on a starred station among search results. The key bar shows `f Favorite`, or `f Unfavorite` when the station is already a favorite, and shows neither on a row that is neither a directory station nor a channel: a menu, a station from radios.toml, a track. A station is saved under the directory's name for it and its stream address. `f` also works on a cliamp radio channel that has songs: on its row in Browse Stations → cliamp radio, on a channel in Favorites, and on a favorite channel among search results. A channel is saved by its ID, under the name it had when you starred it, in `radio_channel_favorites.toml`, apart from the station favorites; a channel renamed later stays one favorite under its saved name. Channel favorites are kept in the library only: `f` on a queued channel does nothing. Favorites and search follow as soon as the change is saved: unstarred in Favorites, a station leaves the list. Saving happens in the background, so ddsonic stays responsive even while another ddsonic is writing the favorites file; until a station's change is saved the key bar shows no `f` for it and a second `f` on it does nothing.
+`f` works on the highlighted station, whether or not anything is playing: in a country's or a tag's list, in the results of "Search the radio directory", in Favorites, and on a starred station among search results. The key bar shows `f Favorite`, or `f Unfavorite` when the station is already a favorite, and shows neither on a row that is neither a directory station nor a channel: a menu, a station from radios.toml, a track. A station is saved under the directory's name for it and its stream address. `f` also works on a cliamp radio channel that has songs: on its row in Browse Stations → cliamp radio, on a channel in Favorites, and on a favorite channel among search results. A channel is saved by its ID, under the name it had when you starred it, in `radio_channel_favorites.toml`, apart from the station favorites; a channel renamed later stays one favorite under its saved name. Channel favorites are kept in the library only: `f` on a queued channel does nothing. Favorites and search follow as soon as the change is saved: unstarred in Favorites, a station leaves the list. Saving happens in the background, so ddsonic stays responsive even while another ddsonic is writing the favorites file; until a station's change is saved the key bar (in Full) and the keymap show no `f` for it, and a second `f` on it does nothing. Minimal never shows `f`.
 
 On an error screen, Enter retries.
 
@@ -128,7 +129,8 @@ In search results, `/`, `Esc` and `h` return to the query, and `Shift+←` `Shif
 | `y` | Lyrics |
 | `Ctrl+J` | Jump to a time |
 | `q` | Quit |
-| `Ctrl+G` | Hide or show the key bar |
+| `Ctrl+G` | Key bar: Full, Minimal, Off |
+| `Ctrl+K` | Keymap: every key of this view |
 
 Track info, lyrics, Up next and Jump open over the queue; `Esc` returns to it.
 
@@ -140,9 +142,9 @@ The settings panel shows the queue's settings: **SRC** is the playing track's so
 
 ## Disabled cliamp keys
 
-Keys that jump to other parts of cliamp are disabled, including provider switching (`S`, `R`, `L`, `N`, …; `S` sorts the radio lists that sort, see above), the pickers (`t`, `Ctrl+V`, `d`), the full-screen visualizer (`V`), `u`, `w`, the playlist manager and the favorite-tracks playlist (their `p` and `n` are previous and next here; `f` stars radio stations, see above), Mono (`m`), Metadata (`Ctrl+I`, which terminals send as Tab) and the keymap overlay (`?`, `Ctrl+K`). The key bar replaces the overlay; `Ctrl+K` still opens it over cliamp's own screens.
+Keys that jump to other parts of cliamp are disabled, including provider switching (`S`, `R`, `L`, `N`, …; `S` sorts the radio lists that sort, see above), the pickers (`t`, `Ctrl+V`, `d`), the full-screen visualizer (`V`), `u`, `w`, the playlist manager and the favorite-tracks playlist (their `p` and `n` are previous and next here; `f` stars radio stations, see above), Mono (`m`), Metadata (`Ctrl+I`, which terminals send as Tab) and `?` (the player's keymap key). `Ctrl+K` opens the keymap here too, listing the view's whole table, as it does over cliamp's own screens.
 
-Each view's keys come from one table in `ui/model/library_keymap.go`: the library's own keys, then the cliamp keys it passes through. The gate passes exactly the cliamp keys the table lists, and the key bar shows the same table, so a cliamp key works in a view if and only if its bar lists it. The library's own keys are handled in `handleLibraryKey` (`ui/model/library_nav.go`); a new one needs a row in the table too. To bring a cliamp key back, add a row to the view's table.
+Each view's keys come from one table in `ui/model/library_keymap.go`: the library's own keys, then the cliamp keys it passes through. The gate passes exactly the cliamp keys the table lists, and the key bar (in Full) and the keymap show the same table, so a cliamp key works in a view if and only if its table lists it. Minimal shows the table's rows for the keys in `libMinimalKeys`. The library's own keys are handled in `handleLibraryKey` (`ui/model/library_nav.go`); a new one needs a row in the table too. To bring a cliamp key back, add a row to the view's table.
 
 ## Sleep timer
 
