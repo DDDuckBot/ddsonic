@@ -63,7 +63,9 @@ func (rt *catalogRuntime) openRadioDirectory(cfg config.Config) {
 		return
 	}
 	rt.dirStore = store
-	rt.dirStatus = model.CatalogStatus{LastSuccess: st.CheckedAt, LastError: st.Failure}
+	// CheckedAt is set only by an import or a not-modified reply to one:
+	// before the first import there is nothing cached to browse.
+	rt.dirStatus = model.CatalogStatus{LastSuccess: st.CheckedAt, LastError: st.Failure, EmptyUntilSuccess: true}
 	rt.dir = directory.NewSyncer(store, directory.SyncerOptions{
 		Fetcher: radioDirectoryFetcher,
 		TempDir: filepath.Dir(path), // the download lands beside the database

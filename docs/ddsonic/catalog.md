@@ -42,7 +42,7 @@ ddsonic keeps its own copy of the [Radio Browser](https://www.radio-browser.info
 - **After a failure:** a retry after 15 minutes, doubling up to once a day, and never sooner than Radio Browser's `Retry-After`. Restarting does not reset the wait. `r` skips the 15-minute-to-a-day wait, but not a `Retry-After`.
 - **Quitting** cancels a check or import under way; the last good copy stays, and the cancelled check is not counted as a failure.
 
-Its status shows with the others as `Radio directory`. To start over, quit ddsonic and delete `radio-directory.db` with its `-wal` and `-shm` files.
+Its status shows with the others as `Radio directory`. Until the first copy has been imported, a failed check reads `sync failed` alone, not `· cached`: Radio is still browsing online. To start over, quit ddsonic and delete `radio-directory.db` with its `-wal` and `-shm` files.
 
 ## Status
 

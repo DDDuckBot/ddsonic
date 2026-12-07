@@ -98,6 +98,9 @@ type libSync struct {
 	// sync has ended: a sync that ends with an older ticket began before the
 	// sign-in, and says nothing about it (librarySignedIn).
 	authTicket uint64
+	// emptyUntilSuccess: the source has nothing to browse before its first
+	// success (CatalogStatus.EmptyUntilSuccess).
+	emptyUntilSuccess bool
 }
 
 // CatalogSyncPhase is the stage a CatalogSyncMsg reports.
@@ -132,6 +135,10 @@ type CatalogChangedMsg struct {
 type CatalogStatus struct {
 	LastSuccess time.Time
 	LastError   string
+	// EmptyUntilSuccess marks a source with nothing to browse until it
+	// has synced once, such as the radio directory before its first
+	// import: until then the library does not call it cached.
+	EmptyUntilSuccess bool
 }
 
 // SetCatalogSync gives the library each provider's stored sync status and
@@ -140,7 +147,8 @@ type CatalogStatus struct {
 func (m *Model) SetCatalogSync(status map[string]CatalogStatus, refresh func(provider string)) {
 	m.lib.sync = make(map[string]*libSync, len(status))
 	for provider, st := range status {
-		m.lib.sync[provider] = &libSync{lastSuccess: st.LastSuccess, lastErr: st.LastError}
+		m.lib.sync[provider] = &libSync{lastSuccess: st.LastSuccess, lastErr: st.LastError,
+			emptyUntilSuccess: st.EmptyUntilSuccess}
 	}
 	m.lib.refresh = refresh
 }
