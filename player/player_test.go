@@ -266,7 +266,9 @@ func TestStreamTitleEmpty(t *testing.T) {
 
 func TestSetStreamTitle(t *testing.T) {
 	p := newTestPlayer()
-	p.setStreamTitle("Artist - Song")
+	title := p.newStreamTitleSlot()
+	p.showStreamTitle(title)
+	title.set("Artist - Song")
 	if got := p.StreamTitle(); got != "Artist - Song" {
 		t.Errorf("StreamTitle() = %q, want 'Artist - Song'", got)
 	}

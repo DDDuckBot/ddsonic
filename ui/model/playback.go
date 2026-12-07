@@ -452,7 +452,9 @@ func (m *Model) playTrack(track playlist.Track) tea.Cmd {
 	// ddsonic: #107. beginPlaybackTrack made any stream start still connecting
 	// stale, so its result will be dropped and can no longer clear this.
 	m.buffering = false
-	if err := m.player.PlayAt(track.Path, dur, m.startPosition(track)()); err != nil {
+	err := m.player.PlayAt(track.Path, dur, m.startPosition(track)())
+	m.endStreamRequest(m.requests.stream, track.Path, err) // ddsonic: stream_title_admission_ddsonic.go
+	if err != nil {
 		// Provider session went stale (e.g. Spotify auth expired and
 		// silent reconnect failed). Surface the standard sign-in
 		// overlay rather than the raw stream error.
@@ -559,6 +561,7 @@ func (m *Model) beginPlaybackTrack(track playlist.Track) (playlist.Track, tea.Cm
 	}
 	m.setPlaybackContext(context, index)
 	m.setPlaybackTrack(track)
+	m.recordStreamRequest(track) // ddsonic: stream_title_admission_ddsonic.go
 	positionSec := 0
 	if m.resume.path == track.Path {
 		positionSec = m.resume.secs

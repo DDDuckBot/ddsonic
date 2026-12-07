@@ -42,6 +42,10 @@ type trackPipeline struct {
 	// ddsonic: the load a LoadingStreamerFactory pipeline came from
 	// (loading_factory_ddsonic.go); nil for every other source.
 	load *trackLoad
+
+	// ddsonic: the slot this pipeline's stream titles go to
+	// (stream_title_ddsonic.go); nil only for a pipeline not built here.
+	title *streamTitleSlot
 }
 
 // countingReader wraps an io.ReadCloser and atomically counts bytes read.
@@ -153,9 +157,16 @@ func (p *Player) customPipeline(decoder beep.StreamSeekCloser, format beep.Forma
 }
 
 // buildPipeline opens and decodes a track, returning a ready-to-play pipeline.
-func (p *Player) buildPipeline(path string) (*trackPipeline, error) {
-	// Clear stream title on each new pipeline build.
-	p.streamTitle.Store("")
+func (p *Player) buildPipeline(path string) (tp *trackPipeline, err error) {
+	// ddsonic: the pipeline's titles go to its own slot, shown once it plays
+	// (stream_title_ddsonic.go). A build no longer clears the shown title: a
+	// preload does not end the playing stream's, and playAt clears it for a play.
+	title := p.newStreamTitleSlotFor(path)
+	defer func() {
+		if tp != nil {
+			tp.title = title
+		}
+	}()
 
 	// ddsonic: YouTube was retired. Its address, from a playlist file, the
 	// resume state or an old catalog row, is refused here, before anything
@@ -215,7 +226,7 @@ func (p *Player) buildPipeline(path string) (*trackPipeline, error) {
 	// For HTTP URLs, pass the ICY metadata callback; for local files, nil.
 	var onMeta func(string)
 	if isURL(path) {
-		onMeta = p.setStreamTitle
+		onMeta = title.set
 	}
 
 	// Buffered HTTP tracks (e.g. Subsonic streams): buffer-while-playing via
@@ -435,7 +446,7 @@ func (p *Player) buildPipeline(path string) (*trackPipeline, error) {
 
 	s := resampleWithHeadroom(p.resampleQuality, format.SampleRate, p.sr, decoder)
 
-	tp := &trackPipeline{
+	tp = &trackPipeline{
 		decoder:       decoder,
 		stream:        s,
 		format:        format,
