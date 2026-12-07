@@ -7,7 +7,7 @@ ddsonic is a fork of [cliamp](https://github.com/bjarneo/cliamp). Versions befor
 ## [Unreleased]
 
 ### Added
-- Radio → Discover has **High-Fidelity** and **Genres & Moods** once the station directory has been imported. Both are read from the local copy, A–Z, and opening them makes no network request. High-Fidelity lists the stations tagged `alac`, `flac` or `lossless` in the station directory, and says that this is not verified. Each Genres & Moods entry names the exact tags it lists. Genres & Tags is unchanged.
+- Radio → Discover has **High-Fidelity** and **Genres & Moods** once the station directory has been imported. Both are read from the local copy, A–Z, and opening them makes no network request. High-Fidelity lists the stations tagged `alac`, `flac` or `lossless` in the station directory, and says that this is not verified. Genres & Moods keeps musical **Genres** (Ambient, Jazz, Lounge, Rock and so on) apart from listening **Moods**: Chill, Focus, Meditation, Relaxation and Sleep. A station tagged for several can appear in each. Each entry names the exact tags it lists. Genres & Tags is unchanged.
 - Radio favorites added from the directory Catalog or search results also save the station's Radio Browser ID (`stationuuid`) in `radio_favorites.toml`. Stations favorited from the playlist, the playing station or the Library's station lists save no ID. Favorites are still matched by station URL, IPC favorite IDs stay `f:<station URL>`, and existing files are read unchanged. An older ddsonic drops the new line the next time it saves a favorite.
 
 ### Changed
