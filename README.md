@@ -12,14 +12,13 @@ ddsonic is a fork of [cliamp](https://github.com/bjarneo/cliamp), the Winamp-ins
 
 ```
 Music
-├── All Music      Albums · Artists (Spotify and Local together)
 ├── Spotify        Albums · Artists · Playlists · Liked Songs
 ├── Local          Albums · Artists · Genres · Folders · Playlists
 ├── Radio          Browse Stations (cliamp radio · Countries · Genres & Tags) · Favorites
 └── Search
 ```
 
-Each source has its own entry. All Music lists the albums and artists of Spotify and Local together, each row labelled with its source.
+Each source has its own entry. Search (`/`) finds music across all of them, each source in its own tab.
 
 ## Why ddsonic
 
