@@ -288,13 +288,6 @@ func tagKey(name string) string {
 	return strings.ToLower(sanitizeTagLabel(name))
 }
 
-// fetchJSON reads a JSON document from the Radio Browser API, reading at most
-// maxCatalogBody bytes. ddsonic: a transient failure falls back to a mirror
-// (catalog_mirrors_ddsonic.go).
-func fetchJSON(u string, out any) error {
-	return fetchJSONContext(context.Background(), u, out)
-}
-
 // decodeBounded decodes the JSON document in r into out, failing when r holds
 // more than limit bytes. One byte past the cap is read so an oversized
 // response is reported as such rather than truncated into a partial document.
