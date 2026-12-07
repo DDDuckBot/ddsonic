@@ -183,7 +183,7 @@ Rules, for a release-gating case:
 - **Hand-recorded results are bound to the candidate, exactly.** The file names the candidate it was recorded on: its version, source commit, archive checksum and binary checksum, each to the character (a version in another case, a checksum in capitals or an abbreviated commit is not the candidate). If any is missing or differs, the whole file is refused. Each result says who executed it and when; a time that cannot be read, or is later than the moment of the run by any margin, is refused. How old a result may be is not judged: that policy is not configured.
 - Every case that did not pass needs a severity and a disposition.
 - **BLOCKER and HIGH block publication.**
-- **An unfixed MEDIUM needs Steve's written waiver.** Only Steve approves a waiver. A contributor may propose a severity and write the rationale; it does not approve.
+- **An unfixed MEDIUM needs the owner's written waiver.** Only the owner approves a waiver. A contributor may propose a severity and write the rationale; it does not approve.
 - LOW and NIT do not block.
 - **`investigate` cannot remain at publication,** at any severity.
 - A case with no result is `not run`.
@@ -197,12 +197,12 @@ triage:
     disposition: accepted waiver
     rationale: The note is cut off only below 60 columns.
     waiver:
-      approved_by: Steve
+      approved_by: <the exact legacy owner value; see below>
       date: 2026-10-12
-      reference: where Steve's written approval can be read
+      reference: where the owner's written approval can be read
 ```
 
-A waiver without `approved_by: Steve`, a date and a reference is not a waiver. *How* the approval is given and recorded (Steve's own line in the release record, or a quoted message) has not been decided; until it is, the reference must lead to Steve's own words.
+A waiver without the accepted `approved_by` value, a date and a reference is not a waiver. The validator accepts exactly one `approved_by` value: the `WaiverApprover` constant in `acceptance/gate.go`, a legacy owner value kept unchanged, for compatibility with existing records, until the owner decides otherwise. It is not the owner's attribution, `DaphnisDuck`, and the validator does not accept `DaphnisDuck` as `approved_by`. *How* the approval is given and recorded (the owner's own line in the release record, or a quoted message) has not been decided; until it is, the reference must lead to the owner's own words.
 
 ## Evidence
 
@@ -232,7 +232,7 @@ These are the owner's, and the tooling does not make them. Where one is needed a
 | How old live evidence may be and still be reused | No reuse |
 | Test accounts, and whether any are created | None are created; see [acceptance/live.md](acceptance/live.md) |
 | Which changes to a real account a test may make | None; LIVE-SPOT-005 is not to be run |
-| How Steve's waiver approval is recorded | The reference must lead to his own words |
+| How the owner's waiver approval is recorded | The reference must lead to the owner's own words |
 
 ## Known gaps
 

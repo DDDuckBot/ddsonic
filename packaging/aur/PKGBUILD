@@ -1,4 +1,4 @@
-# Maintainer: DaphnisDuck <daphnisduck@wompernet.us>
+# Maintainer: DaphnisDuck
 #
 # ddsonic-bin installs the official release build. Stable releases only: a
 # release candidate is tested from this recipe locally and never pushed to the
