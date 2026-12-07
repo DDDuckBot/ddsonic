@@ -22,7 +22,11 @@ type metadataField struct {
 
 // selectedMetadataTrack reads the highlighted row, even while another track is
 // playing or a setting has focus. Inspecting metadata never resolves a source.
+// Station Details shows the station it was opened on instead.
 func (m Model) selectedMetadataTrack() playlist.Track {
+	if m.showInfo && m.lib.details != nil {
+		return *m.lib.details
+	}
 	if m.playlist == nil {
 		return playlist.Track{}
 	}
@@ -78,6 +82,7 @@ func (m Model) metadataFields() []metadataField {
 	if bitrate := track.Meta("radio.bitrate"); bitrate != "" {
 		add("Bitrate", bitrate+" kbps")
 	}
+	add("Homepage", track.Meta("radio.homepage"))
 	if c, ok := noise.Parse(track.Path); ok { // ddsonic: Sounds (#47)
 		add("Type", "Generated noise")
 		add("About", c.Description())

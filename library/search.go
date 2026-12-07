@@ -65,9 +65,37 @@ const (
 	noMatches     = "No matches in your library"
 )
 
-// stationSearcher is the radio provider's directory search.
+// stationSearcher is the radio provider's directory search, each station
+// with its votes.
 type stationSearcher interface {
-	SearchStationTracks(query string) ([]playlist.Track, error)
+	SearchStations(query string) ([]provider.RankedTrack, error)
+}
+
+// cappedStationSearcher is a stationSearcher that can also say whether the
+// directory's limit cut a search (provider.CappedGenreBrowser's cut).
+type cappedStationSearcher interface {
+	SearchStationsCapped(query string) ([]provider.RankedTrack, bool, error)
+}
+
+// contextStationSearcher is cappedStationSearcher stopped when the level's
+// load is (ddsonic, #297): leaving or replacing the search stops the
+// directory lookup.
+type contextStationSearcher interface {
+	SearchStationsCappedContext(ctx context.Context, query string) ([]provider.RankedTrack, bool, error)
+}
+
+// searchLoad is st's search for text, stopped with the load's context and
+// saying whether the limit cut it when st can.
+func searchLoad(st stationSearcher, text string) stationsLoad {
+	if cs, ok := st.(contextStationSearcher); ok {
+		return func(ctx context.Context) ([]provider.RankedTrack, bool, error) {
+			return cs.SearchStationsCappedContext(ctx, text)
+		}
+	}
+	if cs, ok := st.(cappedStationSearcher); ok {
+		return func(context.Context) ([]provider.RankedTrack, bool, error) { return cs.SearchStationsCapped(text) }
+	}
+	return rankedLoad(func() ([]provider.RankedTrack, error) { return st.SearchStations(text) })
 }
 
 // catalogView reads the catalog across sources, for search and the Library
@@ -322,9 +350,7 @@ func (s *catalogView) beyond(q catalog.Query, source string) []Entry {
 	}
 	if st, ok := s.radioProv.(stationSearcher); ok && source == catalog.Radio {
 		entries = append(entries, Entry{Section: beyondSection, Title: "Search the radio directory for “" + text + "”",
-			Open: directoryStationsLevel("Radio directory", s.radioProv, func() ([]playlist.Track, error) {
-				return st.SearchStationTracks(text)
-			}), Source: catalog.Radio})
+			Open: directoryStationsLevel("Radio directory", s.radioProv, searchLoad(st, text)), Source: catalog.Radio})
 	}
 	return entries
 }

@@ -79,6 +79,11 @@ type libraryState struct {
 	// ddsonic: #135. The IDs of the channels whose f is still being saved
 	// (library_channel_favorite.go).
 	chanSaving map[string]bool
+
+	// details is the station Station Details shows while the info view is
+	// open from a station list (library_station_details.go); nil for the
+	// queue's Track Info.
+	details *playlist.Track
 }
 
 // libSync is one provider's catalog sync status as the library shows it.
@@ -205,6 +210,15 @@ type libFrame struct {
 	// tabs, on search, are every source tab's rows, of which entries are
 	// the shown tab's (library_search_tabs.go).
 	tabs *libSearchTabs
+	// In a list S sorts (library_sort.go): the rows as the last load
+	// returned them, the order they show in, and which loaded row each
+	// shown row is.
+	loaded []library.Entry
+	sort   library.Sort
+	order  []int
+	// cut is what the load whose rows the frame shows said about a limit
+	// cutting them (library.CappedLevel), for its note.
+	cut bool
 }
 
 func (f *libFrame) loading() bool { return f.cancel != nil }
@@ -213,6 +227,7 @@ type libraryLoadedMsg struct {
 	gen     uint64
 	entries []library.Entry
 	err     error
+	cut     bool // library.CappedLevel's, kept only with the entries
 	// unchanged: a catalog reread found the rows came from the provider,
 	// so they stay (library.CachedLevel).
 	unchanged bool
@@ -283,7 +298,7 @@ func (m *Model) libFrameByGen(gen uint64) *libFrame {
 }
 
 func (m *Model) libraryPush(level library.Level, source string) tea.Cmd {
-	m.lib.stack = append(m.lib.stack, libFrame{level: level, source: source})
+	m.lib.stack = append(m.lib.stack, libFrame{level: level, source: source, sort: libOpeningSort(level)})
 	return m.libraryLoad()
 }
 
@@ -300,6 +315,10 @@ func (m *Model) libraryLoad() tea.Cmd {
 	level, gen := f.level, f.gen
 	return func() tea.Msg {
 		defer cancel()
+		if cl, ok := level.(library.CappedLevel); ok {
+			entries, cut, err := cl.LoadCapped(ctx)
+			return libraryLoadedMsg{gen: gen, entries: entries, err: err, cut: cut}
+		}
 		entries, err := level.Load(ctx)
 		return libraryLoadedMsg{gen: gen, entries: entries, err: err}
 	}
@@ -432,8 +451,9 @@ func (m *Model) handleLibraryMsg(msg tea.Msg) (tea.Cmd, bool) {
 		}
 		f.err = msg.err
 		if msg.err == nil {
+			f.cut = msg.cut                         // a failed load keeps what the rows shown said
 			if !m.libSearchLoaded(f, msg.entries) { // search's tabs keep their own cursors
-				f.setEntries(msg.entries)
+				f.setLoaded(msg.entries) // in its order, where S sorts it (library_sort.go)
 				f.cursor = min(f.cursor, max(len(f.entries)-1, 0))
 				if f.keepID != "" {
 					for i, e := range f.entries {
@@ -627,6 +647,13 @@ func (m *Model) handleLibraryKey(msg tea.KeyPressMsg) (cmd tea.Cmd, handled bool
 		return m.togglePlayPause(), true
 	case "f":
 		return m.libToggleFavorite(), true
+	case "i":
+		return m.libOpenStationDetails(), true
+	case "z":
+		m.libSurprise()
+	case "S":
+		// Sort the list S sorts; elsewhere S does nothing, as before.
+		m.libSort()
 	default:
 		return nil, !libraryPassthroughKeys[key]
 	}
