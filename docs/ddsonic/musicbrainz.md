@@ -18,6 +18,30 @@ img, err := c.FrontCover(ctx, res.Release) // res.Release is nil unless verified
 
 `Config` also takes an injected `Transport` (an `http.RoundTripper`), `UserAgent`, `CoverArtGate`, `RequestTimeout`, `MaxResponseBytes`, `MaxImageBytes`, `DisabledSources` and a `Now` clock.
 
+## Lookup session
+
+A `Session` sits between a player and the resolver. It follows the track that is playing now, one identity at a time:
+
+```go
+s, err := musicbrainz.NewSession(musicbrainz.SessionConfig{
+	Resolver: client,         // anything with Resolve; *Client is one
+	Deliver:  func(r musicbrainz.Result) { /* hand to the UI loop */ },
+	Enabled:  optedIn,        // func() bool, required: the user's opt-in
+	// MaxEntries: 256 by default
+})
+s.Request(q) // the track changed: q is now the latest identity
+s.Stop()     // a station or track with no identity
+s.Close()    // cancel, deliver nothing more, wait for goroutines
+```
+
+- **Latest identity only.** `Request` with a new `Query` cancels the request in flight, and `Stop` cancels it and forgets the identity. An answer is delivered only if, when it arrives, its request is still the latest one. A late answer for a track the player has left, including a cancelled request that answers anyway, is dropped. That also holds when the player returns to the same track.
+- **Duplicates.** `Request` for the identity already in flight starts nothing new.
+- **Opt-in.** `Enabled` is checked before anything is sent and again when an answer arrives. An answer that arrives after the user opts out is neither delivered nor cached. `Request` while opted out sends nothing, acts as `Stop` and empties the cache.
+- **Cache.** Answers with no error, including tracks that don't resolve (`no-match`, `ambiguous`, `not-found`, …), are definitive. They are kept in memory for the Session's lifetime, at most `MaxEntries` of them, least recently used first out. The key is the exact `Query`: a different album, version title or source is a different identity. A later `Request` for that `Query` is answered from memory through `Deliver`. A `Result` with a non-nil `Err` (network, service, rate limit) is retryable. It is delivered but not cached, so the next `Request` for that identity asks again, still spaced by the `Gate`.
+- **Delivery.** `Deliver` runs on the Session's goroutine, never with its lock held, and that includes cache hits. A caller that passes a `Result` on to another goroutine, such as a UI event loop, checks it again there with `s.Current(result.Query)`, or compares `result.Query` with its own latest identity and opt-in. A transition the Session has not been told about yet can't be seen by the Session.
+
+Nothing is written to disk. The Session never retains identities after `Close`, and doesn't record which tracks were played.
+
 ## How a track resolves
 
 `Resolve` returns a `Resolution`:
@@ -75,12 +99,12 @@ Tracks whose `Source` is `spotify` are never resolved, which keeps Spotify metad
 
 These are deliberately not in this slice.
 
-- **Cache.** `Resolution` and `CoverImage` are plain values with `FetchedAt` and the release ID, which is enough for a later cache to key and expire them. Open questions:
-  - persist vs. cache vs. resolve dynamically (POST-1.0 catalog P-14);
-  - how long a `not-found` or `ambiguous` answer stays cached;
-  - whether a `stale-id` should be reported to the user.
-  
-  Downloaded art would fit `artwork/`'s existing disk cache.
+- **Persistent cache.** The `Session` cache is in memory only. A cache that outlives the process would be a record of what was played: its keys are artist/title/album or source IDs, and a release ID identifies an album. Persisting it therefore waits for a permissions decision, covering whether to store results at all, under which opt-in, for how long, and how the user clears them. Until that decision, nothing is persisted. If it is approved:
+  - store service results only (`Resolution` and `CoverImage` values, with `FetchedAt`), never play times, play counts or order;
+  - expire definitive misses (`not-found`, `no-match`, `ambiguous`) sooner than resolved answers, and never persist a retryable failure;
+  - clear the whole cache when the user opts out.
+
+  `artwork/`'s disk cache is not appropriate as it stands. It names files by a SHA-256 of the image URL, and for Cover Art Archive art that URL contains the release ID, so the names can be recomputed from a list of releases. Other open questions: persist vs. cache vs. resolve dynamically (POST-1.0 catalog P-14), and whether a `stale-id` should be reported to the user.
 - **Presentation.** No UI shows anything yet. A presenter should label enriched values as MusicBrainz's, keep them separate from the source's own tags, and show nothing when `Match` is `none`.
-- **Wiring.** No `Config` is built anywhere in the app. Production hosts, the opt-in setting, one shared `Gate` per service, and which sources are enabled are all decisions for the wiring step.
+- **Wiring.** No `Config` or `Session` is built anywhere in the app. The caller will consume the stream's track identity once that follow-up is independently reviewed. Production hosts, the opt-in setting, one shared `Gate` per service, and which sources are enabled are all decisions for the wiring step.
 - **Out of scope:** release-group art, classical work/movement metadata, tag writing, and a general enrichment framework.
