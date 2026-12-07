@@ -16,6 +16,9 @@ ddsonic is a fork of [cliamp](https://github.com/bjarneo/cliamp). Versions befor
 ### Removed
 - **All Music** is no longer on the Music root. It repeated each source's own Albums and Artists in one list, so the root now starts with your first source. Browse a source's albums and artists from its own entry, or find them across sources with Search (`/`), which shows each source in its own tab. Nothing you saved is affected: your catalog, config, playlists, history and resume state are unchanged, and ddsonic never stored anything for All Music.
 
+### Fixed
+- With `provider = "radio"` or `--provider radio`, ddsonic no longer downloads pages of the Radio Browser directory in the background at start and whenever a track starts. The pages came from the inherited cliamp radio pane, which ddsonic's Library never shows, and could not be cancelled. The live channels are still queued at start, and remote control's `provider.catalog` still pages the directory on request. Its `c:N` rows now come only from those requests and no longer depend on how many background pages arrived first.
+
 ## [1.2.0]
 
 ddsonic 1.2.0 adds Sounds, Duck Pond and Spotify album saving, makes Spotify and general playback more reliable, and retires YouTube, yt-dlp and other sources and inherited code that ddsonic no longer supports. Your config, catalog, playlists and saved files are kept. Read the notes on `config.toml` under Changed before upgrading if your config has double-quoted values with backslashes.
