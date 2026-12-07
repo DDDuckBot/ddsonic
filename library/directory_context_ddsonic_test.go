@@ -71,7 +71,7 @@ func (g *contextGenres) GenreStationsCappedContext(ctx context.Context, id, sort
 
 func TestRadioDirectoryListsPassTheirLoadContext(t *testing.T) {
 	prov := &contextRadio{shuffledRadio: shuffledRadio{fakeProvider: fakeProvider{name: "Radio"}, stations: unsortedStations}}
-	browse := child(t, radio(prov, nil, nil), "Browse Stations")
+	browse := child(t, radio(prov, nil, nil, nil), "Browse Stations")
 	countries := child(t, browse, "Countries")
 
 	entries, err := countries.Load(context.WithValue(context.Background(), loadKey{}, "countries"))

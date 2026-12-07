@@ -26,6 +26,10 @@ type Sources struct {
 	// ChannelFavorites lists the favorite channels, in saved order, for
 	// Radio → Favorites and search. ddsonic: issue #135.
 	ChannelFavorites func() []ChannelRef
+	// RadioDirectory, when set, lists every station of the persistent
+	// directory under Radio → Browse Stations → All Stations, once one is
+	// imported. ddsonic: #297.
+	RadioDirectory StationDirectory
 	// MusicDir is the folder the catalog indexes for Local's Albums,
 	// Artists and Genres.
 	MusicDir string
@@ -68,7 +72,7 @@ func Root(src Sources) Level {
 		entries = append(entries, Entry{Title: "Local", Open: local(src.Local), Source: catalog.Local})
 	}
 	if src.Radio != nil || src.Channels != nil {
-		entries = append(entries, Entry{Title: "Radio", Open: radio(src.Radio, src.Channels, src.ChannelFavorites), Source: catalog.Radio})
+		entries = append(entries, Entry{Title: "Radio", Open: radio(src.Radio, src.Channels, src.ChannelFavorites, src.RadioDirectory), Source: catalog.Radio})
 	}
 	if src.Sounds {
 		entries = append(entries, Entry{Title: "Sounds", Open: sounds(src.AmbientSounds), Source: SoundsSource})
@@ -275,9 +279,9 @@ func (*starredStationsLevel) Sorts() []Sort { return sortsAlphabetical }
 
 // radio returns the Radio source menu: Browse Stations, then Favorites
 // when there are favorites to keep, then Discover when the directory can
-// discover stations.
-func radio(prov, channels playlist.Provider, channelFavs func() []ChannelRef) Level {
-	entries := []Entry{{Title: "Browse Stations", Open: browseStations(prov, channels)}}
+// discover stations. dir, when set, adds All Stations to Browse Stations.
+func radio(prov, channels playlist.Provider, channelFavs func() []ChannelRef, dir StationDirectory) Level {
+	entries := []Entry{{Title: "Browse Stations", Open: browseStations(prov, channels, dir)}}
 	// ddsonic: Favorites also lists the favorite channels (#135).
 	// ddsonic: and the listener's own stations (radios.toml).
 	fs, ok := prov.(favoriteStations)
@@ -299,7 +303,10 @@ func radio(prov, channels playlist.Provider, channelFavs func() []ChannelRef) Le
 	return Menu("Radio", entries...)
 }
 
-func browseStations(prov, channels playlist.Provider) Level {
+// browseStations lists the ways to browse stations: All Stations once dir
+// holds a directory (withAllStations), the cliamp radio channels, and the
+// directory's online categories.
+func browseStations(prov, channels playlist.Provider, dir StationDirectory) Level {
 	var entries []Entry
 	if channels != nil {
 		// The channels list A–Z, as stations do. The startup queue of live
@@ -330,7 +337,7 @@ func browseStations(prov, channels playlist.Provider) Level {
 			}
 		}
 	}
-	return Menu("Browse Stations", entries...)
+	return withAllStations(entries, dir)
 }
 
 // libraryGenreRouter is a GenreBrowseRouter with browsers of its own for

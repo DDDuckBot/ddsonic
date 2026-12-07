@@ -170,9 +170,11 @@ func (m *Model) libPendingText(provider string) string {
 
 // libCachedSuffix is " · cached" when provider's library has synced before,
 // so there is something to browse while it cannot sync. A source that does
-// not sign in from the library always says it, as it always has.
+// not sign in from the library always says it, as it always has, unless it
+// is empty until its first success (CatalogStatus.EmptyUntilSuccess).
 func (m *Model) libCachedSuffix(provider string) string {
-	if m.lib.auth[provider] != nil && m.libSyncState(provider).lastSuccess.IsZero() {
+	st := m.libSyncState(provider)
+	if (m.lib.auth[provider] != nil || st.emptyUntilSuccess) && st.lastSuccess.IsZero() {
 		return ""
 	}
 	return " · cached"
