@@ -280,7 +280,8 @@ func (*starredStationsLevel) Sorts() []Sort { return sortsAlphabetical }
 
 // radio returns the Radio source menu: Browse Stations, then Favorites
 // when there are favorites to keep, then Discover when the directory can
-// discover stations. dir, when set, adds All Stations to Browse Stations.
+// discover stations. dir, when set, adds All Stations to Browse Stations
+// and the local shelves to Discover.
 func radio(prov, channels playlist.Provider, channelFavs func() []ChannelRef, dir StationDirectory) Level {
 	entries := []Entry{{Title: "Browse Stations", Open: browseStations(prov, channels, dir)}}
 	// ddsonic: Favorites also lists the favorite channels (#135).
@@ -289,7 +290,7 @@ func radio(prov, channels playlist.Provider, channelFavs func() []ChannelRef, di
 		entries = append(entries, Entry{Title: "Favorites", Open: &starredStationsLevel{funcLevel{"Favorites", radioFavorites(fs, channels, channelFavs)}}})
 	}
 	if d, ok := prov.(stationDiscovery); ok { // ddsonic: #297
-		entries = append(entries, Entry{Title: "Discover", Open: discover(prov, d)})
+		entries = append(entries, Entry{Title: "Discover", Open: discover(prov, d, dir)})
 	}
 	return Menu("Radio", entries...)
 }

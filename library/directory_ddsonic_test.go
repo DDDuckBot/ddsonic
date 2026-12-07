@@ -31,6 +31,9 @@ func (d *fakeDirectory) Stations(ctx context.Context, q DirectoryQuery) (Directo
 	if q.Text != "" {
 		order += "[" + q.Text + "]"
 	}
+	if len(q.AnyTags) > 0 {
+		order += "{" + strings.Join(q.AnyTags, ",") + "}"
+	}
 	d.calls = append(d.calls, order+":"+q.After)
 	if err := ctx.Err(); err != nil {
 		return DirectoryPage{}, err
