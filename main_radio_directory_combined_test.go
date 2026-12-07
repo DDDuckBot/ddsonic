@@ -35,7 +35,6 @@ import (
 // context instead. It records every request.
 type fakeExport struct {
 	t     *testing.T
-	body  []byte
 	block bool
 
 	mu       sync.Mutex
