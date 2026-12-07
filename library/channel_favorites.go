@@ -76,13 +76,17 @@ func playChannel(channels playlist.Provider, id string) func(context.Context) ([
 	}
 }
 
-// radioFavorites is Radio → Favorites: the starred stations and the
-// favorite channels in one list, A–Z by the name each row shows.
-func radioFavorites(stations favoriteStations, channels playlist.Provider, channelFavs func() []ChannelRef) func(context.Context) ([]Entry, error) {
+// radioFavorites is Radio → Favorites: the starred stations, the
+// listener's own stations and the favorite channels in one list, A–Z by
+// the name each row shows.
+func radioFavorites(stations favoriteStations, custom customStations, channels playlist.Provider, channelFavs func() []ChannelRef) func(context.Context) ([]Entry, error) {
 	return func(context.Context) ([]Entry, error) {
 		var entries []Entry
 		if stations != nil {
 			entries = trackEntries(stations.FavoriteTracks())
+		}
+		if custom != nil {
+			entries = append(entries, customStationEntries(custom.CustomStationTracks(), entries)...)
 		}
 		if channels != nil && channelFavs != nil {
 			for _, ref := range channelFavs() {

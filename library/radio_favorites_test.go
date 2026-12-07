@@ -71,3 +71,47 @@ func TestSearchedStarredStationCarriesItsStation(t *testing.T) {
 		t.Errorf("unstarred station's track carries %v, want nothing", mine.Track.ProviderMeta)
 	}
 }
+
+// customRadio is a radio provider with starred stations and the stations
+// the listener added themselves (radios.toml).
+type customRadio struct {
+	savedRadio
+	custom []playlist.Track
+}
+
+func (r *customRadio) CustomStationTracks() []playlist.Track { return slices.Clone(r.custom) }
+
+// Favorites is the one list of the listener's stations: the starred ones
+// and the ones they added themselves, together A–Z. An added station is
+// marked as theirs and plays its own stream, live; a stream that is both
+// starred and added is listed once, as the starred station, which f can
+// unstar.
+func TestRadioFavoritesListCustomStations(t *testing.T) {
+	prov := &customRadio{
+		savedRadio: savedRadio{directoryRadio: directoryRadio{fakeProvider{name: "Radio"}},
+			starred: []playlist.Track{{Path: "https://wbgo", Title: "WBGO"}, {Path: "https://both", Title: "Both (starred)"}}},
+		custom: []playlist.Track{
+			{Path: "http://127.0.0.1/zebra", Title: "Zebra FM", Stream: true, Realtime: true},
+			{Path: "https://both", Title: "Both (added)", Stream: true, Realtime: true},
+			{Path: "https://alpha", Title: "Alpha Jazz", Stream: true, Realtime: true},
+		},
+	}
+	favorites := child(t, child(t, Root(Sources{Radio: prov}), "Radio"), "Favorites")
+	rows := load(t, favorites)
+	if got, want := titles(rows), []string{"Alpha Jazz", "Both (starred)", "WBGO", "Zebra FM"}; !slices.Equal(got, want) {
+		t.Fatalf("Favorites = %v, want %v", got, want)
+	}
+	zebra := rows[3]
+	if zebra.Track == nil || zebra.Track.Path != "http://127.0.0.1/zebra" || !zebra.Track.Stream || !zebra.Track.Realtime {
+		t.Errorf("added station's row = %+v, want its live stream", zebra)
+	}
+	if zebra.Detail != customStationMarker {
+		t.Errorf("added station's detail = %q, want %q", zebra.Detail, customStationMarker)
+	}
+	if rows[1].Detail != "" {
+		t.Errorf("starred station's detail = %q, want none", rows[1].Detail)
+	}
+	if rows[0].ID == rows[3].ID || rows[0].ID == "" {
+		t.Errorf("added stations' IDs = %q, %q, want distinct", rows[0].ID, rows[3].ID)
+	}
+}
