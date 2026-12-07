@@ -5,6 +5,7 @@
 package radio
 
 import (
+	"context"
 	"sync"
 
 	"github.com/bjarneo/cliamp/playlist"
@@ -98,8 +99,15 @@ func (p *Provider) SearchStations(query string) ([]provider.RankedTrack, error) 
 // SearchStationsCapped is SearchStations, saying too whether the limit cut
 // the directory's reply: it was searchLimit stations long before the
 // unplayable ones were dropped.
-func (*Provider) SearchStationsCapped(query string) ([]provider.RankedTrack, bool, error) {
-	stations, err := Stations(StationQuery{Name: query, Order: SortVotes, Limit: searchLimit})
+func (p *Provider) SearchStationsCapped(query string) ([]provider.RankedTrack, bool, error) {
+	return p.SearchStationsCappedContext(context.Background(), query)
+}
+
+// SearchStationsCappedContext is SearchStationsCapped, stopped when ctx
+// ends: the library's directory search passes its load's context, so
+// leaving or replacing the search stops the lookup (#297).
+func (*Provider) SearchStationsCappedContext(ctx context.Context, query string) ([]provider.RankedTrack, bool, error) {
+	stations, err := StationsContext(ctx, StationQuery{Name: query, Order: SortVotes, Limit: searchLimit})
 	if err != nil {
 		return nil, false, err
 	}

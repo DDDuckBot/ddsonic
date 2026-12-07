@@ -2,6 +2,7 @@ package radio
 
 import (
 	"cmp"
+	"context"
 	"fmt"
 	"math/rand/v2"
 	"slices"
@@ -54,7 +55,12 @@ func (*tagBrowser) GenreLabel() string { return "Genres & Tags" }
 // community-maintained: besides genres they intentionally include formats,
 // eras, languages, and other descriptors that listeners may filter on.
 func (b *tagBrowser) Genres() ([]provider.GenreInfo, error) {
-	tags, err := b.provider.tagIndex()
+	return b.GenresContext(context.Background())
+}
+
+// GenresContext is Genres, stopped when ctx ends. ddsonic (#297).
+func (b *tagBrowser) GenresContext(ctx context.Context) ([]provider.GenreInfo, error) {
+	tags, err := b.provider.tagIndex(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -88,27 +94,40 @@ func (*tagBrowser) GenreSortTypes() []provider.SortType {
 // GenreTracks loads stations carrying exactly the selected tag. Exact matching
 // keeps a tag such as "rock" from also selecting "classic rock" unless a
 // station explicitly carries both tags. A tag listed for several raw
-// spellings loads the stations of every spelling.
+// spellings loads the stations of every spelling. ddsonic: those lookups are
+// one listener action and share one call budget, so a slow directory cannot
+// make the listener wait a full budget per spelling, and once a mirror has
+// answered for one spelling after the preferred server failed, the others
+// go to that mirror first (withMirrorReuse).
 func (b *tagBrowser) GenreTracks(tag, sortType string) ([]playlist.Track, error) {
-	stations, _, err := b.tagStations(tag, sortType)
+	return b.GenreTracksContext(context.Background(), tag, sortType)
+}
+
+// GenreTracksContext is GenreTracks, stopped when ctx ends. ddsonic (#297).
+func (b *tagBrowser) GenreTracksContext(ctx context.Context, tag, sortType string) ([]playlist.Track, error) {
+	stations, _, err := b.tagStations(ctx, tag, sortType)
 	if err != nil {
 		return nil, err
 	}
 	return stationTracks(stations), nil
 }
 
-// tagStations is a tag's streamable stations, as GenreTracks lists them.
-// ddsonic: shared with GenreStations (#297); cut reports that a spelling's
-// reply reached the limit before unplayable stations were dropped.
-func (b *tagBrowser) tagStations(tag, sortType string) (_ []CatalogStation, cut bool, _ error) {
+// tagStations is a tag's streamable stations, as GenreTracks lists them,
+// stopped when ctx ends. ddsonic: shared with GenreStations (#297); cut
+// reports that a spelling's reply reached the limit before unplayable
+// stations were dropped.
+func (b *tagBrowser) tagStations(ctx context.Context, tag, sortType string) (_ []CatalogStation, cut bool, _ error) {
 	tag = strings.TrimSpace(tag)
 	if tag == "" {
 		return nil, false, fmt.Errorf("radio: empty station tag")
 	}
 	variants := b.tagVariants(tag)
+	ctx, cancel := context.WithTimeout(ctx, catalogCallBudget)
+	defer cancel()
+	ctx = withMirrorReuse(ctx)
 	var stations []CatalogStation
 	for _, variant := range variants {
-		found, err := Stations(StationQuery{
+		found, err := StationsContext(ctx, StationQuery{
 			Tag:   variant,
 			Order: sortType,
 			Limit: tagTrackLimit,
@@ -203,7 +222,7 @@ func sanitizeTagLabel(name string) string {
 
 // tagIndex returns the cached directory tags, fetching them when necessary.
 // A generation check prevents an in-flight request from undoing Refresh.
-func (p *Provider) tagIndex() ([]Tag, error) {
+func (p *Provider) tagIndex(ctx context.Context) ([]Tag, error) {
 	p.mu.Lock()
 	cached := p.tags
 	generation := p.tagGeneration
@@ -212,7 +231,7 @@ func (p *Provider) tagIndex() ([]Tag, error) {
 		return cached, nil
 	}
 
-	tags, err := FetchTags()
+	tags, err := fetchTags(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("radio: list tags: %w", err)
 	}

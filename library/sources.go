@@ -377,27 +377,54 @@ func genresLevel(prov playlist.Provider, gb provider.GenreBrowser, title string)
 	if _, ok := gb.(rankedCategories); ok {
 		sorts = sortsByRank
 	}
-	return categoriesLevel{sorts: sorts, Level: providerLevel(title, prov, func(context.Context) ([]Entry, error) {
-		genres, err := gb.Genres()
+	// ddsonic (#297): a directory browser is given the load's context, so
+	// leaving or reloading the level stops its lookup.
+	dgb, _ := gb.(provider.DirectoryGenreBrowser)
+	return categoriesLevel{sorts: sorts, Level: providerLevel(title, prov, func(ctx context.Context) ([]Entry, error) {
+		var genres []provider.GenreInfo
+		var err error
+		if dgb != nil {
+			genres, err = dgb.GenresContext(ctx)
+		} else {
+			genres, err = gb.Genres()
+		}
 		if err != nil {
 			return nil, err
 		}
 		entries := make([]Entry, len(genres))
 		for i, g := range genres {
-			load := rankedLoad(func() ([]provider.RankedTrack, error) {
-				tracks, err := gb.GenreTracks(g.ID, sort)
-				return unranked(tracks), err
-			})
-			if rb, ok := gb.(provider.RankedGenreBrowser); ok { // ddsonic: votes for S (#297)
-				load = rankedLoad(func() ([]provider.RankedTrack, error) { return rb.GenreStations(g.ID, sort) })
-			}
-			if cb, ok := gb.(provider.CappedGenreBrowser); ok { // ddsonic: the limit note (#297)
-				load = func() ([]provider.RankedTrack, bool, error) { return cb.GenreStationsCapped(g.ID, sort) }
-			}
-			entries[i] = Entry{Title: g.Name, Section: g.Group, Favorite: g.Favorite, Rank: g.Stations, Subdivision: g.Subdivision, Open: directoryStationsLevel(g.Name, prov, load)}
+			entries[i] = Entry{Title: g.Name, Section: g.Group, Favorite: g.Favorite, Rank: g.Stations, Subdivision: g.Subdivision, Open: directoryStationsLevel(g.Name, prov, categoryLoad(gb, g.ID, sort))}
 		}
 		return groupBySection(entries), nil
 	})}
+}
+
+// categoryLoad is a category's stations as gb can best list them: stopped
+// with the load's context (#297, ddsonic), each with its votes for S, and
+// saying whether the directory's limit cut them. A browser that can do
+// less is asked for what it can.
+func categoryLoad(gb provider.GenreBrowser, id, sort string) stationsLoad {
+	if cb, ok := gb.(provider.DirectoryCappedGenreBrowser); ok {
+		return func(ctx context.Context) ([]provider.RankedTrack, bool, error) {
+			return cb.GenreStationsCappedContext(ctx, id, sort)
+		}
+	}
+	if cb, ok := gb.(provider.CappedGenreBrowser); ok { // ddsonic: the limit note (#297)
+		return func(context.Context) ([]provider.RankedTrack, bool, error) { return cb.GenreStationsCapped(id, sort) }
+	}
+	if rb, ok := gb.(provider.RankedGenreBrowser); ok { // ddsonic: votes for S (#297)
+		return rankedLoad(func() ([]provider.RankedTrack, error) { return rb.GenreStations(id, sort) })
+	}
+	if dgb, ok := gb.(provider.DirectoryGenreBrowser); ok {
+		return func(ctx context.Context) ([]provider.RankedTrack, bool, error) {
+			tracks, err := dgb.GenreTracksContext(ctx, id, sort)
+			return unranked(tracks), false, err
+		}
+	}
+	return rankedLoad(func() ([]provider.RankedTrack, error) {
+		tracks, err := gb.GenreTracks(id, sort)
+		return unranked(tracks), err
+	})
 }
 
 // groupBySection gathers rows under one heading per section, sections in

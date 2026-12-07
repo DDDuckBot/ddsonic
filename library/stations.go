@@ -81,8 +81,9 @@ type stationsLevel struct {
 	// in it (SortableLevel.NaturalSort); "" when it opens Most Popular.
 	natural string
 	// load, when set, is the rows and whether the limit cut them; Level's
-	// Load is the rows alone. Unset, the list cannot say (Trending).
-	load func() ([]Entry, bool, error)
+	// Load is the rows alone. Unset, the list cannot say (Trending). Each
+	// is stopped with the load's context (ddsonic, #297).
+	load func(context.Context) ([]Entry, bool, error)
 }
 
 // Note implements NotedLevel: "Limited to N stations" when the load whose
@@ -103,7 +104,7 @@ func (l *stationsLevel) LoadCapped(ctx context.Context) ([]Entry, bool, error) {
 		entries, err := l.Load(ctx)
 		return entries, false, err
 	}
-	return l.load()
+	return l.load(ctx)
 }
 
 // Ranking implements SortableLevel.
@@ -130,26 +131,34 @@ func (l *stationsLevel) Sorts() []Sort {
 // says so (the directory's reply reached the limit, though fewer of its
 // stations may be playable), or the stations are as many as the limit.
 // The header names the order (SortName).
-func directoryStationsLevel(title string, prov playlist.Provider, load func() ([]provider.RankedTrack, bool, error)) Level {
+// The load's context reaches the lookup (ddsonic, #297), so leaving or
+// reloading the list stops it.
+func directoryStationsLevel(title string, prov playlist.Provider, load stationsLoad) Level {
 	l := &stationsLevel{limit: limitOf(prov)}
-	l.load = func() ([]Entry, bool, error) {
-		ranked, cut, err := load()
+	l.load = func(ctx context.Context) ([]Entry, bool, error) {
+		ranked, cut, err := load(ctx)
 		if err != nil {
 			return nil, false, err
 		}
 		cut = l.limit > 0 && (cut || len(ranked) >= l.limit)
 		return sortedByName(rankedEntries(ranked), func(e Entry) string { return e.Title }, rowID), cut, nil
 	}
-	l.Level = providerLevel(title, prov, func(context.Context) ([]Entry, error) {
-		entries, _, err := l.load()
+	l.Level = providerLevel(title, prov, func(ctx context.Context) ([]Entry, error) {
+		entries, _, err := l.load(ctx)
 		return entries, err
 	})
 	return l
 }
 
-// rankedLoad is load as a load that cannot say whether the limit cut it.
-func rankedLoad(load func() ([]provider.RankedTrack, error)) func() ([]provider.RankedTrack, bool, error) {
-	return func() ([]provider.RankedTrack, bool, error) {
+// stationsLoad is a directory station list's lookup: the stations, each
+// ranked by its votes, and whether the directory's limit cut them, stopped
+// when ctx ends where the provider can stop it.
+type stationsLoad func(ctx context.Context) ([]provider.RankedTrack, bool, error)
+
+// rankedLoad is load as a load that cannot say whether the limit cut it,
+// nor be stopped.
+func rankedLoad(load func() ([]provider.RankedTrack, error)) stationsLoad {
+	return func(context.Context) ([]provider.RankedTrack, bool, error) {
 		ranked, err := load()
 		return ranked, false, err
 	}

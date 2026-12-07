@@ -5,6 +5,8 @@
 package radio
 
 import (
+	"context"
+
 	"github.com/bjarneo/cliamp/provider"
 )
 
@@ -42,8 +44,14 @@ func (p *Provider) GenreStations(genreID, sortType string) ([]provider.RankedTra
 
 // GenreStationsCapped is GenreStations, saying too whether the limit cut
 // the directory's reply. Implements provider.CappedGenreBrowser.
-func (*Provider) GenreStationsCapped(genreID, sortType string) ([]provider.RankedTrack, bool, error) {
-	stations, cut, err := placeStations(genreID, sortType)
+func (p *Provider) GenreStationsCapped(genreID, sortType string) ([]provider.RankedTrack, bool, error) {
+	return p.GenreStationsCappedContext(context.Background(), genreID, sortType)
+}
+
+// GenreStationsCappedContext is GenreStationsCapped, stopped when ctx ends.
+// Implements provider.DirectoryCappedGenreBrowser.
+func (*Provider) GenreStationsCappedContext(ctx context.Context, genreID, sortType string) ([]provider.RankedTrack, bool, error) {
+	stations, cut, err := placeStations(ctx, genreID, sortType)
 	if err != nil {
 		return nil, false, err
 	}
@@ -60,7 +68,13 @@ func (b *tagBrowser) GenreStations(tag, sortType string) ([]provider.RankedTrack
 // GenreStationsCapped is GenreStations, saying too whether the limit cut
 // a reply of the directory's. Implements provider.CappedGenreBrowser.
 func (b *tagBrowser) GenreStationsCapped(tag, sortType string) ([]provider.RankedTrack, bool, error) {
-	stations, cut, err := b.tagStations(tag, sortType)
+	return b.GenreStationsCappedContext(context.Background(), tag, sortType)
+}
+
+// GenreStationsCappedContext is GenreStationsCapped, stopped when ctx
+// ends. Implements provider.DirectoryCappedGenreBrowser.
+func (b *tagBrowser) GenreStationsCappedContext(ctx context.Context, tag, sortType string) ([]provider.RankedTrack, bool, error) {
+	stations, cut, err := b.tagStations(ctx, tag, sortType)
 	if err != nil {
 		return nil, false, err
 	}

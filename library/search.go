@@ -77,11 +77,23 @@ type cappedStationSearcher interface {
 	SearchStationsCapped(query string) ([]provider.RankedTrack, bool, error)
 }
 
-// searchLoad is st's search for text, saying whether the limit cut it when
-// st can.
-func searchLoad(st stationSearcher, text string) func() ([]provider.RankedTrack, bool, error) {
+// contextStationSearcher is cappedStationSearcher stopped when the level's
+// load is (ddsonic, #297): leaving or replacing the search stops the
+// directory lookup.
+type contextStationSearcher interface {
+	SearchStationsCappedContext(ctx context.Context, query string) ([]provider.RankedTrack, bool, error)
+}
+
+// searchLoad is st's search for text, stopped with the load's context and
+// saying whether the limit cut it when st can.
+func searchLoad(st stationSearcher, text string) stationsLoad {
+	if cs, ok := st.(contextStationSearcher); ok {
+		return func(ctx context.Context) ([]provider.RankedTrack, bool, error) {
+			return cs.SearchStationsCappedContext(ctx, text)
+		}
+	}
 	if cs, ok := st.(cappedStationSearcher); ok {
-		return func() ([]provider.RankedTrack, bool, error) { return cs.SearchStationsCapped(text) }
+		return func(context.Context) ([]provider.RankedTrack, bool, error) { return cs.SearchStationsCapped(text) }
 	}
 	return rankedLoad(func() ([]provider.RankedTrack, error) { return st.SearchStations(text) })
 }

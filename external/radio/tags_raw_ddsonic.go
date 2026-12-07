@@ -6,6 +6,7 @@
 package radio
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/url"
@@ -36,6 +37,9 @@ var (
 	_ provider.GenreLabeler       = (*rawTagBrowser)(nil)
 	_ provider.RankedGenreBrowser = (*rawTagBrowser)(nil)
 	_ provider.CappedGenreBrowser = (*rawTagBrowser)(nil)
+	// ddsonic: the library's load context stops its lookups.
+	_ provider.DirectoryGenreBrowser       = (*rawTagBrowser)(nil)
+	_ provider.DirectoryCappedGenreBrowser = (*rawTagBrowser)(nil)
 )
 
 // LibraryGenreBrowserFor resolves the library's category routes: Countries
@@ -61,7 +65,12 @@ func (*rawTagBrowser) GenreSortTypes() []provider.SortType { return radioSortTyp
 // written, or quoted when a terminal would not show it as it is
 // (rawTagLabel).
 func (b *rawTagBrowser) Genres() ([]provider.GenreInfo, error) {
-	tags, err := b.index()
+	return b.GenresContext(context.Background())
+}
+
+// GenresContext is Genres, stopped when ctx ends.
+func (b *rawTagBrowser) GenresContext(ctx context.Context) ([]provider.GenreInfo, error) {
+	tags, err := b.index(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -77,8 +86,8 @@ func (b *rawTagBrowser) Genres() ([]provider.GenreInfo, error) {
 }
 
 // index returns the raw tag index, read once and again after the
-// provider's Refresh.
-func (b *rawTagBrowser) index() ([]Tag, error) {
+// provider's Refresh. A lookup ctx stopped caches nothing.
+func (b *rawTagBrowser) index(ctx context.Context) ([]Tag, error) {
 	b.provider.mu.Lock()
 	generation := b.provider.tagGeneration
 	b.provider.mu.Unlock()
@@ -88,7 +97,7 @@ func (b *rawTagBrowser) index() ([]Tag, error) {
 	if cached != nil && at == generation {
 		return cached, nil
 	}
-	tags, err := fetchRawTags()
+	tags, err := fetchRawTags(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("radio: list tags: %w", err)
 	}
@@ -104,13 +113,13 @@ func (b *rawTagBrowser) index() ([]Tag, error) {
 // tag, broken ones included, so the counts and the rows are the unfiltered
 // index's. A tag's stations are still only the playable ones
 // (rawTagStations).
-func fetchRawTags() ([]Tag, error) {
+func fetchRawTags(ctx context.Context) ([]Tag, error) {
 	v := url.Values{}
 	v.Set("order", "stationcount")
 	v.Set("reverse", "true")
 	v.Set("limit", "100000")
 	var raw []Tag
-	if err := fetchJSON(radioBrowserBase+"/tags?"+v.Encode(), &raw); err != nil {
+	if err := fetchJSONContext(ctx, radioBrowserBase+"/tags?"+v.Encode(), &raw); err != nil {
 		return nil, fmt.Errorf("fetch tags: %w", err)
 	}
 	if raw == nil {
@@ -121,7 +130,12 @@ func fetchRawTags() ([]Tag, error) {
 
 // GenreTracks loads the stations carrying exactly the raw tag.
 func (b *rawTagBrowser) GenreTracks(tag, sortType string) ([]playlist.Track, error) {
-	stations, _, err := rawTagStations(tag, sortType)
+	return b.GenreTracksContext(context.Background(), tag, sortType)
+}
+
+// GenreTracksContext is GenreTracks, stopped when ctx ends.
+func (*rawTagBrowser) GenreTracksContext(ctx context.Context, tag, sortType string) ([]playlist.Track, error) {
+	stations, _, err := rawTagStations(ctx, tag, sortType)
 	if err != nil {
 		return nil, err
 	}
@@ -136,8 +150,13 @@ func (b *rawTagBrowser) GenreStations(tag, sortType string) ([]provider.RankedTr
 }
 
 // GenreStationsCapped implements provider.CappedGenreBrowser.
-func (*rawTagBrowser) GenreStationsCapped(tag, sortType string) ([]provider.RankedTrack, bool, error) {
-	stations, cut, err := rawTagStations(tag, sortType)
+func (b *rawTagBrowser) GenreStationsCapped(tag, sortType string) ([]provider.RankedTrack, bool, error) {
+	return b.GenreStationsCappedContext(context.Background(), tag, sortType)
+}
+
+// GenreStationsCappedContext implements provider.DirectoryCappedGenreBrowser.
+func (*rawTagBrowser) GenreStationsCappedContext(ctx context.Context, tag, sortType string) ([]provider.RankedTrack, bool, error) {
+	stations, cut, err := rawTagStations(ctx, tag, sortType)
 	if err != nil {
 		return nil, false, err
 	}
@@ -150,9 +169,9 @@ var errEmptyTag = errors.New("radio: the directory cannot list the stations of a
 
 // rawTagStations is the streamable stations carrying exactly tag, as the
 // directory wrote it: the tag browser's request (tagStations), with the
-// tag not trimmed. cut reports that the reply reached the limit before
-// unplayable stations were dropped.
-func rawTagStations(tag, sortType string) (_ []CatalogStation, cut bool, _ error) {
+// tag not trimmed, stopped when ctx ends. cut reports that the reply
+// reached the limit before unplayable stations were dropped.
+func rawTagStations(ctx context.Context, tag, sortType string) (_ []CatalogStation, cut bool, _ error) {
 	if tag == "" {
 		return nil, false, errEmptyTag
 	}
@@ -160,7 +179,7 @@ func rawTagStations(tag, sortType string) (_ []CatalogStation, cut bool, _ error
 	v.Set("tag", tag)
 	v.Set("tagExact", "true")
 	var stations []CatalogStation
-	if err := fetchJSON(radioBrowserBase+"/stations/search?"+v.Encode(), &stations); err != nil {
+	if err := fetchJSONContext(ctx, radioBrowserBase+"/stations/search?"+v.Encode(), &stations); err != nil {
 		return nil, false, fmt.Errorf("radio: list stations tagged %q: %w", tag, err)
 	}
 	return streamableStations(stations), len(stations) >= tagTrackLimit, nil

@@ -135,6 +135,14 @@ type daemon struct {
 	runtimeRevision  uint64
 	runtimeReady     bool
 	runtimeLast      daemonRuntimeFingerprint
+
+	// directoryLoadSeq numbers playlist loads and the later controls that
+	// supersede them, so a directory load still in flight is not committed
+	// after either (daemon_directory_ddsonic.go).
+	// directoryLoadCancel stops that directory load's lookup. Both belong
+	// to the control loop.
+	directoryLoadSeq    uint64
+	directoryLoadCancel context.CancelFunc
 }
 
 func (d *daemon) Send(msg any) {
@@ -154,6 +162,9 @@ func (d *daemon) handleMessage(msg any) {
 		return
 	case daemonV2JobRequest:
 		d.handleV2JobRequest(m)
+		return
+	case daemonDirectoryResult: // ddsonic (#297)
+		d.finishDirectoryJob(m)
 		return
 	}
 
@@ -188,20 +199,28 @@ func (d *daemon) handleMessage(msg any) {
 	case playback.PauseMsg:
 		if d.player.IsPlaying() && !d.player.IsPaused() {
 			d.player.TogglePause()
+			d.supersedeDirectoryLoad() // ddsonic (#297)
 		}
 
 	case playback.PlayPauseMsg:
+		if d.player.IsPlaying() && !d.player.IsPaused() {
+			d.supersedeDirectoryLoad() // ddsonic (#297): this toggle pauses
+		}
 		d.toggle()
 
 	case playback.StopMsg:
 		d.player.Stop()
 		d.clearPlaybackTrack()
+		d.supersedeDirectoryLoad() // ddsonic (#297)
 
 	case playback.NextMsg:
 		d.nextTrack()
+		d.supersedeDirectoryLoad() // ddsonic (#297)
 
 	case playback.PrevMsg:
-		d.prevTrack()
+		if d.prevTrack() {
+			d.supersedeDirectoryLoad() // ddsonic (#297)
+		}
 
 	case playback.QuitMsg:
 		select {
@@ -224,6 +243,7 @@ func (d *daemon) handleMessage(msg any) {
 
 	case ipc.QueueMsg:
 		d.playlist.Add(playlist.TrackFromPath(m.Path))
+		d.supersedeDirectoryLoad() // ddsonic (#297)
 
 	case ipc.ThemeMsg:
 		reply(m.Reply, ipc.Response{OK: false, Error: "theme not available in headless mode"})
@@ -274,6 +294,7 @@ func (d *daemon) handleURL(m ipc.URLRequestMsg) {
 	wasStopped := !d.player.IsPlaying()
 	d.playlist.Add(tracks...)
 	d.loadedPlaylist = ""
+	d.supersedeDirectoryLoad() // ddsonic (#297)
 	switch {
 	case m.Play:
 		d.playlist.SetIndex(start)
@@ -413,24 +434,26 @@ func (d *daemon) nextTrack() {
 	d.playTrack(track)
 }
 
-func (d *daemon) prevTrack() {
+// prevTrack reports whether it restarted or changed the track.
+func (d *daemon) prevTrack() bool {
 	if d.player.Position() > 3*time.Second {
 		track, idx := d.playlist.Current()
 		if idx < 0 {
-			return
+			return false
 		}
 		if d.player.Seekable() {
 			_ = d.player.Seek(-d.player.Position())
-			return
+			return true
 		}
 		d.playTrack(track)
-		return
+		return true
 	}
 	track, ok := d.playlist.Prev()
 	if !ok {
-		return
+		return false
 	}
 	d.playTrack(track)
+	return true
 }
 
 func (d *daemon) handleLoad(m ipc.LoadMsg) {
@@ -443,6 +466,7 @@ func (d *daemon) handleLoad(m ipc.LoadMsg) {
 		reply(m.Reply, ipc.Response{OK: false, Error: fmt.Sprintf("playlist %q: %v", m.Playlist, err)})
 		return
 	}
+	d.supersedeDirectoryLoad() // ddsonic (#297)
 	d.playlist.Replace(tracks)
 	d.loadedPlaylist = m.Playlist
 	d.playCurrent()
@@ -560,6 +584,7 @@ func (d *daemon) handleQueue(m ipc.QueueRequestMsg) {
 		}
 		d.playlist.SetIndex(m.Index)
 		d.playCurrent()
+		d.supersedeDirectoryLoad() // ddsonic (#297)
 		reply(m.Reply, d.queueResponse())
 	case "queue.enqueue":
 		if m.Index < 0 || m.Index >= d.playlist.Len() {
@@ -567,6 +592,7 @@ func (d *daemon) handleQueue(m ipc.QueueRequestMsg) {
 			return
 		}
 		d.playlist.Queue(m.Index)
+		d.supersedeDirectoryLoad() // ddsonic (#297)
 		reply(m.Reply, d.queueResponse())
 	case "queue.remove":
 		if m.Index == d.playlist.Index() {
@@ -577,18 +603,21 @@ func (d *daemon) handleQueue(m ipc.QueueRequestMsg) {
 			reply(m.Reply, ipc.Response{OK: false, Error: "queue index out of range"})
 			return
 		}
+		d.supersedeDirectoryLoad() // ddsonic (#297)
 		reply(m.Reply, d.queueResponse())
 	case "queue.move":
 		if !d.playlist.Move(m.Index, m.To) {
 			reply(m.Reply, ipc.Response{OK: false, Error: "invalid queue move"})
 			return
 		}
+		d.supersedeDirectoryLoad() // ddsonic (#297)
 		reply(m.Reply, d.queueResponse())
 	case "queue.clear":
 		d.player.Stop()
 		d.clearPlaybackTrack()
 		d.playlist.Replace(nil)
 		d.loadedPlaylist = ""
+		d.supersedeDirectoryLoad() // ddsonic (#297)
 		reply(m.Reply, d.queueResponse())
 	case "track.play", "track.queue":
 		if m.Track == nil || m.Track.Path == "" {
@@ -604,6 +633,7 @@ func (d *daemon) handleQueue(m ipc.QueueRequestMsg) {
 			d.playlist.SetIndex(idx)
 			d.playCurrent()
 		}
+		d.supersedeDirectoryLoad() // ddsonic (#297)
 		reply(m.Reply, d.queueResponse())
 	default:
 		reply(m.Reply, ipc.Response{OK: false, Error: "unknown queue operation"})
@@ -773,6 +803,7 @@ func (d *daemon) handleLibrary(m ipc.LibraryRequestMsg) {
 			return
 		}
 		if m.Op == "provider.load" {
+			d.supersedeDirectoryLoad() // ddsonic (#297)
 			d.mu.Lock()
 			d.playlist.Replace(tracks)
 			d.loadedPlaylist = entry.Key + ":" + m.Playlist
@@ -866,6 +897,7 @@ func (d *daemon) handleLibrary(m ipc.LibraryRequestMsg) {
 			return
 		}
 		if m.Op == "provider.load_album" {
+			d.supersedeDirectoryLoad() // ddsonic (#297)
 			d.mu.Lock()
 			d.playlist.Replace(tracks)
 			d.loadedPlaylist = entry.Key + ":album:" + m.Album
