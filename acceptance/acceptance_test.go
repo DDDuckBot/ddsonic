@@ -666,16 +666,21 @@ func TestSummaryKeepsTheJudgementsApart(t *testing.T) {
 		{ID: "AA-004", Title: "No runner", Lane: LaneBinary, Driver: DriverScripted, Gate: GateRequired},
 		{ID: "AA-005", Title: "Does not apply", Lane: LaneManual, Tier: TierDeterministic, Driver: DriverManual, Gate: GateRequired,
 			Inapplicable: []Inapplicability{{Releases: []string{testTarget.Version}, Reason: "no such account", CoveredBy: []string{"AA-001"}}}},
+		{ID: "AA-006", Title: "Waived by someone else", Lane: LaneGo, Driver: DriverScripted, Implemented: true, Gate: GateRequired},
 	}}
 	results := []Result{
 		{CaseID: "AA-001", Execution: Pass},
 		{CaseID: "AA-002", Execution: Fail, Detail: "the row was missing"},
 		{CaseID: "AA-003", Execution: Blocked, EnvironmentLimitation: "Spotify was down"},
 		{CaseID: "AA-005", Execution: NotApplicable, Detail: "no such account"},
+		{CaseID: "AA-006", Execution: Fail, Detail: "the row was late"},
 	}
 	triage := []Triage{
 		{CaseID: "AA-002", Severity: SeverityMedium, Disposition: DispositionWaiver, Waiver: &Waiver{ApprovedBy: WaiverApprover, Date: "2026-10-12", Reference: "release record"}},
 		{CaseID: "AA-003", Severity: SeverityHigh, Disposition: DispositionInvestigate},
+		// A waiver the gate refuses is not an approval: the summary must not
+		// say it was approved, nor repeat the name it was recorded under.
+		{CaseID: "AA-006", Severity: SeverityMedium, Disposition: DispositionWaiver, Waiver: &Waiver{ApprovedBy: "Sample Approver", Date: "2026-10-13", Reference: "release record"}},
 	}
 	v := Evaluate(c, nil, results, triage, testTarget)
 	// The judgements are under test here, not this machine's redaction
@@ -685,21 +690,26 @@ func TestSummaryKeepsTheJudgementsApart(t *testing.T) {
 	dev := Summary(Identity{Mode: ModeDevelopment, ReportedVersion: "dev"}, c, nil, v, Sealed{}, &Redactor{})
 	for _, want := range []string{
 		"not release evidence",
-		"**5 cases:** 1 pass, 1 fail, 1 blocked, 1 not run, 1 not applicable.",
+		"**6 cases:** 1 pass, 2 fail, 1 blocked, 1 not run, 1 not applicable.",
 		"| AA-002 Fails \\| badly | required | fail | MEDIUM | accepted waiver | no |  |",
 		"| AA-003 Cannot run | required | blocked | HIGH | investigate | yes | blocked at HIGH, still under investigation |",
 		"| AA-004 No runner | required | not run | — | — | yes | not run, and not triaged (no severity or disposition) |",
 		"- AA-005: no such account",
 		"- AA-003: Spotify was down",
 		"**Scripted cases with no runner yet** (they cannot pass): AA-004.",
-		"approved by DaphnisDuck on 2026-10-12",
+		"- AA-002 (MEDIUM): approved by DaphnisDuck on 2026-10-12; release record",
+		"| AA-006 Waived by someone else | required | fail | MEDIUM | accepted waiver | yes | waiver approved by someone else: only DaphnisDuck approves a waiver |",
+		"- AA-006 (MEDIUM): not accepted: waiver approved by someone else: only DaphnisDuck approves a waiver",
 		"**Gate: publication is blocked.**",
-		"- 2 release-gating cases block it",
+		"- 3 release-gating cases block it",
 		"No evidence bundle was sealed",
 	} {
 		if !strings.Contains(dev, want) {
 			t.Errorf("the summary lacks %q:\n%s", want, dev)
 		}
+	}
+	if strings.Count(dev, "approved by DaphnisDuck") != 1 || strings.Contains(dev, "Sample Approver") {
+		t.Errorf("a refused waiver is shown as approved, or its approver is repeated:\n%s", dev)
 	}
 	release := Summary(Identity{Mode: ModeRelease, ExpectedVersion: "v1", ReportedVersion: "v1", ArchiveName: "a.tar.gz"}, c, nil,
 		Evaluate(c, nil, []Result{{CaseID: "AA-001", Execution: Pass}}, nil, testTarget), Sealed{Archive: "/home/x/run.tar.gz", SHA256: "abc"}, NewRedactor())

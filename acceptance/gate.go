@@ -317,13 +317,8 @@ func judge(row Row, target Target, results map[string]Result) string {
 	if !slices.Contains(dispositions, t.Disposition) {
 		return fmt.Sprintf("disposition %q is not one of %s", t.Disposition, strings.Join(dispositions, ", "))
 	}
-	if t.Waiver != nil && t.Disposition != DispositionWaiver {
-		return fmt.Sprintf("a waiver is recorded but the disposition is %q", t.Disposition)
-	}
-	if t.Disposition == DispositionWaiver {
-		if msg := checkWaiver(t.Waiver); msg != "" {
-			return msg
-		}
+	if msg := waiverRefusal(t); msg != "" {
+		return msg
 	}
 	if t.Disposition == DispositionInvestigate {
 		return fmt.Sprintf("%s at %s, still under investigation", r.Execution, t.Severity)
@@ -335,6 +330,18 @@ func judge(row Row, target Target, results map[string]Result) string {
 		if t.Disposition != DispositionWaiver {
 			return fmt.Sprintf("%s at MEDIUM with disposition %q: an unfixed MEDIUM needs %s's written waiver", r.Execution, t.Disposition, WaiverApprover)
 		}
+	}
+	return ""
+}
+
+// waiverRefusal returns why the gate refuses the waiver t records or its
+// disposition needs, or "". Its reason never repeats the submitted value.
+func waiverRefusal(t *Triage) string {
+	if t.Waiver != nil && t.Disposition != DispositionWaiver {
+		return fmt.Sprintf("a waiver is recorded but the disposition is %q", t.Disposition)
+	}
+	if t.Disposition == DispositionWaiver {
+		return checkWaiver(t.Waiver)
 	}
 	return ""
 }
