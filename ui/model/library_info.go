@@ -123,7 +123,7 @@ func (m Model) ArtworkCleanup() string {
 // first open also asks the terminal for its cell size.
 func (m *Model) libArtworkOpen() tea.Cmd {
 	a := m.lib.art
-	if a == nil {
+	if a == nil || m.lib.details != nil { // ddsonic: Station Details is text only (#297)
 		return nil
 	}
 	var cmds []tea.Cmd
@@ -213,7 +213,7 @@ func (a *libArt) miss(key string) {
 // the info view is open.
 func (m Model) libInfoArt() (*libArtImage, string) {
 	a := m.lib.art
-	if a == nil || !m.showInfo {
+	if a == nil || !m.showInfo || m.lib.details != nil { // ddsonic: Station Details is text only (#297)
 		return nil, ""
 	}
 	ref := artwork.Resolve(m.selectedMetadataTrack())
