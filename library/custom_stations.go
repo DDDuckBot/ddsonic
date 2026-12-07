@@ -86,3 +86,21 @@ func customStationEntries(tracks []playlist.Track, listed []Entry) []Entry {
 	}
 	return entries
 }
+
+// StationImporter is implemented by Radio → Favorites when its provider
+// imports stations as the listener's own: I in the list imports a file's,
+// and E exports the list's stations.
+type StationImporter interface {
+	// ImportStations adds stations, each a Title and a stream Path, and
+	// says how many it added, already had and left out as invalid. Either
+	// all the new ones are saved or, with an error, none. It waits for
+	// the disk: call it off the UI goroutine.
+	ImportStations(stations []playlist.Track) (added, duplicate, invalid int, err error)
+}
+
+// importableStarredStations is Favorites over a provider that adds, edits,
+// removes and imports the listener's own stations.
+type importableStarredStations struct {
+	editableStarredStations
+	StationImporter
+}
