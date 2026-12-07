@@ -46,8 +46,9 @@ type DdsonicConfig struct {
 	// (metadata_enrichment): album artwork identified for the recording a
 	// station plays, and the station artwork permitted for it. Off by
 	// default, Track Info shows the source's own metadata and artwork and
-	// says enrichment is disabled. It routes nothing to any service: no
-	// source of enrichment is wired in yet (#297).
+	// says enrichment is disabled, and nothing is sent. On, main wires in
+	// Track Info's MusicBrainz and Cover Art Archive lookup
+	// (main_metadata_ddsonic.go, docs/ddsonic/musicbrainz.md, #297).
 	MetadataEnrichment bool
 	// SleepFade is how long the sleep timer fades out before it pauses
 	// playback; 0 pauses at once (sleep_fade_seconds, #35).
