@@ -29,26 +29,30 @@ func (l *catalogLevel) CatalogProvider() string { return l.provider }
 // Note implements NotedLevel; most lists have none.
 func (l *catalogLevel) Note(bool) []string { return l.note }
 
-// catalogAlbumsLevel is a catalog Albums list, sorted by title or by artist. The
-// order is the browser's, so it holds while the list is reopened.
+// catalogAlbumsLevel is a catalog Albums list. S sorts it (SortableLevel):
+// it opens Album A–Z, and its order is the open list's alone. ddsonic: #301.
 type catalogAlbumsLevel struct {
 	catalogLevel
-	order *atomic.Int32 // a catalog.AlbumOrder
 }
 
-var albumOrderNames = map[catalog.AlbumOrder]string{catalog.ByTitle: "by title", catalog.ByArtist: "by artist"}
+// Ranking implements SortableLevel: albums rank by release year.
+func (*catalogAlbumsLevel) Ranking() Ranking { return RankRelease }
 
-func (l *catalogAlbumsLevel) OrderName() string {
-	return albumOrderNames[catalog.AlbumOrder(l.order.Load())]
-}
+// Sorts implements SortableLevel.
+func (*catalogAlbumsLevel) Sorts() []Sort { return sortsAlbums }
 
-func (l *catalogAlbumsLevel) NextOrder() string {
-	next := catalog.ByArtist
-	if catalog.AlbumOrder(l.order.Load()) == catalog.ByArtist {
-		next = catalog.ByTitle
+// NaturalSort implements SortableLevel: the catalog's own order is Album
+// A–Z, which S names itself.
+func (*catalogAlbumsLevel) NaturalSort() string { return "" }
+
+// albumSortKeys sets what S sorts album row e by: its artist and the
+// release year its source gave, unknown when none.
+func albumSortKeys(e Entry, a catalog.Album) Entry {
+	e.Artist = a.Artist
+	if a.Year > 0 {
+		e.Rank = provider.Counted(a.Year)
 	}
-	l.order.Store(int32(next))
-	return albumOrderNames[next]
+	return e
 }
 
 // SyncedSource is a provider the catalog syncs, as its menu needs it.
@@ -112,13 +116,11 @@ type catalogBrowser struct {
 	provider string
 	pending  string // shown in an empty list before the first sync
 	none     string // shown in an empty list after it; "" shows nothing
-	// albumOrder is the Albums list's order, a catalog.AlbumOrder.
-	albumOrder atomic.Int32
 }
 
-// albumsList is the albums list, which the UI can reorder.
+// albumsList is the albums list, which S sorts.
 func (b *catalogBrowser) albumsList(title string, load func(ctx context.Context) ([]Entry, error)) Level {
-	return &catalogAlbumsLevel{catalogLevel{funcLevel{title, load}, b.provider, nil}, &b.albumOrder}
+	return &catalogAlbumsLevel{catalogLevel{funcLevel{title, load}, b.provider, nil}}
 }
 
 // list is a top-level catalog list, refreshed after syncs.
@@ -200,13 +202,13 @@ func (b *catalogBrowser) syncingPlaceholder(ctx context.Context, entries []Entry
 }
 
 func (b *catalogBrowser) albums(ctx context.Context) ([]Entry, error) {
-	albums, err := b.cat.Albums(ctx, b.provider, catalog.AlbumOrder(b.albumOrder.Load()))
+	albums, err := b.cat.Albums(ctx, b.provider, catalog.ByTitle)
 	if err != nil {
 		return nil, err
 	}
 	entries := make([]Entry, len(albums))
 	for i, a := range albums {
-		entries[i] = b.albumEntry(a, a.Artist)
+		entries[i] = albumSortKeys(b.albumEntry(a, a.Artist), a)
 	}
 	return b.syncingPlaceholder(ctx, entries)
 }

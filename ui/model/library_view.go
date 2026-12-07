@@ -164,10 +164,7 @@ func (m Model) libBreadcrumb() string {
 func (m *Model) libHeaderLine() string {
 	f := m.libTop()
 	label := m.libBreadcrumb()
-	if ol, ok := f.level.(library.OrderedLevel); ok {
-		label += " · " + ol.OrderName()
-	}
-	if name := m.libSortName(); name != "" { // ddsonic: #297
+	if name := m.libSortName(); name != "" { // ddsonic: #297, #301
 		label += " · " + name
 	}
 	if badge := m.libSyncBadge(); badge != "" {

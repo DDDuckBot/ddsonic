@@ -58,15 +58,6 @@ type CachedLevel interface {
 	LoadCached(ctx context.Context) (entries []Entry, ok bool, err error)
 }
 
-// OrderedLevel is implemented by levels that can list their rows in more
-// than one order. The UI's order key calls NextOrder and reloads the level.
-type OrderedLevel interface {
-	// OrderName describes the current order, e.g. "by title".
-	OrderName() string
-	// NextOrder switches to the next order and returns its name.
-	NextOrder() string
-}
-
 // NotedLevel is implemented by levels whose title alone could mislead about
 // what their rows are. The UI shows the note above the rows, in a populated
 // list and an empty one alike, each line wrapped to the panel. No lines
@@ -122,9 +113,12 @@ type Entry struct {
 	// Favorite marks a pinned or starred row; the UI draws the marker.
 	Favorite bool
 	// Rank, in a SortableLevel, is the number the row ranks by: a
-	// station's votes, a category's stations. Unknown where the source
-	// gave none. ddsonic: #297.
+	// station's votes, a category's stations, an album's release year.
+	// Unknown where the source gave none. ddsonic: #297, #301.
 	Rank provider.Count
+	// Artist, in a SortableLevel, is the name the artist orders sort the
+	// row by: an album's artist. ddsonic: #301.
+	Artist string
 	// Subdivision marks a category that is part of another one listed
 	// beside it (the home country's regions, beside the countries). A
 	// FlatRankedLevel's ranked orders leave it out; its alphabetical ones

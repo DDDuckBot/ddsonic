@@ -13,8 +13,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
-
-	"github.com/bjarneo/cliamp/library"
 )
 
 // libViews builds a model in each library view.
@@ -32,11 +30,10 @@ func libViews(t *testing.T) map[string]Model {
 	input = typeText(t, input, "x")
 	results := libPress(t, libClone(input), "enter")
 
-	ordered := newLibraryModel(library.Menu("Music", library.Entry{Title: "Albums", Open: orderedLevel{backward: new(bool)}}))
-	ordered = libPress(t, ordered, "enter")
+	albums := albumSortModel(t, "Spotify", albumSortFixture) // S sorts it (#301)
 
 	return map[string]Model{"Library": browse, "Library below the root": deep, "Queue": queue,
-		"Library Search": input, "Search Results": results, "ordered list": ordered}
+		"Library Search": input, "Search Results": results, "sorted Albums list": albums}
 }
 
 // libClone copies m with its own navigation stack, so keys sent to the copy
@@ -143,7 +140,7 @@ func TestLibraryKeyBarListsTable(t *testing.T) {
 		{"Library", []string{"Move", "Open", "Search", "Queue", "Sync", "Quit", "Stop", "Prev, next", "Volume", "Hints", "All keys"},
 			[]string{"Back", "Order", "Help", "Info", "Shuffle", "Seek far", "Clear queue"}},
 		{"Library below the root", []string{"Back", "Quit"}, nil},
-		{"ordered list", []string{"Order"}, []string{"Sync"}},
+		{"sorted Albums list", []string{"Sort"}, []string{"Order", "Sync"}},
 		{"Queue", []string{"Library", "Play", "Filter", "Seek", "Shuffle", "Repeat", "Play next", "Up next", "Remove",
 			"Reorder", "Undo", "Clear queue", "EQ", "Speed", "Info", "Lyrics", "Jump", "Quit", "Stop", "Volume", "Hints", "All keys", "Prev, next", "Seek far"},
 			[]string{"Help", "Favorite", "Open", "Sync", "Mono"}},
