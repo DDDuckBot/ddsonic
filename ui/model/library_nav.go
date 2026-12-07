@@ -35,7 +35,7 @@ type libraryState struct {
 	// art is the info view's artwork, nil when off (ddsonic: library_info.go).
 	art *libArt
 	// artwork is the Artwork in Track Info setting (library_settings.go).
-	artwork libArtworkSetting
+	artwork *libArtworkSetting
 
 	// ctx is the library's lifetime: foreground work (loads, plays,
 	// artwork) derives its timeouts from it, and quitting cancels it, so

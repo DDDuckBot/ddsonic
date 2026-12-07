@@ -21,7 +21,11 @@ import (
 	"github.com/bjarneo/cliamp/ui/kittyimg"
 )
 
-// libArtworkSetting is Artwork in Track Info.
+// libArtworkSetting is Artwork in Track Info. SetArtworkSetting makes one
+// per session, shared by every copy of the model: main frees the
+// terminal's image after a signal with the copy it kept from before the
+// program ran (ArtworkCleanup), which must see the artwork Settings turned
+// on or off since.
 type libArtworkSetting struct {
 	// on is the preference in effect: as configured, then as last saved.
 	on bool
@@ -30,6 +34,9 @@ type libArtworkSetting struct {
 	load func(context.Context, artwork.Ref) (image.Image, error)
 	// save persists a new value; nil persists nothing.
 	save func(on bool) error
+	// live is the artwork in effect (lib.art of the running model), nil
+	// while off.
+	live *libArt
 	// freed is the artwork that was on when it was turned off, while the
 	// terminal may still hold its image: ArtworkCleanup frees it again
 	// after the program ends, in case a write was still on its way.
@@ -44,18 +51,32 @@ var libChangeKey = libKeyHelp{libOpenKey.keys, libOpenKey.keyLabel, "Change"}
 // images), save what persists a change made in Settings. Call it after
 // SetLibrary, in place of SetArtwork.
 func (m *Model) SetArtworkSetting(on bool, load func(context.Context, artwork.Ref) (image.Image, error), save func(on bool) error) {
-	m.lib.artwork = libArtworkSetting{on: on, load: load, save: save}
+	s := &libArtworkSetting{on: on, load: load, save: save}
+	m.lib.artwork = s
 	if !on {
 		load = nil
 	}
 	m.SetArtwork(load)
+	s.live = m.lib.art
+}
+
+// artworkLeft returns the artworks whose image the terminal may still hold
+// at exit, any of them nil: the model's own, and, where Settings is set up,
+// the one in effect now and the one last turned off. They share the
+// session's image id.
+func (m Model) artworkLeft() []*libArt {
+	arts := []*libArt{m.lib.art}
+	if s := m.lib.artwork; s != nil {
+		arts = append(arts, s.live, s.freed)
+	}
+	return arts
 }
 
 // libSettingValue is a setting row's value as its detail shows it.
 func (m Model) libSettingValue(setting string) string {
 	switch setting {
 	case library.SettingArtwork:
-		if m.lib.artwork.on {
+		if s := m.lib.artwork; s != nil && s.on {
 			return "On"
 		}
 		return "Off"
@@ -91,10 +112,10 @@ func (m Model) libSettingSelected() bool {
 // libToggleSetting turns setting over: saved first, then applied, and the
 // rows that show it updated. A failed save keeps the value in effect.
 func (m *Model) libToggleSetting(setting string) tea.Cmd {
-	if setting != library.SettingArtwork {
+	a := m.lib.artwork
+	if setting != library.SettingArtwork || a == nil {
 		return nil
 	}
-	a := &m.lib.artwork
 	on := !a.on
 	if a.save != nil {
 		if err := a.save(on); err != nil {
@@ -127,18 +148,21 @@ func detailsOf(entries []library.Entry) []string {
 // a load in flight lands on no artwork and is dropped. On starts afresh,
 // loading at the next open.
 func (m *Model) applyArtwork(on bool) tea.Cmd {
-	m.lib.artwork.on = on
+	s := m.lib.artwork
+	s.on = on
 	if on {
 		if m.lib.art == nil {
-			m.SetArtwork(m.lib.artwork.load)
+			m.SetArtwork(s.load)
 		}
+		s.live = m.lib.art
 		return nil
 	}
 	art := m.lib.art
 	m.SetArtwork(nil)
+	s.live = nil
 	if art == nil || art.sent == "" {
 		return nil
 	}
-	m.lib.artwork.freed = art
+	s.freed = art
 	return tea.Raw(kittyimg.Delete(art.id))
 }
