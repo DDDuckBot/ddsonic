@@ -55,6 +55,7 @@ func TestOldDdmusFoldersAreNotUsed(t *testing.T) {
 		{"CacheDir", CacheDir, filepath.Join(home, ".cache", "ddsonic")},
 		{"DownloadsDir", DownloadsDir, filepath.Join(home, "Music", "ddsonic")},
 		{"LibraryDBPath", LibraryDBPath, filepath.Join(home, ".local", "share", "ddsonic", "library.db")},
+		{"RadioDirectoryDBPath", RadioDirectoryDBPath, filepath.Join(home, ".local", "share", "ddsonic", "radio-directory.db")},
 	} {
 		if got, err := tt.fn(); err != nil || got != tt.want {
 			t.Errorf("%s = %q, %v; want %q", tt.name, got, err, tt.want)

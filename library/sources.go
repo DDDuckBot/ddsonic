@@ -26,6 +26,10 @@ type Sources struct {
 	// ChannelFavorites lists the favorite channels, in saved order, for
 	// Radio → Favorites and search. ddsonic: issue #135.
 	ChannelFavorites func() []ChannelRef
+	// RadioDirectory, when set, lists every station of the persistent
+	// directory under Radio → Browse Stations → All Stations, once one is
+	// imported. ddsonic: #297.
+	RadioDirectory StationDirectory
 	// MusicDir is the folder the catalog indexes for Local's Albums,
 	// Artists and Genres.
 	MusicDir string
@@ -70,7 +74,7 @@ func Root(src Sources) Level {
 		entries = append(entries, Entry{Title: "Local", Open: local(src.Local), Source: catalog.Local})
 	}
 	if src.Radio != nil || src.Channels != nil {
-		entries = append(entries, Entry{Title: "Radio", Open: radioWithRecent(src.Radio, src.Channels, src.ChannelFavorites, src.RecentlyPlayed), Source: catalog.Radio})
+		entries = append(entries, Entry{Title: "Radio", Open: radioWithRecent(src.Radio, src.Channels, src.ChannelFavorites, src.RadioDirectory, src.RecentlyPlayed), Source: catalog.Radio})
 	}
 	if src.Sounds {
 		entries = append(entries, Entry{Title: "Sounds", Open: sounds(src.AmbientSounds), Source: SoundsSource})
@@ -277,15 +281,16 @@ func (*starredStationsLevel) Sorts() []Sort { return sortsAlphabetical }
 
 // radio returns the Radio source menu: Browse Stations, then Favorites
 // when there are favorites to keep, then Discover when the directory can
-// discover stations.
-func radio(prov, channels playlist.Provider, channelFavs func() []ChannelRef) Level {
-	return radioWithRecent(prov, channels, channelFavs, nil)
+// discover stations. dir, when set, adds All Stations to Browse Stations
+// and the local shelves to Discover.
+func radio(prov, channels playlist.Provider, channelFavs func() []ChannelRef, dir StationDirectory) Level {
+	return radioWithRecent(prov, channels, channelFavs, dir, nil)
 }
 
 // radioWithRecent is radio, then Recently Played when there is a history
 // to list.
-func radioWithRecent(prov, channels playlist.Provider, channelFavs func() []ChannelRef, recent *RecentlyPlayed) Level {
-	entries := []Entry{{Title: "Browse Stations", Open: browseStations(prov, channels)}}
+func radioWithRecent(prov, channels playlist.Provider, channelFavs func() []ChannelRef, dir StationDirectory, recent *RecentlyPlayed) Level {
+	entries := []Entry{{Title: "Browse Stations", Open: browseStations(prov, channels, dir)}}
 	// ddsonic: Favorites also lists the favorite channels (#135).
 	// ddsonic: and the listener's own stations (radios.toml).
 	fs, ok := prov.(favoriteStations)
@@ -302,7 +307,7 @@ func radioWithRecent(prov, channels playlist.Provider, channelFavs func() []Chan
 		entries = append(entries, Entry{Title: "Favorites", Open: favorites})
 	}
 	if d, ok := prov.(stationDiscovery); ok { // ddsonic: #297
-		entries = append(entries, Entry{Title: "Discover", Open: discover(prov, d)})
+		entries = append(entries, Entry{Title: "Discover", Open: discover(prov, d, dir)})
 	}
 	if recent != nil && recent.List != nil {
 		entries = append(entries, Entry{Title: "Recently Played", Open: recentlyPlayed(recent, channels)})
@@ -310,7 +315,10 @@ func radioWithRecent(prov, channels playlist.Provider, channelFavs func() []Chan
 	return Menu("Radio", entries...)
 }
 
-func browseStations(prov, channels playlist.Provider) Level {
+// browseStations lists the ways to browse stations: All Stations once dir
+// holds a directory (withAllStations), the cliamp radio channels, and the
+// directory's online categories.
+func browseStations(prov, channels playlist.Provider, dir StationDirectory) Level {
 	var entries []Entry
 	if channels != nil {
 		// The channels list A–Z, as stations do. The startup queue of live
@@ -341,7 +349,7 @@ func browseStations(prov, channels playlist.Provider) Level {
 			}
 		}
 	}
-	return Menu("Browse Stations", entries...)
+	return withAllStations(entries, dir)
 }
 
 // libraryGenreRouter is a GenreBrowseRouter with browsers of its own for
