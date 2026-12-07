@@ -18,6 +18,7 @@ Every other page in this folder is **cliamp's documentation**, kept as it is ups
 | [ddsonic/layout.md](ddsonic/layout.md) | How ddsonic uses the window |
 | [ddsonic/files.md](ddsonic/files.md) | Files and folders, running beside cliamp |
 | [ddsonic/upstream.md](ddsonic/upstream.md), [ddsonic/releasing.md](ddsonic/releasing.md) | For contributors: following cliamp, cutting a release |
+| [ddsonic/memory-probe.md](ddsonic/memory-probe.md) | For contributors: the manual Spotify memory probe on Linux/glibc |
 
 The other files in `ddsonic/` are records of how 1.0 was prepared.
 
