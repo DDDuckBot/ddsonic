@@ -110,11 +110,12 @@ eq = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 #
 # Metadata enrichment in Track Info (default: false). Off, Track Info shows
 # the source's own metadata and artwork and says "Metadata enrichment
-# disabled", and nothing is sent. On, the track playing (a tagged local
-# file, or a station's "Artist - Title") is looked up on MusicBrainz over
-# HTTPS, and a verified release's front cover is fetched from the Cover Art
-# Archive and kept in memory only. Spotify tracks are never sent. See
-# docs/ddsonic/musicbrainz.md.
+# disabled", and nothing is sent. On, the track playing is looked up on
+# MusicBrainz over HTTPS by its artist and title (a local file's tags, or a
+# station's "Artist - Title"); a local file's album is used locally and not
+# sent. Only a verified release ID is sent to the Cover Art Archive, and the
+# front cover it returns is kept in memory only. Spotify tracks are never
+# sent. See docs/ddsonic/musicbrainz.md.
 # metadata_enrichment = false
 #
 # The sleep timer (Z) fades out over this many seconds before it pauses

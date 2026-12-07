@@ -62,7 +62,7 @@ Nothing is written to disk. The Session never retains identities after `Close`, 
 A track that doesn't resolve is not an error. Errors are reserved for network and service failures.
 
 1. **Disabled source.** If `Query.Source` is disabled (by default, `spotify`), nothing is sent: `source-disabled`.
-2. **Known IDs first.** A malformed ID is never sent (`invalid-id`). A 404 gives `not-found`. If the service answers with a different ID (a merged entity), the result is `stale-id`, because the source's ID no longer names what it named. A bad source ID ends resolution and does not fall back to a text search, so a wrong tag is reported instead of being papered over.
+2. **Known IDs first.** This step is resolver capability that the app does not use: Track Info's queries carry no IDs, because ddsonic does not read MusicBrainz IDs from files, so the app always goes to step 3. Only the [qualification probe](#qualification-probe) sends known IDs. A malformed ID is never sent (`invalid-id`). A 404 gives `not-found`. If the service answers with a different ID (a merged entity), the result is `stale-id`, because the source's ID no longer names what it named. A bad source ID ends resolution and does not fall back to a text search, so a wrong tag is reported instead of being papered over.
    - A known **release ID** that the service confirms is a verified release. A known recording ID given alongside it is looked up as well.
    - A known **recording ID** verifies a release only through the source's album, as described below.
 3. **Otherwise, artist and title search.** Both are required (`missing-input`). The search asks for at most 25 candidates. A candidate counts only if its title and artist match exactly after formatting is folded:
@@ -93,12 +93,11 @@ With `metadata_enrichment = true`, ddsonic sends the following. Off (the default
 
 | To | What | When |
 |---|---|---|
-| MusicBrainz web service | a recording or release ID from the track's tags | the track has one |
-| MusicBrainz web service | the track's artist and title, as a search query | the track has no IDs |
-| Cover Art Archive (and the Internet Archive host it redirects to) | a verified release ID | Track Info shows artwork, and the local track playing has none of its own |
+| MusicBrainz web service | the track's artist and title, as a search query (`/ws/2/recording?query=…`): a local file's artist and title tags, or a station's admitted "Artist - Title" | a track that has both starts playing and its answer is not already cached for the session |
+| Cover Art Archive (and the Internet Archive host it redirects to) | only a verified release ID | Track Info shows artwork, and the local track playing has none of its own |
 | both | ddsonic's name, version and project URL (User-Agent), and the user's IP address as with any request | every request |
 
-Nothing else is sent: no file paths, account names, listening history or provider tokens. The album title is used locally to choose a release and is not sent. Only the track playing now is looked up, once per playback (a cached answer is reused for the session), and nothing is looked up in bulk: no scanning of the library, playlists or history.
+Nothing else is sent: no album title, MusicBrainz IDs from tags, file paths, account names, listening history or provider tokens. A local file's album title is used only on this machine, to choose a release among the recording's releases in the search reply, and is not sent. ddsonic does not read MusicBrainz IDs from files, so the app never makes the known-ID lookups that the resolver supports (see [How a track resolves](#how-a-track-resolves)); only the [qualification probe](#qualification-probe) exercises them, with public documentation IDs. Only the track playing now is looked up, once per playback (a cached answer is reused for the session), and nothing is looked up in bulk: no scanning of the library, playlists or history.
 
 ## Spotify
 
@@ -113,7 +112,7 @@ m.SetMetadataLookup(client, func(msg tea.Msg) { go prog.Send(msg) }) // main_met
 defer m.CloseMetadataLookup()                                       // after the program ends
 ```
 
-- **What is looked up.** The track playing now: a local file with artist and title tags (`Source: "local"`, with its album), or a live station's stream title as `Artist - Title`, only when the UI admits it for the start it requested and saw succeed (`Source: "radio"`). Spotify and other providers' tracks are never looked up.
+- **What is looked up.** The track playing now, as an artist and title search: a local file with artist and title tags (`Source: "local"`, with its album, which the resolver uses locally and does not send), or a live station's stream title as `Artist - Title`, only when the UI admits it for the start it requested and saw succeed (`Source: "radio"`). No query carries a recording or release ID. Spotify and other providers' tracks are never looked up.
 - **Playback, not text.** After every `Update` the model compares the playback now with the one it follows: the start's stream generation and, on a station, the admitted title's pipeline and revision. A different playback is `Stop` then `Request`, even for the same `Query`, so a replay, a restart or A→B→A asks again, and every answer is `Admit`ted on the event loop.
 - **What shows.** Track Info, for the playing track only, adds `MusicBrainz recording: <title> · <credit>` and, only for a verified release, `MusicBrainz release: <title>`. Anything short of an identification (no match, ambiguous, failure) shows nothing; no candidates are offered. The source's own fields are unchanged.
 - **Cover art.** With artwork display on and an injected service that fetches covers (`*Client`), a playing local track whose release was verified gets that release's front cover as a Track Info artwork candidate. It comes after the track's own artwork (embedded picture, folder cover or provider art) and before a station's permitted artwork. It is fetched only when Track Info opens on it, which means the track has no artwork of its own, through `FrontCover`. It is decoded in memory with `artwork.Decode` and kept only in Track Info's in-memory image cache, never on disk. Its key names the followed playback and the release, so an image that arrives after a replay, a track change or opt-out is refused and not kept. A missing cover (404) or a failure shows no image, as before. A station's title is never given a cover: it carries no edition to verify, so the station's permitted artwork stays its fallback.
