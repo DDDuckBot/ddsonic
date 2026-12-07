@@ -6,6 +6,7 @@
 package resolve
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -93,5 +94,24 @@ func TestStationFileRefusesWhatIsNoStationFile(t *testing.T) {
 		case <-time.After(3 * time.Second):
 			t.Fatalf("%s: still reading, want it refused at once", filepath.Base(path))
 		}
+	}
+}
+
+// An HLS playlist, a stream's own media or master playlist, is no station
+// list: it is refused as a whole, so its segments or variants never become
+// stations. A regular M3U8 station list with #EXTM3U and #EXTINF reads.
+func TestStationFileRefusesHLSPlaylists(t *testing.T) {
+	media := "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:10\n#EXT-X-MEDIA-SEQUENCE:7\n#EXTINF:10.0,\nhttps://cdn.example/seg7.ts\n#EXTINF:10.0,\nhttps://cdn.example/seg8.ts\n"
+	master := "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=128000\nhttps://cdn.example/low.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=256000\nhttps://cdn.example/high.m3u8\n"
+	for name, body := range map[string]string{"media.m3u8": media, "master.m3u8": master, "media.m3u": media} {
+		got, err := StationFile(writeStationFile(t, name, body))
+		if !errors.Is(err, ErrStationFileHLS) || len(got) != 0 {
+			t.Errorf("%s = %v, %v; want ErrStationFileHLS", name, stationLines(got), err)
+		}
+	}
+	list := "#EXTM3U\n#EXTINF:-1,One FM\nhttps://one.example/live.m3u8\n#EXTINF:-1,Two FM\nhttps://two.example/stream\n"
+	got, err := StationFile(writeStationFile(t, "stations.m3u8", list))
+	if want := []string{"One FM|https://one.example/live.m3u8", "Two FM|https://two.example/stream"}; err != nil || !slices.Equal(stationLines(got), want) {
+		t.Errorf("station list = %v, %v; want %v", stationLines(got), err, want)
 	}
 }

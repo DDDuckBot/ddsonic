@@ -194,7 +194,7 @@ func libTransferError(err error, failed string) string {
 	switch {
 	case errors.Is(err, errTransferPath):
 		text = errTransferPath.Error()
-	case errors.Is(err, resolve.ErrStationFileKind), errors.Is(err, resolve.ErrStationFileType), errors.Is(err, resolve.ErrStationFileSize):
+	case errors.Is(err, resolve.ErrStationFileKind), errors.Is(err, resolve.ErrStationFileType), errors.Is(err, resolve.ErrStationFileSize), errors.Is(err, resolve.ErrStationFileHLS):
 		text = err.Error()
 	case errors.Is(err, radio.ErrExportFormat), errors.Is(err, radio.ErrExportExists):
 		text = err.Error()

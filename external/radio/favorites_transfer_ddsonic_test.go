@@ -274,3 +274,75 @@ func TestExportStationsWritesOnlyANewFile(t *testing.T) {
 		t.Errorf("folder has %d entries, want only the existing file", len(entries))
 	}
 }
+
+// Streaming signatures and Subsonic credentials are credentials too: an
+// export leaves out Akamai (hdnts, hdnea, hdntl), Wowza (wmsAuthSign) and
+// nginx secure_link (md5) tokens, a value that carries an hmac, and a
+// Subsonic stream's user, password, token and salt. A field joined to
+// another with the legacy ; separator is judged on its own, so a token
+// cannot ride behind a safe field. An address whose path has a token
+// segment cannot be made safe and is omitted. Known safe fields stay.
+func TestExportStationsDropsStreamingAndSubsonicCredentials(t *testing.T) {
+	stations := imported(
+		[2]string{"Akamai", "https://ak.example/live.mp3?hdnts=exp%3D1~acl%3D%2F*~hmac%3DAK1&bitrate=128"},
+		[2]string{"Akamai URL", "https://ak.example/live.aac?hdnea=AK2&type=.aac&hdntl=AK3"},
+		[2]string{"Wowza", "https://wz.example/radio/stream?wmsAuthSign=WZ1&sid=1"},
+		[2]string{"Secure link", "https://sl.example/stream?md5=SL1&expires=2000000000&station=7"},
+		[2]string{"Hmac value", "https://hv.example/s?auth_param=exp%3D1~hmac%3DHV1&format=mp3"},
+		[2]string{"Subsonic", "https://sub.example/rest/stream.view?u=listener&p=enc%3ASS1&v=1.16.1&c=ddsonic&id=42"},
+		[2]string{"Subsonic token", "https://sub.example/rest/stream?u=listener&t=SS2&s=SS3&v=1.16.1&c=ddsonic&id=43&format=mp3"},
+		[2]string{"Semicolon", "https://semi.example/s?a=1;token=SC1;b=2&type=.mp3"},
+		[2]string{"Path token", "https://pt.example/hdnts=exp=1~hmac=PT1/live.mp3?bitrate=64"},
+	)
+	path := filepath.Join(t.TempDir(), "favorites.m3u")
+	res, err := ExportStations(path, stations)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res != (ExportResult{Written: 8, Redacted: 8, Omitted: 1}) {
+		t.Errorf("result = %+v, want 8 written, 8 redacted, 1 omitted", res)
+	}
+	got := readExport(t, path)
+	for _, secret := range []string{"AK1", "AK2", "AK3", "WZ1", "SL1", "HV1", "SS1", "SS2", "SS3", "SC1", "PT1", "listener", "hmac"} {
+		if strings.Contains(got, secret) {
+			t.Errorf("export has %q", secret)
+		}
+	}
+	for _, kept := range []string{
+		"https://ak.example/live.mp3?bitrate=128\n",
+		"https://ak.example/live.aac?type=.aac\n",
+		"https://wz.example/radio/stream?sid=1\n",
+		"https://sl.example/stream?expires=2000000000&station=7\n",
+		"https://hv.example/s?format=mp3\n",
+		"https://sub.example/rest/stream.view?v=1.16.1&c=ddsonic&id=42\n",
+		"https://sub.example/rest/stream?v=1.16.1&c=ddsonic&id=43&format=mp3\n",
+		"https://semi.example/s?a=1;b=2&type=.mp3\n",
+	} {
+		if !strings.Contains(got, kept) {
+			t.Errorf("export lacks %q", kept)
+		}
+	}
+	if strings.Contains(got, "pt.example") {
+		t.Errorf("export has the station with a path token:\n%s", got)
+	}
+}
+
+// A title that is not valid UTF-8, as older tools write Latin-1, is
+// imported with its bad bytes replaced, so radios.toml stays valid TOML
+// and is read back with the same name.
+func TestImportStationsNormalizesInvalidUTF8Titles(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("CLIAMP_CONFIG_DIR", dir)
+	p := New(Options{Favorites: starred()})
+	added, _, _, err := p.ImportStations(imported([2]string{"Caf\xe9 FM", "https://cafe.example/live"}))
+	if err != nil || added != 1 {
+		t.Fatalf("import = %d, %v; want 1 added", added, err)
+	}
+	data := readExport(t, filepath.Join(dir, "radios.toml"))
+	if want := "name = \"Caf\uFFFD FM\"\n"; !strings.Contains(data, want) || strings.Contains(data, `\x`) {
+		t.Errorf("radios.toml = %q, want %q and no \\x escape", data, want)
+	}
+	if got := customTitles(New(Options{Favorites: starred()}).CustomStationTracks()); !slices.Equal(got, []string{"Caf\uFFFD FM https://cafe.example/live"}) {
+		t.Errorf("reread = %v", got)
+	}
+}

@@ -23,6 +23,9 @@ var (
 	ErrStationFileKind = errors.New("import a .toml, .m3u, .m3u8 or .pls file")
 	ErrStationFileType = errors.New("not a regular file")
 	ErrStationFileSize = errors.New("file too large for a station list")
+	// ErrStationFileHLS is an HLS media or master playlist: one stream's
+	// own playlist, whose segments or variants are no stations.
+	ErrStationFileHLS = errors.New("that is a stream's own playlist, not a station list; add the stream's address with a")
 )
 
 // StationFile reads the stations listed in the file at path, each a Title
@@ -30,7 +33,8 @@ var (
 // the file's order. The kind is the name's extension: .toml is
 // [[station]] sections with name and url, as radios.toml and an export
 // write them; .m3u and .m3u8 a playlist with optional #EXTINF titles;
-// .pls a playlist with numbered File and Title entries. Only a regular
+// .pls a playlist with numbered File and Title entries. An HLS playlist
+// (isHLSPlaylist) is ErrStationFileHLS. Only a regular
 // file of at most 1 MB is read.
 func StationFile(path string) ([]playlist.Track, error) {
 	ext := strings.ToLower(filepath.Ext(path))
@@ -58,6 +62,9 @@ func StationFile(path string) ([]playlist.Track, error) {
 			tracks = append(tracks, playlist.Track{Title: e.Title, Path: e.File})
 		}
 	default:
+		if isHLSPlaylist(data) {
+			return nil, ErrStationFileHLS
+		}
 		entries, err := parseM3U(bytes.NewReader(data), "")
 		if err != nil {
 			return nil, fmt.Errorf("read playlist: %w", err)

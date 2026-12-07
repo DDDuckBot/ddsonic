@@ -76,7 +76,9 @@ func importedStation(t playlist.Track) (station, bool) {
 	if CheckStationURL(rawURL) != nil {
 		return station{}, false
 	}
-	name := strings.TrimSpace(t.Title)
+	// Bad bytes (a Latin-1 title, say) become U+FFFD, so radios.toml's
+	// quoted name stays valid TOML.
+	name := strings.TrimSpace(strings.ToValidUTF8(t.Title, "\uFFFD"))
 	if checkStationName(name) != nil {
 		u, _ := url.Parse(rawURL) // CheckStationURL parsed it
 		name = u.Hostname()
@@ -115,8 +117,8 @@ func ExportStations(path string, stations []playlist.Track) (ExportResult, error
 		b.WriteString("#EXTM3U\n")
 	}
 	for _, t := range stations {
-		u, redacted := exportURL(strings.TrimSpace(t.Path))
-		if CheckStationURL(u) != nil {
+		u, redacted, safe := exportURL(strings.TrimSpace(t.Path))
+		if !safe || CheckStationURL(u) != nil {
 			res.Omitted++
 			continue
 		}
@@ -169,33 +171,70 @@ func exportName(title, rawURL string) string {
 	return name
 }
 
-// exportURL is rawURL without the credentials it carries, and whether it
-// had any: its user and password, its fragment, and each query field whose
-// name says it is a token, key, password or signature, or whose value is a
-// bearer or basic authorization or a web token. Its other query fields
-// stay as they are written, in their order. An address that does not
-// parse is returned as it is, for the caller to omit.
-func exportURL(rawURL string) (string, bool) {
+// exportURL is rawURL without the credentials it carries, whether it had
+// any, and false when it cannot be made safe: a path segment shaped
+// name=value whose name is a credential's (an Akamai path token, say).
+// Left out are its user and password, its fragment, and each query field
+// that carries a credential (credentialField), and a Subsonic stream's
+// user, password, token and salt. Fields joined by the legacy ; separator
+// are judged one by one. The other fields stay as they are written, in
+// their order. An address that does not parse is returned as it is, for
+// the caller to omit.
+func exportURL(rawURL string) (string, bool, bool) {
 	u, err := url.Parse(rawURL)
 	if err != nil {
-		return rawURL, false
+		return rawURL, false, true
+	}
+	for _, segment := range strings.Split(u.EscapedPath(), "/") {
+		if key, value, ok := strings.Cut(segment, "="); ok && credentialField(unescapeQuery(key), unescapeQuery(value)) {
+			return "", true, false
+		}
 	}
 	redacted := u.User != nil || u.Fragment != "" || u.RawFragment != ""
 	u.User, u.Fragment, u.RawFragment = nil, "", ""
 	if u.RawQuery != "" {
+		subsonic := subsonicAuth(u)
 		var kept []string
 		for _, field := range strings.Split(u.RawQuery, "&") {
-			key, value, _ := strings.Cut(field, "=")
-			if credentialField(unescapeQuery(key), unescapeQuery(value)) {
-				redacted = true
-				continue
+			var parts []string
+			for _, part := range strings.Split(field, ";") {
+				key, value, _ := strings.Cut(part, "=")
+				key = unescapeQuery(key)
+				if credentialField(key, unescapeQuery(value)) || subsonic && subsonicField(key) {
+					redacted = true
+					continue
+				}
+				parts = append(parts, part)
 			}
-			kept = append(kept, field)
+			if len(parts) > 0 {
+				kept = append(kept, strings.Join(parts, ";"))
+			}
 		}
 		u.RawQuery = strings.Join(kept, "&")
 		u.ForceQuery = false
 	}
-	return u.String(), redacted
+	return u.String(), redacted, true
+}
+
+// subsonicAuth reports whether u is a Subsonic API address (Subsonic,
+// Navidrome and the like) that signs in by its query: a /rest/ path, or a
+// u field with a p or t field beside it.
+func subsonicAuth(u *url.URL) bool {
+	q, _ := url.ParseQuery(strings.ReplaceAll(u.RawQuery, ";", "&"))
+	_, user := q["u"]
+	_, pass := q["p"]
+	_, token := q["t"]
+	return strings.Contains(u.Path, "/rest/") || user && (pass || token)
+}
+
+// subsonicField reports whether key is one of a Subsonic sign-in's fields:
+// user, password, token and salt.
+func subsonicField(key string) bool {
+	switch key {
+	case "u", "p", "t", "s":
+		return true
+	}
+	return false
 }
 
 func unescapeQuery(s string) string {
@@ -211,11 +250,12 @@ var (
 	credentialNames = map[string]bool{
 		"key": true, "sig": true, "auth": true, "pass": true, "pwd": true,
 		"passwd": true, "jwt": true, "bearer": true, "session": true,
-		"hmac": true, "authorization": true, "oauth": true,
+		"hmac": true, "authorization": true, "oauth": true, "md5": true,
+		"hdnts": true, "hdnea": true, "hdntl": true,
 	}
 	credentialParts = []string{
 		"token", "secret", "password", "signature", "apikey", "accesskey",
-		"credential", "privatekey", "sessionid", "authkey", "xamz", "xgoog",
+		"credential", "privatekey", "sessionid", "authkey", "authsign", "xamz", "xgoog",
 	}
 )
 
@@ -237,7 +277,7 @@ func credentialField(key, value string) bool {
 		}
 	}
 	v := strings.ToLower(strings.TrimSpace(value))
-	if strings.HasPrefix(v, "bearer ") || strings.HasPrefix(v, "basic ") {
+	if strings.HasPrefix(v, "bearer ") || strings.HasPrefix(v, "basic ") || strings.Contains(v, "hmac=") {
 		return true
 	}
 	// A web token: three dot-separated parts, the first a base64 JSON header.
