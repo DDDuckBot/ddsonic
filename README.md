@@ -168,6 +168,7 @@ ddsonic reads `~/.config/ddsonic/config.toml`. `ddsonic setup` writes the parts 
 - **Local music:** one folder is indexed: `initial_directory` in `config.toml`, else `$XDG_MUSIC_DIR`, else `~/Music`. Only changed files are reread at each start.
 - **Radio:** add your own stations in `~/.config/ddsonic/radios.toml`; see [Custom Radio Stations](docs/configuration.md#custom-radio-stations).
 - **Lyrics:** looked up on LRCLIB over HTTPS. The NetEase fallback is off by default because it sends the artist and title over unencrypted HTTP; `netease_lyrics = true` in the `[ddsonic]` table turns it on. Without it, "No lyrics found" can mean a song's lyrics are only on NetEase; "Lyrics service unavailable" means LRCLIB could not be reached, and `r` in the lyrics view tries again ([lyrics](docs/ddsonic/lyrics.md)).
+- **Metadata enrichment:** off by default. `metadata_enrichment = true` in the `[ddsonic]` table has Track Info look up the track playing on MusicBrainz and show a verified release's Cover Art Archive front cover, in memory only; Spotify tracks are never sent ([what is sent](docs/ddsonic/musicbrainz.md#data-transmission)).
 - **How often sources sync, artwork and the border:**
 
   ```toml

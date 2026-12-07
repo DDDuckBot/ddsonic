@@ -239,9 +239,9 @@ func TestLoadNetEaseLyrics(t *testing.T) {
 	}
 }
 
-// metadata_enrichment is off by default and on only when set to true. It
-// routes nothing anywhere: it only lets Track Info take enrichment the app
-// itself supplies.
+// metadata_enrichment is off by default and on only when set to true; an
+// invalid value keeps it off. Off, main builds no lookup service
+// (main_metadata_ddsonic_test.go).
 func TestLoadMetadataEnrichment(t *testing.T) {
 	for _, tt := range []struct {
 		name string

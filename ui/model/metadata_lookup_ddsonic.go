@@ -17,8 +17,9 @@ package model
 // release, and refused when it arrives for any other. A station's title is
 // never given a release's cover: it carries no edition to verify.
 //
-// The app wires no service in: there is no default host and nothing here
-// starts a request until a caller injects one.
+// main injects the production service only when metadata_enrichment is on
+// (main_metadata_ddsonic.go); nothing here names a host or starts a request
+// until a service is injected.
 //
 // What is looked up follows the playback, not the text. The playback
 // identity is the stream generation of the start (and, on a station, the
