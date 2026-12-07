@@ -19,14 +19,16 @@ import (
 	"github.com/bjarneo/cliamp/ipc"
 )
 
-// Removed for 1.0 by the owner (2026-10-01): plugins are unsupported, the
-// hidden providers' commands go, cliamp:// links and the radio easter egg are
-// upstream's, and mono left the UI in M8. The code behind mono, open,
-// plugins, protocol and radio is gone too (2026-12); buildApp lists those
-// as removedCommand stubs itself, so the word is still refused rather than
-// opened as a file. --mono is gone from buildApp and needs no entry here.
+// Removed for 1.0 by the owner (2026-10-01): the hidden providers' commands
+// go, and so do the daemon and layout flags. Until #274 (2026-12) removed
+// commands stayed as hidden stubs that refused their word; now the word goes
+// to the player as any other word does, a FILE argument, so a file or
+// folder of that name plays and a missing one gets the path diagnostic.
+// buildApp no longer lists the commands whose code ddsonic removed (mono,
+// open, plugins, protocol, radio, upgrade, youtube); qobuz and tidal are
+// upstream's and are taken out here. --mono is gone from buildApp too.
 var (
-	removedCommands = []string{"mono", "open", "plugins", "protocol", "qobuz", "radio", "tidal"}
+	removedCommands = []string{"qobuz", "tidal"}
 	removedFlags    = []string{"daemon", "expanded", "simplified"}
 )
 
@@ -55,13 +57,9 @@ func ddsonicApp() *cli.Command {
 	if sourceSHA != "" {
 		app.Version += " (commit " + sourceSHA + ")"
 	}
-	// A removed command becomes a hidden stub that says so; otherwise the
-	// word would fall through to the player as a file to open.
-	for i, c := range app.Commands {
-		if slices.Contains(removedCommands, c.Name) {
-			app.Commands[i] = removedCommand(c.Name)
-		}
-	}
+	app.Commands = slices.DeleteFunc(app.Commands, func(c *cli.Command) bool {
+		return slices.Contains(removedCommands, c.Name)
+	})
 	app.Flags = slices.DeleteFunc(app.Flags, func(f cli.Flag) bool {
 		return slices.Contains(removedFlags, f.Names()[0])
 	})
@@ -104,17 +102,6 @@ func ddsonicApp() *cli.Command {
 		}
 	}
 	return app
-}
-
-func removedCommand(name string) *cli.Command {
-	return &cli.Command{
-		Name:            name,
-		Hidden:          true,
-		SkipFlagParsing: true,
-		Action: func(context.Context, *cli.Command) error {
-			return fmt.Errorf("%q is not part of %s 1.0", name, appmeta.ClientName())
-		},
-	}
 }
 
 // cliError is err as ddsonic prints it: upstream's usage messages name its own

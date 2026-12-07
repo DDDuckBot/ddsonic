@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"strconv"
@@ -67,13 +66,9 @@ func buildApp() *cli.Command {
 			return run(ov, c.Args().Slice(), c.Bool("daemon"), c.Bool("visualizer-60fps"))
 		},
 		Commands: []*cli.Command{
-			upgradeCommand(),
-			removedCommand("plugins"), // ddsonic: Lua plugins were retired (cli_ddsonic.go)
 			playlistCommand(),
 			historyCommand(),
-			removedCommand("radio"), // ddsonic: the listener globe was retired (cli_ddsonic.go)
 			setupCommand(),
-			youtubeCommand(), // ddsonic: says YouTube Music was retired (commands_ddsonic.go)
 			spotifyCommand(),
 			qobuzCommand(),
 			tidalCommand(),
@@ -93,13 +88,10 @@ func buildApp() *cli.Command {
 			visStreamCommand(),
 			shuffleCommand(),
 			repeatCommand(),
-			removedCommand("mono"), // ddsonic: mono left the command line (cli_ddsonic.go)
 			speedCommand(),
 			eqCommand(),
 			deviceCommand(),
 			remoteCommand(),
-			removedCommand("open"),     // ddsonic: cliamp:// links were retired (cli_ddsonic.go)
-			removedCommand("protocol"), // ddsonic: and their desktop registration
 		},
 	}
 }
@@ -218,25 +210,6 @@ func overridesFromFlags(c *cli.Command) (config.Overrides, error) {
 		ov.LowPower = &v
 	}
 	return ov, nil
-}
-
-// ddsonic: the self-updater downloads cliamp's releases, which would replace
-// ddsonic with cliamp. It stays registered (hidden) so `ddsonic upgrade`
-// explains itself instead of failing as an unknown command.
-var errUpgradeDisabled = errors.New(appmeta.ClientName() + " doesn't update itself: download the latest release from " + appmeta.ProjectURL() + "/releases and install it as before, or rebuild from source (see Install in the README)") // ddsonic: no package to name yet (#102)
-
-func upgradeCommand() *cli.Command {
-	return &cli.Command{
-		Name:   "upgrade",
-		Usage:  "disabled in " + appmeta.ClientName() + "; update by pulling and rebuilding",
-		Hidden: true,
-		Flags: []cli.Flag{
-			&cli.BoolFlag{Name: "prerelease", Usage: "upgrade to the latest prerelease"},
-		},
-		Action: func(ctx context.Context, c *cli.Command) error {
-			return errUpgradeDisabled
-		},
-	}
 }
 
 func setupCommand() *cli.Command {
