@@ -5,6 +5,7 @@ package model
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -143,8 +144,8 @@ func headerOf(m Model) string {
 // A tag's stations open Most Popular, the directory's votes, and S cycles
 // Least Popular, A–Z, Z–A and Most Popular again, from the rows already
 // loaded: it asks the directory nothing, plays
-// nothing, and the highlighted station stays highlighted, even the second
-// of two stations with one name. A station whose votes the directory did
+// nothing, and each order shows from its first row, highlighted. Two
+// stations of one name stay two. A station whose votes the directory did
 // not give comes after every counted one, a real 0 included.
 func TestSortStationsCyclesOnLoadedRows(t *testing.T) {
 	m, asked := openSortTags(t, &sortTags{
@@ -183,8 +184,8 @@ func TestSortStationsCyclesOnLoadedRows(t *testing.T) {
 		if got := rowPaths(m); !slices.Equal(got, step.want) {
 			t.Fatalf("%s = %q, want %q", step.name, got, step.want)
 		}
-		if got := selectedPath(m); got != b2 {
-			t.Errorf("%s: highlighted %s, want the second Bravo still", step.name, got)
+		if got := selectedPath(m); got != step.want[0] {
+			t.Errorf("%s: highlighted %s, want the first row %s", step.name, got, step.want[0])
 		}
 		if h := headerOf(m); !strings.Contains(h, "jazz (5) · "+step.name) {
 			t.Errorf("%s: header %q", step.name, h)
@@ -205,8 +206,8 @@ func TestSortStationsCyclesOnLoadedRows(t *testing.T) {
 // country's regions are no countries and are not listed. A–Z brings the
 // headings and the home country's regions back. A
 // category whose stations were not counted comes after the counted ones.
-// The row highlighted stays highlighted and is the one Enter opens; Back
-// comes back to it, in the order S left the list in, without asking again.
+// Each order highlights its first row, the one Enter opens; Back comes
+// back to it, in the order S left the list in, without asking again.
 func TestSortCountriesRankWorldwide(t *testing.T) {
 	m, asked := openSortCategories(t, "Countries", &sortTags{
 		genres: []provider.GenreInfo{
@@ -257,8 +258,8 @@ func TestSortCountriesRankWorldwide(t *testing.T) {
 		if got := rows(m); !slices.Equal(got, step.want) {
 			t.Fatalf("%s = %v, want %v", step.name, got, step.want)
 		}
-		if f := m.libTop(); f.entries[f.cursor].Title != "Austria (100)" {
-			t.Errorf("%s: highlighted %q, want Austria (100)", step.name, f.entries[f.cursor].Title)
+		if f := m.libTop(); f.cursor != 0 {
+			t.Errorf("%s: highlighted %q, want the first row %q", step.name, f.entries[f.cursor].Title, f.entries[0].Title)
 		}
 		if h := headerOf(m); !strings.Contains(h, "Countries · "+step.name) {
 			t.Errorf("%s: header %q", step.name, h)
@@ -305,11 +306,9 @@ func homeCountries() *sortTags {
 }
 
 // Ranked, Countries is one worldwide list: no heading at all and no row
-// besides the countries, though the home country has regions. With a
-// region highlighted, the ranked orders, where it is not listed, highlight
-// their first row; the region stays the one selected, and A–Z or Z–A
-// highlights it again, back under its heading, where Enter opens it. A row
-// highlighted in a ranked order is the one selected from then on.
+// besides the countries, though the home country has regions. A–Z and Z–A
+// list the regions again under their heading, where Enter opens one. Every
+// order shows from its first row, highlighted.
 func TestSortCountriesRankedHideHomeRegions(t *testing.T) {
 	m, _ := openSortCategories(t, "Countries", homeCountries())
 	countries := []string{"Germany (900)", "USA (800)", "Austria (100)"}
@@ -332,7 +331,7 @@ func TestSortCountriesRankedHideHomeRegions(t *testing.T) {
 	libSelect(t, &m, "Berlin (70)")
 	m = libPress(t, m, "S") // Z–A
 	if got := highlighted(m); got != "Berlin (70)" {
-		t.Fatalf("Z–A highlights %q, want Berlin (70)", got)
+		t.Fatalf("Z–A highlights %q, want its first row Berlin (70)", got)
 	}
 	for _, step := range []struct{ name, first string }{{"Most Stations", "Germany (900)"}, {"Fewest Stations", "Austria (100)"}} {
 		m = libPress(t, m, "S")
@@ -355,25 +354,13 @@ func TestSortCountriesRankedHideHomeRegions(t *testing.T) {
 	if h := headings(m); !slices.Equal(h, []string{"Germany", "Europe", "Americas"}) {
 		t.Errorf("A–Z headings = %q, want the home country's and the regions'", h)
 	}
-	if got := highlighted(m); got != "Berlin (70)" {
-		t.Fatalf("A–Z highlights %q, want Berlin (70) again", got)
+	if got := highlighted(m); got != "Bavaria (50)" {
+		t.Fatalf("A–Z highlights %q, want its first row Bavaria (50)", got)
 	}
+	libSelect(t, &m, "Berlin (70)")
 	m = libPress(t, m, "enter")
 	if f := m.libTop(); f.level.Title() != "Berlin (70)" {
 		t.Fatalf("Enter opened %q, want Berlin (70)", f.level.Title())
-	}
-	m = libPress(t, m, "esc")
-	m = libPress(t, m, "S") // Z–A
-	m = libPress(t, m, "S") // Most Stations, on Germany
-	m = libPress(t, m, "down")
-	if got := highlighted(m); got != "USA (800)" {
-		t.Fatalf("down highlights %q, want USA (800)", got)
-	}
-	for _, name := range []string{"Fewest Stations", "A–Z"} {
-		m = libPress(t, m, "S")
-		if got := highlighted(m); got != "USA (800)" {
-			t.Errorf("%s highlights %q, want USA (800), selected in Most Stations", name, got)
-		}
 	}
 }
 
@@ -431,8 +418,8 @@ func TestSortTrendingOpensMostTrending(t *testing.T) {
 		if h := headerOf(m); !strings.Contains(h, "Trending Stations · "+step.name) {
 			t.Errorf("%s: header %q", step.name, h)
 		}
-		if got := selectedPath(m); got != mk {
-			t.Errorf("%s: highlighted %s, want Mike", step.name, got)
+		if got := selectedPath(m); got != step.want[0] {
+			t.Errorf("%s: highlighted %s, want the first row %s", step.name, got, step.want[0])
 		}
 	}
 	if *asked != before {
@@ -484,6 +471,52 @@ func TestSortLeavesPlaybackAndLowercaseStops(t *testing.T) {
 	}
 }
 
+// S puts the list's highlight and view back at its top in each new order:
+// a long list scrolled down, highlight near its end, shows its first rows,
+// the first highlighted. Playback is untouched; lowercase s still Stops.
+func TestSortResetsCursorAndViewToTop(t *testing.T) {
+	var stations []provider.RankedTrack
+	for i := range 60 {
+		name := fmt.Sprintf("Station %02d", i)
+		stations = append(stations, voted(name, fmt.Sprintf("https://%02d.example", i), i))
+	}
+	m, _ := openSortTags(t, &sortTags{
+		genres:   []provider.GenreInfo{{ID: "jazz", Name: "jazz (60)", Stations: provider.Counted(60)}},
+		stations: stations,
+	})
+	m = libEnter(t, m, "jazz (60)")
+	m = libPress(t, m, "enter") // plays the first row
+	e := m.player.(*playbackFakeEngine)
+	plays, stops := slices.Clone(e.playCalls), e.stopCalls
+	for range 50 {
+		m = libPress(t, m, "down")
+	}
+	if f := m.libTop(); f.cursor != 50 || f.scroll == 0 {
+		t.Fatalf("before S: cursor %d, scroll %d; want 50 and scrolled", f.cursor, f.scroll)
+	}
+	for _, order := range []string{"Least Popular", "A–Z", "Z–A", "Most Popular"} {
+		m = shiftS(t, m)
+		f := m.libTop()
+		if f.cursor != 0 || f.scroll != 0 {
+			t.Errorf("%s: cursor %d, scroll %d; want the top", order, f.cursor, f.scroll)
+		}
+		first := f.entries[0].Title
+		if !strings.Contains(viewText(m), first) {
+			t.Errorf("%s: view lacks the first row %q", order, first)
+		}
+		for range 30 {
+			m = libPress(t, m, "down")
+		}
+	}
+	if !slices.Equal(e.playCalls, plays) || e.stopCalls != stops || !e.playing {
+		t.Errorf("S changed playback: plays %q, %d stops, playing %v", e.playCalls, e.stopCalls, e.playing)
+	}
+	m = libPress(t, m, "s")
+	if e.stopCalls != stops+1 || e.playing {
+		t.Errorf("s: %d stops after %d, playing %v, want Stop", e.stopCalls, stops, e.playing)
+	}
+}
+
 // favRadio is sortRadio with one starred station, for Favorites.
 type favRadio struct{ sortRadio }
 
@@ -492,8 +525,7 @@ func (favRadio) FavoriteTracks() []playlist.Track {
 }
 
 // S sorts only the lists that opt in. In a menu, in the cliamp radio
-// channels, in Favorites with one station among its channels, while a list
-// loads, after it failed, and in the queue, the key bar has no S and S
+// channels, while a list loads, after it failed, and in the queue, the key bar has no S and S
 // changes nothing: it opens no provider either, as it never did in the
 // library.
 func TestSortOnlyWhereItApplies(t *testing.T) {
@@ -520,13 +552,6 @@ func TestSortOnlyWhereItApplies(t *testing.T) {
 	cases := map[string]func(t *testing.T) Model{
 		"the Radio menu":            func(t *testing.T) Model { return open(t, "Radio") },
 		"the cliamp radio channels": func(t *testing.T) Model { return open(t, "Radio", "Browse Stations", "cliamp radio") },
-		"Favorites with one station": func(t *testing.T) Model {
-			m := open(t, "Radio", "Favorites")
-			if got := libRowTitles(m); !slices.Equal(got, []string{"Amiga", "Lofi", "Zed"}) {
-				t.Fatalf("Favorites = %q, want two channels and a station", got)
-			}
-			return m
-		},
 		"a list loading": func(t *testing.T) Model {
 			m := open(t, "Radio", "Browse Stations", "Genres & Tags")
 			libSelect(t, &m, "jazz (2)")
@@ -569,7 +594,8 @@ func TestSortOnlyWhereItApplies(t *testing.T) {
 
 // A list's order waits for its rows: S while the list loads does nothing,
 // and the rows land in the opening order. A reload that lands later (a
-// retry, a reread) keeps the order S chose, and the header says it.
+// retry, a reread) keeps the order S chose, and the header says it, and
+// keeps the highlighted row.
 func TestSortAcrossLoads(t *testing.T) {
 	m, asked := openSortTags(t, &sortTags{
 		genres: []provider.GenreInfo{{ID: "jazz", Name: "jazz (3)", Stations: provider.Counted(3)}},
@@ -585,7 +611,7 @@ func TestSortAcrossLoads(t *testing.T) {
 		t.Fatalf("landed = %q, want Most Popular %q", got, want)
 	}
 	m = libPress(t, libPress(t, m, "S"), "S") // Least Popular, A–Z
-	selectPath(t, &m, "https://a.example")
+	selectPath(t, &m, "https://b.example")
 	before := *asked
 	m = libRun(t, m, m.libraryRefresh())
 	if *asked != before+1 {
@@ -596,6 +622,15 @@ func TestSortAcrossLoads(t *testing.T) {
 	}
 	if h := headerOf(m); !strings.Contains(h, "jazz (3) · A–Z") {
 		t.Errorf("header after the reload = %q", h)
+	}
+	// The reload keeps the highlight where the user left it; only S, the
+	// user's own re-sort, puts it back at the top.
+	if got := selectedPath(m); got != "https://b.example" {
+		t.Errorf("reload highlighted %s, want Bravo kept", got)
+	}
+	m = libPress(t, m, "S")
+	if f := m.libTop(); f.cursor != 0 || f.scroll != 0 {
+		t.Errorf("S after the reload: cursor %d, scroll %d; want the top", f.cursor, f.scroll)
 	}
 }
 
@@ -661,8 +696,8 @@ func TestSortKeepsEveryOrderWithoutVotes(t *testing.T) {
 		if h := headerOf(m); !strings.Contains(h, "jazz (3) · "+step.name) {
 			t.Errorf("%s: header %q", step.name, h)
 		}
-		if got := selectedPath(m); got != b {
-			t.Errorf("%s: highlighted %s, want Bravo", step.name, got)
+		if got := selectedPath(m); got != step.want[0] {
+			t.Errorf("%s: highlighted %s, want the first row %s", step.name, got, step.want[0])
 		}
 	}
 	for _, e := range m.libTop().entries {
@@ -675,27 +710,33 @@ func TestSortKeepsEveryOrderWithoutVotes(t *testing.T) {
 	}
 }
 
-// In Favorites S sorts the starred stations A–Z and Z–A only, and leaves
-// each favorite channel where the list opened it. The highlighted station
-// stays highlighted; its details, f and the list's reload work in the
-// order S chose. With one station left, S is not offered.
-func TestSortFavoritesAroundTheirChannels(t *testing.T) {
+// In Favorites S sorts every row, stations and favorite channels alike,
+// A–Z and Z–A only: a channel is no fixed point (the owner's mixed
+// Favorites kept cliamp's Amiga third in Z–A). Each row keeps its source:
+// after S, Enter on the channel plays the channel's songs, i shows a
+// station's details, and f unstars the station from the station favorites
+// alone. With one row left, S is not offered.
+func TestSortFavoritesMixesStationsAndChannels(t *testing.T) {
 	m, fx := newFavModel(t)
 	m = resized(t, m, 120, 40)
-	for _, s := range []radio.CatalogStation{fx.uno, fx.dos} {
+	abba := radio.CatalogStation{Name: "Abba Radio", URL: "https://abba.example/stream"}
+	alpha := radio.CatalogStation{Name: "Alpha FM", URL: "https://alpha.example/stream"}
+	for _, s := range []radio.CatalogStation{fx.uno, fx.dos, abba, alpha} {
 		if _, err := fx.favs.Toggle(s); err != nil {
 			t.Fatal(err)
 		}
 	}
-	for _, c := range []radio.ChannelFavorite{{ID: "lofi", Name: "Lofi channel"}, {ID: "amiga", Name: "Radio Jazz channel"}} {
+	for _, c := range []radio.ChannelFavorite{{ID: "lofi", Name: "Lofi channel"}, {ID: "amiga", Name: "Amiga"}} {
 		if _, err := fx.chans.Toggle(c); err != nil {
 			t.Fatal(err)
 		}
 	}
 	m = libEnter(t, libEnter(t, m, "Radio"), "Favorites")
-	const lofi, dos, jazz, uno = "Lofi channel", "Radio Dos", "Radio Jazz channel", "Radio Uno"
-	if got, want := libRowTitles(m), []string{lofi, dos, jazz, uno}; !slices.Equal(got, want) {
-		t.Fatalf("Favorites = %q, want A–Z %q", got, want)
+	const abbaT, alphaT, amiga, lofi, dos, uno = "Abba Radio", "Alpha FM", "Amiga", "Lofi channel", "Radio Dos", "Radio Uno"
+	az := []string{abbaT, alphaT, amiga, lofi, dos, uno}
+	za := []string{uno, dos, lofi, amiga, alphaT, abbaT}
+	if got := libRowTitles(m); !slices.Equal(got, az) {
+		t.Fatalf("Favorites = %q, want A–Z %q", got, az)
 	}
 	if got := keyHint(m, "S"); got != "Sort" {
 		t.Errorf("S in Favorites = %q, want Sort", got)
@@ -703,21 +744,17 @@ func TestSortFavoritesAroundTheirChannels(t *testing.T) {
 	if h := headerOf(m); !strings.Contains(h, "Favorites · A–Z") {
 		t.Errorf("header %q does not name the order A–Z", h)
 	}
-	libSelect(t, &m, uno)
 	for _, step := range []struct {
 		name string
 		want []string
 	}{
-		{"Z–A", []string{lofi, uno, jazz, dos}},
-		{"A–Z", []string{lofi, dos, jazz, uno}},
-		{"Z–A", []string{lofi, uno, jazz, dos}},
+		{"Z–A", za},
+		{"A–Z", az},
+		{"Z–A", za},
 	} {
 		m = shiftS(t, m)
 		if got := libRowTitles(m); !slices.Equal(got, step.want) {
 			t.Fatalf("%s = %q, want %q", step.name, got, step.want)
-		}
-		if f := m.libTop(); f.entries[f.cursor].Title != uno {
-			t.Errorf("%s: highlighted %q, want %s", step.name, f.entries[f.cursor].Title, uno)
 		}
 		if h := headerOf(m); !strings.Contains(h, "Favorites · "+step.name) {
 			t.Errorf("%s: header %q", step.name, h)
@@ -727,29 +764,45 @@ func TestSortFavoritesAroundTheirChannels(t *testing.T) {
 		t.Errorf("S changed playback: %d queued", m.playlist.Len())
 	}
 
+	libSelect(t, &m, uno)
 	m = libPress(t, m, "i")
 	wantInView(t, viewText(m), []string{"Station Details", "Title: Radio Uno"}, nil)
 	m = libPress(t, m, "esc")
-	if got, want := libRowTitles(m), []string{lofi, uno, jazz, dos}; !slices.Equal(got, want) {
-		t.Fatalf("back from details = %q, want Z–A kept %q", got, want)
+	if got := libRowTitles(m); !slices.Equal(got, za) {
+		t.Fatalf("back from details = %q, want Z–A kept %q", got, za)
 	}
 
 	libSelect(t, &m, dos)
 	m = libPress(t, m, "f")
-	// One station has nothing to be ordered among: it is where A–Z puts it.
-	if got, want := libRowTitles(m), []string{lofi, jazz, uno}; !slices.Equal(got, want) {
-		t.Fatalf("Favorites after unstarring Dos = %q, want %q", got, want)
+	if got, want := libRowTitles(m), []string{uno, lofi, amiga, alphaT, abbaT}; !slices.Equal(got, want) {
+		t.Fatalf("Favorites after unstarring Dos = %q, want Z–A kept %q", got, want)
 	}
-	if len(fx.favs.Stations()) != 1 {
-		t.Errorf("favorites = %+v, want Uno only", fx.favs.Stations())
+	if len(fx.favs.Stations()) != 3 || len(fx.chans.Channels()) != 2 {
+		t.Errorf("favorites = %+v, channels = %+v; want Dos unstarred alone", fx.favs.Stations(), fx.chans.Channels())
 	}
+
+	libSelect(t, &m, amiga)
+	m = libPress(t, m, "enter")
+	if cur, _ := m.playlist.Current(); cur.Path != "https://songs.example/amiga/1" {
+		t.Errorf("Enter on Amiga after S plays %q, want the channel's songs", cur.Path)
+	}
+}
+
+// With one favorite left, S is neither offered nor acted on.
+func TestSortFavoritesNeedTwoRows(t *testing.T) {
+	m, fx := newFavModel(t)
+	m = resized(t, m, 120, 40)
+	if _, err := fx.favs.Toggle(fx.uno); err != nil {
+		t.Fatal(err)
+	}
+	m = libEnter(t, libEnter(t, m, "Radio"), "Favorites")
 	if got := keyHint(m, "S"); got != "" {
-		t.Errorf("S with one station = %q, want none", got)
+		t.Errorf("S with one favorite = %q, want none", got)
 	}
 	rows := libRowTitles(m)
 	m = shiftS(t, m)
 	if !slices.Equal(libRowTitles(m), rows) {
-		t.Errorf("S with one station reordered %q to %q", rows, libRowTitles(m))
+		t.Errorf("S with one favorite reordered %q to %q", rows, libRowTitles(m))
 	}
 }
 

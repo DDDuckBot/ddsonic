@@ -2,15 +2,14 @@ package model
 
 // ddsonic: S sorts the radio lists (#297). A list opts in by implementing
 // library.SortableLevel. S reorders the rows its last load returned, so it
-// asks nothing and plays nothing, and the highlighted row stays highlighted:
-// rows are told apart by where they came in the load, so two stations of
-// one name stay two. The order lasts as long as the list is on the stack: a
+// asks nothing and plays nothing, and each new order shows from its top,
+// its first row highlighted. Rows are told apart by where they came in the
+// load, so two stations of one name stay two, and a reload keeps the
+// highlighted row (keepID). The order lasts as long as the list is on the stack: a
 // reload (a retry, a reread) lands in it, Back and Enter on another row
 // starts the next list in its opening order. Nothing is saved.
 
 import (
-	"slices"
-
 	"github.com/bjarneo/cliamp/library"
 )
 
@@ -33,7 +32,7 @@ func (f *libFrame) setLoaded(entries []library.Entry) {
 		f.setEntries(entries)
 		return
 	}
-	f.loaded, f.holding = entries, false
+	f.loaded = entries
 	f.applySort()
 }
 
@@ -45,9 +44,8 @@ func (f *libFrame) applySort() {
 }
 
 // libSortable reports whether S sorts the top list now: a sortable level
-// in the library view, loaded without error, with two rows S moves (two
-// stations, in Favorites). While
-// it loads, fails or signs in, S is neither shown nor acted on.
+// in the library view, loaded without error, with two rows to order.
+// While it loads, fails or signs in, S is neither shown nor acted on.
 func (m *Model) libSortable() (library.SortableLevel, bool) {
 	if !m.lib.visible {
 		return nil, false
@@ -57,7 +55,7 @@ func (m *Model) libSortable() (library.SortableLevel, bool) {
 	}
 	f := m.libTop()
 	sl, ok := f.level.(library.SortableLevel)
-	if !ok || f.loading() || f.err != nil || library.SortedRows(sl, f.loaded) < 2 || m.libSigningInHere(f) {
+	if !ok || f.loading() || f.err != nil || len(f.loaded) < 2 || m.libSigningInHere(f) {
 		return nil, false
 	}
 	return sl, true
@@ -71,31 +69,18 @@ func (m *Model) libSortKeys() []libKeyHelp {
 	return nil
 }
 
-// libSort moves the top list to its next order, keeping the cursor on the
-// row it was on. Where the new order leaves that row out (a home country's
-// region, in the ranked Countries), the cursor goes to the first row and
-// the row is held: the next order that lists it highlights it again, if
-// the cursor is still on the first row.
+// libSort moves the top list to its next order and shows it from its top:
+// the first row highlighted, the view scrolled to it. A user's re-sort is a
+// fresh look at the list; a reload that lands keeps the highlight
+// instead (setLoaded, keepID).
 func (m *Model) libSort() {
 	if _, ok := m.libSortable(); !ok {
 		return
 	}
 	f := m.libTop()
-	at := -1
-	if f.holding && f.cursor == 0 {
-		at = f.held
-	} else if f.cursor >= 0 && f.cursor < len(f.order) {
-		at = f.order[f.cursor]
-	}
 	f.sort = library.NextSort(f.level.(library.SortableLevel), f.sort)
 	f.applySort()
-	f.holding = false
-	if i := slices.Index(f.order, at); i >= 0 {
-		f.cursor = i
-	} else if at >= 0 {
-		f.cursor, f.held, f.holding = 0, at, true
-	}
-	f.cursor = min(f.cursor, max(len(f.entries)-1, 0))
+	f.cursor, f.scroll = 0, 0
 }
 
 // libSortName is the header's name for the top list's order, "" for a list

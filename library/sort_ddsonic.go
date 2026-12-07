@@ -113,31 +113,6 @@ func NextSort(l SortableLevel, s Sort) Sort {
 	return sorts[(i+1)%len(sorts)]
 }
 
-// MixedLevel is a SortableLevel some of whose rows S leaves where they
-// load: in Favorites, the favorite channels among the starred stations.
-// SortsRow reports whether S moves e; S orders those rows among the places
-// they hold.
-type MixedLevel interface {
-	SortsRow(e Entry) bool
-}
-
-// sortsRow reports whether S moves e in l.
-func sortsRow(l SortableLevel, e Entry) bool {
-	ml, ok := l.(MixedLevel)
-	return !ok || ml.SortsRow(e)
-}
-
-// SortedRows is how many of entries S moves in l.
-func SortedRows(l SortableLevel, entries []Entry) int {
-	n := 0
-	for _, e := range entries {
-		if sortsRow(l, e) {
-			n++
-		}
-	}
-	return n
-}
-
 // FlatRankedLevel is a SortableLevel whose ranked orders list its rows in
 // one list without headings, however its alphabetical orders group them:
 // Countries, ranked worldwide by their stations. A row marked Subdivision
@@ -172,30 +147,12 @@ func Arrange(l SortableLevel, entries []Entry, s Sort) (order []int, rows []Entr
 }
 
 // LevelOrder returns the indexes of entries, l's rows as loaded, in order
-// s (SortedOrder). A row S does not move in l keeps its index; the rows it
-// moves fill the other places in order s. A FlatRankedLevel's ranked
-// orders rank its rows in one list, without its Subdivision rows
-// (FlatRankedLevel).
+// s (SortedOrder). Every row takes part, whatever its source: in
+// Favorites, stations and favorite channels sort together. A
+// FlatRankedLevel's ranked orders rank its rows in one list, without its
+// Subdivision rows (FlatRankedLevel).
 func LevelOrder(l SortableLevel, entries []Entry, s Sort) []int {
-	if _, ok := l.(MixedLevel); !ok {
-		return sortedOrder(entries, s, flatRanked(l, s))
-	}
-	var moved []int
-	var rows []Entry
-	for i, e := range entries {
-		if sortsRow(l, e) {
-			moved = append(moved, i)
-			rows = append(rows, e)
-		}
-	}
-	order := make([]int, len(entries))
-	for i := range order {
-		order[i] = i
-	}
-	for k, j := range SortedOrder(rows, s) {
-		order[moved[k]] = moved[j]
-	}
-	return order
+	return sortedOrder(entries, s, flatRanked(l, s))
 }
 
 // SortedOrder returns the indexes of entries, the rows as loaded, in order

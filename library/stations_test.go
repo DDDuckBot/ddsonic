@@ -141,7 +141,7 @@ func (r *shuffledRadio) FavoriteTracks() []playlist.Track { return slices.Clone(
 func (r *shuffledRadio) SearchStations(string) ([]provider.RankedTrack, error) {
 	return unranked(slices.Clone(r.stations)), nil
 }
-func (*shuffledRadio) StationSelection() string { return "Top 200 by votes" }
+func (*shuffledRadio) StationLimit() int { return 200 }
 func (r *shuffledRadio) BrowseEntries() []provider.BrowseEntry {
 	return []provider.BrowseEntry{
 		{ID: "Countries", Name: "Browse all countries", Mode: provider.BrowseGenres},
@@ -225,13 +225,13 @@ func noteOf(l Level) []string {
 
 // Favorites, a country's and a tag's stations, and the radio directory's
 // search results all list stations A–Z, whatever order the provider gave.
-// The directory's lists say which of its stations they are; Favorites,
-// all of them, says nothing.
+// The directory's lists say they are limited, and to how many stations,
+// and nothing of an order; Favorites, all of them, says nothing.
 func TestStationListsSortAZ(t *testing.T) {
 	prov := &shuffledRadio{fakeProvider: fakeProvider{name: "Radio"}, stations: unsortedStations}
 	r := radio(prov, nil, nil)
 	browse := child(t, r, "Browse Stations")
-	selected := []string{"Top 200 by votes."} // the header names the order (#297)
+	selected := []string{"Limited to 200 stations"} // the header names the order (#297)
 	lists := []struct {
 		name string
 		l    Level
@@ -354,5 +354,26 @@ func TestCliampRadioChannelsSortAZ(t *testing.T) {
 	}
 	if !slices.EqualFunc(channels.lists, lists, func(a, b playlist.PlaylistInfo) bool { return a == b }) {
 		t.Error("listing sorted the provider's own channel list")
+	}
+}
+
+// unboundedRadio is a radio directory whose station lists hold all of its
+// stations: it reports no limit.
+type unboundedRadio struct{ *shuffledRadio }
+
+func (unboundedRadio) StationLimit() int { return 0 }
+
+// A directory station list that holds every station the directory has, as
+// a full directory would, is not marked limited: no note at all.
+func TestUnboundedStationListsHaveNoNote(t *testing.T) {
+	prov := unboundedRadio{&shuffledRadio{fakeProvider: fakeProvider{name: "Radio"}, stations: unsortedStations}}
+	browse := child(t, radio(prov, nil, nil), "Browse Stations")
+	for name, l := range map[string]Level{
+		"a country's stations": child(t, child(t, browse, "Countries"), "Sweden"),
+		"a tag's stations":     child(t, child(t, browse, "Genres & Tags"), "jazz (100)"),
+	} {
+		if got := noteOf(l); got != nil {
+			t.Errorf("%s note = %q, want none", name, got)
+		}
 	}
 }

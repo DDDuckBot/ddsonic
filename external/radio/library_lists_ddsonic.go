@@ -5,17 +5,16 @@
 package radio
 
 import (
-	"fmt"
-
 	"github.com/bjarneo/cliamp/provider"
 )
 
-// StationSelection says which of the directory's stations a country's or a
-// tag's list and a directory search hold: the most voted, up to the limit
-// each query asks for (countryTrackLimit, tagTrackLimit, searchLimit, all
-// the same). The library lists them A–Z and shows this above them.
-func (*Provider) StationSelection() string {
-	return fmt.Sprintf("Top %d by votes", countryTrackLimit)
+// StationLimit is how many of the directory's stations a country's or a
+// tag's list and a directory search hold at most: the limit each query asks
+// for (countryTrackLimit, tagTrackLimit, searchLimit, all the same). The
+// library says above those lists that they are limited to it. When the
+// library lists the full directory, this goes, and so does the note.
+func (*Provider) StationLimit() int {
+	return countryTrackLimit
 }
 
 // rankedStations is stationTracks with each station's votes beside its

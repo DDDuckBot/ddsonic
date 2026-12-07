@@ -2,7 +2,6 @@ package radio
 
 import (
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -14,13 +13,13 @@ import (
 	"github.com/bjarneo/cliamp/provider"
 )
 
-// StationSelection is what the library shows above a country's or a tag's
-// stations and a directory search: it must say what those queries ask the
-// directory for. The library asks with the first sort type.
-func TestStationSelectionDescribesTheQueries(t *testing.T) {
-	var n int
-	if _, err := fmt.Sscanf((&Provider{}).StationSelection(), "Top %d by votes", &n); err != nil {
-		t.Fatalf("StationSelection() = %q: %v", (&Provider{}).StationSelection(), err)
+// StationLimit is the limit the library shows above a country's or a tag's
+// stations and a directory search: it must be the limit those queries ask
+// the directory for. The library asks with the first sort type.
+func TestStationLimitIsTheQueriesLimit(t *testing.T) {
+	n := (&Provider{}).StationLimit()
+	if n <= 0 {
+		t.Fatalf("StationLimit() = %d, want the queries' limit", n)
 	}
 	var mu sync.Mutex
 	var asked []string

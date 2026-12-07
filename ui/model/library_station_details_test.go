@@ -120,8 +120,8 @@ func TestStationDetailsOnlyOnStations(t *testing.T) {
 // always another than the one selected, and plays nothing.
 func TestContextualSurpriseMe(t *testing.T) {
 	m := openTrending(t, discoverStation("alpha"), discoverStation("bravo"), discoverStation("charlie"))
-	if got := keyHint(m, "z"); got != "Surprise Me" {
-		t.Errorf("z in a station list = %q, want Surprise Me", got)
+	if got := keyHint(m, "z"); got != "Surprise me" {
+		t.Errorf("z in a station list = %q, want Surprise me", got)
 	}
 	seen := map[string]bool{}
 	for range 60 {
@@ -259,8 +259,8 @@ func TestStationKeysInFavorites(t *testing.T) {
 		t.Fatalf("i on a channel favorite opened screen %v", m.activeScreen())
 	}
 	// From the channel, z can pick either station, and only those.
-	if got := keyHint(m, "z"); got != "Surprise Me" {
-		t.Errorf("z in Favorites = %q, want Surprise Me", got)
+	if got := keyHint(m, "z"); got != "Surprise me" {
+		t.Errorf("z in Favorites = %q, want Surprise me", got)
 	}
 	for range 30 {
 		libSelect(t, &m, "Lofi channel")

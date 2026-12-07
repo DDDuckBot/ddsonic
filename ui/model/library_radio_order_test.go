@@ -21,7 +21,7 @@ type orderRadio struct{}
 func (orderRadio) Name() string                                 { return "Radio" }
 func (orderRadio) Playlists() ([]playlist.PlaylistInfo, error)  { return nil, nil }
 func (orderRadio) Tracks(string) ([]playlist.Track, error)      { return nil, nil }
-func (orderRadio) StationSelection() string                     { return "Top 200 by votes" }
+func (orderRadio) StationLimit() int                            { return 200 }
 func (orderRadio) GenreBrowserFor(string) provider.GenreBrowser { return orderTags{} }
 func (orderRadio) BrowseEntries() []provider.BrowseEntry {
 	return []provider.BrowseEntry{{ID: "tags", Name: "Browse tags", Mode: provider.BrowseGenres}}
@@ -73,7 +73,7 @@ func TestRadioTagsOpenTheRowSelected(t *testing.T) {
 // A tag's stations say above them which they are, on one line where it
 // fits, wrapped and never cut where it does not.
 func TestRadioStationListNoteFits(t *testing.T) {
-	const note = "Top 200 by votes." // the header names the order (#297)
+	const note = "Limited to 200 stations" // the header names the order (#297)
 	for _, size := range []struct{ w, h int }{{40, 30}, {56, 30}, {80, 24}, {120, 40}} {
 		t.Run(fmt.Sprintf("%dx%d", size.w, size.h), func(t *testing.T) {
 			m := openTags(t)

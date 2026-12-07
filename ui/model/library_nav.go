@@ -216,13 +216,6 @@ type libFrame struct {
 	loaded []library.Entry
 	sort   library.Sort
 	order  []int
-	// held, while holding, is the loaded row the user selected that the
-	// order S last moved to leaves out (a home country's region, ranked):
-	// the list highlights its first row meanwhile, and S comes back to the
-	// held row where an order lists it again, unless the highlight has left
-	// the first row.
-	held    int
-	holding bool
 }
 
 func (f *libFrame) loading() bool { return f.cancel != nil }

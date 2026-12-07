@@ -261,8 +261,8 @@ type starredStationsLevel struct{ funcLevel }
 
 func (*starredStationsLevel) StarredStations() {}
 
-// ddsonic: S sorts the starred stations (#297), A–Z or Z–A; the favorite
-// channels stay where the A–Z list puts them.
+// ddsonic: S sorts Favorites (#297), A–Z or Z–A: the starred stations and
+// the favorite channels together, by the name each row shows.
 
 // Ranking implements SortableLevel.
 func (*starredStationsLevel) Ranking() Ranking { return RankVotes }
@@ -273,9 +273,6 @@ func (*starredStationsLevel) NaturalSort() string { return "" }
 // Sorts implements SortableLevel: Favorites open A–Z, and S turns them Z–A
 // and back. They keep no votes to rank by.
 func (*starredStationsLevel) Sorts() []Sort { return sortsAlphabetical }
-
-// SortsRow implements MixedLevel: S moves the stations, not the channels.
-func (*starredStationsLevel) SortsRow(e Entry) bool { return e.Channel == nil && e.Track != nil }
 
 // radio returns the Radio source menu: Browse Stations, then Favorites
 // when there are favorites to keep, then Discover when the directory can
@@ -370,7 +367,7 @@ func (l categoriesLevel) Sorts() []Sort { return l.sorts }
 // S sorts them. Each opens its stations, most popular first. The directory
 // still picks which stations a category shows (its first sort type, most
 // voted for radio); only their order is the library's, and the provider's
-// StationSelection says which they are.
+// StationLimit says how many they are at most.
 func genresLevel(prov playlist.Provider, gb provider.GenreBrowser, title string) Level {
 	sort := ""
 	if types := gb.GenreSortTypes(); len(types) > 0 {
