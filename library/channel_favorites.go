@@ -124,12 +124,13 @@ func channelFavoriteMatches(q catalog.Query, channels playlist.Provider, channel
 
 // channelNameMatches applies search's word rules (catalog/sqlite ftsMatch)
 // to a name: every term must match, its words in order, the last as a
-// prefix unless the term has a single letter or digit, which matches only a
-// whole word.
+// prefix unless the term has a single letter or digit and no other term is
+// longer, when it matches only a whole word.
 // Case, accents and punctuation are ignored.
 func channelNameMatches(name string, terms []catalog.Term) bool {
+	narrowed := narrowedTerms(terms)
 	for _, t := range terms {
-		if t.Field != catalog.FieldAny && t.Field != catalog.FieldTitle || !termMatches(name, t) {
+		if t.Field != catalog.FieldAny && t.Field != catalog.FieldTitle || !termMatches(name, t, narrowed) {
 			return false
 		}
 	}
@@ -137,10 +138,21 @@ func channelNameMatches(name string, terms []catalog.Term) bool {
 }
 
 // termMatches reports whether t's text occurs in text by search's word
-// rules (above), whatever t's field.
-func termMatches(text string, t catalog.Term) bool {
+// rules (above), whatever t's field. narrowed, from narrowedTerms, makes a
+// single letter or digit a prefix too.
+func termMatches(text string, t catalog.Term, narrowed bool) bool {
 	want := searchWords(t.Text)
-	return len(want) > 0 && wordsMatch(searchWords(text), want, len(want) > 1 || len([]rune(want[0])) > 1)
+	return len(want) > 0 && wordsMatch(searchWords(text), want, narrowed || len(want) > 1 || len([]rune(want[0])) > 1)
+}
+
+// narrowedTerms reports whether some term has more than one letter or
+// digit, which narrows the match enough that a single-letter term beside it
+// is a prefix, as in catalog/sqlite ftsMatch.
+func narrowedTerms(terms []catalog.Term) bool {
+	return slices.ContainsFunc(terms, func(t catalog.Term) bool {
+		w := searchWords(t.Text)
+		return len(w) > 1 || len(w) == 1 && len([]rune(w[0])) > 1
+	})
 }
 
 // searchWords splits s into the words the catalog's tokenizer keeps: runs

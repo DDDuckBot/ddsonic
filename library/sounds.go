@@ -120,6 +120,7 @@ func soundMatches(q catalog.Query, recordings []ambient.Recording) []Entry {
 // soundMatchesTerms reports whether every term matches a sound: its title,
 // its description, or its list's title, as the term's field allows.
 func soundMatchesTerms(title, about, list string, terms []catalog.Term) bool {
+	narrowed := narrowedTerms(terms)
 	for _, t := range terms {
 		var fields []string
 		switch t.Field {
@@ -130,7 +131,7 @@ func soundMatchesTerms(title, about, list string, terms []catalog.Term) bool {
 		case catalog.FieldAlbum:
 			fields = []string{list}
 		}
-		if !slices.ContainsFunc(fields, func(f string) bool { return termMatches(f, t) }) {
+		if !slices.ContainsFunc(fields, func(f string) bool { return termMatches(f, t, narrowed) }) {
 			return false
 		}
 	}
