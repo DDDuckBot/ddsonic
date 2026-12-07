@@ -28,9 +28,11 @@ func (p *Provider) FavoriteTracks() []playlist.Track {
 func (p *Provider) LocalStationTracks() []playlist.Track {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	tracks := make([]playlist.Track, len(p.stations))
-	for i, s := range p.stations {
-		tracks[i] = playlist.Track{Path: s.url, Title: s.name, Stream: true, Realtime: true}
+	tracks := make([]playlist.Track, 0, len(p.stations))
+	for _, s := range p.stations {
+		if !s.gone {
+			tracks = append(tracks, playlist.Track{Path: s.url, Title: s.name, Stream: true, Realtime: true})
+		}
 	}
 	return tracks
 }
