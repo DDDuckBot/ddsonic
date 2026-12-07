@@ -80,10 +80,22 @@ type libraryState struct {
 	// (library_channel_favorite.go).
 	chanSaving map[string]bool
 
+	// clearArmed is set by a first X in Recently Played: a second X
+	// clears it, any other key cancels (library_recent.go).
+	clearArmed bool
+
 	// details is the station Station Details shows while the info view is
 	// open from a station list (library_station_details.go); nil for the
 	// queue's Track Info.
 	details *playlist.Track
+
+	// adding is the add-station form while a has it open in Favorites
+	// (library_add_station.go).
+	adding *libAddStation
+
+	// removing is the question x asks before removing a station of the
+	// listener's own (library_edit_station.go).
+	removing *libRemoveStation
 }
 
 // libSync is one provider's catalog sync status as the library shows it.
@@ -510,6 +522,12 @@ func (m *Model) handleLibraryMsg(msg tea.Msg) (tea.Cmd, bool) {
 	case libFavoriteSavedMsg:
 		return m.libFavoriteSaved(msg), true
 
+	case libStationAddedMsg: // ddsonic: library_add_station.go
+		return m.libStationAdded(msg), true
+
+	case libStationRemovedMsg: // ddsonic: library_edit_station.go
+		return m.libStationRemoved(msg), true
+
 	case libChannelFavoriteSavedMsg: // ddsonic: #135
 		return m.libChannelFavoriteSaved(msg), true
 
@@ -576,6 +594,13 @@ func (m *Model) handleLibraryKey(msg tea.KeyPressMsg) (cmd tea.Cmd, handled bool
 		return nil, !queuePassthroughKeys[key] && !libraryPassthroughKeys[key]
 	}
 
+	if m.lib.adding != nil { // ddsonic: the form takes the keys (library_add_station.go)
+		return m.handleLibAddStationKey(msg), true
+	}
+	if m.lib.removing != nil { // ddsonic: the question takes the keys (library_edit_station.go)
+		return m.handleLibRemoveStationKey(msg), true
+	}
+
 	if sl, ok := m.libSearchLevel(); ok {
 		// Shift+Left/Right step through the source tabs, from the query too,
 		// ahead of the text editor and of cliamp's far seek.
@@ -595,10 +620,15 @@ func (m *Model) handleLibraryKey(msg tea.KeyPressMsg) (cmd tea.Cmd, handled bool
 		}
 	}
 
+	if key != "X" {
+		m.lib.clearArmed = false // ddsonic: a second X clears (library_recent.go)
+	}
 	f := m.libTop()
 	n := len(f.entries)
 	page := max(m.libListBudget()-1, 1)
 	switch key {
+	case "X":
+		return m.libClearRecent(), true
 	case "up", "k":
 		if n > 0 {
 			f.cursor = (f.cursor - 1 + n) % n
@@ -647,6 +677,15 @@ func (m *Model) handleLibraryKey(msg tea.KeyPressMsg) (cmd tea.Cmd, handled bool
 		return m.togglePlayPause(), true
 	case "f":
 		return m.libToggleFavorite(), true
+	case "a":
+		m.libOpenAddStation()
+		return nil, true
+	case "e":
+		m.libOpenEditStation()
+		return nil, true
+	case "x":
+		m.libAskRemoveStation()
+		return nil, true
 	case "i":
 		return m.libOpenStationDetails(), true
 	case "z":
@@ -703,11 +742,12 @@ func (m *Model) libraryActivate() tea.Cmd {
 		gen := nextRequest(&m.lib.gen)
 		m.lib.playGen = gen
 		m.status.Showf(statusTTLLong, "Loading %s…", e.Title)
-		play, title, parent := e.Play, e.Title, m.libContext()
+		play, title, parent, channel := e.Play, e.Title, m.libContext(), e.Channel
 		return func() tea.Msg {
 			ctx, cancel := context.WithTimeout(parent, libraryLoadTimeout)
 			defer cancel()
 			tracks, err := play(ctx)
+			tracks = withChannel(tracks, channel) // ddsonic: Recently Played knows the channel
 			return libraryPlayMsg{gen: gen, title: title, source: source, tracks: tracks, err: err}
 		}
 	case e.Intent == library.IntentSignIn:

@@ -3,6 +3,7 @@ package player
 import (
 	"io"
 	"strings"
+	"sync/atomic"
 
 	"github.com/gopxl/beep/v2"
 	"github.com/jfreymuth/oggvorbis"
@@ -36,8 +37,9 @@ type chainedOggStreamer struct {
 	format          beep.Format
 	targetSR        beep.SampleRate
 	resampleQuality int
-	stream          beep.Streamer // raw or resampled (fed to gapless)
-	onMeta          func(string)  // called with "Artist - Title" on chain
+	stream          beep.Streamer                // raw or resampled (fed to gapless)
+	onMeta          func(string)                 // called with "Artist - Title" on chain
+	source          atomic.Pointer[SourceFormat] // ddsonic: the logical stream playing (#297)
 	err             error
 }
 
@@ -62,6 +64,7 @@ func newChainedOggStreamer(rc io.ReadCloser, targetSR beep.SampleRate, resampleQ
 // initDecoder sets up the raw decoder and resampler for a new logical bitstream.
 func (cs *chainedOggStreamer) initDecoder(reader *oggvorbis.Reader) {
 	cs.reader = reader
+	cs.noteSource(reader.SampleRate(), reader.Channels()) // ddsonic (#297)
 
 	channels := min(reader.Channels(), 2)
 	cs.format = beep.Format{
