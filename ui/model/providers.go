@@ -101,7 +101,15 @@ func (m *Model) refreshProviderListsAfterMutation() {
 	}
 }
 
+// startCatalogLoading starts the inherited provider pane's first catalog page.
+// ddsonic (#302): not while the Library owns the screen, which is every
+// interactive start. The pane is unreachable there, so start and track-start
+// refreshes would page the directory into rows nothing shows, uncancellably.
+// Explicit IPC provider.catalog paging is separate and unaffected.
 func (m *Model) startCatalogLoading() tea.Cmd {
+	if m.libraryEnabled() {
+		return nil
+	}
 	if cs, ok := m.provider.(provider.CatalogSearcher); ok && cs.IsSearching() {
 		return nil
 	}

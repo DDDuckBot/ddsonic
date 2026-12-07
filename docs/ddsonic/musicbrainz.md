@@ -1,0 +1,182 @@
+# MusicBrainz resolver and Cover Art Archive
+
+`internal/musicbrainz` resolves a track to MusicBrainz identifiers and fetches a release's front cover from the Cover Art Archive. Track Info's lookup (`ui/model/metadata_lookup_ddsonic.go`) uses it. **The app builds a `Client` only when `metadata_enrichment = true` is set in `config.toml`**, which is off by default (see [Production wiring](#production-wiring)). The package itself has no default service hosts: `main` names them. Its tests, and every other offline test, use only local `httptest` servers, in-process fakes and synthetic fixtures; the one test that reaches the real services is the [qualification probe](#qualification-probe), skipped unless it is asked for.
+
+`plan.md` lists "No automatic metadata correction or MusicBrainz enrichment" as a non-goal "until explicitly scheduled". This work was scheduled (#297). It corrects nothing: source tags and provider metadata are never changed, and nothing is written to them or to disk.
+
+## Interface
+
+```go
+c, err := musicbrainz.New(musicbrainz.Config{
+	BaseURL:         "<MusicBrainz web service root, …/ws/2>",
+	CoverArtBaseURL: "<Cover Art Archive root>", // empty: no cover art
+	Gate:            sharedGate,                 // one per service, shared by every Client
+})
+res, err := c.Resolve(ctx, musicbrainz.Query{Source: "local", Artist: a, Title: t, Album: al, RecordingID: id1, ReleaseID: id2})
+img, err := c.FrontCover(ctx, res.Release) // res.Release is nil unless verified
+```
+
+`Config` also takes an injected `Transport` (an `http.RoundTripper`), `UserAgent`, `CoverArtGate`, `RequestTimeout`, `MaxResponseBytes`, `MaxImageBytes`, `DisabledSources` and a `Now` clock.
+
+## Lookup session
+
+A `Session` sits between a player and the resolver. It follows the track that is playing now, one identity at a time:
+
+```go
+s, err := musicbrainz.NewSession(musicbrainz.SessionConfig{
+	Resolver: client,         // anything with Resolve; *Client is one
+	Deliver:  func(r musicbrainz.Result) { go prog.Send(lookupMsg{r}) }, // never blocks
+	Enabled:  optedIn,        // func() bool, required: the user's opt-in
+	// MaxEntries: 256 by default
+})
+s.Request(q) // the track changed: q is now the latest identity
+s.Stop()     // a station or track with no identity, or before a new playback of the same q
+s.Close()    // cancel, deliver nothing more, wait for goroutines
+
+// On the UI event loop:
+case lookupMsg:
+	if !s.Admit(msg.r) { // superseded, opted out or closed: drop it
+		break
+	}
+	// show msg.r
+```
+
+- **Latest identity only.** `Request` with a new `Query` cancels the request in flight, and `Stop` cancels it and forgets the identity. An answer is delivered only if, when it arrives, its request is still the latest one. A late answer for a track the player has left, including a cancelled request that answers anyway, is dropped: neither delivered nor cached. That also holds when the player returns to the same track.
+- **Query is not playback.** A `Query` is track metadata. The same `Query` can belong to two playbacks, such as a repeat, a restart or another station playing the same track. On every new playback the caller calls `Stop` and then `Request`, even if the `Query` is unchanged, so `Admit` refuses Results from the earlier playback.
+- **Duplicates.** Opted in, `Request` for the identity already in flight starts nothing new.
+- **Opt-in.** `Enabled` is checked before anything is sent, when an answer arrives, and at `Admit`. `Request` while opted out sends nothing, acts as `Stop` and empties the cache, even for the identity already in flight. Turning the setting off doesn't empty the cache by itself, so the caller also calls `Request` (or `Stop` and `Request`) when the user opts out.
+- **Admission.** Each `Result` carries an opaque marker of the request that produced it. The caller's event loop calls `s.Admit(result)` before showing it, for cache hits too. `Admit` is true only if that request is still the latest one, the user is opted in, and the Session is open. Comparing `result.Query` with the current identity is not enough: after A→B→A, a queued `Result` from the first A has the current `Query` but a superseded request.
+- **Cache.** Answers with no error, including tracks that don't resolve (`no-match`, `ambiguous`, `not-found`, …), are definitive. A definitive answer is cached only when `Admit` admits it, so an answer to a superseded request, or to one made before an opt-out, never fills or overwrites the cache. Entries are kept in memory for the Session's lifetime, at most `MaxEntries` of them, least recently used first out. The key is the exact `Query`: a different album, version title or source is a different identity. A later `Request` for that `Query` is answered from memory through `Deliver`. A `Result` with a non-nil `Err` (network, service, rate limit) is retryable. It is delivered but not cached, so the next `Request` for that identity asks again, still spaced by the `Gate`.
+- **Delivery and Close.** `Deliver` runs on the Session's goroutine, never with its lock held, and that includes cache hits. `Close` waits for the Resolver to return and for any `Deliver` call already running. `*Client` returns promptly once cancelled; a Resolver that ignores its context delays `Close`. So `Deliver` must hand the `Result` off without blocking on its consumer and must never call `Close`. In the TUI, Bubble Tea's `prog.Send` blocks until the event loop reads the message. If `Deliver` called it directly and the event loop called `Close`, both would wait forever. Use `go prog.Send(msg)`, as `main.go` does for other messages, or another non-blocking hand-off. A `Deliver` accepted just before a transition can still run after it, which is why the check that counts is `Admit` on the event loop, not one inside `Deliver`.
+
+Nothing is written to disk. The Session never retains identities after `Close`, and doesn't record which tracks were played.
+
+## How a track resolves
+
+`Resolve` returns a `Resolution`:
+- `Match` is how far it got: `none`, `recording` (the recording is known but its release is not), or `release` (a verified release).
+- `Reason` says why it stopped short.
+- `Candidates` counts the search's exact matches.
+- `FetchedAt` records when the answer was obtained.
+
+A track that doesn't resolve is not an error. Errors are reserved for network and service failures.
+
+1. **Disabled source.** If `Query.Source` is disabled (by default, `spotify`), nothing is sent: `source-disabled`.
+2. **Known IDs first.** This step is resolver capability that the app does not use: Track Info's queries carry no IDs, because ddsonic does not read MusicBrainz IDs from files, so the app always goes to step 3. Only the [qualification probe](#qualification-probe) sends known IDs. A malformed ID is never sent (`invalid-id`). A 404 gives `not-found`. If the service answers with a different ID (a merged entity), the result is `stale-id`, because the source's ID no longer names what it named. A bad source ID ends resolution and does not fall back to a text search, so a wrong tag is reported instead of being papered over.
+   - A known **release ID** that the service confirms is a verified release. A known recording ID given alongside it is looked up as well.
+   - A known **recording ID** verifies a release only through the source's album, as described below.
+3. **Otherwise, artist and title search.** Both are required (`missing-input`). The search asks for at most 25 candidates. A candidate counts only if its title and artist match exactly after formatting is folded:
+   - Folded: Unicode compatibility forms, case, typographic quotes and dashes, whitespace.
+   - Not folded: accents, words, `&`/`and`, or suffixes. `Song - 2011 Remaster` and `Song (Live)` are different titles.
+   - The artist can match the displayed credit, the credited name, the artist's name or sort name (`Band, The`), or an alias when the reply includes aliases.
+   - One exact candidate resolves the recording.
+   - Several candidates (duplicates, or a studio and a live recording) are `ambiguous` unless the source's album picks out exactly one.
+   - A lone candidate whose disambiguation marks a version that the source title doesn't name (live, remaster, demo, remix, …) is a `version-conflict`, again unless the album picks it out.
+4. **Release verification by album.** Exactly one of the recording's releases must have the album's title. With no album the result is `release-unknown`. With no matching release it is `release-no-match`. If several releases match (for example, editions sharing a title), it is `release-ambiguous`, and the recording stays resolved without a release. A compilation is verified only when the album names it.
+
+`VerifiedRelease` can only be constructed inside the package. `FrontCover` takes only a `VerifiedRelease`, so **uncertain art is none**: a recording-level, ambiguous or failed resolution never fetches art.
+
+## Cover Art Archive
+
+`FrontCover` asks for `<CoverArtBaseURL>/release/<verified release ID>/front-500`. It follows at most 5 redirects, the way the archive redirects to its image host, and refuses any redirect from https to http. It requires an `image/*` reply of at most 10 MB, the same bound `artwork/` uses. It returns the bytes and the content type. A 404 is `ErrNoFrontCover`. Release-group art, back covers and other images are out of scope.
+
+## Bounds, identity, rate
+
+- Every request carries `User-Agent: ddsonic/<version> (<project URL>)` (`appmeta.UserAgent`), which is the descriptive application identity MusicBrainz asks for. MusicBrainz requests also send `Accept: application/json`.
+- **Rate:** a `Gate` spaces requests to one service at least `interval` apart, across every goroutine and `Client` sharing it. The default is one request per second, as MusicBrainz asks. A 503 or 429 returns `ErrRateLimited`, and the gate holds back later requests by the `Retry-After` delay (capped at 300 s, default 5 s). The client never retries on its own.
+- **Bounds:** each request has a timeout (default 10 s, which includes waiting for a rate slot). Replies are limited to 1 MB and images to 10 MB; anything larger fails with `ErrResponseTooLarge` instead of being truncated.
+- **Cancellation:** every call takes a `context.Context`. A cancelled context sends nothing.
+
+## Data transmission
+
+With `metadata_enrichment = true`, ddsonic sends the following. Off (the default), it builds no client and sends nothing.
+
+| To | What | When |
+|---|---|---|
+| MusicBrainz web service | the track's artist and title, as a search query (`/ws/2/recording?query=…`): a local file's artist and title tags, or a station's admitted "Artist - Title" | a track that has both starts playing and its answer is not already cached for the session |
+| Cover Art Archive (and the Internet Archive host it redirects to) | only a verified release ID | Track Info shows artwork, and the local track playing has none of its own |
+| both | ddsonic's name, version and project URL (User-Agent), and the user's IP address as with any request | every request |
+
+Nothing else is sent: no album title, MusicBrainz IDs from tags, file paths, account names, listening history or provider tokens. A local file's album title is used only on this machine, to choose a release among the recording's releases in the search reply, and is not sent. ddsonic does not read MusicBrainz IDs from files, so the app never makes the known-ID lookups that the resolver supports (see [How a track resolves](#how-a-track-resolves)); only the [qualification probe](#qualification-probe) exercises them, with public documentation IDs. Only the track playing now is looked up, once per playback (a cached answer is reused for the session), and nothing is looked up in bulk: no scanning of the library, playlists or history.
+
+## Spotify
+
+Tracks whose `Source` is `spotify` are never resolved, which keeps Spotify metadata out of any request to another service. This stays the default until Spotify's developer terms have been reviewed for this use. Changing it means changing `DefaultDisabledSources` or passing `DisabledSources`, and should be a deliberate, recorded decision.
+
+## Track Info wiring
+
+`ui/model` wires the `Session` into Track Info, behind `metadata_enrichment` (off by default), for an injected `MetadataService` (any `Resolver`; `*Client` is one):
+
+```go
+m.SetMetadataLookup(client, func(msg tea.Msg) { go prog.Send(msg) }) // main_metadata_ddsonic.go, only when on
+defer m.CloseMetadataLookup()                                       // after the program ends
+```
+
+- **What is looked up.** The track playing now, as an artist and title search: a local file with artist and title tags (`Source: "local"`, with its album, which the resolver uses locally and does not send), or a live station's stream title as `Artist - Title`, only when the UI admits it for the start it requested and saw succeed (`Source: "radio"`). No query carries a recording or release ID. Spotify and other providers' tracks are never looked up.
+- **Playback, not text.** After every `Update` the model compares the playback now with the one it follows: the start's stream generation and, on a station, the admitted title's pipeline and revision. A different playback is `Stop` then `Request`, even for the same `Query`, so a replay, a restart or A→B→A asks again, and every answer is `Admit`ted on the event loop.
+- **What shows.** Track Info, for the playing track only, adds `MusicBrainz recording: <title> · <credit>` and, only for a verified release, `MusicBrainz release: <title>`. Anything short of an identification (no match, ambiguous, failure) shows nothing; no candidates are offered. The source's own fields are unchanged.
+- **Cover art.** With artwork display on and an injected service that fetches covers (`*Client`), a playing local track whose release was verified gets that release's front cover as a Track Info artwork candidate. It comes after the track's own artwork (embedded picture, folder cover or provider art) and before a station's permitted artwork. It is fetched only when Track Info opens on it, which means the track has no artwork of its own, through `FrontCover`. It is decoded in memory with `artwork.Decode` and kept only in Track Info's in-memory image cache, never on disk. Its key names the followed playback and the release, so an image that arrives after a replay, a track change or opt-out is refused and not kept. A missing cover (404) or a failure shows no image, as before. A station's title is never given a cover: it carries no edition to verify, so the station's permitted artwork stays its fallback.
+- **Off.** Turning `metadata_enrichment` off stops the lookup in flight, empties the cache, refuses queued answers and removes the lines.
+- **Isolation.** Lookups run on the `Session`'s goroutines and reach the program through the non-blocking `send`; `Update` never waits on them, quitting only cancels, and nothing in the lookup touches playback.
+
+## Production wiring
+
+`main_metadata_ddsonic.go` is the whole of it. `main.go` calls `wireMetadataLookup` after `SetMetadataEnrichment`:
+
+- **Off by default.** `metadata_enrichment` in `[ddsonic]` is `false` unless `config.toml` says `true`; an invalid value keeps it off. Off, `metadataService` returns nil: no `Client`, `Session` or goroutine exists and nothing can be sent. There is no in-app setting: the value is read once at start.
+- **Endpoints.** HTTPS only, the services' documented roots: `https://musicbrainz.org/ws/2` ([MusicBrainz API](https://musicbrainz.org/doc/MusicBrainz_API)) and `https://coverartarchive.org` ([Cover Art Archive API](https://musicbrainz.org/doc/Cover_Art_Archive/API)). A cover is `GET https://coverartarchive.org/release/<id>/front-500`, which the archive answers with a redirect to the Internet Archive host serving the image (`archive.org` or an `*.archive.org` host). The client follows at most 5 redirects for one request and refuses https→http.
+- **Identity.** Every request carries `User-Agent: ddsonic/<version> (https://github.com/DaphnisDuck/ddsonic)`, from `appmeta.UserAgent`: the project's name, version and contact URL, as MusicBrainz asks. No personal contact is sent.
+- **Rate.** One `Gate` per service for the process (`musicBrainzGate`, `coverArtGate`), shared by every `Client` `main` builds. Requests to each service start at least one second apart, whatever asks. There is no automatic retry: the client never retries, a failed lookup is asked again only for a later playback, and a failed cover only when Track Info next opens on it, each through the same gate. A 503 or 429 holds the gate back by `Retry-After` (at most 300 s). A cover's redirect hops belong to its one logical request and are not gated separately. Two ddsonic processes have a gate each.
+- **Bounds and cancellation.** Each request has a 10 s timeout, including its wait for a gate slot; replies are capped at 1 MB and images at 10 MB. A cover load also stops at Track Info's artwork timeout and when the library stops.
+- **Teardown.** Answers reach the program through `go prog.Send`, which returns once the program has ended, so a lookup never blocks the event loop or teardown. When the program ends, `StopLibrary` cancels the lookup in flight and the deferred `CloseMetadataLookup` cancels it, delivers nothing more and waits for the lookup's goroutines; a request stalled on the network does not hold it up (`TestMetadataLookupTeardownIsBounded`).
+- **What is never looked up.** Spotify tracks (`DefaultDisabledSources`, and Track Info sends only `local` and `radio` sources), other providers' tracks, and station titles the player has not admitted for the station playing. Nothing offers candidates or picks among them.
+
+## Image rights and display
+
+Cover Art Archive images belong to their rights holders, not to MusicBrainz, the archive or ddsonic. ddsonic only displays them, to the user who is playing the track, and bounds that display as follows:
+
+- A cover is shown only in the user's own Track Info, for the local track playing, when that track has no artwork of its own and its release was verified.
+- It is fetched into memory, decoded and scaled for the terminal there, and kept only in Track Info's in-memory image cache for the session. It is never written to disk (not to `artwork/`'s disk cache, which covers do not use), never added to tags or files, never exported over IPC, and never sent anywhere else.
+- Quitting, or `metadata_enrichment` being off, leaves no copy.
+
+MusicBrainz's answers are shown the same way: as labelled lines in Track Info for the track playing, held in memory for the session.
+
+## Qualification probe
+
+`TestMetadataLiveProbe` (`main_metadata_probe_ddsonic_test.go`) checks the production wiring against the real services once. It is **skipped unless `DDSONIC_METADATA_LIVE_PROBE=1`**, so `go test ./...` never sends anything. It runs from the checkout, through Ducklab Build & Test:
+
+```sh
+DDSONIC_METADATA_LIVE_PROBE=1 go test -count=1 -timeout 3m -run '^TestMetadataLiveProbe$' -v .
+```
+
+It builds the service with `metadataService(true, …)`, the production endpoints, User-Agent and shared gates, and reads no config, library, history or other profile data. Its cases, in order:
+
+| # | Case | Query | Requests | Expected |
+|---|---|---|---|---|
+| 1 | known release ID | release `76df3287-6cda-33eb-8e9a-044b5e15ffdd` (Cover Art Archive API documentation example) | 1 MusicBrainz | verified release, same ID |
+| 2 | verified image | that release's front cover | 1 Cover Art Archive + redirect | an image that `artwork.Decode` decodes, in memory |
+| 3 | source vs release | recording `b9ad642e-b012-41c7-b72a-42cf4911f9ff` (MusicBrainz API documentation example), no album | 1 MusicBrainz | recording identified, `release-unknown`, no release |
+| 4 | source album | the same recording, album = its first release's title | 1 MusicBrainz | a verified release among the recording's releases with that title, `release-ambiguous`, or `release-incomplete` (the recording kept) when its release list reached MusicBrainz's 25-release cap |
+| 5 | image or missing | case 4's verified release's front cover, if any | ≤ 1 Cover Art Archive + redirect | an image, or `ErrNoFrontCover` |
+| 6 | ordinary text | case 3's title and credit, no IDs | 1 MusicBrainz | one recording and no release, or nothing |
+| 7 | ambiguous | "Nirvana" – "Smells Like Teen Spirit", no album | 1 MusicBrainz | `ambiguous`, nothing identified |
+| 8 | missing | release `00000000-0000-4000-8000-000000000000` (synthetic) | 1 MusicBrainz | `not-found` |
+| 9 | no match | synthetic artist and title | 1 MusicBrainz | `no-match` |
+
+That is 7 MusicBrainz requests and at most 2 logical Cover Art Archive requests. **Enforcement:** the probe's transport (`probeBudget`) admits at most 8 requests to `musicbrainz.org`, 2 to `coverartarchive.org` and 10 redirect hops (5 per cover), only over https, only with the project User-Agent, and a redirect only from the Cover Art Archive to `archive.org`/`*.archive.org`. Anything else is refused before it is sent. The budget is one per test process, so `-count=2` or a repeated run in the same process is refused rather than sent again; `-count=1` also keeps `go test` from replaying a cached result. Nothing retries: a failed case fails the probe and is not asked again. The probe logs each request's URL and status, each case's outcome, and the totals. `TestProbeBudgetRefusesBeyondItsCaps` checks the budget offline.
+
+Behaviour that depends on timing or on catalogue data changing (a `stale-id` after a merge, the default sending nothing, the order of artwork candidates, refusing late answers) is checked by the offline tests with synthetic fixtures, not by repeated real requests.
+
+## Follow-up boundaries
+
+These are deliberately not in this slice.
+
+- **Persistent cache.** The `Session` cache is in memory only. A cache that outlives the process would be a record of what was played: its keys are artist/title/album or source IDs, and a release ID identifies an album. Persisting it therefore waits for a permissions decision, covering whether to store results at all, under which opt-in, for how long, and how the user clears them. Until that decision, nothing is persisted. If it is approved:
+  - store service results only (`Resolution` and `CoverImage` values, with `FetchedAt`), never play times, play counts or order;
+  - expire definitive misses (`not-found`, `no-match`, `ambiguous`) sooner than resolved answers, and never persist a retryable failure;
+  - clear the whole cache when the user opts out.
+
+  `artwork/`'s disk cache is not appropriate as it stands. It names files by a SHA-256 of the image URL, and for Cover Art Archive art that URL contains the release ID, so the names can be recomputed from a list of releases. Other open questions: persist vs. cache vs. resolve dynamically (POST-1.0 catalog P-14), and whether a `stale-id` should be reported to the user.
+- **Release.** The production wiring above is on a local branch. Publishing it, and whether a release turns it on for anyone (it stays off unless `config.toml` says otherwise), are the owner's decisions.
+- **Cover art beyond the above.** A local track's own artwork always wins over the verified cover. Radio never gets a release cover. A failed cover fetch is not retried until Track Info opens again. The cover's bytes go nowhere but memory: persisting them waits on the Persistent cache decision.
+- **Out of scope:** release-group art, classical work/movement metadata, tag writing, and a general enrichment framework.

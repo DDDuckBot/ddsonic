@@ -238,3 +238,39 @@ func TestLoadNetEaseLyrics(t *testing.T) {
 		})
 	}
 }
+
+// metadata_enrichment is off by default and on only when set to true; an
+// invalid value keeps it off. Off, main builds no lookup service
+// (main_metadata_ddsonic_test.go).
+func TestLoadMetadataEnrichment(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		toml string
+		want bool
+	}{
+		{"off without the section", "", false},
+		{"off without the key", "[ddsonic]\nartwork = true\n", false},
+		{"on", "[ddsonic]\nmetadata_enrichment = true\n", true},
+		{"off", "[ddsonic]\nmetadata_enrichment = false\n", false},
+		{"invalid keeps it off", "[ddsonic]\nmetadata_enrichment = \"yes\"\n", false},
+		{"not from another section", "[spotify]\nmetadata_enrichment = true\n", false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("HOME", t.TempDir())
+			path := filepath.Join(os.Getenv("HOME"), ".config", "ddsonic", "config.toml")
+			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, []byte(tt.toml), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			cfg, err := Load()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if cfg.Ddsonic.MetadataEnrichment != tt.want {
+				t.Errorf("MetadataEnrichment = %v, want %v", cfg.Ddsonic.MetadataEnrichment, tt.want)
+			}
+		})
+	}
+}

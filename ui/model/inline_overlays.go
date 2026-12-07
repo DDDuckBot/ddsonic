@@ -419,8 +419,11 @@ func (m Model) infoLines() []string {
 	if path := metadataText(m.selectedMetadataTrack().Path); path != "" {
 		lines = append(lines, dimStyle.Render("  Path: ")+trackStyle.Render(path))
 	}
+	lines = append(lines, m.lookupInfoLines()...) // ddsonic: metadata_lookup_ddsonic.go
 	if len(lines) == 0 {
 		lines = append(lines, dimStyle.Render("  No track metadata available."))
+	} else if hint := m.libInfoHint(); hint != "" { // ddsonic: metadata_enrichment off (library_info.go)
+		lines = append(lines, "", hint)
 	}
 	return lines
 }
