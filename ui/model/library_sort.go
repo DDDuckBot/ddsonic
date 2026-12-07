@@ -10,6 +10,8 @@ package model
 // starts the next list in its opening order. Nothing is saved.
 
 import (
+	tea "charm.land/bubbletea/v2"
+
 	"github.com/bjarneo/cliamp/library"
 )
 
@@ -27,6 +29,11 @@ func libOpeningSort(level library.Level) library.Sort {
 // setLoaded sets the rows a load returned: in a sortable level, in the
 // frame's order, else as they came.
 func (f *libFrame) setLoaded(entries []library.Entry) {
+	if _, ok := f.libPaged(); ok { // read in the frame's order (library_paging.go)
+		f.loaded, f.order = entries, nil
+		f.setEntries(entries)
+		return
+	}
 	if _, ok := f.level.(library.SortableLevel); !ok {
 		f.loaded, f.order = nil, nil
 		f.setEntries(entries)
@@ -72,15 +79,21 @@ func (m *Model) libSortKeys() []libKeyHelp {
 // libSort moves the top list to its next order and shows it from its top:
 // the first row highlighted, the view scrolled to it. A user's re-sort is a
 // fresh look at the list; a reload that lands keeps the highlight
-// instead (setLoaded, keepID).
-func (m *Model) libSort() {
+// instead (setLoaded, keepID). A paged list, which holds only the rows
+// looked at, is read again from its first page in the new order; the
+// command is that read, nil for any other list. Nothing plays.
+func (m *Model) libSort() tea.Cmd {
 	if _, ok := m.libSortable(); !ok {
-		return
+		return nil
 	}
 	f := m.libTop()
 	f.sort = library.NextSort(f.level.(library.SortableLevel), f.sort)
-	f.applySort()
 	f.cursor, f.scroll = 0, 0
+	if _, ok := f.libPaged(); ok {
+		return m.libraryLoad()
+	}
+	f.applySort()
+	return nil
 }
 
 // libSortName is the header's name for the top list's order, "" for a list

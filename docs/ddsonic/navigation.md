@@ -8,7 +8,7 @@ Music
 ├── All Music      Albums · Artists (every source together)
 ├── Spotify        Albums · Artists · Playlists · Liked Songs
 ├── Local          Albums · Artists · Genres · Folders · Playlists
-├── Radio          Browse Stations (cliamp radio · Countries · Genres & Tags) · Favorites · Discover (Trending Stations · Surprise Me)
+├── Radio          Browse Stations (All Stations · cliamp radio · Countries · Genres & Tags) · Favorites · Discover (Trending Stations · Surprise Me)
 ├── Sounds         Ambient Sounds · Generated Noise
 └── Search
 ```
@@ -24,7 +24,7 @@ Music
   - **Folders** opens the file browser. It lists folders and the audio files ddsonic can play, and leaves out other files such as covers, logs and cue sheets; the header says how many it left out. `f` lists every file, and `f` again only audio, for the rest of the session. Files whose names start with a dot stay hidden either way.
   - **Playlists** are your saved local playlists.
 - **Radio:**
-  - **Browse Stations** lists the cliamp radio channels and the station directory by country or tag.
+  - **Browse Stations** lists the cliamp radio channels and the station directory by country or tag. Once the station directory has been downloaded to your computer, **All Stations** comes first: every station of the directory, A–Z, read from the local copy a page at a time as you scroll, so it opens at once and holds only the stations you have scrolled past. Enter plays the highlighted station on its own. Until the first download, Browse Stations shows the online lists alone. Countries and Genres & Tags still read the directory online, limited as below.
   - **Favorites** are your starred stations and favorite cliamp radio channels, in one A–Z list; a channel is marked `cliamp radio`. Enter on a station plays it; Enter on a channel queues its songs, as in Browse Stations. A channel with no songs now shows an error rather than playing its live stream; one the channel list no longer has shows "channel no longer available", and one whose list cannot load shows the load error. A favorite is never removed for you: `f` removes it.
   - **Discover** has **Trending Stations**, the directory's 50 most trending stations, opening most trending first (the header says `Most Trending`; `S` sorts them as any station list, and they open most trending first again next time), and **Surprise Me**, one station drawn at random. Each asks the directory once when you open it, and nothing plays until you press Enter on a station. Back and Enter on Surprise Me draws again. `f` works on their stations as on any directory station.
   - **Station Details:** `i` on a station in any list shows what the directory gave for it (tags, country, region, codec, bitrate, homepage, stream URL), leaving out what it did not. It asks nothing and plays nothing; `Esc` or `i` goes back to the list.
@@ -43,6 +43,7 @@ Lists sort A–Z as names are written ("The Planets" under T), ignoring case, ac
 | Countries | A–Z under the region headings | Z–A, Most Stations, Fewest Stations |
 | Genres & Tags | Most Stations | Fewest Stations, A–Z, Z–A |
 | Favorites | A–Z | Z–A |
+| All Stations | A–Z | Z–A |
 
 The directory searches station names and ranks what it finds by votes; it has no relevance order, so a search opens Most Popular, which is the directory's own ranking. Popularity is the directory's votes for a station, the votes its listeners gave it over time, not how often it is played or how it trends; a category's stations are the count the directory gives beside its name. Ranked, ties and the stations or categories the directory gave no number for (they come last) are in name order; a list with no numbers at all keeps all its orders, Most and Least Popular then in name order. A–Z and Z–A put Latin names first, in both directions: a name whose first letter is of another script follows them, and a name with no letter files with them; a ranking has no such split.
 
@@ -50,7 +51,9 @@ Countries under Most and Fewest Stations are one worldwide list of countries wit
 
 Genres & Tags lists the directory's tag index as the directory gives it: every tag, a tag with no stations included, each with the directory's full count (broken stations counted, as the directory counts them by default), each spelling its own row ("jazz", "Jazz" and "jazz " are three tags), each asking the directory for the stations with exactly that tag, as written. The directory itself matches tags without regard to case, so "jazz" and "Jazz" list the same stations. A tag name shows as written, unless the terminal would not show it as it is: a name with control characters, spaces at either end, an empty name or a name starting with `"` shows quoted, its control characters escaped (`"jazz\x1b[31m"`), so no two tags look the same and none can write to the terminal.
 
-`S` sorts the rows already listed: it asks the directory nothing, plays nothing and leaves the queue as it is, and shows the new order from its top, the first row highlighted. A reload of the list (a retry, a reread) keeps the order and the highlighted row. Enter then plays the station in the list as shown. The order lasts while the list is open, through Back from a list opened from it; a list opened again starts in its opening order, and nothing is saved between sessions. `S` is not offered, and does nothing, in Favorites with fewer than two rows, the cliamp radio channels (they keep their order), Surprise Me, search results, other sources' lists, and a list still loading or that failed to load. Starting with the live channels queued (auto-play) keeps cliamp radio's own order.
+All Stations is the exception: it holds only the stations scrolled past, so `S` reads it again from its top in the next order, from the local copy (nothing is asked online), and plays nothing. Its Latin group is the names that start with a digit or a Latin letter: a name of digits followed by another script ("1 Радио") files with the digits there. `End` goes to the last station read so far; the next ones follow, and Down at the last one waits for them instead of wrapping to the top.
+
+In any other list, `S` sorts the rows already listed: it asks the directory nothing, plays nothing and leaves the queue as it is, and shows the new order from its top, the first row highlighted. A reload of the list (a retry, a reread) keeps the order and the highlighted row. Enter then plays the station in the list as shown. The order lasts while the list is open, through Back from a list opened from it; a list opened again starts in its opening order, and nothing is saved between sessions. `S` is not offered, and does nothing, in Favorites with fewer than two rows, the cliamp radio channels (they keep their order), Surprise Me, search results, other sources' lists, and a list still loading or that failed to load. Starting with the live channels queued (auto-play) keeps cliamp radio's own order.
 
 Enter on a track replaces the queue with the list it's in and starts at that track, the way an album plays. The library stays on screen.
 
@@ -73,7 +76,7 @@ The bar at the bottom of each view lists every key that works there, and only th
 | `f` | On a station from the radio directory, or a cliamp radio channel with songs: add it to Radio → Favorites, or take it out |
 | `i` | On a station: Station Details |
 | `z` | In a list with more than one station: Surprise me, select another of its stations at random |
-| `S` | In a radio list that sorts (a country's or a tag's stations, a directory search, Trending, Favorites, Countries, Genres & Tags): next order, see *Sorting radio lists* above |
+| `S` | In a radio list that sorts (All Stations, a country's or a tag's stations, a directory search, Trending, Favorites, Countries, Genres & Tags): next order, see *Sorting radio lists* above |
 | `h` `Esc` `Backspace` `←` | Back; at Music, nothing |
 | `q` | Quit |
 | `/` | Search |
@@ -86,7 +89,7 @@ The bar at the bottom of each view lists every key that works there, and only th
 | `+` `-` | Volume |
 | `Ctrl+G` | Hide or show the key bar |
 
-`f` works on the highlighted station, whether or not anything is playing: in a country's or a tag's list, in the results of "Search the radio directory", in Favorites, and on a starred station among search results. The key bar shows `f Favorite`, or `f Unfavorite` when the station is already a favorite, and shows neither on a row that is neither a directory station nor a channel: a menu, a station from radios.toml, a track. A station is saved under the directory's name for it and its stream address. `f` also works on a cliamp radio channel that has songs: on its row in Browse Stations → cliamp radio, on a channel in Favorites, and on a favorite channel among search results. A channel is saved by its ID, under the name it had when you starred it, in `radio_channel_favorites.toml`, apart from the station favorites; a channel renamed later stays one favorite under its saved name. Channel favorites are kept in the library only: `f` on a queued channel does nothing. Favorites and search follow as soon as the change is saved: unstarred in Favorites, a station leaves the list. Saving happens in the background, so ddsonic stays responsive even while another ddsonic is writing the favorites file; until a station's change is saved the key bar shows no `f` for it and a second `f` on it does nothing.
+`f` works on the highlighted station, whether or not anything is playing: in All Stations, in a country's or a tag's list, in the results of "Search the radio directory", in Favorites, and on a starred station among search results. The key bar shows `f Favorite`, or `f Unfavorite` when the station is already a favorite, and shows neither on a row that is neither a directory station nor a channel: a menu, a station from radios.toml, a track. A station is saved under the directory's name for it and its stream address. `f` also works on a cliamp radio channel that has songs: on its row in Browse Stations → cliamp radio, on a channel in Favorites, and on a favorite channel among search results. A channel is saved by its ID, under the name it had when you starred it, in `radio_channel_favorites.toml`, apart from the station favorites; a channel renamed later stays one favorite under its saved name. Channel favorites are kept in the library only: `f` on a queued channel does nothing. Favorites and search follow as soon as the change is saved: unstarred in Favorites, a station leaves the list. Saving happens in the background, so ddsonic stays responsive even while another ddsonic is writing the favorites file; until a station's change is saved the key bar shows no `f` for it and a second `f` on it does nothing.
 
 On an error screen, Enter retries.
 

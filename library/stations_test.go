@@ -248,7 +248,7 @@ func noteOf(l Level, cut bool) []string {
 // 200 did not cut them (TestStationListNoteFollowsTheLimit).
 func TestStationListsSortAZ(t *testing.T) {
 	prov := &shuffledRadio{fakeProvider: fakeProvider{name: "Radio"}, stations: unsortedStations}
-	r := radio(prov, nil, nil)
+	r := radio(prov, nil, nil, nil)
 	browse := child(t, r, "Browse Stations")
 	lists := []struct {
 		name string
@@ -295,7 +295,7 @@ func TestStationListWithoutSelectionHasNoNote(t *testing.T) {
 // order too: grouped by region, the provider's order within one.
 func TestRadioCategories(t *testing.T) {
 	prov := &shuffledRadio{fakeProvider: fakeProvider{name: "Radio"}, stations: unsortedStations}
-	browse := child(t, radio(prov, nil, nil), "Browse Stations")
+	browse := child(t, radio(prov, nil, nil, nil), "Browse Stations")
 
 	tags := load(t, child(t, browse, "Genres & Tags"))
 	want := titles(sliceEntries(tagsByCount))
@@ -356,7 +356,7 @@ func TestCliampRadioChannelsSortAZ(t *testing.T) {
 	for _, l := range lists {
 		channels.tracks[l.ID] = []playlist.Track{st(l.Name, "https://"+l.ID)}
 	}
-	rows := load(t, child(t, child(t, radio(&fakeRadio{fakeProvider{name: "Radio"}}, channels, nil), "Browse Stations"), "cliamp radio"))
+	rows := load(t, child(t, child(t, radio(&fakeRadio{fakeProvider{name: "Radio"}}, channels, nil, nil), "Browse Stations"), "cliamp radio"))
 	if got, want := titles(rows), []string{"ambient", "Ambient · live", "Ambient · live", "Mixed", "Zen"}; !slices.Equal(got, want) {
 		t.Fatalf("channels = %q, want %q", got, want)
 	}
@@ -366,7 +366,7 @@ func TestCliampRadioChannelsSortAZ(t *testing.T) {
 			t.Errorf("row %d (%q) plays %+v, %v; want channel %q", i, rows[i].Title, played, err, wantID)
 		}
 	}
-	if noteOf(child(t, child(t, radio(&fakeRadio{fakeProvider{name: "Radio"}}, channels, nil), "Browse Stations"), "cliamp radio"), true) != nil {
+	if noteOf(child(t, child(t, radio(&fakeRadio{fakeProvider{name: "Radio"}}, channels, nil, nil), "Browse Stations"), "cliamp radio"), true) != nil {
 		t.Error("the channels have a note")
 	}
 	if !slices.EqualFunc(channels.lists, lists, func(a, b playlist.PlaylistInfo) bool { return a == b }) {
@@ -384,7 +384,7 @@ func (unboundedRadio) StationLimit() int { return 0 }
 // a full directory would, is not marked limited: no note at all.
 func TestUnboundedStationListsHaveNoNote(t *testing.T) {
 	prov := unboundedRadio{&shuffledRadio{fakeProvider: fakeProvider{name: "Radio"}, stations: unsortedStations}}
-	browse := child(t, radio(prov, nil, nil), "Browse Stations")
+	browse := child(t, radio(prov, nil, nil, nil), "Browse Stations")
 	for name, l := range map[string]Level{
 		"a country's stations": child(t, child(t, browse, "Countries"), "Sweden"),
 		"a tag's stations":     child(t, child(t, browse, "Genres & Tags"), "jazz (100)"),
