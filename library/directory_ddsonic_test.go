@@ -5,43 +5,51 @@ import (
 	"errors"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/bjarneo/cliamp/playlist"
 )
 
 // fakeDirectory is a StationDirectory of names, paged by size, A–Z as
-// given and Z–A reversed. The page token is the index of the next station.
+// given and Z–A reversed. A query's text keeps the names holding each of
+// its words, in any case; by relevance they come in the order given. The
+// page token is the index of the next station.
 type fakeDirectory struct {
 	names    []string
 	size     int
 	imported bool
 	err      error
-	// calls records each Stations call's order and token.
+	// calls records each Stations call's order, text and token.
 	calls []string
 }
 
 func (d *fakeDirectory) Imported(context.Context) (bool, error) { return d.imported, d.err }
 
-func (d *fakeDirectory) Stations(ctx context.Context, desc bool, after string) (DirectoryPage, error) {
-	order := "az"
-	if desc {
-		order = "za"
+func (d *fakeDirectory) Stations(ctx context.Context, q DirectoryQuery) (DirectoryPage, error) {
+	order := map[DirectoryOrder]string{DirectoryByName: "az", DirectoryByNameDesc: "za", DirectoryByRelevance: "rel"}[q.Order]
+	if q.Text != "" {
+		order += "[" + q.Text + "]"
 	}
-	d.calls = append(d.calls, order+":"+after)
+	d.calls = append(d.calls, order+":"+q.After)
 	if err := ctx.Err(); err != nil {
 		return DirectoryPage{}, err
 	}
-	if after == "expired" {
+	if q.After == "expired" {
 		return DirectoryPage{}, ErrPageExpired
 	}
-	names := slices.Clone(d.names)
-	if desc {
+	var names []string
+	for _, n := range d.names {
+		if matchesWords(n, q.Text) {
+			names = append(names, n)
+		}
+	}
+	if q.Order == DirectoryByNameDesc {
 		slices.Reverse(names)
 	}
 	from := 0
-	if after != "" {
-		from, _ = strconv.Atoi(after)
+	if q.After != "" {
+		from, _ = strconv.Atoi(q.After)
 	}
 	to := min(from+d.size, len(names))
 	var page DirectoryPage
@@ -55,6 +63,16 @@ func (d *fakeDirectory) Stations(ctx context.Context, desc bool, after string) (
 		page.Next = strconv.Itoa(to)
 	}
 	return page, nil
+}
+
+// matchesWords reports whether name holds each word of text, in any case.
+func matchesWords(name, text string) bool {
+	for _, w := range strings.Fields(text) {
+		if !strings.Contains(strings.ToLower(name), strings.ToLower(w)) {
+			return false
+		}
+	}
+	return true
 }
 
 // Browse Stations lists All Stations only once a directory is imported:

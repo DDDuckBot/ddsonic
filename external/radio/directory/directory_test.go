@@ -413,11 +413,14 @@ func TestSearchAndFilters(t *testing.T) {
 		q    Query
 		want []string
 	}{
-		{Query{Text: "dvor"}, []string{"Dvořák Classics"}},              // prefix, accents folded
-		{Query{Text: "jaz lou"}, []string{"Smooth Jazz Lounge"}},        // every word a prefix
-		{Query{Text: "classical"}, []string{"Dvořák Classics"}},         // tags searched
-		{Query{Text: `jazz" OR rock*`}, nil},                            // no FTS syntax passes through
-		{Query{Tag: "JAZZ"}, []string{"Jazz FM", "Smooth Jazz Lounge"}}, // exact tag, any case
+		{Query{Text: "dvor"}, []string{"Dvořák Classics"}},       // prefix, accents folded
+		{Query{Text: "jaz lou"}, []string{"Smooth Jazz Lounge"}}, // every word a prefix
+		{Query{Text: "classical"}, []string{"Dvořák Classics"}},  // tags searched
+		{Query{Text: `jazz" OR rock*`}, nil},                     // no FTS syntax passes through
+		{Query{Text: "“…” -"}, nil},                              // no words, no match
+		{Query{Text: "!?", Order: OrderRelevance}, nil},
+		{Query{Text: "   "}, []string{"Classic Rock Jazz", "Dvořák Classics", "Jazz FM", "Rock Antenne", "Smooth Jazz Lounge"}}, // blank: no filter
+		{Query{Tag: "JAZZ"}, []string{"Jazz FM", "Smooth Jazz Lounge"}},                                                         // exact tag, any case
 		{Query{Tag: "smooth"}, nil},
 		{Query{Tag: Unclassified}, []string{"Classic Rock Jazz"}},
 		{Query{Country: "us"}, []string{"Classic Rock Jazz", "Smooth Jazz Lounge"}},

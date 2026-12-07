@@ -83,7 +83,8 @@ const (
 // first page of the whole directory A–Z.
 type Query struct {
 	// Text matches every word as a prefix of a word in the station's
-	// display name or tags, folding case and accents.
+	// display name or tags, folding case and accents. A text without
+	// words (punctuation alone) matches no station.
 	Text    string
 	Country string // ISO 3166-1 alpha-2, any case, or Unclassified
 	Tag     string // one tag, any case, or Unclassified
@@ -151,6 +152,8 @@ func (s *Store) Query(ctx context.Context, q Query) (Page, error) {
 	}
 	limit = min(limit, MaxLimit)
 	match := matchExpr(q.Text)
+	// No word to match is no match, not the whole directory.
+	none := match == "" && strings.TrimSpace(q.Text) != ""
 	order := q.Order
 	if match == "" && order == OrderRelevance {
 		order = OrderName
@@ -169,6 +172,9 @@ func (s *Store) Query(ctx context.Context, q Query) (Page, error) {
 		return Page{}, fmt.Errorf("radio directory query: %w", err)
 	}
 
+	if none {
+		return Page{Generation: gen}, nil
+	}
 	var after cursorData
 	if q.After != "" {
 		if after, err = decodeCursor(q.After); err != nil {

@@ -26,15 +26,19 @@ func (d radioDirectory) Imported(ctx context.Context) (bool, error) {
 	return err == nil && st.Generation > 0, err
 }
 
-// Stations implements library.StationDirectory: a bounded page by name,
-// each station as the track that plays it (radio.DirectoryTrack) under its
-// directory UUID.
-func (d radioDirectory) Stations(ctx context.Context, desc bool, after string) (library.DirectoryPage, error) {
-	q := radiodir.Query{Limit: radioDirectoryPage, After: radiodir.Cursor(after)}
-	if desc {
-		q.Order = radiodir.OrderNameDesc
-	}
-	p, err := d.store.Query(ctx, q)
+// radioDirectoryOrders are the store's orders of the library's.
+var radioDirectoryOrders = map[library.DirectoryOrder]radiodir.Order{
+	library.DirectoryByName:      radiodir.OrderName,
+	library.DirectoryByNameDesc:  radiodir.OrderNameDesc,
+	library.DirectoryByRelevance: radiodir.OrderRelevance,
+}
+
+// Stations implements library.StationDirectory: a bounded page of the
+// stations q selects, each as the track that plays it
+// (radio.DirectoryTrack) under its directory UUID.
+func (d radioDirectory) Stations(ctx context.Context, q library.DirectoryQuery) (library.DirectoryPage, error) {
+	p, err := d.store.Query(ctx, radiodir.Query{Text: q.Text, Order: radioDirectoryOrders[q.Order],
+		Limit: radioDirectoryPage, After: radiodir.Cursor(q.After)})
 	if errors.Is(err, radiodir.ErrGenerationChanged) {
 		return library.DirectoryPage{}, library.ErrPageExpired
 	}

@@ -17,7 +17,8 @@ import (
 )
 
 // pagedDirectory is a library.StationDirectory of n stations named
-// "Station 000"…, paged by size; the page token is the next index. It
+// "Station 000"…, paged by size; the page token is the next index. Every
+// station matches any text, best match A–Z. It
 // records each call, and whether its context was cancelled by then.
 type pagedDirectory struct {
 	n, size  int
@@ -32,12 +33,14 @@ type pagedDirectory struct {
 
 func (d *pagedDirectory) Imported(context.Context) (bool, error) { return d.imported, nil }
 
-func (d *pagedDirectory) Stations(ctx context.Context, desc bool, after string) (library.DirectoryPage, error) {
+func (d *pagedDirectory) Stations(ctx context.Context, q library.DirectoryQuery) (library.DirectoryPage, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	order := "az"
-	if desc {
-		order = "za"
+	after, desc := q.After, q.Order == library.DirectoryByNameDesc
+	order := map[library.DirectoryOrder]string{library.DirectoryByName: "az", library.DirectoryByNameDesc: "za",
+		library.DirectoryByRelevance: "rel"}[q.Order]
+	if q.Text != "" {
+		order += "[" + q.Text + "]"
 	}
 	d.calls = append(d.calls, order+":"+after)
 	if err := ctx.Err(); err != nil {

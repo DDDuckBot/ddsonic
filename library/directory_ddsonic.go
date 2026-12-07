@@ -1,5 +1,6 @@
-// ddsonic: All Stations, the full persistent station directory (#297). Kept
-// in its own file so upstream merges stay conflict-free.
+// ddsonic: All Stations, the full persistent station directory, and its
+// search (#297). Kept in its own file so upstream merges stay
+// conflict-free.
 
 package library
 
@@ -15,14 +16,39 @@ import (
 // directory has been imported, Radio browses the directory online only.
 type StationDirectory interface {
 	// Imported reports whether a directory has been imported, so that
-	// All Stations has stations to list.
+	// All Stations has stations to list and search's radio directory row
+	// searches it instead of the directory online.
 	Imported(ctx context.Context) (bool, error)
-	// Stations returns the page of stations after the page token after
-	// ("" for the first) by name, A–Z or, with desc, Z–A, and the token of
+	// Stations returns the page of stations q selects, and the token of
 	// the next page ("" after the last). A token from a directory since
 	// replaced fails with ErrPageExpired.
-	Stations(ctx context.Context, desc bool, after string) (DirectoryPage, error)
+	Stations(ctx context.Context, q DirectoryQuery) (DirectoryPage, error)
 }
+
+// DirectoryQuery selects a StationDirectory's stations, a page at a time.
+type DirectoryQuery struct {
+	// Text, when set, keeps the stations with each of its words as the
+	// start of a word of their name or tags, case and accents folded. A
+	// text without words keeps none.
+	Text  string
+	Order DirectoryOrder
+	// After is the page token of the page before ("" for the first), read
+	// for the same query.
+	After string
+}
+
+// DirectoryOrder is the order of a StationDirectory's stations.
+type DirectoryOrder int
+
+const (
+	// DirectoryByName is A–Z by name.
+	DirectoryByName DirectoryOrder = iota
+	// DirectoryByNameDesc is Z–A by name.
+	DirectoryByNameDesc
+	// DirectoryByRelevance is a text's best matches first; A–Z without
+	// one.
+	DirectoryByRelevance
+)
 
 // DirectoryPage is one page of a StationDirectory.
 type DirectoryPage struct {
@@ -76,11 +102,21 @@ func (l *allStationsLevel) Load(ctx context.Context) ([]Entry, error) {
 	return entries, err
 }
 
-// LoadPage implements PagedLevel. Each row plays its own station alone
-// (PlayFrom): the rows loaded are wherever the list was scrolled to, not
-// a queue anyone chose.
+// LoadPage implements PagedLevel.
 func (l *allStationsLevel) LoadPage(ctx context.Context, s Sort, after string) ([]Entry, string, error) {
-	page, err := l.dir.Stations(ctx, s == SortZA, after)
+	order := DirectoryByName
+	if s == SortZA {
+		order = DirectoryByNameDesc
+	}
+	return directoryPage(ctx, l.dir, DirectoryQuery{Order: order, After: after})
+}
+
+// directoryPage is the rows of the page of dir that q selects, and the
+// token of the next page. Each row plays its own station alone (PlayFrom):
+// the rows loaded are wherever the list was scrolled to, not a queue
+// anyone chose.
+func directoryPage(ctx context.Context, dir StationDirectory, q DirectoryQuery) ([]Entry, string, error) {
+	page, err := dir.Stations(ctx, q)
 	if err != nil {
 		return nil, "", err
 	}
@@ -124,3 +160,63 @@ func withAllStations(entries []Entry, dir StationDirectory) Level {
 		return append([]Entry{all}, entries...), nil
 	})
 }
+
+// importedDirectory is the persistent station directory the radio
+// directory row searches: s's, once it is imported. It is nil before, when
+// the directory cannot say, and when Radio cannot search the directory at
+// all, so the row searches online as it always did, or is not there.
+func (s *catalogView) importedDirectory(ctx context.Context) StationDirectory {
+	if _, ok := s.radioProv.(stationSearcher); !ok || s.radioDir == nil {
+		return nil
+	}
+	if ok, err := s.radioDir.Imported(ctx); err != nil || !ok {
+		return nil
+	}
+	return s.radioDir
+}
+
+// directorySearchLevel is the persistent directory's stations matching
+// text, a page at a time: the search's radio directory row once a
+// directory is imported. It opens best match first, which the directory
+// ranks; S turns it A–Z, then Z–A. Like All Stations it says nothing of a
+// limit (no NotedLevel): it lists every match.
+type directorySearchLevel struct {
+	dir  StationDirectory
+	text string
+}
+
+// Title is the online search's, which this search stands in for.
+func (*directorySearchLevel) Title() string { return "Radio directory" }
+
+// Load implements Level: the first page, best match first.
+func (l *directorySearchLevel) Load(ctx context.Context) ([]Entry, error) {
+	entries, _, err := l.LoadPage(ctx, SortNatural, "")
+	return entries, err
+}
+
+// LoadPage implements PagedLevel.
+func (l *directorySearchLevel) LoadPage(ctx context.Context, s Sort, after string) ([]Entry, string, error) {
+	order := DirectoryByRelevance
+	switch s {
+	case SortAZ:
+		order = DirectoryByName
+	case SortZA:
+		order = DirectoryByNameDesc
+	}
+	return directoryPage(ctx, l.dir, DirectoryQuery{Text: l.text, Order: order, After: after})
+}
+
+// Ranking implements SortableLevel.
+func (*directorySearchLevel) Ranking() Ranking { return RankVotes }
+
+// NaturalSort implements SortableLevel: the order the directory ranks a
+// search's matches in.
+func (*directorySearchLevel) NaturalSort() string { return "Best Match" }
+
+// Sorts implements SortableLevel: best match, then A–Z and Z–A. The
+// directory keeps no votes to rank by.
+func (*directorySearchLevel) Sorts() []Sort { return sortsBestMatchFirst }
+
+// sortsBestMatchFirst opens a search best match first, then cycles A–Z and
+// Z–A: the persistent directory's search, which has no votes.
+var sortsBestMatchFirst = []Sort{SortNatural, SortAZ, SortZA}
