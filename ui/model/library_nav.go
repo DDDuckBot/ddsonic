@@ -34,6 +34,8 @@ type libraryState struct {
 	border bool
 	// art is the info view's artwork, nil when off (ddsonic: library_info.go).
 	art *libArt
+	// enrich is the metadata_enrichment setting (ddsonic: library_info.go).
+	enrich bool
 
 	// ctx is the library's lifetime: foreground work (loads, plays,
 	// artwork) derives its timeouts from it, and quitting cancels it, so

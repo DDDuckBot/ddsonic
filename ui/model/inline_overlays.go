@@ -421,6 +421,8 @@ func (m Model) infoLines() []string {
 	}
 	if len(lines) == 0 {
 		lines = append(lines, dimStyle.Render("  No track metadata available."))
+	} else if hint := m.libInfoHint(); hint != "" { // ddsonic: metadata_enrichment off (library_info.go)
+		lines = append(lines, "", hint)
 	}
 	return lines
 }
