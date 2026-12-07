@@ -44,18 +44,20 @@ func (m Match) String() string {
 type Reason string
 
 const (
-	ReasonNone             Reason = ""
-	ReasonSourceDisabled   Reason = "source-disabled"   // the Query's Source may not be sent
-	ReasonMissingInput     Reason = "missing-input"     // no IDs and no artist and title
-	ReasonInvalidID        Reason = "invalid-id"        // a source ID is not a MusicBrainz ID
-	ReasonNotFound         Reason = "not-found"         // a source ID names nothing
-	ReasonStale            Reason = "stale-id"          // a source ID now answers as another entity (merged)
-	ReasonNoMatch          Reason = "no-match"          // no candidate matches artist and title exactly
-	ReasonAmbiguous        Reason = "ambiguous"         // several recordings match
-	ReasonVersionConflict  Reason = "version-conflict"  // the only match is a live/remaster/etc. version the source does not name
-	ReasonReleaseUnknown   Reason = "release-unknown"   // recording known, no album to pick its release by
-	ReasonReleaseAmbiguous Reason = "release-ambiguous" // several releases of the recording match the album
-	ReasonReleaseNoMatch   Reason = "release-no-match"  // no release of the recording matches the album
+	ReasonNone              Reason = ""
+	ReasonSourceDisabled    Reason = "source-disabled"    // the Query's Source may not be sent
+	ReasonMissingInput      Reason = "missing-input"      // no IDs and no artist and title
+	ReasonInvalidID         Reason = "invalid-id"         // a source ID is not a MusicBrainz ID
+	ReasonNotFound          Reason = "not-found"          // a source ID names nothing
+	ReasonStale             Reason = "stale-id"           // a source ID now answers as another entity (merged)
+	ReasonNoMatch           Reason = "no-match"           // no candidate matches artist and title exactly
+	ReasonAmbiguous         Reason = "ambiguous"          // several recordings match
+	ReasonVersionConflict   Reason = "version-conflict"   // the only match is a live/remaster/etc. version the source does not name
+	ReasonReleaseUnknown    Reason = "release-unknown"    // recording known, no album to pick its release by
+	ReasonReleaseAmbiguous  Reason = "release-ambiguous"  // several releases of the recording match the album
+	ReasonReleaseNoMatch    Reason = "release-no-match"   // no release of the recording matches the album
+	ReasonUnassociated      Reason = "unassociated"       // the source's recording is not confirmed on the source's release
+	ReasonReleaseIncomplete Reason = "release-incomplete" // the recording's release list may be truncated, so no album match is unique
 )
 
 // Recording is a MusicBrainz recording as the service described it.
@@ -65,6 +67,11 @@ type Recording struct {
 	Disambiguation string
 	ArtistCredit   string
 	Releases       []ReleaseRef
+
+	// releasesIncomplete is set when Releases may not be the whole list:
+	// the reply reached MusicBrainz's linked-entity limit without a count
+	// confirming it, or its count says more exist.
+	releasesIncomplete bool
 }
 
 // ReleaseRef is one release a recording appears on.
@@ -77,8 +84,9 @@ type ReleaseRef struct {
 }
 
 // VerifiedRelease is a release the resolver has confirmed: the source named
-// its ID and the service answered for it, or the source's album picked it out
-// of the recording's releases uniquely. Only this package makes one, so cover
+// its ID and the service answered for it (and, if the source also named a
+// recording, that recording lists it), or the source's album picked it out of
+// the recording's complete release list uniquely. Only this package makes one, so cover
 // art is only ever fetched for a confirmed release.
 type VerifiedRelease struct{ id, title string }
 
@@ -141,11 +149,27 @@ func (c *Client) resolveRelease(ctx context.Context, res Resolution, relID, recI
 			return res, err
 		}
 		rec = r.recording()
+		if !onRelease(rec, rel.ID) {
+			res.Reason = ReasonUnassociated
+			return res, nil
+		}
 	}
 	res.Match = MatchRelease
 	res.Recording = rec
 	res.Release = &VerifiedRelease{id: rel.ID, title: rel.Title}
 	return res, nil
+}
+
+// onRelease reports whether rec's own release list names relID. Only a
+// listed release counts: a list that may be truncated confirms nothing it
+// leaves out.
+func onRelease(rec *Recording, relID string) bool {
+	for _, r := range rec.Releases {
+		if r.ID == relID {
+			return true
+		}
+	}
+	return false
 }
 
 func (c *Client) resolveRecording(ctx context.Context, res Resolution, recID, album string) (Resolution, error) {
@@ -175,12 +199,17 @@ func (c *Client) lookup(ctx context.Context, entity, id, inc string, v interface
 }
 
 // withRelease records rec and verifies its release by the source's album:
-// exactly one of rec's releases must carry that title.
+// exactly one of rec's releases must carry that title. A release list that
+// may be truncated cannot show the title is unique, so it verifies nothing.
 func withRelease(res Resolution, rec *Recording, album string) Resolution {
 	res.Match = MatchRecording
 	res.Recording = rec
 	if strings.TrimSpace(album) == "" {
 		res.Reason = ReasonReleaseUnknown
+		return res
+	}
+	if rec.releasesIncomplete {
+		res.Reason = ReasonReleaseIncomplete
 		return res
 	}
 	want := normalize(album)
