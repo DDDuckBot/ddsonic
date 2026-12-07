@@ -565,6 +565,7 @@ func (m *Model) beginPlaybackTrack(track playlist.Track) (playlist.Track, tea.Cm
 	}
 	m.persistPlaybackContext(track, positionSec, time.Now())
 	historyCmd := m.recordListenedTrack(track)
+	m.recordRecentStation(track) // ddsonic: Radio → Recently Played
 	m.reconnect.attempts = 0
 	m.reconnect.at = time.Time{}
 	m.streamTitle = ""
