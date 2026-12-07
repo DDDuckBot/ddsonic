@@ -78,9 +78,11 @@ func (m Model) metadataFields() []metadataField {
 	}
 	add("Country", track.Meta("radio.country"))
 	add("Region", track.Meta("radio.state"))
-	add("Codec", track.Meta("radio.codec"))
+	// ddsonic: the directory's codec and bitrate, as saved with a favorite,
+	// are what it reported, not what playback detected (#297).
+	add("Reported codec", track.Meta("radio.codec"))
 	if bitrate := track.Meta("radio.bitrate"); bitrate != "" {
-		add("Bitrate", bitrate+" kbps")
+		add("Reported bitrate", bitrate+" kbps")
 	}
 	add("Homepage", track.Meta("radio.homepage"))
 	if c, ok := noise.Parse(track.Path); ok { // ddsonic: Sounds (#47)
