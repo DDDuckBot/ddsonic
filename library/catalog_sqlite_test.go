@@ -232,6 +232,51 @@ func TestSearchLargeSourceStarvesNoOther(t *testing.T) {
 	}
 }
 
+// Typing an artist's name keeps finding it at every keystroke, in every
+// source: the one letter begun after a word ("Ozzy O") is the start of the
+// next word, as "Ozzy Os" is, not a whole word no name has.
+func TestSearchFollowsTypingIntoTheNextWord(t *testing.T) {
+	ctx := context.Background()
+	store, err := sqlite.Open(ctx, filepath.Join(t.TempDir(), "library.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	ozzy := catalog.ArtistRecord{Ref: catalog.Ref{Provider: catalog.Spotify, ProviderID: "6ZLTlhejhndI4Rh53vYhrY"}, Name: "Ozzy Osbourne"}
+	followed := catalog.Snapshot{Provider: catalog.Spotify, Collection: catalog.CollectionArtists, Artists: []catalog.ArtistRecord{ozzy}}
+	liked := catalog.Snapshot{Provider: catalog.Spotify, Collection: catalog.CollectionLiked, Tracks: []catalog.TrackRecord{{
+		Ref: catalog.Ref{Provider: catalog.Spotify, ProviderID: "t1"}, Title: "Crazy Train",
+		Artists: []catalog.ArtistRecord{ozzy}, PlayableURI: "spotify:track:t1"}}}
+	localOzzy := catalog.ArtistRecord{Ref: catalog.Ref{Provider: catalog.Local, ProviderID: "Ozzy Osbourne"}, Name: "Ozzy Osbourne"}
+	files := catalog.Snapshot{Provider: catalog.Local, Collection: "files", Artists: []catalog.ArtistRecord{localOzzy},
+		Tracks: []catalog.TrackRecord{{Ref: catalog.Ref{Provider: catalog.Local, ProviderID: "/m/bark.flac"}, Title: "Bark at the Moon",
+			Artists: []catalog.ArtistRecord{localOzzy}, PlayableURI: "/m/bark.flac"}}}
+	for _, snap := range []catalog.Snapshot{followed, liked, files} {
+		if err := store.ApplySnapshot(ctx, snap); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sp := &liveSpotify{fakeProvider: fakeProvider{name: "Spotify"}}
+	search := child(t, Root(Sources{Spotify: sp, Local: &fakeProvider{name: "Local"}, MusicDir: "/m",
+		Catalog: store, Synced: spotifySynced(sp)}), "Search")
+	want := []string{
+		"local Artists: Ozzy Osbourne", "local Tracks: Bark at the Moon",
+		"spotify Artists: Ozzy Osbourne", "spotify Tracks: Crazy Train",
+	}
+	for _, query := range []string{"Ozzy", "Ozzy O", "Ozzy Os", "Ozzy Osb", "Ozzy Osbourne"} {
+		var got []string
+		for _, e := range searchFor(t, search, query) {
+			if e.Section == "Artists" || e.Section == "Tracks" {
+				got = append(got, e.Source+" "+e.Section+": "+e.Title)
+			}
+		}
+		slices.Sort(got)
+		if !slices.Equal(got, want) {
+			t.Errorf("%q = %q, want %q", query, got, want)
+		}
+	}
+}
+
 // Local Genres lists spellings that differ only in case or surrounding
 // whitespace as one genre, and opening it lists every album counted.
 func TestLocalGenresGroupSpellings(t *testing.T) {
