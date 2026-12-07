@@ -327,7 +327,7 @@ func (m Model) mainSections(playlist string, includeTransient, contentFirst bool
 		// ddsonic: with the border the spacer is a rule, under two columns too.
 		sections = append(sections, m.libSpacerRule()) // ddsonic: a rule with the border (library_frame.go)
 	}
-	if !m.hideHelpBar {
+	if !m.hintsOff() {
 		sections = append(sections, m.renderTierHelp())
 	}
 	// The two-column pane carries speed and the download counters, and the

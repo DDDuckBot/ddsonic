@@ -80,8 +80,9 @@ var (
 	libPlayerKeys = []libKeyHelp{
 		{[]string{"s"}, "s", "Stop"},
 		{[]string{"+", "=", "-"}, "+ -", "Volume"},
-		{[]string{"Z"}, "Z", "Sleep"}, // the sleep timer (sleep_ddsonic.go)
-		{[]string{"ctrl+g"}, "Ctrl+G", "Hide keys"},
+		{[]string{"Z"}, "Z", "Sleep"},              // the sleep timer (sleep_ddsonic.go)
+		{[]string{"ctrl+g"}, "Ctrl+G", "Hints"},    // Full, Minimal, Off (key_hints.go)
+		{[]string{"ctrl+k"}, "Ctrl+K", "All keys"}, // the keymap: this table, whatever the bar shows
 	}
 
 	// libQueuePassKeys are cliamp's queue keys, live while the queue has the
@@ -231,11 +232,32 @@ func (m Model) libKeyBar(width int) (bar string, ok bool) {
 	return strings.Join(lines, "\n"), true
 }
 
+// libMinimalKeys are the keys whose rows a library view's bar keeps in
+// Minimal: moving, open or play, back, search or filter, pause, the queue
+// switch, quit, the hint toggle and the keymap. A row stays when it handles
+// any of them.
+var libMinimalKeys = []string{"up", "enter", "esc", "/", "space", "tab", "q", "ctrl+g", "ctrl+k"}
+
+// libMinimalRows keeps the rows of a view's table that Minimal shows. A question
+// or form (Add Station, Remove Station) keeps all its rows: each answers it.
+func (m Model) libMinimalRows(rows []libKeyHelp) []libKeyHelp {
+	if m.lib.visible && (m.lib.adding != nil || m.lib.removing != nil) {
+		return rows
+	}
+	return slices.DeleteFunc(slices.Clone(rows), func(r libKeyHelp) bool {
+		return !slices.ContainsFunc(r.keys, func(k string) bool { return slices.Contains(libMinimalKeys, k) })
+	})
+}
+
 func (m Model) libKeyBarLines(width int) []string {
 	v := m.libraryKeyView()
+	rows := slices.Concat(v.own, v.pass)
+	if m.keyHints == keyHintsMinimal {
+		rows = m.libMinimalRows(rows)
+	}
 	var lines []string
 	line := ""
-	for _, r := range slices.Concat(v.own, v.pass) {
+	for _, r := range rows {
 		hint := helpKey(r.keyLabel, r.label)
 		switch {
 		case line == "":
