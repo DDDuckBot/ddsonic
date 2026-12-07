@@ -371,7 +371,7 @@ func (m *Model) handleIPCLibrary(request ipc.LibraryRequestMsg) tea.Cmd {
 			if limit <= 0 || limit > 200 {
 				limit = 50
 			}
-			added, err := loader.LoadCatalogPage(request.Offset, limit)
+			added, err := ipcLoadCatalogPage(requestContext(request.Context), loader, request.Offset, limit)
 			if err != nil {
 				request.Reply <- ipcResponseError(err)
 				return nil
@@ -386,7 +386,7 @@ func (m *Model) handleIPCLibrary(request ipc.LibraryRequestMsg) tea.Cmd {
 		}
 	case "provider.tracks":
 		return func() tea.Msg {
-			tracks, err := entry.Provider.Tracks(request.Playlist)
+			tracks, err := ipcProviderTracks(requestContext(request.Context), entry.Provider, request.Playlist)
 			if err != nil {
 				request.Reply <- ipc.Response{OK: false, Error: err.Error()}
 			} else {
@@ -398,7 +398,7 @@ func (m *Model) handleIPCLibrary(request ipc.LibraryRequestMsg) tea.Cmd {
 	case "provider.load":
 		m.sleepCommand() // ddsonic: an accepted load plays, a transport command for the sleep timer (#35)
 		return func() tea.Msg {
-			tracks, err := entry.Provider.Tracks(request.Playlist)
+			tracks, err := ipcProviderTracks(requestContext(request.Context), entry.Provider, request.Playlist)
 			return ipcProviderLoadResult{request: request, tracks: tracks, loaded: request.Playlist, err: err}
 		}
 	case "provider.search":
@@ -557,6 +557,15 @@ func ipcSearchProvider(ctx context.Context, source playlist.Provider, query stri
 		ctx, cancel := context.WithTimeout(requestContext(ctx), 30*time.Second)
 		defer cancel()
 		return searcher.SearchTracks(ctx, query, limit)
+	}
+	// ddsonic (#297): a directory is searched with the request's context
+	// and without touching the provider's own search results.
+	if directory, ok := source.(provider.DirectorySearcher); ok {
+		tracks, err := directory.SearchDirectoryContext(requestContext(ctx), query)
+		if len(tracks) > limit {
+			tracks = tracks[:limit]
+		}
+		return tracks, err
 	}
 	catalog, ok := source.(provider.CatalogSearcher)
 	if !ok {
@@ -717,4 +726,22 @@ func ipcTrackFromInfo(info ipc.TrackInfo) playlist.Track {
 		Feed: info.Feed, Bookmark: info.Bookmark, Unplayable: info.Unplayable,
 		DirSourced: info.DirSourced, ProviderMeta: maps.Clone(info.ProviderMeta),
 	}
+}
+
+// ipcProviderTracks is source.Tracks, given ctx when source looks it up in a
+// directory (ddsonic, #297).
+func ipcProviderTracks(ctx context.Context, source playlist.Provider, id string) ([]playlist.Track, error) {
+	if directory, ok := source.(provider.DirectoryTracksLoader); ok {
+		return directory.TracksContext(ctx, id)
+	}
+	return source.Tracks(id)
+}
+
+// ipcLoadCatalogPage is loader.LoadCatalogPage, given ctx when the loader
+// takes one (ddsonic, #297).
+func ipcLoadCatalogPage(ctx context.Context, loader provider.CatalogLoader, offset, limit int) (int, error) {
+	if directory, ok := loader.(provider.DirectoryCatalogLoader); ok {
+		return directory.LoadCatalogPageContext(ctx, offset, limit)
+	}
+	return loader.LoadCatalogPage(offset, limit)
 }

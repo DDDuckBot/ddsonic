@@ -97,7 +97,6 @@ func (p *Player) buildPlayPipeline(path string, generation uint64, requireCurren
 		tp, err := p.buildPipeline(path)
 		return tp, nil, err
 	}
-	p.streamTitle.Store("") // as buildPipeline does for every new track
 	load := p.beginLoad(generation, requireCurrent)
 	if load.unwanted() {
 		return nil, load, loadResult(load, requireCurrent, nil)
@@ -108,6 +107,7 @@ func (p *Player) buildPlayPipeline(path string, generation uint64, requireCurren
 	}
 	tp := p.customPipeline(decoder, format, dur)
 	tp.load = load
+	tp.title = p.newStreamTitleSlot() // it reports none (stream_title_ddsonic.go)
 	return tp, load, nil
 }
 

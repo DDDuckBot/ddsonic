@@ -42,6 +42,8 @@ type Sources struct {
 	// AmbientSounds are the ambient recordings Sounds offers; none while
 	// they cannot be downloaded.
 	AmbientSounds []ambient.Recording
+	// RecentlyPlayed, when set, shows Radio → Recently Played.
+	RecentlyPlayed *RecentlyPlayed
 }
 
 // Root returns the top of the hierarchy: Music.
@@ -50,7 +52,6 @@ func Root(src Sources) Level {
 	var search *catalogView
 	if src.Catalog != nil {
 		search = newCatalogView(src.Catalog, src)
-		entries = append(entries, Entry{Title: "All Music", Open: search.libraryMenu()})
 	}
 	synced := map[string]bool{}
 	if src.Catalog != nil {
@@ -69,7 +70,7 @@ func Root(src Sources) Level {
 		entries = append(entries, Entry{Title: "Local", Open: local(src.Local), Source: catalog.Local})
 	}
 	if src.Radio != nil || src.Channels != nil {
-		entries = append(entries, Entry{Title: "Radio", Open: radio(src.Radio, src.Channels, src.ChannelFavorites), Source: catalog.Radio})
+		entries = append(entries, Entry{Title: "Radio", Open: radioWithRecent(src.Radio, src.Channels, src.ChannelFavorites, src.RecentlyPlayed), Source: catalog.Radio})
 	}
 	if src.Sounds {
 		entries = append(entries, Entry{Title: "Sounds", Open: sounds(src.AmbientSounds), Source: SoundsSource})
@@ -261,18 +262,50 @@ type starredStationsLevel struct{ funcLevel }
 
 func (*starredStationsLevel) StarredStations() {}
 
+// ddsonic: S sorts Favorites (#297), A–Z or Z–A: the starred stations and
+// the favorite channels together, by the name each row shows.
+
+// Ranking implements SortableLevel.
+func (*starredStationsLevel) Ranking() Ranking { return RankVotes }
+
+// NaturalSort implements SortableLevel.
+func (*starredStationsLevel) NaturalSort() string { return "" }
+
+// Sorts implements SortableLevel: Favorites open A–Z, and S turns them Z–A
+// and back. They keep no votes to rank by.
+func (*starredStationsLevel) Sorts() []Sort { return sortsAlphabetical }
+
 // radio returns the Radio source menu: Browse Stations, then Favorites
 // when there are favorites to keep, then Discover when the directory can
 // discover stations.
 func radio(prov, channels playlist.Provider, channelFavs func() []ChannelRef) Level {
+	return radioWithRecent(prov, channels, channelFavs, nil)
+}
+
+// radioWithRecent is radio, then Recently Played when there is a history
+// to list.
+func radioWithRecent(prov, channels playlist.Provider, channelFavs func() []ChannelRef, recent *RecentlyPlayed) Level {
 	entries := []Entry{{Title: "Browse Stations", Open: browseStations(prov, channels)}}
 	// ddsonic: Favorites also lists the favorite channels (#135).
+	// ddsonic: and the listener's own stations (radios.toml).
 	fs, ok := prov.(favoriteStations)
-	if ok || (channels != nil && channelFavs != nil) {
-		entries = append(entries, Entry{Title: "Favorites", Open: &starredStationsLevel{funcLevel{"Favorites", radioFavorites(fs, channels, channelFavs)}}})
+	custom, _ := prov.(customStations)
+	if ok || custom != nil || (channels != nil && channelFavs != nil) {
+		var favorites Level = &starredStationsLevel{funcLevel{"Favorites", radioFavorites(fs, custom, channels, channelFavs)}}
+		if adder, ok := prov.(StationAdder); ok {
+			addable := addableStarredStations{favorites.(*starredStationsLevel), adder}
+			favorites = addable
+			if editor, ok := prov.(StationEditor); ok {
+				favorites = editableStarredStations{addable, editor}
+			}
+		}
+		entries = append(entries, Entry{Title: "Favorites", Open: favorites})
 	}
 	if d, ok := prov.(stationDiscovery); ok { // ddsonic: #297
 		entries = append(entries, Entry{Title: "Discover", Open: discover(prov, d)})
+	}
+	if recent != nil && recent.List != nil {
+		entries = append(entries, Entry{Title: "Recently Played", Open: recentlyPlayed(recent, channels)})
 	}
 	return Menu("Radio", entries...)
 }
@@ -295,7 +328,11 @@ func browseStations(prov, channels playlist.Provider) Level {
 			if be.Mode != provider.BrowseGenres {
 				continue
 			}
-			if gb := router.GenreBrowserFor(be.ID); gb != nil {
+			gb := router.GenreBrowserFor(be.ID)
+			if lr, ok := prov.(libraryGenreRouter); ok { // ddsonic: #297
+				gb = lr.LibraryGenreBrowserFor(be.ID)
+			}
+			if gb != nil {
 				title := be.Name
 				if gl, ok := gb.(provider.GenreLabeler); ok {
 					title = gl.GenreLabel()
@@ -307,28 +344,106 @@ func browseStations(prov, channels playlist.Provider) Level {
 	return Menu("Browse Stations", entries...)
 }
 
-// genresLevel lists a GenreBrowser's categories in the browser's order (for
-// radio: countries by region, tags most stations first); each opens its
-// stations, A–Z. The directory still picks which stations a category shows
-// (its first sort type, most voted for radio); only their order is the
-// library's, and the provider's StationSelection says which they are.
+// libraryGenreRouter is a GenreBrowseRouter with browsers of its own for
+// the library, where a category route lists its categories differently
+// from the provider's other views: radio's Genres & Tags lists the
+// directory's raw tag index (#297).
+type libraryGenreRouter interface {
+	LibraryGenreBrowserFor(entryID string) provider.GenreBrowser
+}
+
+// categoriesLevel is a GenreBrowser's categories, which S sorts by their
+// stations (SortableLevel). It has Level's methods and the sort's only:
+// radio providers do not sign in, so no AuthLevel is hidden.
+type categoriesLevel struct {
+	Level
+	sorts []Sort
+}
+
+// rankedCategories is implemented by a GenreBrowser whose categories open
+// ranked by their stations, most first: radio's Genres & Tags (#297).
+// Other browsers' categories (Countries) open A–Z under their headings.
+type rankedCategories interface {
+	OpensMostStations()
+}
+
+// FlatRanking implements FlatRankedLevel: ranked by their stations, the
+// categories (countries) leave their headings for one list.
+func (categoriesLevel) FlatRanking() {}
+
+// Ranking implements SortableLevel.
+func (categoriesLevel) Ranking() Ranking { return RankStations }
+
+// NaturalSort implements SortableLevel.
+func (categoriesLevel) NaturalSort() string { return "" }
+
+// Sorts implements SortableLevel.
+func (l categoriesLevel) Sorts() []Sort { return l.sorts }
+
+// genresLevel lists a GenreBrowser's categories, each region's under its
+// heading (for radio: the home country's regions, then countries by
+// region), each ranked by its stations; the UI shows them A–Z within each
+// heading (or, for a rankedCategories browser, most stations first) until
+// S sorts them. Each opens its stations, most popular first. The directory
+// still picks which stations a category shows (its first sort type, most
+// voted for radio); only their order is the library's, and the provider's
+// StationLimit says how many they are at most.
 func genresLevel(prov playlist.Provider, gb provider.GenreBrowser, title string) Level {
 	sort := ""
 	if types := gb.GenreSortTypes(); len(types) > 0 {
 		sort = types[0].ID
 	}
-	return providerLevel(title, prov, func(context.Context) ([]Entry, error) {
-		genres, err := gb.Genres()
+	sorts := sortsByName
+	if _, ok := gb.(rankedCategories); ok {
+		sorts = sortsByRank
+	}
+	// ddsonic (#297): a directory browser is given the load's context, so
+	// leaving or reloading the level stops its lookup.
+	dgb, _ := gb.(provider.DirectoryGenreBrowser)
+	return categoriesLevel{sorts: sorts, Level: providerLevel(title, prov, func(ctx context.Context) ([]Entry, error) {
+		var genres []provider.GenreInfo
+		var err error
+		if dgb != nil {
+			genres, err = dgb.GenresContext(ctx)
+		} else {
+			genres, err = gb.Genres()
+		}
 		if err != nil {
 			return nil, err
 		}
 		entries := make([]Entry, len(genres))
 		for i, g := range genres {
-			entries[i] = Entry{Title: g.Name, Section: g.Group, Favorite: g.Favorite, Open: directoryStationsLevel(g.Name, prov, func() ([]playlist.Track, error) {
-				return gb.GenreTracks(g.ID, sort)
-			})}
+			entries[i] = Entry{Title: g.Name, Section: g.Group, Favorite: g.Favorite, Rank: g.Stations, Subdivision: g.Subdivision, Open: directoryStationsLevel(g.Name, prov, categoryLoad(gb, g.ID, sort))}
 		}
 		return groupBySection(entries), nil
+	})}
+}
+
+// categoryLoad is a category's stations as gb can best list them: stopped
+// with the load's context (#297, ddsonic), each with its votes for S, and
+// saying whether the directory's limit cut them. A browser that can do
+// less is asked for what it can.
+func categoryLoad(gb provider.GenreBrowser, id, sort string) stationsLoad {
+	if cb, ok := gb.(provider.DirectoryCappedGenreBrowser); ok {
+		return func(ctx context.Context) ([]provider.RankedTrack, bool, error) {
+			return cb.GenreStationsCappedContext(ctx, id, sort)
+		}
+	}
+	if cb, ok := gb.(provider.CappedGenreBrowser); ok { // ddsonic: the limit note (#297)
+		return func(context.Context) ([]provider.RankedTrack, bool, error) { return cb.GenreStationsCapped(id, sort) }
+	}
+	if rb, ok := gb.(provider.RankedGenreBrowser); ok { // ddsonic: votes for S (#297)
+		return rankedLoad(func() ([]provider.RankedTrack, error) { return rb.GenreStations(id, sort) })
+	}
+	if dgb, ok := gb.(provider.DirectoryGenreBrowser); ok {
+		return func(ctx context.Context) ([]provider.RankedTrack, bool, error) {
+			tracks, err := dgb.GenreTracksContext(ctx, id, sort)
+			return unranked(tracks), false, err
+		}
+	}
+	return rankedLoad(func() ([]provider.RankedTrack, error) {
+		tracks, err := gb.GenreTracks(id, sort)
+		return unranked(tracks), err
 	})
 }
 

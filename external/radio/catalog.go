@@ -33,6 +33,8 @@ type CatalogStation struct {
 	ClickCount  int    `json:"clickcount"`
 	ClickTrend  int    `json:"clicktrend"`
 	Homepage    string `json:"homepage"`
+
+	StationUUID string `json:"stationuuid"` // ddsonic: Radio Browser's ID; may be empty
 }
 
 // Country is one entry of the directory's country index.
@@ -140,19 +142,19 @@ func (q StationQuery) values() url.Values {
 // endpoint subsumes the directory's /topvote and /byname shortcuts: with no
 // name and no country it returns the same top-voted feed, in the same order.
 func Stations(q StationQuery) ([]CatalogStation, error) {
-	var stations []CatalogStation
-	if err := fetchJSON(radioBrowserBase+"/stations/search?"+q.values().Encode(), &stations); err != nil {
-		return nil, err
-	}
-	return stations, nil
+	return StationsContext(context.Background(), q) // ddsonic: mirror fallback
 }
 
 // FetchCountries returns the directory's country index, most stations first.
 // Entries without a usable ISO code are dropped, and the directory's handful
 // of lowercase duplicates ("de" beside "DE") are folded into one another.
 func FetchCountries() ([]Country, error) {
+	return fetchCountries(context.Background()) // ddsonic: shared call budget
+}
+
+func fetchCountries(ctx context.Context) ([]Country, error) {
 	var raw []Country
-	if err := fetchJSON(radioBrowserBase+"/countries", &raw); err != nil {
+	if err := fetchJSONContext(ctx, radioBrowserBase+"/countries", &raw); err != nil {
 		return nil, err
 	}
 
@@ -187,12 +189,16 @@ func FetchCountries() ([]Country, error) {
 // its full country name (not its code), most stations first. The directory's
 // "- None -" bucket and its inconsistent casing are cleaned up here.
 func FetchStates(country string) ([]State, error) {
+	return fetchStates(context.Background(), country) // ddsonic: shared call budget
+}
+
+func fetchStates(ctx context.Context, country string) ([]State, error) {
 	country = strings.TrimSpace(country)
 	if country == "" {
 		return nil, nil
 	}
 	var raw []State
-	if err := fetchJSON(radioBrowserBase+"/states/"+url.PathEscape(country)+"/", &raw); err != nil {
+	if err := fetchJSONContext(ctx, radioBrowserBase+"/states/"+url.PathEscape(country)+"/", &raw); err != nil {
 		return nil, err
 	}
 
@@ -233,6 +239,10 @@ func FetchStates(country string) ([]State, error) {
 // ignored; their counts are combined under the most popular spelling, and
 // each distinct raw spelling is kept so that a station lookup loses none.
 func FetchTags() ([]Tag, error) {
+	return fetchTags(context.Background()) // ddsonic: cancellable (#297)
+}
+
+func fetchTags(ctx context.Context) ([]Tag, error) {
 	v := url.Values{}
 	v.Set("order", "stationcount")
 	v.Set("reverse", "true")
@@ -240,7 +250,7 @@ func FetchTags() ([]Tag, error) {
 	v.Set("limit", "100000")
 
 	var raw []Tag
-	if err := fetchJSON(radioBrowserBase+"/tags?"+v.Encode(), &raw); err != nil {
+	if err := fetchJSONContext(ctx, radioBrowserBase+"/tags?"+v.Encode(), &raw); err != nil {
 		return nil, fmt.Errorf("fetch tags: %w", err)
 	}
 
@@ -278,26 +288,6 @@ func tagKey(name string) string {
 	return strings.ToLower(sanitizeTagLabel(name))
 }
 
-// fetchJSON reads a JSON document from the Radio Browser API.
-func fetchJSON(u string, out any) error {
-	if err := getJSON(catalogClient, u, out); err != nil {
-		return fmt.Errorf("radio-browser: %w", err)
-	}
-	return nil
-}
-
-// getJSON performs one GET and decodes the response body, reading at most
-// maxCatalogBody bytes. Callers wrap the error with the name of the service
-// they were talking to.
-func getJSON(client *http.Client, u string, out any) error {
-	resp, err := get(context.Background(), client, u)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	return decodeBounded(resp.Body, maxCatalogBody, out)
-}
-
 // decodeBounded decodes the JSON document in r into out, failing when r holds
 // more than limit bytes. One byte past the cap is read so an oversized
 // response is reported as such rather than truncated into a partial document.
@@ -327,7 +317,7 @@ func get(ctx context.Context, client *http.Client, u string) (*http.Response, er
 	}
 	if resp.StatusCode != http.StatusOK {
 		resp.Body.Close()
-		return nil, fmt.Errorf("HTTP %d", resp.StatusCode)
+		return nil, &httpStatusError{resp.StatusCode} // ddsonic: classified by mirror fallback
 	}
 	return resp, nil
 }

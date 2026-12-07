@@ -78,7 +78,7 @@ In Spotify's own search (`Ctrl+F`, or **Search Spotify for "…"** above), selec
 | `source:local` | Only one source, and its tab: `spotify`, `local`, `radio` or `sounds` (also `provider:`) |
 | `type:album` | Only one kind: `artist`, `album`, `track`, `playlist` or `station` |
 
-Everything must match. A single letter matches only a whole word: prefix matching starts at the second letter, where the results become useful. An operator you type half-way (`artist:`) is ignored until it has a value, and anything that isn't an operator is searched as text.
+Everything must match. A single letter on its own matches only a whole word: prefix matching starts at the second letter, where the results become useful. Beside a longer word, a single letter is a prefix too, so `ozzy o` finds Ozzy Osbourne as `ozzy` and `ozzy os` do. An operator you type half-way (`artist:`) is ignored until it has a value, and anything that isn't an operator is searched as text.
 
 ## Ranking
 

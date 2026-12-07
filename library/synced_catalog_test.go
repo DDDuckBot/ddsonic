@@ -458,7 +458,7 @@ func TestSyncedMenuFollowsCollections(t *testing.T) {
 	// Each synced source is in Music; Spotify without a sync browses live.
 	beta := SyncedSource{Provider: "beta", Title: "Beta Music", Player: live, Collections: []string{catalog.CollectionPlaylists}}
 	root := Root(Sources{Spotify: live, Catalog: cat, Synced: []SyncedSource{beta}})
-	if got := titles(load(t, root)); !slices.Equal(got, []string{"All Music", "Beta Music", "Spotify", "Search"}) {
+	if got := titles(load(t, root)); !slices.Equal(got, []string{"Beta Music", "Spotify", "Search"}) {
 		t.Errorf("Music = %v", got)
 	}
 	if _, ok := child(t, root, "Spotify").(CatalogLevel); ok {

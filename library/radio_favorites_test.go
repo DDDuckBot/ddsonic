@@ -71,3 +71,101 @@ func TestSearchedStarredStationCarriesItsStation(t *testing.T) {
 		t.Errorf("unstarred station's track carries %v, want nothing", mine.Track.ProviderMeta)
 	}
 }
+
+// customRadio is a radio provider with starred stations and the stations
+// the listener added themselves (radios.toml).
+type customRadio struct {
+	savedRadio
+	custom []playlist.Track
+}
+
+func (r *customRadio) CustomStationTracks() []playlist.Track { return slices.Clone(r.custom) }
+
+// Favorites is the one list of the listener's stations: the starred ones
+// and the ones they added themselves, together A–Z. An added station is
+// marked as theirs and plays its own stream, live; a stream that is both
+// starred and added is listed once, as the starred station, which f can
+// unstar.
+func TestRadioFavoritesListCustomStations(t *testing.T) {
+	prov := &customRadio{
+		savedRadio: savedRadio{directoryRadio: directoryRadio{fakeProvider{name: "Radio"}},
+			starred: []playlist.Track{{Path: "https://wbgo", Title: "WBGO"}, {Path: "https://both", Title: "Both (starred)"}}},
+		custom: []playlist.Track{
+			{Path: "http://127.0.0.1/zebra", Title: "Zebra FM", Stream: true, Realtime: true},
+			{Path: "https://both", Title: "Both (added)", Stream: true, Realtime: true},
+			{Path: "https://alpha", Title: "Alpha Jazz", Stream: true, Realtime: true},
+		},
+	}
+	favorites := child(t, child(t, Root(Sources{Radio: prov}), "Radio"), "Favorites")
+	rows := load(t, favorites)
+	if got, want := titles(rows), []string{"Alpha Jazz", "Both (starred)", "WBGO", "Zebra FM"}; !slices.Equal(got, want) {
+		t.Fatalf("Favorites = %v, want %v", got, want)
+	}
+	zebra := rows[3]
+	if zebra.Track == nil || zebra.Track.Path != "http://127.0.0.1/zebra" || !zebra.Track.Stream || !zebra.Track.Realtime {
+		t.Errorf("added station's row = %+v, want its live stream", zebra)
+	}
+	if zebra.Detail != customStationMarker {
+		t.Errorf("added station's detail = %q, want %q", zebra.Detail, customStationMarker)
+	}
+	if rows[1].Detail != "" {
+		t.Errorf("starred station's detail = %q, want none", rows[1].Detail)
+	}
+	if rows[0].ID == rows[3].ID || rows[0].ID == "" {
+		t.Errorf("added stations' IDs = %q, %q, want distinct", rows[0].ID, rows[3].ID)
+	}
+}
+
+// keptRadio is a radio provider whose listener adds, edits and removes
+// their own stations.
+type keptRadio struct{ customRadio }
+
+func (*keptRadio) AddStation(name, url string) (playlist.Track, error) { return playlist.Track{}, nil }
+func (*keptRadio) EditStation(url, name, newURL string) (playlist.Track, error) {
+	return playlist.Track{}, nil
+}
+func (*keptRadio) RemoveStation(url string) error { return nil }
+
+// Favorites over a provider that edits and removes the listener's own
+// stations offers that, and only on their rows: CustomStation names a
+// custom station's stream, never a starred station's, even one whose
+// stream is also in radios.toml.
+func TestFavoritesEditTheListenersOwnStations(t *testing.T) {
+	prov := &keptRadio{customRadio{
+		savedRadio: savedRadio{directoryRadio: directoryRadio{fakeProvider{name: "Radio"}},
+			starred: []playlist.Track{{Path: "https://both", Title: "Both (starred)"}}},
+		custom: []playlist.Track{
+			{Path: "http://127.0.0.1/zebra", Title: "Zebra FM", Stream: true, Realtime: true},
+			{Path: "https://both", Title: "Both (added)", Stream: true, Realtime: true},
+		},
+	}}
+	favorites := child(t, child(t, Root(Sources{Radio: prov}), "Radio"), "Favorites")
+	if _, ok := favorites.(StationEditor); !ok {
+		t.Fatalf("Favorites %T is no StationEditor", favorites)
+	}
+	if _, ok := favorites.(StationAdder); !ok {
+		t.Fatalf("Favorites %T is no longer a StationAdder", favorites)
+	}
+	rows := load(t, favorites)
+	if got, want := titles(rows), []string{"Both (starred)", "Zebra FM"}; !slices.Equal(got, want) {
+		t.Fatalf("Favorites = %v, want %v", got, want)
+	}
+	if url, ok := CustomStation(rows[1]); !ok || url != "http://127.0.0.1/zebra" {
+		t.Errorf("CustomStation(Zebra FM) = %q, %v; want its stream", url, ok)
+	}
+	if url, ok := CustomStation(rows[0]); ok {
+		t.Errorf("CustomStation(starred) = %q, want none", url)
+	}
+
+	// A provider that only adds stations offers no editing.
+	adds := &addingRadio{prov.customRadio}
+	if _, ok := child(t, child(t, Root(Sources{Radio: adds}), "Radio"), "Favorites").(StationEditor); ok {
+		t.Error("Favorites over a provider that only adds is a StationEditor")
+	}
+}
+
+type addingRadio struct{ customRadio }
+
+func (*addingRadio) AddStation(name, url string) (playlist.Track, error) {
+	return playlist.Track{}, nil
+}

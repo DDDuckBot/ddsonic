@@ -456,6 +456,8 @@ type Model struct {
 	// ddsonic: #135. Favorite cliamp radio channels; on Model, not in the
 	// library state, which SetLibrary replaces.
 	channelFavs *radio.ChannelFavorites
+	// ddsonic: Radio → Recently Played's history (library_recent.go).
+	recentStations *radio.RecentStations
 	// Shared across Model value copies; keyed by input revisions, not handlers.
 	radioMarkers *radioMarkerCache
 

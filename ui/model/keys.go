@@ -288,8 +288,16 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 			return m.quit()
 		case "esc", "i":
 			m.showInfo = false
+			m.lib.details = nil
 		case "ctrl+i":
+			// ddsonic: the library drops Ctrl+I here as in the queue (#37),
+			// so it cannot swap Station Details for the queue item's Track
+			// Info or flip the saved Metadata preference.
+			if m.libraryEnabled() {
+				return nil
+			}
 			m.showInfo = false
+			m.lib.details = nil
 			m.toggleMetadata()
 		case "up", "k":
 			if m.infoScroll > 0 {
@@ -366,6 +374,7 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 		case "i":
 			m.showInfo = true
 			m.infoScroll = 0
+			m.lib.details = nil
 			return m.libArtworkOpen() // ddsonic: the album's artwork (library_info.go)
 		}
 	}
@@ -1302,6 +1311,10 @@ func (m *Model) toggleExpandedView() {
 // The priority order mirrors handleKey so the correct input receives the content.
 func (m *Model) handlePaste(content string) tea.Cmd {
 	if content == "" {
+		return nil
+	}
+	if m.libraryVisible() && m.lib.adding != nil { // ddsonic: library_add_station.go
+		m.libAddStationPaste(content)
 		return nil
 	}
 

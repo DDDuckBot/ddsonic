@@ -167,6 +167,9 @@ func (f *Favorites) save(stations []CatalogStation) error {
 		if s.Homepage != "" {
 			fmt.Fprintf(&b, "homepage = %q\n", s.Homepage)
 		}
+		if s.StationUUID != "" { // ddsonic: absent from files that predate it
+			fmt.Fprintf(&b, "stationuuid = %q\n", s.StationUUID)
+		}
 	}
 
 	return fileutil.WriteFileAtomic(f.path, []byte(b.String()), 0o644)
@@ -192,6 +195,8 @@ func loadFavoriteStations(path string) ([]CatalogStation, error) {
 			Codec:    f["codec"],
 			Tags:     f["tags"],
 			Homepage: f["homepage"],
+
+			StationUUID: f["stationuuid"], // ddsonic
 		}
 		if n, err := strconv.Atoi(f["bitrate"]); err == nil {
 			s.Bitrate = n

@@ -22,7 +22,11 @@ type metadataField struct {
 
 // selectedMetadataTrack reads the highlighted row, even while another track is
 // playing or a setting has focus. Inspecting metadata never resolves a source.
+// Station Details shows the station it was opened on instead.
 func (m Model) selectedMetadataTrack() playlist.Track {
+	if m.showInfo && m.lib.details != nil {
+		return *m.lib.details
+	}
 	if m.playlist == nil {
 		return playlist.Track{}
 	}
@@ -74,10 +78,13 @@ func (m Model) metadataFields() []metadataField {
 	}
 	add("Country", track.Meta("radio.country"))
 	add("Region", track.Meta("radio.state"))
-	add("Codec", track.Meta("radio.codec"))
+	// ddsonic: the directory's codec and bitrate, as saved with a favorite,
+	// are what it reported, not what playback detected (#297).
+	add("Reported codec", track.Meta("radio.codec"))
 	if bitrate := track.Meta("radio.bitrate"); bitrate != "" {
-		add("Bitrate", bitrate+" kbps")
+		add("Reported bitrate", bitrate+" kbps")
 	}
+	add("Homepage", track.Meta("radio.homepage"))
 	if c, ok := noise.Parse(track.Path); ok { // ddsonic: Sounds (#47)
 		add("Type", "Generated noise")
 		add("About", c.Description())
@@ -89,8 +96,11 @@ func (m Model) metadataFields() []metadataField {
 		}
 	} else if track.IsLive() {
 		add("Type", "Live radio")
-		if playing, _ := m.currentPlaybackTrack(); m.player != nil && m.player.IsPlaying() && track.Path != "" && track.Path == playing.Path {
+		if m.stationIsPlaying(track) { // ddsonic: and what playback detected (#297)
 			add("Playing", m.streamTitle)
+			for _, f := range m.stationDetected(track) {
+				add(f.label, f.value)
+			}
 		}
 	}
 	return fields

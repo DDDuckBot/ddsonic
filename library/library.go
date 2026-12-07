@@ -12,6 +12,7 @@ import (
 	"context"
 
 	"github.com/bjarneo/cliamp/playlist"
+	"github.com/bjarneo/cliamp/provider"
 )
 
 // Level is one screen of the navigation hierarchy.
@@ -69,9 +70,21 @@ type OrderedLevel interface {
 // NotedLevel is implemented by levels whose title alone could mislead about
 // what their rows are. The UI shows the note above the rows, in a populated
 // list and an empty one alike, each line wrapped to the panel. No lines
-// means no note.
+// means no note. cut is what the load whose rows the list shows said about
+// a limit cutting them (CappedLevel; false before any load, and for a
+// level that cannot say): a note about the rows depends on it alone; a
+// fixed note ignores it.
 type NotedLevel interface {
-	Note() []string
+	Note(cut bool) []string
+}
+
+// CappedLevel is implemented by levels whose rows a provider's limit can
+// cut. LoadCapped is Load, also saying whether the limit cut this load's
+// rows, which the provider may know when the rows alone cannot show it
+// (stations it dropped after the directory's reply). The UI loads such a
+// level with LoadCapped and keeps cut with the rows it accepts, for Note.
+type CappedLevel interface {
+	LoadCapped(ctx context.Context) (entries []Entry, cut bool, err error)
 }
 
 // Intent is a UI action an entry requests instead of navigating.
@@ -108,6 +121,15 @@ type Entry struct {
 	Section string
 	// Favorite marks a pinned or starred row; the UI draws the marker.
 	Favorite bool
+	// Rank, in a SortableLevel, is the number the row ranks by: a
+	// station's votes, a category's stations. Unknown where the source
+	// gave none. ddsonic: #297.
+	Rank provider.Count
+	// Subdivision marks a category that is part of another one listed
+	// beside it (the home country's regions, beside the countries). A
+	// FlatRankedLevel's ranked orders leave it out; its alphabetical ones
+	// list it under its heading. ddsonic: #297.
+	Subdivision bool
 
 	// Open drills into a child level.
 	Open Level
@@ -131,7 +153,7 @@ type Entry struct {
 	// Source is the catalog provider (catalog.Spotify, catalog.Radio, …)
 	// whose content the row holds. Rows beneath inherit it, so it is set
 	// only where the source is decided: a source's menu entry, and the rows
-	// of lists that mix sources (All Music, search).
+	// of lists that mix sources (search).
 	Source string
 }
 
