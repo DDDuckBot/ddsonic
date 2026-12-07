@@ -197,12 +197,12 @@ triage:
     disposition: accepted waiver
     rationale: The note is cut off only below 60 columns.
     waiver:
-      approved_by: <the exact legacy owner value; see below>
+      approved_by: DaphnisDuck
       date: 2026-10-12
       reference: where the owner's written approval can be read
 ```
 
-A waiver without the accepted `approved_by` value, a date and a reference is not a waiver. The validator accepts exactly one `approved_by` value: the `WaiverApprover` constant in `acceptance/gate.go`, a legacy owner value kept unchanged, for compatibility with existing records, until the owner decides otherwise. It is not the owner's attribution, `DaphnisDuck`, and the validator does not accept `DaphnisDuck` as `approved_by`. *How* the approval is given and recorded (the owner's own line in the release record, or a quoted message) has not been decided; until it is, the reference must lead to the owner's own words.
+A waiver without the accepted `approved_by` value, a date and a reference is not a waiver. The validator accepts exactly one `approved_by` value: the owner's attribution, `DaphnisDuck`, spelled exactly, with no other case, spacing or form (the `WaiverApprover` constant in `acceptance/gate.go`). A waiver approved by anyone else is refused without repeating the value it names. Records made before this rule keep their original values unchanged; they are replayed with the validator of the release they were recorded for, not with this one. *How* the approval is given and recorded (the owner's own line in the release record, or a quoted message) has not been decided; until it is, the reference must lead to the owner's own words.
 
 ## Evidence
 

@@ -181,6 +181,13 @@ func summary(id Identity, c *Catalog, problems []Problem, v Verdict, sealed Seal
 	if len(waivers) > 0 {
 		line("**Waivers:**")
 		for _, row := range waivers {
+			// Only a waiver the gate accepts is shown as an approval. A
+			// refused one is listed by the gate's reason, which does not
+			// repeat the name it was recorded under.
+			if refusal := waiverRefusal(row.Triage); refusal != "" {
+				line("- %s (%s): not accepted: %s", row.Case.ID, cell(row.Triage.Severity), cell(refusal))
+				continue
+			}
 			w := row.Triage.Waiver
 			line("- %s (%s): approved by %s on %s; %s", row.Case.ID, row.Triage.Severity, w.ApprovedBy, w.Date, cell(w.Reference))
 		}

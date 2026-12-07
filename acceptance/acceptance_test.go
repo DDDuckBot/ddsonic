@@ -212,7 +212,7 @@ func gateCatalog(gate string) *Catalog {
 // The gate: execution, severity and disposition are judged separately, and
 // nothing but a pass is a pass.
 func TestGate(t *testing.T) {
-	steve := &Waiver{ApprovedBy: WaiverApprover, Date: "2026-10-12", Reference: "the release record, Waivers"}
+	ownerWaiver := &Waiver{ApprovedBy: WaiverApprover, Date: "2026-10-12", Reference: "the release record, Waivers"}
 	tests := []struct {
 		name   string
 		result *Result // nil: no result recorded
@@ -228,14 +228,14 @@ func TestGate(t *testing.T) {
 		{"not applicable, by the result's own say-so", &Result{Execution: NotApplicable, Detail: "no such account"}, nil, "the catalog does not make this case inapplicable"},
 		{"an unknown execution", &Result{Execution: "passed"}, nil, `execution "passed" is not one of`},
 		{"BLOCKER blocks", &Result{Execution: Fail}, &Triage{Severity: SeverityBlocker, Disposition: DispositionFix}, "fail at BLOCKER"},
-		{"HIGH blocks, even waived by Steve", &Result{Execution: Fail}, &Triage{Severity: SeverityHigh, Disposition: DispositionWaiver, Waiver: steve}, "cannot be waived"},
-		{"MEDIUM to be fixed still blocks", &Result{Execution: Fail}, &Triage{Severity: SeverityMedium, Disposition: DispositionFix}, "needs Steve's written waiver"},
-		{"MEDIUM deferred still blocks", &Result{Execution: Fail}, &Triage{Severity: SeverityMedium, Disposition: DispositionDefer}, "needs Steve's written waiver"},
-		{"MEDIUM with Steve's waiver", &Result{Execution: Fail}, &Triage{Severity: SeverityMedium, Disposition: DispositionWaiver, Waiver: steve}, ""},
-		{"MEDIUM waived by someone else", &Result{Execution: Fail}, &Triage{Severity: SeverityMedium, Disposition: DispositionWaiver, Waiver: &Waiver{ApprovedBy: "Claude", Date: "2026-10-12", Reference: "chat"}}, "only Steve approves"},
+		{"HIGH blocks, even waived by the owner", &Result{Execution: Fail}, &Triage{Severity: SeverityHigh, Disposition: DispositionWaiver, Waiver: ownerWaiver}, "cannot be waived"},
+		{"MEDIUM to be fixed still blocks", &Result{Execution: Fail}, &Triage{Severity: SeverityMedium, Disposition: DispositionFix}, "needs DaphnisDuck's written waiver"},
+		{"MEDIUM deferred still blocks", &Result{Execution: Fail}, &Triage{Severity: SeverityMedium, Disposition: DispositionDefer}, "needs DaphnisDuck's written waiver"},
+		{"MEDIUM with the owner's waiver", &Result{Execution: Fail}, &Triage{Severity: SeverityMedium, Disposition: DispositionWaiver, Waiver: ownerWaiver}, ""},
+		{"MEDIUM waived by someone else", &Result{Execution: Fail}, &Triage{Severity: SeverityMedium, Disposition: DispositionWaiver, Waiver: &Waiver{ApprovedBy: "Claude", Date: "2026-10-12", Reference: "chat"}}, "only DaphnisDuck approves"},
 		{"MEDIUM waived with no reference", &Result{Execution: Fail}, &Triage{Severity: SeverityMedium, Disposition: DispositionWaiver, Waiver: &Waiver{ApprovedBy: WaiverApprover, Date: "2026-10-12"}}, "lacks its date or the reference"},
 		{"a waiver disposition with no waiver", &Result{Execution: Fail}, &Triage{Severity: SeverityMedium, Disposition: DispositionWaiver}, "no waiver recorded"},
-		{"a waiver on another disposition", &Result{Execution: Fail}, &Triage{Severity: SeverityLow, Disposition: DispositionDefer, Waiver: steve}, "a waiver is recorded but the disposition"},
+		{"a waiver on another disposition", &Result{Execution: Fail}, &Triage{Severity: SeverityLow, Disposition: DispositionDefer, Waiver: ownerWaiver}, "a waiver is recorded but the disposition"},
 		{"LOW does not block", &Result{Execution: Fail}, &Triage{Severity: SeverityLow, Disposition: DispositionDefer}, ""},
 		{"NIT does not block", &Result{Execution: Fail}, &Triage{Severity: SeverityNit, Disposition: DispositionFix}, ""},
 		{"investigate blocks at LOW", &Result{Execution: Fail}, &Triage{Severity: SeverityLow, Disposition: DispositionInvestigate}, "still under investigation"},
@@ -666,16 +666,21 @@ func TestSummaryKeepsTheJudgementsApart(t *testing.T) {
 		{ID: "AA-004", Title: "No runner", Lane: LaneBinary, Driver: DriverScripted, Gate: GateRequired},
 		{ID: "AA-005", Title: "Does not apply", Lane: LaneManual, Tier: TierDeterministic, Driver: DriverManual, Gate: GateRequired,
 			Inapplicable: []Inapplicability{{Releases: []string{testTarget.Version}, Reason: "no such account", CoveredBy: []string{"AA-001"}}}},
+		{ID: "AA-006", Title: "Waived by someone else", Lane: LaneGo, Driver: DriverScripted, Implemented: true, Gate: GateRequired},
 	}}
 	results := []Result{
 		{CaseID: "AA-001", Execution: Pass},
 		{CaseID: "AA-002", Execution: Fail, Detail: "the row was missing"},
 		{CaseID: "AA-003", Execution: Blocked, EnvironmentLimitation: "Spotify was down"},
 		{CaseID: "AA-005", Execution: NotApplicable, Detail: "no such account"},
+		{CaseID: "AA-006", Execution: Fail, Detail: "the row was late"},
 	}
 	triage := []Triage{
 		{CaseID: "AA-002", Severity: SeverityMedium, Disposition: DispositionWaiver, Waiver: &Waiver{ApprovedBy: WaiverApprover, Date: "2026-10-12", Reference: "release record"}},
 		{CaseID: "AA-003", Severity: SeverityHigh, Disposition: DispositionInvestigate},
+		// A waiver the gate refuses is not an approval: the summary must not
+		// say it was approved, nor repeat the name it was recorded under.
+		{CaseID: "AA-006", Severity: SeverityMedium, Disposition: DispositionWaiver, Waiver: &Waiver{ApprovedBy: "Sample Approver", Date: "2026-10-13", Reference: "release record"}},
 	}
 	v := Evaluate(c, nil, results, triage, testTarget)
 	// The judgements are under test here, not this machine's redaction
@@ -685,21 +690,26 @@ func TestSummaryKeepsTheJudgementsApart(t *testing.T) {
 	dev := Summary(Identity{Mode: ModeDevelopment, ReportedVersion: "dev"}, c, nil, v, Sealed{}, &Redactor{})
 	for _, want := range []string{
 		"not release evidence",
-		"**5 cases:** 1 pass, 1 fail, 1 blocked, 1 not run, 1 not applicable.",
+		"**6 cases:** 1 pass, 2 fail, 1 blocked, 1 not run, 1 not applicable.",
 		"| AA-002 Fails \\| badly | required | fail | MEDIUM | accepted waiver | no |  |",
 		"| AA-003 Cannot run | required | blocked | HIGH | investigate | yes | blocked at HIGH, still under investigation |",
 		"| AA-004 No runner | required | not run | — | — | yes | not run, and not triaged (no severity or disposition) |",
 		"- AA-005: no such account",
 		"- AA-003: Spotify was down",
 		"**Scripted cases with no runner yet** (they cannot pass): AA-004.",
-		"approved by Steve on 2026-10-12",
+		"- AA-002 (MEDIUM): approved by DaphnisDuck on 2026-10-12; release record",
+		"| AA-006 Waived by someone else | required | fail | MEDIUM | accepted waiver | yes | waiver approved by someone else: only DaphnisDuck approves a waiver |",
+		"- AA-006 (MEDIUM): not accepted: waiver approved by someone else: only DaphnisDuck approves a waiver",
 		"**Gate: publication is blocked.**",
-		"- 2 release-gating cases block it",
+		"- 3 release-gating cases block it",
 		"No evidence bundle was sealed",
 	} {
 		if !strings.Contains(dev, want) {
 			t.Errorf("the summary lacks %q:\n%s", want, dev)
 		}
+	}
+	if strings.Count(dev, "approved by DaphnisDuck") != 1 || strings.Contains(dev, "Sample Approver") {
+		t.Errorf("a refused waiver is shown as approved, or its approver is repeated:\n%s", dev)
 	}
 	release := Summary(Identity{Mode: ModeRelease, ExpectedVersion: "v1", ReportedVersion: "v1", ArchiveName: "a.tar.gz"}, c, nil,
 		Evaluate(c, nil, []Result{{CaseID: "AA-001", Execution: Pass}}, nil, testTarget), Sealed{Archive: "/home/x/run.tar.gz", SHA256: "abc"}, NewRedactor())
@@ -914,7 +924,7 @@ func TestManualResultsAreBoundToTheCandidate(t *testing.T) {
 	bound := Candidate{Version: id.ExpectedVersion, SourceSHA: id.SourceSHA, ArchiveSHA256: id.ArchiveSHA256, BinarySHA256: id.BinarySHA256}
 	c := &Catalog{Cases: []Case{{ID: "HUMAN-001", Driver: DriverManual}, {ID: "LOCAL-001", Driver: DriverScripted}}}
 	now := time.Date(2026, 10, 12, 16, 0, 0, 0, time.UTC)
-	good := Result{CaseID: "HUMAN-001", Execution: Pass, ExecutedBy: "Steve", ExecutedAt: "2026-10-12T15:00:00Z"}
+	good := Result{CaseID: "HUMAN-001", Execution: Pass, ExecutedBy: "DaphnisDuck", ExecutedAt: "2026-10-12T15:00:00Z"}
 	with := func(change func(*Candidate)) Candidate {
 		b := bound
 		change(&b)
@@ -1174,9 +1184,9 @@ func TestInapplicabilityNeedsAnExecutedSubstitute(t *testing.T) {
 		{ID: "LIVE-SPOT-002", Gate: GateRequired},
 	}}
 	na := Result{CaseID: "LIVE-SPOT-001", Execution: NotApplicable, Detail: "no account"}
-	steve := &Waiver{ApprovedBy: WaiverApprover, Date: "2026-10-12", Reference: "the release record"}
+	ownerWaiver := &Waiver{ApprovedBy: WaiverApprover, Date: "2026-10-12", Reference: "the release record"}
 	low := &Triage{CaseID: "LIVE-SPOT-002", Severity: SeverityLow, Disposition: DispositionDefer}
-	waived := &Triage{CaseID: "LIVE-SPOT-002", Severity: SeverityMedium, Disposition: DispositionWaiver, Waiver: steve}
+	waived := &Triage{CaseID: "LIVE-SPOT-002", Severity: SeverityMedium, Disposition: DispositionWaiver, Waiver: ownerWaiver}
 	tests := []struct {
 		name       string
 		substitute *Result // nil: no result
@@ -1186,14 +1196,14 @@ func TestInapplicabilityNeedsAnExecutedSubstitute(t *testing.T) {
 	}{
 		{"passed", &Result{Execution: Pass}, nil, "", true},
 		{"failed, LOW and deferred: executed, so it covers; the ordinary gate lets a LOW through", &Result{Execution: Fail}, low, "", true},
-		{"failed, MEDIUM with Steve's waiver", &Result{Execution: Fail}, waived, "", true},
+		{"failed, MEDIUM with the owner's waiver", &Result{Execution: Fail}, waived, "", true},
 		{"failed, untriaged: it covers, and blocks as any failure does", &Result{Execution: Fail}, nil, "", false},
 		{"no result", nil, nil, "was not executed", false},
 		{"no result, LOW and deferred", nil, low, "was not executed", false},
 		{"not run, LOW and deferred", &Result{Execution: NotRun}, low, "was not executed", false},
-		{"not run, MEDIUM with Steve's waiver", &Result{Execution: NotRun}, waived, "was not executed", false},
+		{"not run, MEDIUM with the owner's waiver", &Result{Execution: NotRun}, waived, "was not executed", false},
 		{"blocked, LOW and deferred", &Result{Execution: Blocked, EnvironmentLimitation: "outage"}, low, "was not executed", false},
-		{"blocked, MEDIUM with Steve's waiver", &Result{Execution: Blocked}, waived, "was not executed", false},
+		{"blocked, MEDIUM with the owner's waiver", &Result{Execution: Blocked}, waived, "was not executed", false},
 		{"not applicable itself", &Result{Execution: NotApplicable, Detail: "x"}, nil, "was not executed", false},
 		{"an execution that is no execution", &Result{Execution: "passed"}, low, "was not executed", false},
 		{"a pass invalidated by its environment limitation", &Result{Execution: Pass, EnvironmentLimitation: "no isolation"}, low, "was not executed", false},
@@ -1283,7 +1293,7 @@ func TestManualBindingIsExact(t *testing.T) {
 	c := &Catalog{Cases: []Case{{ID: "HUMAN-001", Driver: DriverManual}}}
 	now := time.Date(2026, 10, 12, 16, 0, 0, 0, time.UTC)
 	result := func(at string) []Result {
-		return []Result{{CaseID: "HUMAN-001", Execution: Pass, ExecutedBy: "Steve", ExecutedAt: at}}
+		return []Result{{CaseID: "HUMAN-001", Execution: Pass, ExecutedBy: "DaphnisDuck", ExecutedAt: at}}
 	}
 	tests := []struct {
 		name     string
@@ -2135,4 +2145,50 @@ func TestRedactionOfRealGoTestQuoteRunsInCollections(t *testing.T) {
 		t.Skipf("no tar: %v", err)
 	}
 	check("in the sealed bundle", stored)
+}
+
+// Only the owner's exact attribution approves a waiver; a refused approver is
+// not repeated back; and an approved waiver still needs its date and reference.
+func TestGateWaiverApprover(t *testing.T) {
+	const date, ref = "2026-10-12", "the release record, Waivers"
+	tests := []struct {
+		name   string
+		waiver Waiver
+		blocks string // a fragment of the blocking reason; "" when publishable
+	}{
+		{"the owner, exactly", Waiver{ApprovedBy: "DaphnisDuck", Date: date, Reference: ref}, ""},
+		{"in lower case", Waiver{ApprovedBy: "daphnisduck", Date: date, Reference: ref}, "only DaphnisDuck approves a waiver"},
+		{"as two words", Waiver{ApprovedBy: "Daphnis Duck", Date: date, Reference: ref}, "only DaphnisDuck approves a waiver"},
+		{"misspelt", Waiver{ApprovedBy: "DaphnisDuk", Date: date, Reference: ref}, "only DaphnisDuck approves a waiver"},
+		{"with a leading space", Waiver{ApprovedBy: " DaphnisDuck", Date: date, Reference: ref}, "only DaphnisDuck approves a waiver"},
+		{"with a trailing space", Waiver{ApprovedBy: "DaphnisDuck ", Date: date, Reference: ref}, "only DaphnisDuck approves a waiver"},
+		{"by the agent", Waiver{ApprovedBy: "DDDuckBot", Date: date, Reference: ref}, "only DaphnisDuck approves a waiver"},
+		{"by someone unknown", Waiver{ApprovedBy: "Mallory Example", Date: date, Reference: ref}, "only DaphnisDuck approves a waiver"},
+		{"by no one", Waiver{Date: date, Reference: ref}, "only DaphnisDuck approves a waiver"},
+		{"the owner, with no date", Waiver{ApprovedBy: "DaphnisDuck", Reference: ref}, "lacks its date or the reference"},
+		{"the owner, with a blank date", Waiver{ApprovedBy: "DaphnisDuck", Date: "  ", Reference: ref}, "lacks its date or the reference"},
+		{"the owner, with no reference", Waiver{ApprovedBy: "DaphnisDuck", Date: date}, "lacks its date or the reference"},
+		{"the owner, with a blank reference", Waiver{ApprovedBy: "DaphnisDuck", Date: date, Reference: " \t"}, "lacks its date or the reference"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			w := tt.waiver
+			results := []Result{{CaseID: "AA-001", Execution: Fail}}
+			triage := []Triage{{CaseID: "AA-001", Severity: SeverityMedium, Disposition: DispositionWaiver, Waiver: &w}}
+			v := Evaluate(gateCatalog(GateRequired), nil, results, triage, testTarget)
+			reasons := strings.Join(v.Blocking, "\n")
+			if tt.blocks == "" {
+				if !v.Publishable() {
+					t.Fatalf("blocked: %v", v.Blocking)
+				}
+				return
+			}
+			if v.Publishable() || !strings.Contains(reasons, tt.blocks) {
+				t.Fatalf("blocking = %v, want a reason containing %q", v.Blocking, tt.blocks)
+			}
+			if w.ApprovedBy != "DaphnisDuck" && (strings.Contains(reasons, `"`+w.ApprovedBy+`"`) || strings.Contains(reasons, "Mallory")) {
+				t.Errorf("blocking = %v: the refused approver is repeated back", v.Blocking)
+			}
+		})
+	}
 }

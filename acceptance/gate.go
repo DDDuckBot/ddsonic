@@ -42,8 +42,10 @@ var (
 	dispositions = []string{DispositionFix, DispositionWaiver, DispositionDefer, DispositionInvestigate}
 )
 
-// WaiverApprover is the only person who approves a waiver.
-const WaiverApprover = "Steve"
+// WaiverApprover is the only person who approves a waiver: the owner, by
+// the owner's exact attribution. Records approved under an earlier value are
+// replayed with the validator of the release they were recorded for.
+const WaiverApprover = "DaphnisDuck"
 
 // Result is one case's execution result in one run.
 type Result struct {
@@ -315,13 +317,8 @@ func judge(row Row, target Target, results map[string]Result) string {
 	if !slices.Contains(dispositions, t.Disposition) {
 		return fmt.Sprintf("disposition %q is not one of %s", t.Disposition, strings.Join(dispositions, ", "))
 	}
-	if t.Waiver != nil && t.Disposition != DispositionWaiver {
-		return fmt.Sprintf("a waiver is recorded but the disposition is %q", t.Disposition)
-	}
-	if t.Disposition == DispositionWaiver {
-		if msg := checkWaiver(t.Waiver); msg != "" {
-			return msg
-		}
+	if msg := waiverRefusal(t); msg != "" {
+		return msg
 	}
 	if t.Disposition == DispositionInvestigate {
 		return fmt.Sprintf("%s at %s, still under investigation", r.Execution, t.Severity)
@@ -337,12 +334,24 @@ func judge(row Row, target Target, results map[string]Result) string {
 	return ""
 }
 
+// waiverRefusal returns why the gate refuses the waiver t records or its
+// disposition needs, or "". Its reason never repeats the submitted value.
+func waiverRefusal(t *Triage) string {
+	if t.Waiver != nil && t.Disposition != DispositionWaiver {
+		return fmt.Sprintf("a waiver is recorded but the disposition is %q", t.Disposition)
+	}
+	if t.Disposition == DispositionWaiver {
+		return checkWaiver(t.Waiver)
+	}
+	return ""
+}
+
 func checkWaiver(w *Waiver) string {
 	switch {
 	case w == nil:
 		return "disposition is accepted waiver, with no waiver recorded"
 	case w.ApprovedBy != WaiverApprover:
-		return fmt.Sprintf("waiver approved by %q: only %s approves a waiver", w.ApprovedBy, WaiverApprover)
+		return fmt.Sprintf("waiver approved by someone else: only %s approves a waiver", WaiverApprover)
 	case strings.TrimSpace(w.Reference) == "" || strings.TrimSpace(w.Date) == "":
 		return "waiver lacks its date or the reference to the written approval"
 	}
