@@ -153,7 +153,7 @@ type Entry struct {
 	// Source is the catalog provider (catalog.Spotify, catalog.Radio, …)
 	// whose content the row holds. Rows beneath inherit it, so it is set
 	// only where the source is decided: a source's menu entry, and the rows
-	// of lists that mix sources (All Music, search).
+	// of lists that mix sources (search).
 	Source string
 }
 
