@@ -6,6 +6,16 @@ ddsonic is a fork of [cliamp](https://github.com/bjarneo/cliamp). Versions befor
 
 ## [Unreleased]
 
+### Added
+- Radio favorites added from the directory Catalog or search results also save the station's Radio Browser ID (`stationuuid`) in `radio_favorites.toml`. Stations favorited from the playlist, the playing station or the Library's station lists save no ID. Favorites are still matched by station URL, IPC favorite IDs stay `f:<station URL>`, and existing files are read unchanged. An older ddsonic drops the new line the next time it saves a favorite.
+
+### Changed
+- Radio directory lookups survive a busy or unreachable Radio Browser server. After a network error, timeout, HTTP 429 or server error, ddsonic finds the directory's other servers through DNS, or through its published server list when DNS names none, and tries up to two of them. Each request is limited to 10 seconds and the whole lookup to 30, which a genre with several spellings, or the Countries list with your regions, shares. A failing lookup can therefore take up to 30 seconds instead of 10. Within one genre with several spellings, a mirror that answered after the usual server failed is asked first for the remaining spellings.
+- Leaving or reloading a Library radio list, starting a new radio search or leaving it, and cancelling an IPC job now stop the directory lookup behind it. In headless mode a country's or region's stations (`provider.tracks`, `provider.load`), a catalog page and a station search no longer hold up other controls, ticks or state requests while they wait for Radio Browser, and a later playlist load, queue change (adding, playing, removing, moving or clearing tracks, or loading a URL), stop, pause, next or previous stops a radio load that is still waiting, so it never replaces that queue or restarts playback. IPC station searches no longer clear the radio pane's own search results.
+
+### Fixed
+- Library search (`/`) keeps its results while you start the next word of a name. Typing `ozzy o` no longer drops Ozzy Osbourne between `ozzy` and `ozzy os`, in every tab: Spotify, Local, Radio's favorite channels and Sounds. A single letter on its own still matches only a whole word.
+
 ## [1.2.0]
 
 ddsonic 1.2.0 adds Sounds, Duck Pond and Spotify album saving, makes Spotify and general playback more reliable, and retires YouTube, yt-dlp and other sources and inherited code that ddsonic no longer supports. Your config, catalog, playlists and saved files are kept. Read the notes on `config.toml` under Changed before upgrading if your config has double-quoted values with backslashes.

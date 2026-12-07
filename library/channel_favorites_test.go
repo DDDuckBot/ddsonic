@@ -48,7 +48,7 @@ func refs(rs ...ChannelRef) func() []ChannelRef { return func() []ChannelRef { r
 func TestBrowseChannelRowCarriesChannelOnlyWithSongs(t *testing.T) {
 	channels := snapshotChannels(t)
 	channels.lists = append(channels.lists, playlist.PlaylistInfo{ID: "live", Name: "Live · live"})
-	rows := load(t, child(t, child(t, radio(&fakeRadio{fakeProvider{name: "Radio"}}, channels, nil), "Browse Stations"), "cliamp radio"))
+	rows := load(t, child(t, child(t, radio(&fakeRadio{fakeProvider{name: "Radio"}}, channels, nil, nil), "Browse Stations"), "cliamp radio"))
 	for _, e := range rows {
 		if live := e.Title == "Live · live"; (e.Channel == nil) != live {
 			t.Errorf("row %q Channel = %+v", e.Title, e.Channel)
@@ -88,7 +88,7 @@ func TestRadioFavoritesMergesChannelsAZ(t *testing.T) {
 // Radio → Favorites shows with channel favorites alone: no station provider
 // favorites, the channels are still listed.
 func TestRadioFavoritesWithoutStationFavorites(t *testing.T) {
-	r := radio(&fakeProvider{name: "Radio"}, snapshotChannels(t), refs(ChannelRef{ID: "lofi", Name: "Lofi"}))
+	r := radio(&fakeProvider{name: "Radio"}, snapshotChannels(t), refs(ChannelRef{ID: "lofi", Name: "Lofi"}), nil)
 	if got := titles(load(t, child(t, r, "Favorites"))); !slices.Equal(got, []string{"Lofi"}) {
 		t.Errorf("Favorites = %q", got)
 	}
@@ -121,7 +121,7 @@ func TestChannelFavoritePlayErrors(t *testing.T) {
 		if played != nil || !tc.want(err) {
 			t.Errorf("%s: plays %+v, %v", tc.name, played, err)
 		}
-		if got := titles(load(t, child(t, radio(&fakeProvider{name: "Radio"}, tc.channels, favs), "Favorites"))); !slices.Equal(got, []string{"Saved"}) {
+		if got := titles(load(t, child(t, radio(&fakeProvider{name: "Radio"}, tc.channels, favs, nil), "Favorites"))); !slices.Equal(got, []string{"Saved"}) {
 			t.Errorf("%s: Favorites = %q, want the favorite kept", tc.name, got)
 		}
 	}
@@ -130,7 +130,7 @@ func TestChannelFavoritePlayErrors(t *testing.T) {
 // Search's Stations lists a favorite channel whose saved name matches,
 // ahead of the catalog's stations, unless the query rules out stations or
 // radio. Search's word rules apply: a prefix, but a single-letter term
-// only as a whole word. Channels count against the section's five rows.
+// alone only as a whole word. Channels count against the section's five rows.
 func TestSearchListsMatchingChannelFavoritesFirst(t *testing.T) {
 	cat, _, _ := newCatalogFixture()
 	cat.found = catalog.SearchResults{catalog.SearchStation: {
@@ -155,7 +155,7 @@ func TestSearchListsMatchingChannelFavoritesFirst(t *testing.T) {
 		{"mix", []string{"EDM Mix", "WBGO"}},
 		{"m", []string{"WBGO"}},
 		{"edm mi", []string{"EDM Mix", "WBGO"}},
-		{"edm m", []string{"WBGO"}},
+		{"edm m", []string{"EDM Mix", "WBGO"}},
 		{`"edm m"`, []string{"EDM Mix", "WBGO"}},
 		{"source:radio lofi", []string{"Lofi", "WBGO"}},
 		{"source:spotify lofi", nil},

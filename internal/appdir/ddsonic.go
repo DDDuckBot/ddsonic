@@ -42,6 +42,22 @@ func LibraryDBPath() (string, error) {
 	return filepath.Join(dir, "library.db"), nil
 }
 
+// RadioDirectoryFile is the basename of the persistent Radio Browser
+// directory database in DataDir (#297). The library's browsing and the
+// directory's synchronization both open RadioDirectoryDBPath.
+const RadioDirectoryFile = "radio-directory.db"
+
+// RadioDirectoryDBPath is the Radio Browser directory database,
+// RadioDirectoryFile in DataDir (~/.local/share/ddsonic), beside the
+// catalog and apart from it.
+func RadioDirectoryDBPath() (string, error) {
+	dir, err := DataDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, RadioDirectoryFile), nil
+}
+
 // DownloadsDir is ~/Music/ddsonic, where Track Save, now retired, put saved
 // tracks by default. ddsonic leaves the folder and its files alone; the Lua
 // plugin file API still lists it among the folders a plugin may write to.

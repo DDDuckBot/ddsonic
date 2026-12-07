@@ -79,6 +79,11 @@ type libraryState struct {
 	// ddsonic: #135. The IDs of the channels whose f is still being saved
 	// (library_channel_favorite.go).
 	chanSaving map[string]bool
+
+	// details is the station Station Details shows while the info view is
+	// open from a station list (library_station_details.go); nil for the
+	// queue's Track Info.
+	details *playlist.Track
 }
 
 // libSync is one provider's catalog sync status as the library shows it.
@@ -205,6 +210,20 @@ type libFrame struct {
 	// tabs, on search, are every source tab's rows, of which entries are
 	// the shown tab's (library_search_tabs.go).
 	tabs *libSearchTabs
+	// In a list S sorts (library_sort.go): the rows as the last load
+	// returned them, the order they show in, and which loaded row each
+	// shown row is.
+	loaded []library.Entry
+	sort   library.Sort
+	order  []int
+	// cut is what the load whose rows the frame shows said about a limit
+	// cutting them (library.CappedLevel), for its note.
+	cut bool
+	// In a paged list (library_paging.go): the next page's token, "" once
+	// every row is loaded, and the load of that page in flight.
+	next     string
+	moreGen  uint64
+	moreStop context.CancelFunc
 }
 
 func (f *libFrame) loading() bool { return f.cancel != nil }
@@ -213,6 +232,9 @@ type libraryLoadedMsg struct {
 	gen     uint64
 	entries []library.Entry
 	err     error
+	cut     bool // library.CappedLevel's, kept only with the entries
+	// next is a paged list's next page token (library_paging.go).
+	next string
 	// unchanged: a catalog reread found the rows came from the provider,
 	// so they stay (library.CachedLevel).
 	unchanged bool
@@ -283,7 +305,7 @@ func (m *Model) libFrameByGen(gen uint64) *libFrame {
 }
 
 func (m *Model) libraryPush(level library.Level, source string) tea.Cmd {
-	m.lib.stack = append(m.lib.stack, libFrame{level: level, source: source})
+	m.lib.stack = append(m.lib.stack, libFrame{level: level, source: source, sort: libOpeningSort(level)})
 	return m.libraryLoad()
 }
 
@@ -293,13 +315,21 @@ func (m *Model) libraryLoad() tea.Cmd {
 	if f.cancel != nil {
 		f.cancel()
 	}
+	f.stopMore()
 	ctx, cancel := context.WithTimeout(m.libContext(), libraryLoadTimeout)
 	f.gen = nextRequest(&m.lib.gen)
 	f.cancel = cancel
 	f.err = nil
-	level, gen := f.level, f.gen
+	level, gen, sort := f.level, f.gen, f.sort
 	return func() tea.Msg {
 		defer cancel()
+		if pl, ok := level.(library.PagedLevel); ok { // ddsonic: library_paging.go
+			return libFirstPage(ctx, pl, sort, gen)
+		}
+		if cl, ok := level.(library.CappedLevel); ok {
+			entries, cut, err := cl.LoadCapped(ctx)
+			return libraryLoadedMsg{gen: gen, entries: entries, err: err, cut: cut}
+		}
 		entries, err := level.Load(ctx)
 		return libraryLoadedMsg{gen: gen, entries: entries, err: err}
 	}
@@ -312,6 +342,7 @@ func (m *Model) libraryPop() tea.Cmd {
 	if f := m.libTop(); f.cancel != nil {
 		f.cancel()
 	}
+	m.libTop().stopMore()
 	m.lib.stack = m.lib.stack[:len(m.lib.stack)-1]
 	if f := m.libTop(); f.stale {
 		return m.libraryRefreshTop()
@@ -432,8 +463,10 @@ func (m *Model) handleLibraryMsg(msg tea.Msg) (tea.Cmd, bool) {
 		}
 		f.err = msg.err
 		if msg.err == nil {
+			f.next = msg.next                       // a paged list's next page (library_paging.go)
+			f.cut = msg.cut                         // a failed load keeps what the rows shown said
 			if !m.libSearchLoaded(f, msg.entries) { // search's tabs keep their own cursors
-				f.setEntries(msg.entries)
+				f.setLoaded(msg.entries) // in its order, where S sorts it (library_sort.go)
 				f.cursor = min(f.cursor, max(len(f.entries)-1, 0))
 				if f.keepID != "" {
 					for i, e := range f.entries {
@@ -486,6 +519,9 @@ func (m *Model) handleLibraryMsg(msg tea.Msg) (tea.Cmd, bool) {
 
 	case CatalogChangedMsg:
 		return m.libraryCatalogChanged(msg.Provider), true
+
+	case libraryMoreMsg: // ddsonic: library_paging.go
+		return m.libraryMoreLoaded(msg), true
 
 	case libFavoriteSavedMsg:
 		return m.libFavoriteSaved(msg), true
@@ -580,11 +616,15 @@ func (m *Model) handleLibraryKey(msg tea.KeyPressMsg) (cmd tea.Cmd, handled bool
 	page := max(m.libListBudget()-1, 1)
 	switch key {
 	case "up", "k":
-		if n > 0 {
+		if f.hasMore() { // a paged list does not wrap to a row in its middle
+			f.cursor = max(f.cursor-1, 0)
+		} else if n > 0 {
 			f.cursor = (f.cursor - 1 + n) % n
 		}
 	case "down", "j":
-		if n > 0 {
+		if f.hasMore() {
+			f.cursor = max(min(f.cursor+1, n-1), 0)
+		} else if n > 0 {
 			f.cursor = (f.cursor + 1) % n
 		}
 	case "g", "home":
@@ -627,11 +667,20 @@ func (m *Model) handleLibraryKey(msg tea.KeyPressMsg) (cmd tea.Cmd, handled bool
 		return m.togglePlayPause(), true
 	case "f":
 		return m.libToggleFavorite(), true
+	case "i":
+		return m.libOpenStationDetails(), true
+	case "z":
+		m.libSurprise()
+	case "S":
+		// Sort the list S sorts; elsewhere S does nothing, as before.
+		cmd := m.libSort()
+		m.libAdjustScroll()
+		return cmd, true
 	default:
 		return nil, !libraryPassthroughKeys[key]
 	}
 	m.libAdjustScroll()
-	return nil, true
+	return m.libMore(), true // a paged list's next page, near its end
 }
 
 // libraryActivate acts on the highlighted row: open, play, or run its intent.

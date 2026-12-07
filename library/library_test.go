@@ -218,7 +218,7 @@ func (*starredRadio) FavoriteTracks() []playlist.Track {
 }
 
 func TestRadioFavoritesSortedByName(t *testing.T) {
-	favs := load(t, child(t, radio(&starredRadio{fakeRadio{fakeProvider{name: "Radio"}}}, nil, nil), "Favorites"))
+	favs := load(t, child(t, radio(&starredRadio{fakeRadio{fakeProvider{name: "Radio"}}}, nil, nil, nil), "Favorites"))
 	if got := titles(favs); !slices.Equal(got, []string{"BBC Radio 3", "SomaFM", "WBGO"}) {
 		t.Errorf("favorites = %v, want A–Z", got)
 	}
@@ -252,12 +252,12 @@ func (countries) GenreTracks(id, sort string) ([]playlist.Track, error) {
 func TestRadioLevels(t *testing.T) {
 	r := &fakeRadio{fakeProvider{name: "Radio"}}
 	channels := &fakeProvider{name: "cliamp radio", lists: []playlist.PlaylistInfo{{ID: "ch1", Name: "Chill"}}}
-	root := radio(r, channels, nil)
+	root := radio(r, channels, nil, nil)
 	if got := titles(load(t, root)); !slices.Equal(got, []string{"Browse Stations", "Favorites"}) {
 		t.Fatalf("radio menu = %v", got)
 	}
 	// Without favorites to keep, Browse Stations is the one row.
-	if got := titles(load(t, radio(&fakeProvider{name: "Radio"}, channels, nil))); !slices.Equal(got, []string{"Browse Stations"}) {
+	if got := titles(load(t, radio(&fakeProvider{name: "Radio"}, channels, nil, nil))); !slices.Equal(got, []string{"Browse Stations"}) {
 		t.Fatalf("radio menu without favorites = %v", got)
 	}
 

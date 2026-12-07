@@ -288,8 +288,10 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 			return m.quit()
 		case "esc", "i":
 			m.showInfo = false
+			m.lib.details = nil
 		case "ctrl+i":
 			m.showInfo = false
+			m.lib.details = nil
 			m.toggleMetadata()
 		case "up", "k":
 			if m.infoScroll > 0 {
@@ -366,6 +368,7 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 		case "i":
 			m.showInfo = true
 			m.infoScroll = 0
+			m.lib.details = nil
 			return m.libArtworkOpen() // ddsonic: the album's artwork (library_info.go)
 		}
 	}

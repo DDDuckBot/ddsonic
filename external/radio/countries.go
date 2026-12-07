@@ -1,6 +1,7 @@
 package radio
 
 import (
+	"context"
 	"fmt"
 	"slices"
 
@@ -55,7 +56,16 @@ func (*Provider) BrowseEntries() []provider.BrowseEntry {
 // state at all, so a full country-by-region tree would be mostly empty; one
 // country's worth is the part that earns its API call.
 func (p *Provider) Genres() ([]provider.GenreInfo, error) {
-	countries, err := p.countryIndex()
+	return p.GenresContext(context.Background())
+}
+
+// GenresContext is Genres, stopped when ctx ends. ddsonic (#297).
+func (p *Provider) GenresContext(ctx context.Context) ([]provider.GenreInfo, error) {
+	// ddsonic: the country index and the home regions are one listener
+	// action and share one call budget.
+	ctx, cancel := context.WithTimeout(ctx, catalogCallBudget)
+	defer cancel()
+	countries, err := p.countryIndex(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -69,7 +79,7 @@ func (p *Provider) Genres() ([]provider.GenreInfo, error) {
 
 	out := make([]provider.GenreInfo, 0, len(countries))
 	if home.Code != "" && countryName(countries, home.Code) != "" {
-		out = append(out, p.homeRegionGenres(home, pinned)...)
+		out = append(out, p.homeRegionGenres(ctx, home, pinned)...)
 	}
 	for _, c := range countries {
 		if c.StationCount <= 0 {
@@ -81,6 +91,7 @@ func (p *Provider) Genres() ([]provider.GenreInfo, error) {
 			Name:     fmt.Sprintf("%s (%d)", c.Name, c.StationCount),
 			Group:    Region(c.Code),
 			Favorite: pinned[id],
+			Stations: provider.Counted(c.StationCount), // ddsonic: #297
 		})
 	}
 	return out, nil
@@ -100,8 +111,8 @@ func (p *Provider) pinnedIDs() map[string]bool {
 // homeRegionGenres returns the home country's regions, grouped under its name
 // so they sort and read as one block at the top of the list. A directory that
 // knows no regions for the country contributes nothing.
-func (p *Provider) homeRegionGenres(home Place, pinned map[string]bool) []provider.GenreInfo {
-	states, err := p.stateIndex(home.Name)
+func (p *Provider) homeRegionGenres(ctx context.Context, home Place, pinned map[string]bool) []provider.GenreInfo {
+	states, err := p.stateIndex(ctx, home.Name)
 	if err != nil || len(states) == 0 {
 		// Regions are a convenience; losing them must not cost the country list.
 		return nil
@@ -115,6 +126,10 @@ func (p *Provider) homeRegionGenres(home Place, pinned map[string]bool) []provid
 			Name:     fmt.Sprintf("%s (%d)", s.Name, s.StationCount),
 			Group:    home.Name,
 			Favorite: pinned[id],
+			Stations: provider.Counted(s.StationCount), // ddsonic: #297
+			// ddsonic: a region is part of a listed country, so a ranking
+			// of the countries by size leaves it out (#297).
+			Subdivision: true,
 		})
 	}
 	return out
@@ -139,21 +154,38 @@ func radioSortTypes() []provider.SortType {
 // GenreTracks returns a place's stations as a playlist, so that next and
 // previous scan through the stations of one country or region.
 func (p *Provider) GenreTracks(genreID, sortType string) ([]playlist.Track, error) {
+	return p.GenreTracksContext(context.Background(), genreID, sortType)
+}
+
+// GenreTracksContext is GenreTracks, stopped when ctx ends. ddsonic (#297).
+func (p *Provider) GenreTracksContext(ctx context.Context, genreID, sortType string) ([]playlist.Track, error) {
+	stations, _, err := placeStations(ctx, genreID, sortType)
+	if err != nil {
+		return nil, err
+	}
+	return stationTracks(stations), nil
+}
+
+// placeStations is a place's streamable stations, as GenreTracks lists
+// them, stopped when ctx ends. ddsonic: shared with GenreStations (#297);
+// cut reports that the directory's reply reached the limit before
+// unplayable stations were dropped.
+func placeStations(ctx context.Context, genreID, sortType string) (_ []CatalogStation, cut bool, _ error) {
 	code, state, ok := parsePlaceID(genreID)
 	if !ok {
-		return nil, fmt.Errorf("radio: unknown place %q", genreID)
+		return nil, false, fmt.Errorf("radio: unknown place %q", genreID)
 	}
 
-	stations, err := Stations(StationQuery{
+	stations, err := StationsContext(ctx, StationQuery{
 		CountryCode: code,
 		State:       state,
 		Order:       sortType,
 		Limit:       countryTrackLimit,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("radio: list stations for %s: %w", genreID, err)
+		return nil, false, fmt.Errorf("radio: list stations for %s: %w", genreID, err)
 	}
-	return stationTracks(streamableStations(stations)), nil
+	return streamableStations(stations), len(stations) >= countryTrackLimit, nil
 }
 
 // ToggleGenreFavorite pins or unpins a place. Pinned places show in the radio
@@ -275,7 +307,7 @@ func (p *Provider) homeLocked() Place {
 
 // countryIndex returns the directory's country list, fetching it once per
 // process. Refresh drops the cache.
-func (p *Provider) countryIndex() ([]Country, error) {
+func (p *Provider) countryIndex(ctx context.Context) ([]Country, error) {
 	p.mu.Lock()
 	cached := p.countries
 	p.mu.Unlock()
@@ -283,7 +315,7 @@ func (p *Provider) countryIndex() ([]Country, error) {
 		return cached, nil
 	}
 
-	countries, err := FetchCountries()
+	countries, err := fetchCountries(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("radio: list countries: %w", err)
 	}
@@ -296,7 +328,7 @@ func (p *Provider) countryIndex() ([]Country, error) {
 
 // stateIndex returns the home country's regions, fetching them once per
 // process. Refresh drops the cache.
-func (p *Provider) stateIndex(country string) ([]State, error) {
+func (p *Provider) stateIndex(ctx context.Context, country string) ([]State, error) {
 	p.mu.Lock()
 	cached := p.states
 	p.mu.Unlock()
@@ -304,7 +336,7 @@ func (p *Provider) stateIndex(country string) ([]State, error) {
 		return cached, nil
 	}
 
-	states, err := FetchStates(country)
+	states, err := fetchStates(ctx, country)
 	if err != nil {
 		return nil, err
 	}

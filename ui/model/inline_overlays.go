@@ -175,7 +175,7 @@ func (m Model) activeOverlay() (overlayView, bool) {
 		return overlayView{(*Model).subsHeaderLine, (*Model).subsHelpLine, (*Model).renderSubsBody}, true
 	case m.showInfo:
 		return overlayView{
-			func(*Model) string { return sepHeader("Track Info") },
+			func(m *Model) string { return sepHeader(m.infoTitle()) },
 			func(m *Model) string { return m.commandHelp(commandModeInfo) },
 			(*Model).renderInfoBody}, true
 	case m.lyrics.visible:

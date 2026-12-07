@@ -65,9 +65,37 @@ const (
 	noMatches     = "No matches in your library"
 )
 
-// stationSearcher is the radio provider's directory search.
+// stationSearcher is the radio provider's directory search, each station
+// with its votes.
 type stationSearcher interface {
-	SearchStationTracks(query string) ([]playlist.Track, error)
+	SearchStations(query string) ([]provider.RankedTrack, error)
+}
+
+// cappedStationSearcher is a stationSearcher that can also say whether the
+// directory's limit cut a search (provider.CappedGenreBrowser's cut).
+type cappedStationSearcher interface {
+	SearchStationsCapped(query string) ([]provider.RankedTrack, bool, error)
+}
+
+// contextStationSearcher is cappedStationSearcher stopped when the level's
+// load is (ddsonic, #297): leaving or replacing the search stops the
+// directory lookup.
+type contextStationSearcher interface {
+	SearchStationsCappedContext(ctx context.Context, query string) ([]provider.RankedTrack, bool, error)
+}
+
+// searchLoad is st's search for text, stopped with the load's context and
+// saying whether the limit cut it when st can.
+func searchLoad(st stationSearcher, text string) stationsLoad {
+	if cs, ok := st.(contextStationSearcher); ok {
+		return func(ctx context.Context) ([]provider.RankedTrack, bool, error) {
+			return cs.SearchStationsCappedContext(ctx, text)
+		}
+	}
+	if cs, ok := st.(cappedStationSearcher); ok {
+		return func(context.Context) ([]provider.RankedTrack, bool, error) { return cs.SearchStationsCapped(text) }
+	}
+	return rankedLoad(func() ([]provider.RankedTrack, error) { return st.SearchStations(text) })
 }
 
 // catalogView reads the catalog across sources, for search and the Library
@@ -84,6 +112,9 @@ type catalogView struct {
 	// source search can find.
 	localTab  bool
 	radioProv playlist.Provider
+	// ddsonic: radioDir is the persistent station directory, which the
+	// radio directory row searches once it is imported (#297).
+	radioDir StationDirectory
 	// ddsonic: the favorite cliamp radio channels search lists (#135).
 	channels    playlist.Provider
 	channelFavs func() []ChannelRef
@@ -97,7 +128,7 @@ type catalogView struct {
 
 func newCatalogView(cat catalog.Catalog, src Sources) *catalogView {
 	s := &catalogView{cat: cat, synced: map[string]*catalogBrowser{},
-		local: localBrowser(cat, src.Local, src.MusicDir), radioProv: src.Radio,
+		local: localBrowser(cat, src.Local, src.MusicDir), radioProv: src.Radio, radioDir: src.RadioDirectory,
 		channels: src.Channels, channelFavs: src.ChannelFavorites, // ddsonic: #135
 		localTab: src.MusicDir != "", sounds: src.Sounds, ambientSounds: src.AmbientSounds}
 	for _, ss := range src.Synced {
@@ -190,9 +221,10 @@ func (s *catalogView) results(ctx context.Context, query string) ([]Entry, error
 			return nil, err
 		}
 	}
+	dir := s.importedDirectory(ctx) // ddsonic: #297
 	var entries []Entry
 	for _, source := range s.searchSources() {
-		tab := s.tab(q, source, found, channels)
+		tab := s.tab(q, source, found, channels, dir)
 		for i := range tab {
 			tab[i].Source = source
 		}
@@ -202,7 +234,7 @@ func (s *catalogView) results(ctx context.Context, query string) ([]Entry, error
 }
 
 // tab is source's rows of the search screen, from all sources' results.
-func (s *catalogView) tab(q catalog.Query, source string, found catalog.SearchResults, channels []Entry) []Entry {
+func (s *catalogView) tab(q catalog.Query, source string, found catalog.SearchResults, channels []Entry, dir StationDirectory) []Entry {
 	if source == SoundsSource { // ddsonic: #47
 		if rows := soundMatches(q, s.ambientSounds); len(rows) > 0 {
 			return rows
@@ -240,7 +272,7 @@ func (s *catalogView) tab(q catalog.Query, source string, found catalog.SearchRe
 	if len(entries) == 0 {
 		entries = append(entries, Entry{Title: noMatches})
 	}
-	return append(entries, s.beyond(q, source)...)
+	return append(entries, s.beyond(q, source, dir)...)
 }
 
 // more lists up to moreLimit results of one kind.
@@ -307,8 +339,10 @@ func (s *catalogView) rows(results []catalog.SearchResult) []Entry {
 }
 
 // beyond is source's rows that search outside the catalog: its own live
-// search (Spotify's) or the radio directory, run only when chosen.
-func (s *catalogView) beyond(q catalog.Query, source string) []Entry {
+// search (Spotify's) or the radio directory, run only when chosen. The
+// radio directory row searches dir, the persistent directory, when set,
+// and the directory online otherwise.
+func (s *catalogView) beyond(q catalog.Query, source string, dir StationDirectory) []Entry {
 	text := q.Text()
 	if text == "" {
 		return nil
@@ -321,10 +355,12 @@ func (s *catalogView) beyond(q catalog.Query, source string) []Entry {
 		}
 	}
 	if st, ok := s.radioProv.(stationSearcher); ok && source == catalog.Radio {
+		open := directoryStationsLevel("Radio directory", s.radioProv, searchLoad(st, text))
+		if dir != nil { // ddsonic: #297
+			open = &directorySearchLevel{dir: dir, text: text}
+		}
 		entries = append(entries, Entry{Section: beyondSection, Title: "Search the radio directory for “" + text + "”",
-			Open: directoryStationsLevel("Radio directory", s.radioProv, func() ([]playlist.Track, error) {
-				return st.SearchStationTracks(text)
-			}), Source: catalog.Radio})
+			Open: open, Source: catalog.Radio})
 	}
 	return entries
 }

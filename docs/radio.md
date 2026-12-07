@@ -144,6 +144,15 @@ For IPC clients, favorite IDs are stable `f:<station URL>` values returned by
 `provider.playlists`. Use those IDs for subsequent operations; positional
 `f:<index>` IDs are not supported. Existing favorites files remain readable.
 
+A station favorited from the Catalog or search results also saves its Radio
+Browser station ID as `stationuuid` in `radio_favorites.toml`. A station
+favorited any other way has no such line: from the playlist, including the
+playing station, or from the Library's station lists such as Countries and
+Genres. Entries saved by an older version have none either. These favorites
+work exactly as before; favorites are still matched by station URL.
+An older ddsonic reads a file with these lines but drops them when it next
+saves a favorite.
+
 In a saved local playlist, `f` still bookmarks the track in that playlist instead.
 The footer distinguishes **Favorite station** from **Bookmark track**. The `n`
 key remains the separate cross-playlist heart favorite, available when the
@@ -222,6 +231,41 @@ country = "none"
 ```
 
 To be asked again, delete the `country` line.
+
+## When the directory is unavailable
+
+Radio Browser runs several equivalent servers. cliamp always asks its usual
+server first. If that request fails for a reason that may pass, such as a
+network error, a timeout, HTTP 429 or a server error, cliamp looks up the
+directory's other servers in DNS, as Radio Browser's documentation asks. Only
+when DNS fails or names no other server does it read the directory's published
+server list instead. It then tries up to two of those servers, picked at
+random, and accepts only `*.api.radio-browser.info` hosts. A refused request,
+such as HTTP 404 or a malformed response, is not retried. If every server
+fails, the error shown is the one from the last server tried.
+
+Each request, and the DNS lookup, stops after 10 seconds. One lookup, retries
+included, stops after 30. A view that needs several lookups shares those 30
+seconds: a genre the directory spells several ways, or the Countries list
+together with your own country's regions. When a mirror answers one
+spelling of such a genre after the usual server failed, the remaining
+spellings go to that mirror first; if it fails too, cliamp looks for another
+mirror. Nothing about the servers is remembered after that, so the next
+lookup starts on the usual server again.
+
+Leaving a Library list, or reloading it, stops its directory lookup, as does
+starting a new search in the radio pane or leaving that search. An IPC client
+that cancels its job stops the lookup too. In [headless mode](headless.md), a
+country's or region's stations, a catalog page and a station search are looked
+up without holding up other controls, so playback, volume and state requests
+keep answering meanwhile. A radio load that is still looking up is stopped,
+and never replaces the queue or starts playing, once a later control changes
+the queue or the playback: another load, adding, playing, removing, moving or
+clearing tracks (`url.load`, `queue`, `queue.*`, `track.*`, `playnext.*`),
+stop, a pause, next or previous. Controls that are refused or change nothing,
+and volume, seek, play or mode changes, let it finish. The radio
+pane's catalog pages and its older genre browser are not stopped early; their
+results are discarded when they arrive.
 
 ## Why not "stations near me"
 
