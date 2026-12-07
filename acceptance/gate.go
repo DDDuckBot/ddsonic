@@ -42,8 +42,10 @@ var (
 	dispositions = []string{DispositionFix, DispositionWaiver, DispositionDefer, DispositionInvestigate}
 )
 
-// WaiverApprover is the only person who approves a waiver.
-const WaiverApprover = "Steve"
+// WaiverApprover is the only person who approves a waiver: the owner, by
+// the owner's exact attribution. Records approved under an earlier value are
+// replayed with the validator of the release they were recorded for.
+const WaiverApprover = "DaphnisDuck"
 
 // Result is one case's execution result in one run.
 type Result struct {
@@ -342,7 +344,7 @@ func checkWaiver(w *Waiver) string {
 	case w == nil:
 		return "disposition is accepted waiver, with no waiver recorded"
 	case w.ApprovedBy != WaiverApprover:
-		return fmt.Sprintf("waiver approved by %q: only %s approves a waiver", w.ApprovedBy, WaiverApprover)
+		return fmt.Sprintf("waiver approved by someone else: only %s approves a waiver", WaiverApprover)
 	case strings.TrimSpace(w.Reference) == "" || strings.TrimSpace(w.Date) == "":
 		return "waiver lacks its date or the reference to the written approval"
 	}
