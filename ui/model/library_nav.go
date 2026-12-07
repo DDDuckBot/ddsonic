@@ -88,6 +88,10 @@ type libraryState struct {
 	// open from a station list (library_station_details.go); nil for the
 	// queue's Track Info.
 	details *playlist.Track
+
+	// adding is the add-station form while a has it open in Favorites
+	// (library_add_station.go).
+	adding *libAddStation
 }
 
 // libSync is one provider's catalog sync status as the library shows it.
@@ -514,6 +518,9 @@ func (m *Model) handleLibraryMsg(msg tea.Msg) (tea.Cmd, bool) {
 	case libFavoriteSavedMsg:
 		return m.libFavoriteSaved(msg), true
 
+	case libStationAddedMsg: // ddsonic: library_add_station.go
+		return m.libStationAdded(msg), true
+
 	case libChannelFavoriteSavedMsg: // ddsonic: #135
 		return m.libChannelFavoriteSaved(msg), true
 
@@ -578,6 +585,10 @@ func (m *Model) handleLibraryKey(msg tea.KeyPressMsg) (cmd tea.Cmd, handled bool
 			return m.libClearQueue(), true
 		}
 		return nil, !queuePassthroughKeys[key] && !libraryPassthroughKeys[key]
+	}
+
+	if m.lib.adding != nil { // ddsonic: the form takes the keys (library_add_station.go)
+		return m.handleLibAddStationKey(msg), true
 	}
 
 	if sl, ok := m.libSearchLevel(); ok {
@@ -656,6 +667,9 @@ func (m *Model) handleLibraryKey(msg tea.KeyPressMsg) (cmd tea.Cmd, handled bool
 		return m.togglePlayPause(), true
 	case "f":
 		return m.libToggleFavorite(), true
+	case "a":
+		m.libOpenAddStation()
+		return nil, true
 	case "i":
 		return m.libOpenStationDetails(), true
 	case "z":

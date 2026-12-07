@@ -14,6 +14,20 @@ type customStations interface {
 	CustomStationTracks() []playlist.Track
 }
 
+// StationAdder is implemented by Radio → Favorites when its provider can
+// add a station of the listener's own: a in the list adds one.
+type StationAdder interface {
+	// AddStation saves the station named name, playing the stream at url,
+	// and returns it. It waits for the disk: call it off the UI goroutine.
+	AddStation(name, url string) (playlist.Track, error)
+}
+
+// addableStarredStations is Favorites over a provider that adds stations.
+type addableStarredStations struct {
+	*starredStationsLevel
+	StationAdder
+}
+
 // customStationMarker is an added station's Detail, which tells it apart
 // from a starred one in Favorites.
 const customStationMarker = "custom station"

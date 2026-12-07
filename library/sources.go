@@ -292,7 +292,11 @@ func radioWithRecent(prov, channels playlist.Provider, channelFavs func() []Chan
 	fs, ok := prov.(favoriteStations)
 	custom, _ := prov.(customStations)
 	if ok || custom != nil || (channels != nil && channelFavs != nil) {
-		entries = append(entries, Entry{Title: "Favorites", Open: &starredStationsLevel{funcLevel{"Favorites", radioFavorites(fs, custom, channels, channelFavs)}}})
+		var favorites Level = &starredStationsLevel{funcLevel{"Favorites", radioFavorites(fs, custom, channels, channelFavs)}}
+		if adder, ok := prov.(StationAdder); ok {
+			favorites = addableStarredStations{favorites.(*starredStationsLevel), adder}
+		}
+		entries = append(entries, Entry{Title: "Favorites", Open: favorites})
 	}
 	if d, ok := prov.(stationDiscovery); ok { // ddsonic: #297
 		entries = append(entries, Entry{Title: "Discover", Open: discover(prov, d)})

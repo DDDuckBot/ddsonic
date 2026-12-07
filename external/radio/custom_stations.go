@@ -64,7 +64,7 @@ func (p *Provider) AddStation(name, rawURL string) (playlist.Track, error) {
 	if err := checkStationName(name); err != nil {
 		return playlist.Track{}, err
 	}
-	if err := checkStationURL(rawURL); err != nil {
+	if err := CheckStationURL(rawURL); err != nil {
 		return playlist.Track{}, err
 	}
 	dir, err := appdir.Dir()
@@ -90,7 +90,11 @@ func checkStationName(name string) error {
 	return nil
 }
 
-func checkStationURL(rawURL string) error {
+// CheckStationURL reports whether AddStation would take rawURL as a
+// station's address, trimmed, before anything is saved: nil, or an error
+// that is ErrStationURL.
+func CheckStationURL(rawURL string) error {
+	rawURL = strings.TrimSpace(rawURL)
 	if rawURL == "" || strings.ContainsFunc(rawURL, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) {
 		return ErrStationURL
 	}

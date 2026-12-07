@@ -1313,6 +1313,10 @@ func (m *Model) handlePaste(content string) tea.Cmd {
 	if content == "" {
 		return nil
 	}
+	if m.libraryVisible() && m.lib.adding != nil { // ddsonic: library_add_station.go
+		m.libAddStationPaste(content)
+		return nil
+	}
 
 	// Keymap overlay search
 	if m.keymap.visible {
