@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -295,15 +296,17 @@ func wordRunes(s string) int {
 
 // ftsMatch builds an FTS5 MATCH expression requiring every term, each
 // quoted so no user text is read as FTS syntax, and each a prefix query so
-// results follow typing. A single character matches only as a whole word:
-// as a prefix it matches most of a library, which is slow to rank and no
-// use to read. ok is false when a term names a field the table has no
-// column for.
+// results follow typing. A single character alone matches only as a whole
+// word: as a prefix it matches most of a library, which is slow to rank and
+// no use to read. Beside a longer term, which narrows the match, it is a
+// prefix too, so "ozzy o" finds what "ozzy" and "ozzy os" find. ok is
+// false when a term names a field the table has no column for.
 func ftsMatch(terms []catalog.Term, cols map[string]string) (string, bool) {
+	narrowed := slices.ContainsFunc(terms, func(t catalog.Term) bool { return wordRunes(t.Text) > 1 })
 	parts := make([]string, len(terms))
 	for i, t := range terms {
 		expr := `"` + strings.ReplaceAll(t.Text, `"`, `""`) + `"`
-		if wordRunes(t.Text) > 1 {
+		if narrowed || wordRunes(t.Text) > 1 {
 			expr += " *"
 		}
 		if t.Field != catalog.FieldAny {
