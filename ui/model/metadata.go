@@ -96,8 +96,11 @@ func (m Model) metadataFields() []metadataField {
 		}
 	} else if track.IsLive() {
 		add("Type", "Live radio")
-		if playing, _ := m.currentPlaybackTrack(); m.player != nil && m.player.IsPlaying() && track.Path != "" && track.Path == playing.Path {
+		if m.stationIsPlaying(track) { // ddsonic: and what playback detected (#297)
 			add("Playing", m.streamTitle)
+			for _, f := range m.stationDetected(track) {
+				add(f.label, f.value)
+			}
 		}
 	}
 	return fields

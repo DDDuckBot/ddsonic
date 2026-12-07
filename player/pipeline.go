@@ -35,6 +35,10 @@ type trackPipeline struct {
 
 	live bool
 
+	// source is what the decoder read of the source's own format; nil
+	// when it read nothing of it (every FFmpeg path). ddsonic (#297)
+	source func() SourceFormat
+
 	// livePrefetch is set when stream is wrapped in a livePrefetchStreamer
 	// (live/non-seekable HTTP sources). close() stops its fill goroutine.
 	livePrefetch *livePrefetchStreamer
@@ -456,6 +460,9 @@ func (p *Player) buildPipeline(path string) (tp *trackPipeline, err error) {
 		contentLength: src.contentLength,
 		live:          src.live,
 	}
+	if isURL(path) { // ddsonic: a station's own format, as its decoder read it (#297)
+		tp.source = nativeHTTPSource(ext, int(format.SampleRate), format.NumChannels)
+	}
 
 	return p.prefetchNetworkPipeline(tp, src.prefetch), nil
 }
@@ -475,5 +482,6 @@ func (p *Player) buildChainedOggPipeline(rc io.ReadCloser, onMeta func(string)) 
 		stream:   cs, // already resampled internally if needed
 		format:   format,
 		seekable: false,
+		source:   cs.detected, // ddsonic (#297)
 	}, nil
 }
