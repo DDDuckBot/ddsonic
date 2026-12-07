@@ -8,7 +8,7 @@ Music
 ├── All Music      Albums · Artists (every source together)
 ├── Spotify        Albums · Artists · Playlists · Liked Songs
 ├── Local          Albums · Artists · Genres · Folders · Playlists
-├── Radio          Browse Stations (cliamp radio · Countries · Genres & Tags) · Favorites · Discover (Trending Stations · Surprise Me)
+├── Radio          Browse Stations (cliamp radio · Countries · Genres & Tags) · Favorites · Discover (Trending Stations · Surprise Me) · Recently Played
 ├── Sounds         Ambient Sounds · Generated Noise
 └── Search
 ```
@@ -27,6 +27,7 @@ Music
   - **Browse Stations** lists the cliamp radio channels and the station directory by country or tag.
   - **Favorites** are your starred stations and favorite cliamp radio channels, in one A–Z list; a channel is marked `cliamp radio`. Enter on a station plays it; Enter on a channel queues its songs, as in Browse Stations. A channel with no songs now shows an error rather than playing its live stream; one the channel list no longer has shows "channel no longer available", and one whose list cannot load shows the load error. A favorite is never removed for you: `f` removes it.
   - **Discover** has **Trending Stations**, the directory's 50 most trending stations, opening most trending first (the header says `Most Trending`; `S` sorts them as any station list, and they open most trending first again next time), and **Surprise Me**, one station drawn at random. Each asks the directory once when you open it, and nothing plays until you press Enter on a station. Back and Enter on Surprise Me draws again. `f` works on their stations as on any directory station.
+  - **Recently Played** lists the stations you played from Radio, most recently played first, each once: a directory station, a station from radios.toml, or a cliamp radio channel (marked `cliamp radio`; its songs count as the channel). Playing a station again moves it to the top. Enter plays it as it was played: a station as that station, a channel by queueing its songs, as in Favorites. A station is recorded when it starts playing, from any Radio list or from search's stations; a stream given on the command line is not. The list keeps the last 200 stations, in `radio_recent.toml` in the config folder, and is never sent anywhere. It keeps its own order: `S` does not sort it. `X` asks, and a second `X` clears it; any other key cancels. Clearing leaves what is playing and the queue alone.
   - **Station Details:** `i` on a station in any list shows what the directory gave for it (tags, country, region, reported codec and bitrate, homepage, stream URL), leaving out what it did not. It asks nothing and plays nothing; `Esc` or `i` goes back to the list.
   - **Surprise me in a list:** `z` in a list of stations (a country, a tag, Favorites, Trending, search results) selects one of that list's stations at random, another than the one selected. Nothing plays until you press Enter. Radio → Discover → Surprise Me still draws from the whole directory.
 - **Search:** searches everything the catalog holds as you type; `/` opens it from anywhere. See [search.md](search.md). Without a catalog it is the provider's own search (Spotify if configured, else Local).
@@ -73,6 +74,7 @@ The bar at the bottom of each view lists every key that works there, and only th
 | `f` | On a station from the radio directory, or a cliamp radio channel with songs: add it to Radio → Favorites, or take it out |
 | `i` | On a station: Station Details |
 | `z` | In a list with more than one station: Surprise me, select another of its stations at random |
+| `X` | In Recently Played: clear it (press twice) |
 | `S` | In a radio list that sorts (a country's or a tag's stations, a directory search, Trending, Favorites, Countries, Genres & Tags): next order, see *Sorting radio lists* above |
 | `h` `Esc` `Backspace` `←` | Back; at Music, nothing |
 | `q` | Quit |

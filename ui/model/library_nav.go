@@ -80,6 +80,10 @@ type libraryState struct {
 	// (library_channel_favorite.go).
 	chanSaving map[string]bool
 
+	// clearArmed is set by a first X in Recently Played: a second X
+	// clears it, any other key cancels (library_recent.go).
+	clearArmed bool
+
 	// details is the station Station Details shows while the info view is
 	// open from a station list (library_station_details.go); nil for the
 	// queue's Track Info.
@@ -595,10 +599,15 @@ func (m *Model) handleLibraryKey(msg tea.KeyPressMsg) (cmd tea.Cmd, handled bool
 		}
 	}
 
+	if key != "X" {
+		m.lib.clearArmed = false // ddsonic: a second X clears (library_recent.go)
+	}
 	f := m.libTop()
 	n := len(f.entries)
 	page := max(m.libListBudget()-1, 1)
 	switch key {
+	case "X":
+		return m.libClearRecent(), true
 	case "up", "k":
 		if n > 0 {
 			f.cursor = (f.cursor - 1 + n) % n
@@ -703,11 +712,12 @@ func (m *Model) libraryActivate() tea.Cmd {
 		gen := nextRequest(&m.lib.gen)
 		m.lib.playGen = gen
 		m.status.Showf(statusTTLLong, "Loading %s…", e.Title)
-		play, title, parent := e.Play, e.Title, m.libContext()
+		play, title, parent, channel := e.Play, e.Title, m.libContext(), e.Channel
 		return func() tea.Msg {
 			ctx, cancel := context.WithTimeout(parent, libraryLoadTimeout)
 			defer cancel()
 			tracks, err := play(ctx)
+			tracks = withChannel(tracks, channel) // ddsonic: Recently Played knows the channel
 			return libraryPlayMsg{gen: gen, title: title, source: source, tracks: tracks, err: err}
 		}
 	case e.Intent == library.IntentSignIn:

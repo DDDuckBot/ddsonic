@@ -42,6 +42,8 @@ type Sources struct {
 	// AmbientSounds are the ambient recordings Sounds offers; none while
 	// they cannot be downloaded.
 	AmbientSounds []ambient.Recording
+	// RecentlyPlayed, when set, shows Radio → Recently Played.
+	RecentlyPlayed *RecentlyPlayed
 }
 
 // Root returns the top of the hierarchy: Music.
@@ -69,7 +71,7 @@ func Root(src Sources) Level {
 		entries = append(entries, Entry{Title: "Local", Open: local(src.Local), Source: catalog.Local})
 	}
 	if src.Radio != nil || src.Channels != nil {
-		entries = append(entries, Entry{Title: "Radio", Open: radio(src.Radio, src.Channels, src.ChannelFavorites), Source: catalog.Radio})
+		entries = append(entries, Entry{Title: "Radio", Open: radioWithRecent(src.Radio, src.Channels, src.ChannelFavorites, src.RecentlyPlayed), Source: catalog.Radio})
 	}
 	if src.Sounds {
 		entries = append(entries, Entry{Title: "Sounds", Open: sounds(src.AmbientSounds), Source: SoundsSource})
@@ -278,6 +280,12 @@ func (*starredStationsLevel) Sorts() []Sort { return sortsAlphabetical }
 // when there are favorites to keep, then Discover when the directory can
 // discover stations.
 func radio(prov, channels playlist.Provider, channelFavs func() []ChannelRef) Level {
+	return radioWithRecent(prov, channels, channelFavs, nil)
+}
+
+// radioWithRecent is radio, then Recently Played when there is a history
+// to list.
+func radioWithRecent(prov, channels playlist.Provider, channelFavs func() []ChannelRef, recent *RecentlyPlayed) Level {
 	entries := []Entry{{Title: "Browse Stations", Open: browseStations(prov, channels)}}
 	// ddsonic: Favorites also lists the favorite channels (#135).
 	fs, ok := prov.(favoriteStations)
@@ -286,6 +294,9 @@ func radio(prov, channels playlist.Provider, channelFavs func() []ChannelRef) Le
 	}
 	if d, ok := prov.(stationDiscovery); ok { // ddsonic: #297
 		entries = append(entries, Entry{Title: "Discover", Open: discover(prov, d)})
+	}
+	if recent != nil && recent.List != nil {
+		entries = append(entries, Entry{Title: "Recently Played", Open: recentlyPlayed(recent, channels)})
 	}
 	return Menu("Radio", entries...)
 }
