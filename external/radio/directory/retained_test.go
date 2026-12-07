@@ -58,21 +58,23 @@ func TestRetainedExport(t *testing.T) {
 		t.Logf("database %d bytes (%.1f MiB)", fi.Size(), float64(fi.Size())/(1<<20))
 	}
 
-	start := time.Now()
-	var seen int
-	q := Query{Limit: MaxLimit}
-	for {
-		p := query(t, s, q)
-		seen += len(p.Stations)
-		if p.Next == "" {
-			break
+	for _, order := range []Order{OrderName, OrderNameDesc} {
+		start := time.Now()
+		var seen int
+		q := Query{Order: order, Limit: MaxLimit}
+		for {
+			p := query(t, s, q)
+			seen += len(p.Stations)
+			if p.Next == "" {
+				break
+			}
+			q.After = p.Next
 		}
-		q.After = p.Next
+		if seen != 70_289 {
+			t.Errorf("paging order %d saw %d stations, want 70,289", order, seen)
+		}
+		t.Logf("paged the whole directory in order %d in %v", order, time.Since(start))
 	}
-	if seen != 70_289 {
-		t.Errorf("paging A–Z saw %d stations, want 70,289", seen)
-	}
-	t.Logf("paged the whole directory in %v", time.Since(start))
 
 	for _, q := range []Query{
 		{Text: "jazz"}, {Text: "radio paradise", Order: OrderRelevance}, {Country: "DE"},

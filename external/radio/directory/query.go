@@ -56,7 +56,22 @@ const (
 	// OrderRelevance ranks text matches best first, names outweighing tags,
 	// ties broken by storage order. Without Text it is OrderName.
 	OrderRelevance
+	// OrderNameDesc lists stations Z–A by display name, case and accents
+	// folded, ties broken by UUID descending, with the Latin names first:
+	// Z–A runs through the names before latinBoundary, then through the
+	// rest (Greek, Cyrillic, CJK…), as the library's in-memory lists keep
+	// Latin names first in Z–A (#297).
+	OrderNameDesc
 )
+
+// latinBoundary splits the folded sort names into the Latin group, which
+// both name orders list first, and the rest. Folded names start with a
+// letter or a digit, and Latin letters fold below Greek, the first script
+// after them, so a name sorts before it exactly when it starts with a
+// digit or a Latin letter. The in-memory lists group by first letter
+// instead, so they differ only for a name whose digits are followed by
+// another script ("1 Радио"), or with no letter or digit at all.
+const latinBoundary = "\u0370"
 
 // Page bounds.
 const (
@@ -137,7 +152,7 @@ func (s *Store) Query(ctx context.Context, q Query) (Page, error) {
 	limit = min(limit, MaxLimit)
 	match := matchExpr(q.Text)
 	order := q.Order
-	if match == "" {
+	if match == "" && order == OrderRelevance {
 		order = OrderName
 	}
 	country := strings.ToUpper(strings.TrimSpace(q.Country))
@@ -195,51 +210,95 @@ func (s *Store) Query(ctx context.Context, q Query) (Page, error) {
 		where = append(where, `s.id IN (SELECT station_id FROM station_tags WHERE tag = ?)`)
 		args = append(args, tag)
 	}
-	selects, orderBy := stationColumns+`, 0`, `s.sort_name, s.uuid`
-	if order == OrderRelevance {
-		selects, orderBy = stationColumns+`, f.rank`, `f.rank, s.id`
-		if q.After != "" {
-			where = append(where, `(f.rank > ? OR (f.rank = ? AND s.id > ?))`)
-			args = append(args, after.Rank, after.Rank, after.ID)
-		}
-	} else if q.After != "" {
-		where = append(where, `(s.sort_name, s.uuid) > (?, ?)`)
-		args = append(args, after.SortName, after.UUID)
-	}
-	stmt := `SELECT ` + selects + ` FROM ` + from
-	if len(where) > 0 {
-		stmt += ` WHERE ` + strings.Join(where, ` AND `)
-	}
-	stmt += ` ORDER BY ` + orderBy + ` LIMIT ?`
-	args = append(args, limit+1)
 
-	rows, err := tx.QueryContext(ctx, stmt, args...)
-	if err != nil {
-		return Page{}, fmt.Errorf("radio directory query: %w", err)
+	// Each part is one range of the order, read with one statement; a page
+	// reads them in turn until it has limit+1 rows (the extra one says
+	// there is a next page). Only Z–A has two: the Latin names, then the
+	// rest.
+	type part struct {
+		where   []string
+		args    []any
+		orderBy string
 	}
-	defer rows.Close()
+	selects := stationColumns + `, 0`
+	var parts []part
+	switch order {
+	case OrderRelevance:
+		selects = stationColumns + `, f.rank`
+		p := part{orderBy: `f.rank, s.id`}
+		if q.After != "" {
+			p.where = []string{`(f.rank > ? OR (f.rank = ? AND s.id > ?))`}
+			p.args = []any{after.Rank, after.Rank, after.ID}
+		}
+		parts = []part{p}
+	case OrderNameDesc:
+		latin := part{where: []string{`s.sort_name < ?`}, args: []any{latinBoundary}, orderBy: `s.sort_name DESC, s.uuid DESC`}
+		rest := part{where: []string{`s.sort_name >= ?`}, args: []any{latinBoundary}, orderBy: latin.orderBy}
+		switch {
+		case q.After == "":
+			parts = []part{latin, rest}
+		case after.SortName < latinBoundary:
+			// The cursor bounds the range below latinBoundary already;
+			// one bound lets the index seek straight to it.
+			latin.where = []string{`(s.sort_name, s.uuid) < (?, ?)`}
+			latin.args = []any{after.SortName, after.UUID}
+			parts = []part{latin, rest}
+		default:
+			rest.where = append(rest.where, `(s.sort_name, s.uuid) < (?, ?)`)
+			rest.args = append(rest.args, after.SortName, after.UUID)
+			parts = []part{rest}
+		}
+	default:
+		p := part{orderBy: `s.sort_name, s.uuid`}
+		if q.After != "" {
+			p.where = []string{`(s.sort_name, s.uuid) > (?, ?)`}
+			p.args = []any{after.SortName, after.UUID}
+		}
+		parts = []part{p}
+	}
+
 	page := Page{Generation: gen}
 	var last cursorData
-	for rows.Next() {
-		if len(page.Stations) == limit {
-			page.Next = last.encode()
-			break
+	for _, p := range parts {
+		w := append(append([]string{}, where...), p.where...)
+		stmt := `SELECT ` + selects + ` FROM ` + from
+		if len(w) > 0 {
+			stmt += ` WHERE ` + strings.Join(w, ` AND `)
 		}
-		st, key, err := scanStation(rows, &last.Rank)
+		stmt += ` ORDER BY ` + p.orderBy + ` LIMIT ?`
+		a := append(append(append([]any{}, args...), p.args...), limit+1-len(page.Stations))
+		full, err := func() (bool, error) {
+			rows, err := tx.QueryContext(ctx, stmt, a...)
+			if err != nil {
+				return false, err
+			}
+			defer rows.Close()
+			for rows.Next() {
+				if len(page.Stations) == limit {
+					page.Next = last.encode()
+					return true, nil
+				}
+				st, key, err := scanStation(rows, &last.Rank)
+				if err != nil {
+					return false, err
+				}
+				last = cursorData{Generation: gen, Query: fingerprint, SortName: key.sortName, UUID: st.UUID,
+					Rank: last.Rank, ID: key.id}
+				if order != OrderRelevance {
+					last.Rank, last.ID = 0, 0
+				} else {
+					last.SortName, last.UUID = "", ""
+				}
+				page.Stations = append(page.Stations, st)
+			}
+			return false, rows.Err()
+		}()
 		if err != nil {
 			return Page{}, fmt.Errorf("radio directory query: %w", err)
 		}
-		last = cursorData{Generation: gen, Query: fingerprint, SortName: key.sortName, UUID: st.UUID,
-			Rank: last.Rank, ID: key.id}
-		if order != OrderRelevance {
-			last.Rank, last.ID = 0, 0
-		} else {
-			last.SortName, last.UUID = "", ""
+		if full {
+			break
 		}
-		page.Stations = append(page.Stations, st)
-	}
-	if err := rows.Err(); err != nil {
-		return Page{}, fmt.Errorf("radio directory query: %w", err)
 	}
 	return page, nil
 }

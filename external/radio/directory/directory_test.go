@@ -507,3 +507,53 @@ func TestOpenRefusesNewerSchema(t *testing.T) {
 		t.Errorf("Open(newer schema) error = %v, want ErrSchemaTooNew", err)
 	}
 }
+
+// pageAll pages q to its end, at most limit stations a page.
+func pageAll(t *testing.T, s *Store, q Query) []string {
+	t.Helper()
+	var got []string
+	for pages := 0; ; pages++ {
+		p := query(t, s, q)
+		if len(p.Stations) > max(q.Limit, 1) || pages > 50 {
+			t.Fatalf("page %d has %d stations", pages, len(p.Stations))
+		}
+		got = append(got, names(p)...)
+		if p.Next == "" {
+			return got
+		}
+		q.After = p.Next
+	}
+}
+
+func TestNameDescendingKeepsLatinNamesFirst(t *testing.T) {
+	s, _ := openTemp(t, testOptions())
+	rows := []row{
+		station(uuidN(1), "Zebra Radio"), station(uuidN(2), "Радио Арктика"), station(uuidN(3), "Ålesund FM"),
+		station(uuidN(4), "alpha"), station(uuidN(5), "Alpha"), station(uuidN(6), "Ελληνικό FM"),
+		station(uuidN(7), "東京 FM"), station(uuidN(8), "1LIVE"),
+	}
+	replace(t, s, rows, Source{})
+
+	az := pageAll(t, s, Query{Limit: 3})
+	wantAZ := []string{"1LIVE", "Ålesund FM", "alpha", "Alpha", "Zebra Radio", "Ελληνικό FM", "Радио Арктика", "東京 FM"}
+	if !reflect.DeepEqual(az, wantAZ) {
+		t.Fatalf("A–Z = %q, want %q", az, wantAZ)
+	}
+	// Z–A reverses the names within the Latin group and within the rest,
+	// Latin names first, as the library's in-memory lists do (#297); every
+	// page size crosses the group boundary differently.
+	wantZA := []string{"Zebra Radio", "Alpha", "alpha", "Ålesund FM", "1LIVE", "東京 FM", "Радио Арктика", "Ελληνικό FM"}
+	for _, limit := range []int{1, 2, 3, 5, 8, 9} {
+		if za := pageAll(t, s, Query{Order: OrderNameDesc, Limit: limit}); !reflect.DeepEqual(za, wantZA) {
+			t.Errorf("Z–A by %d = %q, want %q", limit, za, wantZA)
+		}
+	}
+	if got := pageAll(t, s, Query{Order: OrderNameDesc, Text: "fm", Limit: 1}); !reflect.DeepEqual(got, []string{"Ålesund FM", "東京 FM", "Ελληνικό FM"}) {
+		t.Errorf("Z–A search = %q", got)
+	}
+
+	first := query(t, s, Query{Order: OrderNameDesc, Limit: 2})
+	if _, err := s.Query(context.Background(), Query{Limit: 2, After: first.Next}); !errors.Is(err, ErrBadCursor) {
+		t.Errorf("Z–A cursor reused A–Z: error = %v, want ErrBadCursor", err)
+	}
+}
