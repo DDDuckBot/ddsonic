@@ -6,6 +6,9 @@ ddsonic is a fork of [cliamp](https://github.com/bjarneo/cliamp). Versions befor
 
 ## [Unreleased]
 
+### Fixed
+- Library search (`/`) keeps its results while you start the next word of a name. Typing `ozzy o` no longer drops Ozzy Osbourne between `ozzy` and `ozzy os`, in every tab: Spotify, Local, Radio's favorite channels and Sounds. A single letter on its own still matches only a whole word.
+
 ## [1.2.0]
 
 ddsonic 1.2.0 adds Sounds, Duck Pond and Spotify album saving, makes Spotify and general playback more reliable, and retires YouTube, yt-dlp and other sources and inherited code that ddsonic no longer supports. Your config, catalog, playlists and saved files are kept. Read the notes on `config.toml` under Changed before upgrading if your config has double-quoted values with backslashes.
