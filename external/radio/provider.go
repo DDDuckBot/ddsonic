@@ -83,6 +83,7 @@ const CountryDeclined = "none"
 type Provider struct {
 	mu               sync.Mutex
 	stations         []station        // built-in + user-defined (radios.toml)
+	stationsSave     sync.Mutex       // ddsonic: one radios.toml save at a time in this process (custom_stations.go)
 	favorites        *Favorites       // user favorites (radio_favorites.toml)
 	pins             *Pins            // pinned countries and regions (radio_countries.toml)
 	home             Place            // listener's own country; zero when unknown
@@ -103,6 +104,9 @@ type Provider struct {
 type station struct {
 	name string
 	url  string
+	// gone is a station removed from radios.toml in this process: its
+	// place keeps the l:N IDs of the stations after it (custom_stations.go).
+	gone bool
 }
 
 // New creates a Provider with the built-in station plus any user-defined
@@ -194,6 +198,9 @@ func (p *Provider) Playlists() ([]playlist.PlaylistInfo, error) {
 
 	// Local stations.
 	for i, s := range p.stations {
+		if s.gone {
+			continue
+		}
 		out = append(out, playlist.PlaylistInfo{
 			ID:   fmt.Sprintf("l:%d", i),
 			Name: s.name,
@@ -277,6 +284,9 @@ func (p *Provider) TracksContext(ctx context.Context, id string) ([]playlist.Tra
 	case "l":
 		if idx < 0 || idx >= len(p.stations) {
 			return nil, errors.New("invalid local station index")
+		}
+		if p.stations[idx].gone {
+			return nil, ErrStationGone
 		}
 		return []playlist.Track{{
 			Path: p.stations[idx].url, Title: p.stations[idx].name, Stream: true, Realtime: true,

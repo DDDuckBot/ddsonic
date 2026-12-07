@@ -11,6 +11,11 @@
 // Editing a station rewrites only the values of its name and url lines,
 // and removing one takes out only its own lines (station_sections.go);
 // every other byte stays, under the same lock and atomic replace.
+//
+// In this process a station keeps its l:N ID (Playlists) across these
+// changes: a removed station's ID is refused rather than naming another
+// station, and an added one gets a new N (keepLocalIDs). A restart numbers
+// them in file order again, as before.
 
 package radio
 
@@ -42,6 +47,10 @@ var (
 	// ErrStationGone is a station to edit or remove that radios.toml no
 	// longer has, edited away by hand or by another ddsonic.
 	ErrStationGone = errors.New("this station is no longer in radios.toml")
+	// ErrStationAmbiguous is a station whose name or url the app reads from
+	// under a [table] header in radios.toml, after its own lines: which
+	// bytes are the station's is unclear, so it is changed by hand.
+	ErrStationAmbiguous = errors.New("this station shares its lines in radios.toml with another table; change it there by hand")
 )
 
 // CustomStationTracks returns radios.toml's stations as playable tracks, in
@@ -80,13 +89,14 @@ func (p *Provider) AddStation(name, rawURL string) (playlist.Track, error) {
 		return playlist.Track{}, fmt.Errorf("resolve radio stations directory: %w", err)
 	}
 	path := filepath.Join(dir, customStationsFile)
-	stations, err := appendStation(path, station{name: name, url: rawURL})
+	p.stationsSave.Lock()
+	defer p.stationsSave.Unlock()
+	err = appendStation(path, station{name: name, url: rawURL}, func(stations []station) {
+		p.setStations(stations, nil)
+	})
 	if err != nil {
 		return playlist.Track{}, err
 	}
-	p.mu.Lock()
-	p.stations = append(p.stations[:1:1], stations...)
-	p.mu.Unlock()
 	p.favorites.toggled() // the observer resyncs all of radio's catalog
 	return playlist.Track{Path: rawURL, Title: name, Stream: true, Realtime: true}, nil
 }
@@ -125,28 +135,30 @@ func CheckStationURL(rawURL string) error {
 }
 
 // appendStation writes s after radios.toml's current bytes, under the
-// file's lock, and returns the file's stations as they are now. A stream
-// the file already has is ErrStationExists, and the file is left alone.
-func appendStation(path string, s station) ([]station, error) {
+// file's lock, and gives saved the file's stations as they are now, still
+// under the lock, so overlapping saves update the provider in the file's
+// order. A stream the file already has is ErrStationExists, and the file
+// is left alone.
+func appendStation(path string, s station, saved func([]station)) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return nil, fmt.Errorf("create radio stations directory: %w", err)
+		return fmt.Errorf("create radio stations directory: %w", err)
 	}
 	unlock, err := fileutil.LockFile(path + ".lock")
 	if err != nil {
-		return nil, fmt.Errorf("lock radio stations: %w", err)
+		return fmt.Errorf("lock radio stations: %w", err)
 	}
 	defer func() { _ = unlock() }()
 
 	data, err := os.ReadFile(path)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return nil, fmt.Errorf("read radio stations: %w", err)
+		return fmt.Errorf("read radio stations: %w", err)
 	}
 	stations, err := loadStations(path)
 	if err != nil {
-		return nil, fmt.Errorf("read radio stations: %w", err)
+		return fmt.Errorf("read radio stations: %w", err)
 	}
 	if slices.ContainsFunc(stations, func(x station) bool { return x.url == s.url }) {
-		return nil, ErrStationExists
+		return ErrStationExists
 	}
 	var b strings.Builder
 	b.Write(data)
@@ -158,14 +170,15 @@ func appendStation(path string, s station) ([]station, error) {
 	}
 	fmt.Fprintf(&b, "[[station]]\nname = %q\nurl = %q\n", s.name, s.url)
 	if err := fileutil.WriteFileAtomic(path, []byte(b.String()), 0o644); err != nil {
-		return nil, fmt.Errorf("save radio stations: %w", err)
+		return fmt.Errorf("save radio stations: %w", err)
 	}
-	return append(stations, s), nil
+	saved(append(stations, s))
+	return nil
 }
 
 // RemoveStation removes the listener's station playing the stream at
-// rawURL from radios.toml: its [[station]] section's own lines, and one
-// blank line that set it apart, so a station added and then removed leaves
+// rawURL from radios.toml: its [[station]] section's own lines, and the
+// blank lines that set it apart, so a station added and then removed leaves
 // the file as it was. Every other byte stays. Hand-written sections that
 // repeat the stream, listed once, go with it. A stream radios.toml no
 // longer has is ErrStationGone, and the file is left alone.
@@ -175,10 +188,13 @@ func appendStation(path string, s station) ([]station, error) {
 // for the disk.
 func (p *Provider) RemoveStation(rawURL string) error {
 	rawURL = strings.TrimSpace(rawURL)
-	return p.rewriteStations(func(data []byte, sections []stationSection) ([]byte, error) {
+	return p.rewriteStations(nil, func(data []byte, sections []stationSection) ([]byte, error) {
 		var spans [][2]int
 		for _, s := range sections {
 			if s.url == rawURL {
+				if s.ambiguous {
+					return nil, ErrStationAmbiguous
+				}
 				spans = append(spans, s.removal(data))
 			}
 		}
@@ -209,11 +225,14 @@ func (p *Provider) EditStation(rawURL, name, newURL string) (playlist.Track, err
 	if err := CheckStationURL(newURL); err != nil {
 		return playlist.Track{}, err
 	}
-	err := p.rewriteStations(func(data []byte, sections []stationSection) ([]byte, error) {
+	err := p.rewriteStations(map[string]string{rawURL: newURL}, func(data []byte, sections []stationSection) ([]byte, error) {
 		var edits []valueEdit
 		for _, s := range sections {
 			switch s.url {
 			case rawURL:
+				if s.ambiguous {
+					return nil, ErrStationAmbiguous
+				}
 				edits = append(edits, valueEdit{s.nameValue, name}, valueEdit{s.urlValue, newURL})
 			case newURL:
 				return nil, ErrStationExists
@@ -232,14 +251,18 @@ func (p *Provider) EditStation(rawURL, name, newURL string) (playlist.Track, err
 
 // rewriteStations replaces radios.toml with what change makes of its
 // bytes and stations, under the file's lock, in one atomic replace; then
-// the provider's stations are those of the new bytes and the observer is
-// told. An error from change leaves the file and the stations alone.
-func (p *Provider) rewriteStations(change func(data []byte, sections []stationSection) ([]byte, error)) error {
+// the provider's stations are those of the new bytes, set under the file's
+// lock, with the l:N IDs kept (renamed is the urls the change gives new
+// ones), and the observer is told. An error from change leaves the file
+// and the stations alone.
+func (p *Provider) rewriteStations(renamed map[string]string, change func(data []byte, sections []stationSection) ([]byte, error)) error {
 	dir, err := appdir.Dir()
 	if err != nil {
 		return fmt.Errorf("resolve radio stations directory: %w", err)
 	}
 	path := filepath.Join(dir, customStationsFile)
+	p.stationsSave.Lock() // as the file's lock, also where that lock is not one
+	defer p.stationsSave.Unlock()
 	unlock, err := fileutil.LockFile(path + ".lock")
 	if err != nil {
 		return fmt.Errorf("lock radio stations: %w", err)
@@ -263,9 +286,48 @@ func (p *Provider) rewriteStations(change func(data []byte, sections []stationSe
 			stations = append(stations, s)
 		}
 	})
-	p.mu.Lock()
-	p.stations = append(p.stations[:1:1], stations...)
-	p.mu.Unlock()
+	p.setStations(stations, renamed)
 	p.favorites.toggled() // the observer resyncs all of radio's catalog
 	return nil
+}
+
+// setStations makes stations, radios.toml's as it is now, the provider's,
+// placed by keepLocalIDs.
+func (p *Provider) setStations(stations []station, renamed map[string]string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.stations = keepLocalIDs(p.stations, stations, renamed)
+}
+
+// keepLocalIDs is next, the file's stations, placed after cur's built-in
+// station so each station of cur keeps its index, the N of its l:N ID: one
+// still in the file, by its url or the url renamed gives it, takes its
+// place, and a removed one leaves a gone place. The file's other stations
+// follow, in file order.
+func keepLocalIDs(cur, next []station, renamed map[string]string) []station {
+	unused := make(map[string][]int, len(next))
+	for i, s := range next {
+		unused[s.url] = append(unused[s.url], i)
+	}
+	placed := make([]bool, len(next))
+	out := make([]station, 1, len(cur)+len(next))
+	out[0] = cur[0]
+	for _, s := range cur[1:] {
+		url := s.url
+		if to, ok := renamed[url]; ok {
+			url = to
+		}
+		if q := unused[url]; !s.gone && len(q) > 0 {
+			out = append(out, next[q[0]])
+			placed[q[0]], unused[url] = true, q[1:]
+			continue
+		}
+		out = append(out, station{gone: true})
+	}
+	for i, s := range next {
+		if !placed[i] {
+			out = append(out, s)
+		}
+	}
+	return out
 }

@@ -4,10 +4,13 @@ package radio
 
 import (
 	"errors"
+	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/bjarneo/cliamp/playlist"
@@ -282,5 +285,151 @@ func TestEditStationRefusals(t *testing.T) {
 	}
 	if notified != 0 {
 		t.Errorf("observer calls = %d, want 0", notified)
+	}
+}
+
+// A single-bracket [table] is not part of the station above it: editing or
+// removing that station leaves the table and its lines as they are. Where
+// the app's reader takes a name or url under such a table as the station's
+// own, the station is ambiguous, and an edit or removal is refused with
+// ErrStationAmbiguous, leaving the file alone.
+func TestStationChangesKeepOtherTables(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("CLIAMP_CONFIG_DIR", dir)
+	path := filepath.Join(dir, "radios.toml")
+	original := "[[station]]\nname = \"A\"\nurl = \"http://127.0.0.1/a\"\n[meta]\nowner = \"me\"\n\n[[station]]\nname = \"B\"\nurl = \"http://127.0.0.1/b\"\n"
+	writeFile(t, path, original)
+	p := New(Options{Favorites: &Favorites{byURL: map[string]struct{}{}}})
+
+	if _, err := p.EditStation("http://127.0.0.1/a", "A2", "http://127.0.0.1/a2"); err != nil {
+		t.Fatal(err)
+	}
+	want := "[[station]]\nname = \"A2\"\nurl = \"http://127.0.0.1/a2\"\n[meta]\nowner = \"me\"\n\n[[station]]\nname = \"B\"\nurl = \"http://127.0.0.1/b\"\n"
+	if data, _ := os.ReadFile(path); string(data) != want {
+		t.Fatalf("radios.toml after edit = %q, want %q", data, want)
+	}
+	if err := p.RemoveStation("http://127.0.0.1/a2"); err != nil {
+		t.Fatal(err)
+	}
+	want = "[meta]\nowner = \"me\"\n\n[[station]]\nname = \"B\"\nurl = \"http://127.0.0.1/b\"\n"
+	if data, _ := os.ReadFile(path); string(data) != want {
+		t.Fatalf("radios.toml after remove = %q, want %q", data, want)
+	}
+
+	// The reader lists this station as C at the url under [meta].
+	ambiguous := "[[station]]\nname = \"C\"\nurl = \"http://127.0.0.1/c\"\n[meta]\nurl = \"http://127.0.0.1/meta\"\n"
+	writeFile(t, path, ambiguous)
+	p = New(Options{Favorites: &Favorites{byURL: map[string]struct{}{}}})
+	if got := customTitles(p.CustomStationTracks()); !slices.Equal(got, []string{"C http://127.0.0.1/meta"}) {
+		t.Fatalf("custom stations = %v, want C at the url under [meta], as the reader has it", got)
+	}
+	if err := p.RemoveStation("http://127.0.0.1/meta"); !errors.Is(err, ErrStationAmbiguous) {
+		t.Errorf("remove = %v, want ErrStationAmbiguous", err)
+	}
+	if _, err := p.EditStation("http://127.0.0.1/meta", "C2", "http://127.0.0.1/c2"); !errors.Is(err, ErrStationAmbiguous) {
+		t.Errorf("edit = %v, want ErrStationAmbiguous", err)
+	}
+	if data, _ := os.ReadFile(path); string(data) != ambiguous {
+		t.Errorf("radios.toml = %q, want it unchanged", data)
+	}
+}
+
+// localIDs is the provider's l: IDs by station name.
+func localIDs(t *testing.T, p *Provider) map[string]string {
+	t.Helper()
+	lists, err := p.Playlists()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := map[string]string{}
+	for _, l := range lists {
+		if strings.HasPrefix(l.ID, "l:") {
+			ids[l.Name] = l.ID
+		}
+	}
+	return ids
+}
+
+// An l:N ID listed before an edit or removal keeps naming the same station
+// in this process: a removed station's ID is refused, never another
+// station's stream, and a station added later gets a new ID.
+func TestLocalStationIDsStayAfterChanges(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("CLIAMP_CONFIG_DIR", dir)
+	writeFile(t, filepath.Join(dir, "radios.toml"), "[[station]]\nname = \"One\"\nurl = \"http://127.0.0.1/one\"\n\n[[station]]\nname = \"Two\"\nurl = \"http://127.0.0.1/two\"\n\n[[station]]\nname = \"Three\"\nurl = \"http://127.0.0.1/three\"\n")
+	p := New(Options{Favorites: &Favorites{byURL: map[string]struct{}{}}})
+	before := localIDs(t, p)
+
+	if err := p.RemoveStation("http://127.0.0.1/one"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.EditStation("http://127.0.0.1/two", "Two HQ", "http://127.0.0.1/two-hq"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.AddStation("Four", "http://127.0.0.1/four"); err != nil {
+		t.Fatal(err)
+	}
+
+	if tracks, err := p.Tracks(before["One"]); err == nil {
+		t.Errorf("removed One's ID %s = %v, want refused", before["One"], tracks)
+	}
+	for id, want := range map[string]string{before["Two"]: "http://127.0.0.1/two-hq", before["Three"]: "http://127.0.0.1/three"} {
+		if tracks, err := p.Tracks(id); err != nil || len(tracks) != 1 || tracks[0].Path != want {
+			t.Errorf("Tracks(%s) = %v, %v, want %s", id, tracks, err, want)
+		}
+	}
+	after := localIDs(t, p)
+	if _, ok := after["One"]; ok {
+		t.Errorf("One is still listed: %v", after)
+	}
+	if after["Two HQ"] != before["Two"] || after["Three"] != before["Three"] {
+		t.Errorf("IDs after = %v, before = %v", after, before)
+	}
+	if id := after["Four"]; id == "" || slices.Contains(slices.Collect(maps.Values(before)), id) {
+		t.Errorf("Four's ID = %q, want a new one (before: %v)", id, before)
+	}
+	want := []string{"Two HQ http://127.0.0.1/two-hq", "Three http://127.0.0.1/three", "Four http://127.0.0.1/four"}
+	if got := customTitles(p.CustomStationTracks()); !slices.Equal(got, want) {
+		t.Errorf("custom stations = %v, want %v", got, want)
+	}
+}
+
+// Saves that overlap in one process leave its stations as the file's.
+func TestOverlappingStationSavesAgreeWithTheFile(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("CLIAMP_CONFIG_DIR", dir)
+	path := filepath.Join(dir, "radios.toml")
+	p := New(Options{Favorites: &Favorites{byURL: map[string]struct{}{}}})
+	var wg sync.WaitGroup
+	for i := range 40 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			u := fmt.Sprintf("http://127.0.0.1/s%d", i)
+			if _, err := p.AddStation(fmt.Sprintf("S%d", i), u); err != nil {
+				t.Error(err)
+				return
+			}
+			if i%2 == 0 {
+				if err := p.RemoveStation(u); err != nil {
+					t.Error(err)
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	stations, err := loadStations(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var file []string
+	for _, s := range stations {
+		file = append(file, s.name+" "+s.url)
+	}
+	got := customTitles(p.CustomStationTracks())
+	slices.Sort(file)
+	slices.Sort(got)
+	if !slices.Equal(got, file) {
+		t.Errorf("in-process stations = %v, file = %v", got, file)
 	}
 }

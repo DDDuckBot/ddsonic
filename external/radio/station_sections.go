@@ -4,6 +4,12 @@
 // loadStations uses: a [[station]] line opens a section, the next [[…]]
 // line or the end of the file closes it, its key = value lines are its
 // fields (the last of a key wins), and blank and # lines are skipped.
+//
+// The reader also takes the key = value lines under a single-bracket
+// [table] header, before the next [[…]] line, as the station's. Here a
+// [table] line ends the station's own lines: an edit or removal never
+// touches the table or its lines. A station whose name or url the reader
+// takes from under such a table is ambiguous, and is not changed.
 
 package radio
 
@@ -19,9 +25,13 @@ import (
 // stationSection is one [[station]] section of radios.toml that is a
 // station, one with a name and a url, by its byte offsets.
 type stationSection struct {
+	// name and url are as the reader has them.
 	name, url string
+	// ambiguous is a name or url line under a [table] in the section: the
+	// reader's name or url is not its own lines'.
+	ambiguous bool
 	// start is its [[station]] line's first byte; end is past the newline
-	// of its last field line (or the file's end).
+	// of its last own field line, before any [table] (or the file's end).
 	start, end int
 	// nameValue and urlValue are the bytes of the value of its last name
 	// and url lines.
@@ -34,6 +44,8 @@ func stationSections(data []byte) []stationSection {
 		out  []stationSection
 		cur  *stationSection
 		open bool
+		// inTable is a [table] line since the section's [[station]] line.
+		inTable bool
 	)
 	closeSection := func() {
 		if open && cur.name != "" && cur.url != "" {
@@ -52,9 +64,11 @@ func stationSections(data []byte) []stationSection {
 		case text == "" || strings.HasPrefix(text, "#"):
 		case text == "[[station]]":
 			closeSection()
-			cur, open = &stationSection{start: start, end: end}, true
+			cur, open, inTable = &stationSection{start: start, end: end}, true, false
 		case strings.HasPrefix(text, "[[") && strings.HasSuffix(text, "]]"):
 			closeSection()
+		case strings.HasPrefix(text, "["):
+			inTable = true
 		case open:
 			key, _, ok := strings.Cut(text, "=")
 			if !ok {
@@ -71,10 +85,14 @@ func stationSections(data []byte) []stationSection {
 			switch strings.TrimSpace(key) {
 			case "name":
 				cur.name, cur.nameValue = value, [2]int{from, to}
+				cur.ambiguous = cur.ambiguous || inTable
 			case "url":
 				cur.url, cur.urlValue = value, [2]int{from, to}
+				cur.ambiguous = cur.ambiguous || inTable
 			}
-			cur.end = end
+			if !inTable {
+				cur.end = end
+			}
 		}
 		start = end
 	}
