@@ -211,7 +211,11 @@ type Outcome struct {
 // Retry-After, if any) while the committed generation stays as it was.
 // It runs once, in the caller's goroutine; scheduling, jitter, backoff and
 // honoring Status.RetryAt are the caller's.
-func Refresh(ctx context.Context, s *Store, f *Fetcher, dir string) (Outcome, error) {
+//
+// scheduled says the caller's schedule made this check, not a request. A
+// scheduled check that is not retrying a failure (Status.Failures is 0)
+// marks its export Source.Scheduled, so it can corroborate a contraction.
+func Refresh(ctx context.Context, s *Store, f *Fetcher, dir string, scheduled bool) (Outcome, error) {
 	st, err := s.Status(ctx)
 	if err != nil {
 		return Outcome{}, err
@@ -237,6 +241,8 @@ func Refresh(ctx context.Context, s *Store, f *Fetcher, dir string) (Outcome, er
 	if d.NotModified {
 		return Outcome{NotModified: true}, s.MarkNotModified(ctx)
 	}
-	res, err := s.Replace(ctx, d.Body, d.Source)
+	src := d.Source
+	src.Scheduled = scheduled && st.Failures == 0
+	res, err := s.Replace(ctx, d.Body, src)
 	return Outcome{Result: res}, err
 }

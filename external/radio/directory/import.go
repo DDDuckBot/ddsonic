@@ -34,6 +34,66 @@ type Source struct {
 	URL          string
 	ETag         string
 	LastModified string
+	// Scheduled marks an export fetched by a scheduled check that was not
+	// retrying a failure (Refresh sets it). Only such exports corroborate a
+	// contraction; a requested one (r) or a retry never does.
+	Scheduled bool
+}
+
+// Contraction recovery. An export that passes every check but accepts more
+// than MaxShrinkPercent fewer stations than the committed generation is
+// held back: the last good directory stays, and Status.Contraction records
+// the evidence. It is committed when ContractionCycles scheduled checks, at
+// least contractionGap apart, have each fetched such an export accepting
+// within comparablePercent of the first one's stations. The exports need not
+// be identical: the daily export changes. The committed generation's
+// validators stay in use throughout, so each check downloads the export.
+const (
+	// ContractionCycles is how many scheduled checks must see a
+	// contraction, the one that commits it included: two weeks of the
+	// default weekly schedule.
+	ContractionCycles = 3
+	// contractionGap keeps two counted exports from being one day's export,
+	// which Radio Browser publishes daily, whatever the refresh period.
+	contractionGap = 24 * time.Hour
+	// comparablePercent is how far a later export's station count may stray
+	// from the first counted one's and still corroborate it.
+	comparablePercent = 10
+)
+
+// ContractionError is an export held back as a contraction. It wraps
+// ErrRejected: the export did not replace the directory.
+type ContractionError struct {
+	Stations int // accepted by the held export
+	Current  int // in the committed generation
+	Cycles   int // scheduled checks that have seen the contraction so far
+}
+
+func (e *ContractionError) Error() string {
+	return fmt.Sprintf("%v: %d stations, more than %d%% fewer than the current %d; "+
+		"kept the current directory (contraction seen by %d of %d scheduled checks)",
+		ErrRejected, e.Stations, (e.Current-e.Stations)*100/e.Current, e.Current, e.Cycles, ContractionCycles)
+}
+
+func (e *ContractionError) Unwrap() error { return ErrRejected }
+
+// observe updates contraction evidence c with an export accepting n
+// stations, fetched at now: a comparable one from a scheduled check counts
+// once per contractionGap; an incomparable one starts the evidence afresh
+// when scheduled, and clears it otherwise.
+func (c Contraction) observe(n int, now time.Time, scheduled bool) Contraction {
+	diff := n - c.Stations
+	if c.Cycles > 0 && max(diff, -diff)*100 <= c.Stations*comparablePercent {
+		if scheduled && now.Sub(c.SeenAt) >= contractionGap {
+			c.Cycles++
+			c.SeenAt = now
+		}
+		return c
+	}
+	if !scheduled {
+		return Contraction{}
+	}
+	return Contraction{Stations: n, FirstAt: now, SeenAt: now, Cycles: 1}
 }
 
 // Result summarizes a committed replacement.
@@ -58,15 +118,25 @@ const maxSkippedPercent = 1
 // Status unless ctx was canceled. Errors that reject the export itself wrap
 // ErrRejected.
 //
+// A sharply smaller export that is otherwise valid is a contraction: it is
+// validated in full, then held back with a *ContractionError, or committed
+// once enough scheduled checks have corroborated it (ContractionCycles). A
+// held export counts as a check for the schedule, not as a failure. Any
+// other rejection, like a commit or a not-modified check, clears the
+// pending contraction; a failure to read r or a cancellation leaves it.
+//
 // The write transaction lasts as long as reading r, so callers should pass
 // a downloaded file rather than a network stream.
 func (s *Store) Replace(ctx context.Context, r io.Reader, src Source) (Result, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	res, err := s.replace(ctx, r, src)
+	if ce := (*ContractionError)(nil); errors.As(err, &ce) {
+		return Result{}, err // held, and recorded so
+	}
 	if err != nil {
 		if ctx.Err() == nil {
-			if ferr := s.recordFailure(ctx, err.Error(), time.Time{}); ferr != nil {
+			if ferr := s.recordFailure(ctx, err.Error(), time.Time{}, errors.Is(err, ErrRejected)); ferr != nil {
 				err = errors.Join(err, ferr)
 			}
 		}
@@ -87,10 +157,15 @@ func (s *Store) replace(ctx context.Context, r io.Reader, src Source) (Result, e
 
 	var prevGen int64
 	var prevCount int
-	if err := tx.QueryRowContext(ctx, `SELECT generation, station_count FROM directory_state WHERE id = 1`).
-		Scan(&prevGen, &prevCount); err != nil {
+	var pending Contraction
+	var firstMs, seenMs int64
+	if err := tx.QueryRowContext(ctx, `SELECT generation, station_count,
+			shrink_stations, shrink_first_at, shrink_seen_at, shrink_cycles
+		FROM directory_state WHERE id = 1`).
+		Scan(&prevGen, &prevCount, &pending.Stations, &firstMs, &seenMs, &pending.Cycles); err != nil {
 		return Result{}, fmt.Errorf("radio directory replace: %w", err)
 	}
+	pending.FirstAt, pending.SeenAt = millis(firstMs), millis(seenMs)
 	previous, err := currentUUIDs(ctx, tx)
 	if err != nil {
 		return Result{}, err
@@ -141,9 +216,11 @@ func (s *Store) replace(ctx context.Context, r io.Reader, src Source) (Result, e
 	if res.Stations < s.opts.MinStations {
 		return Result{}, reject("%d stations, fewer than the minimum %d", res.Stations, s.opts.MinStations)
 	}
-	if prevCount > 0 && res.Stations*100 < prevCount*(100-s.opts.MaxShrinkPercent) {
-		return Result{}, reject("%d stations, more than %d%% fewer than the current %d",
-			res.Stations, s.opts.MaxShrinkPercent, prevCount)
+	now := s.opts.Now()
+	contracted := prevCount > 0 && res.Stations*100 < prevCount*(100-s.opts.MaxShrinkPercent)
+	before := pending
+	if contracted {
+		pending = pending.observe(res.Stations, now, src.Scheduled)
 	}
 	res.Removed = len(previous) - (res.Stations - res.Added)
 	ins.close()
@@ -154,11 +231,19 @@ func (s *Store) replace(ctx context.Context, r io.Reader, src Source) (Result, e
 		return Result{}, err
 	}
 
-	now := s.opts.Now().UnixMilli()
+	if contracted && pending.Cycles < ContractionCycles {
+		if err := tx.Rollback(); err != nil {
+			return Result{}, fmt.Errorf("radio directory replace: discard contraction: %w", err)
+		}
+		ce := &ContractionError{Stations: res.Stations, Current: prevCount, Cycles: pending.Cycles}
+		return Result{}, s.hold(ctx, prevGen, before, pending, now, ce)
+	}
+
+	ms := now.UnixMilli()
 	if _, err := tx.ExecContext(ctx, `UPDATE directory_state SET generation = ?, station_count = ?,
 			imported_at = ?, checked_at = ?, etag = ?, last_modified = ?, source_url = ?, source_sha256 = ?,
-			failed_at = 0, failure = '', retry_at = 0, failures = 0
-		WHERE id = 1`, res.Generation, res.Stations, now, now,
+			failed_at = 0, failure = '', retry_at = 0, failures = 0, `+clearContraction+`
+		WHERE id = 1`, res.Generation, res.Stations, ms, ms,
 		src.ETag, src.LastModified, src.URL, sum); err != nil {
 		return Result{}, fmt.Errorf("radio directory replace: record generation: %w", err)
 	}
@@ -166,6 +251,35 @@ func (s *Store) replace(ctx context.Context, r io.Reader, src Source) (Result, e
 		return Result{}, fmt.Errorf("radio directory replace: commit: %w", err)
 	}
 	return res, nil
+}
+
+// hold records a held contraction, its staged generation already rolled
+// back: the evidence moves from before to after, provided that the committed
+// generation is still prevGen and the evidence still before, which another
+// process may have changed meanwhile. On success it returns ce.
+func (s *Store) hold(ctx context.Context, prevGen int64, before, after Contraction, now time.Time, ce *ContractionError) error {
+	ms := now.UnixMilli()
+	res, err := s.wdb.ExecContext(ctx, `UPDATE directory_state SET held_at = ?,
+			failed_at = ?, failure = ?, retry_at = 0, failures = 0,
+			shrink_stations = ?, shrink_first_at = ?, shrink_seen_at = ?, shrink_cycles = ?
+		WHERE id = 1 AND generation = ?
+			AND shrink_stations = ? AND shrink_first_at = ? AND shrink_seen_at = ? AND shrink_cycles = ?`,
+		ms, ms, ce.Error(), after.Stations, unixMilli(after.FirstAt), unixMilli(after.SeenAt), after.Cycles,
+		prevGen, before.Stations, unixMilli(before.FirstAt), unixMilli(before.SeenAt), before.Cycles)
+	if err != nil {
+		return fmt.Errorf("radio directory replace: record contraction: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return errors.New("radio directory replace: the directory changed during the check")
+	}
+	return ce
+}
+
+func unixMilli(t time.Time) int64 {
+	if t.IsZero() {
+		return 0
+	}
+	return t.UnixMilli()
 }
 
 func currentUUIDs(ctx context.Context, tx *sql.Tx) (map[string]struct{}, error) {

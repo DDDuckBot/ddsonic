@@ -1,13 +1,16 @@
 package directory
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"sync"
 	"testing"
@@ -449,7 +452,7 @@ func TestSyncerCloseCancels(t *testing.T) {
 func TestOpenMigratesVersion1(t *testing.T) {
 	s, path := openTemp(t, testOptions())
 	replace(t, s, stations(3), Source{ETag: `"a"`})
-	if _, err := s.wdb.Exec(`ALTER TABLE directory_state DROP COLUMN failures;
+	if _, err := s.wdb.Exec(dropV3Columns + `ALTER TABLE directory_state DROP COLUMN failures;
 		ALTER TABLE directory_state DROP COLUMN install_seed; PRAGMA user_version = 1`); err != nil {
 		t.Fatal(err)
 	}
@@ -465,6 +468,45 @@ func TestOpenMigratesVersion1(t *testing.T) {
 	}
 	if err := s.RecordFailure(context.Background(), "down", time.Time{}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// dropV3Columns turns a current database's state back into version 2's.
+const dropV3Columns = `ALTER TABLE directory_state DROP COLUMN held_at;
+	ALTER TABLE directory_state DROP COLUMN shrink_stations;
+	ALTER TABLE directory_state DROP COLUMN shrink_first_at;
+	ALTER TABLE directory_state DROP COLUMN shrink_seen_at;
+	ALTER TABLE directory_state DROP COLUMN shrink_cycles;
+`
+
+// A version 2 database keeps its directory, schedule and seed, with no
+// contraction pending, and can then hold one.
+func TestOpenMigratesVersion2(t *testing.T) {
+	s, path := openTemp(t, testOptions())
+	replace(t, s, stations(8), Source{ETag: `"a"`})
+	if err := s.RecordFailure(context.Background(), "down", time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	before, _ := s.Status(context.Background())
+	if _, err := s.wdb.Exec(dropV3Columns + `PRAGMA user_version = 2`); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	s, err := Open(context.Background(), path, testOptions())
+	if err != nil {
+		t.Fatalf("Open(v2) error = %v", err)
+	}
+	defer s.Close()
+	st, err := s.Status(context.Background())
+	if err != nil || !reflect.DeepEqual(st, before) {
+		t.Fatalf("Status() after migrating = %+v, %v; want %+v", st, err, before)
+	}
+	src := Source{ETag: `"small"`, Scheduled: true}
+	if _, err := s.Replace(context.Background(), bytes.NewReader(gz(t, stations(5))), src); !errors.As(err, new(*ContractionError)) {
+		t.Fatalf("Replace(contraction) after migrating: %v", err)
+	}
+	if st, _ := s.Status(context.Background()); st.Contraction.Cycles != 1 || st.Generation != 1 {
+		t.Errorf("after a held contraction: %+v", st)
 	}
 }
 
@@ -508,5 +550,94 @@ func TestSyncerRetainedExport(t *testing.T) {
 	y.wait()
 	if st2 := h.status(); h.requests() != 2 || st2.Generation != 1 || !st2.CheckedAt.After(st.CheckedAt) {
 		t.Errorf("due revalidation: %d requests, %+v", h.requests(), st2)
+	}
+}
+
+// serve answers every request with rows under etag (no conditional reply),
+// as the daily export does when it has changed since the committed one.
+func serve(t *testing.T, etag string, rows []row) http.HandlerFunc {
+	body := gz(t, rows)
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("ETag", etag)
+		w.Write(body)
+	}
+}
+
+// churned is n stations starting at station first: consecutive weeks of a
+// contracted directory with a few stations gone and a few new.
+func churned(first, n int) []row {
+	out := make([]row, n)
+	for i := range out {
+		out[i] = station(uuidN(first+i), fmt.Sprintf("Station %04d", first+i))
+	}
+	return out
+}
+
+// importFull runs the scheduled first import of 20 stations and returns the
+// Syncer, with the next weekly check armed.
+func importFull(t *testing.T, h *syncHarness, period time.Duration) *Syncer {
+	t.Helper()
+	h.respond = export(t, `"full"`, 20)
+	y := h.syncer(period)
+	y.Start()
+	y.wait()
+	h.clock.advance(h.armedAt())
+	y.wait()
+	if st := h.status(); st.Generation != 1 || st.Stations != 20 {
+		t.Fatalf("first import: %+v", st)
+	}
+	h.takeEvents()
+	return y
+}
+
+// due advances to the armed check and waits for it.
+func (h *syncHarness) due(y *Syncer) {
+	h.clock.advance(h.armedAt())
+	y.wait()
+}
+
+// A genuine contraction (20 → 12 stations, past the 25% guard) is held on
+// the first scheduled check, still held on the second, and adopted on the
+// third, although each week's export differs. Readers keep the full
+// directory until then.
+func TestScheduledChecksAdoptACorroboratedContraction(t *testing.T) {
+	h := newSyncHarness(t)
+	y := importFull(t, h, week)
+
+	weeks := [][]row{churned(1, 12), churned(2, 13), churned(3, 12)}
+	for i, rows := range weeks[:2] {
+		h.respond = serve(t, fmt.Sprintf(`"week%d"`, i), rows)
+		h.due(y)
+		st := h.status()
+		if st.Generation != 1 || st.Stations != 20 || st.Validators.ETag != `"full"` {
+			t.Fatalf("week %d: %+v; want the full directory and its validators kept", i, st)
+		}
+		if p := query(t, h.store, Query{}); len(p.Stations) != 20 {
+			t.Fatalf("week %d: readers see %d stations, want 20", i, len(p.Stations))
+		}
+		if st.Contraction.Cycles != i+1 || st.Failures != 0 || st.Failure == "" {
+			t.Fatalf("week %d: contraction %+v, failures %d, failure %q", i, st.Contraction, st.Failures, st.Failure)
+		}
+		var ce *ContractionError
+		if ev := h.takeEvents(); len(ev) != 2 || !errors.As(ev[1].Err, &ce) || !errors.Is(ev[1].Err, ErrRejected) {
+			t.Fatalf("week %d: events %+v; want a held contraction", i, ev)
+		}
+		// Held: the next check is a whole period later, not a backoff retry.
+		if at, want := h.armedAt(), h.clock.Now().Add(week+Jitter(st.Seed, week)); !at.Equal(want) {
+			t.Fatalf("week %d: next check at %v, want %v", i, at, want)
+		}
+	}
+	h.respond = serve(t, `"week2"`, weeks[2])
+	h.due(y)
+	st := h.status()
+	if st.Generation != 2 || st.Stations != 12 || st.Validators.ETag != `"week2"` ||
+		st.Contraction != (Contraction{}) || st.Failure != "" {
+		t.Fatalf("third scheduled check: %+v; want the contraction adopted", st)
+	}
+	if p := query(t, h.store, Query{}); len(p.Stations) != 12 || p.Stations[0].UUID != uuidN(3) {
+		t.Fatalf("after adoption readers see %d stations", len(p.Stations))
+	}
+	if h.requests() != 4 {
+		t.Errorf("%d requests, want the import and three weekly checks", h.requests())
 	}
 }
