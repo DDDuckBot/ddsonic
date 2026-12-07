@@ -2,7 +2,9 @@ package musicbrainz
 
 import (
 	"context"
+	"fmt"
 	"net/url"
+	"strings"
 	"testing"
 )
 
@@ -106,5 +108,113 @@ func TestSearchNeedsArtistAndTitle(t *testing.T) {
 		if n := len(f.requests()); n != 0 {
 			t.Fatalf("%+v: requests = %d, want 0", q, n)
 		}
+	}
+}
+
+// searchCandidate is one recording in a search reply built by searchReply.
+type searchCandidate struct {
+	id, disambiguation string
+	releases           []string // release titles; IDs are generated from id and position
+	extra              string   // spliced into the recording object, e.g. a "release-count" field
+}
+
+// searchReply is a recording search reply for "Example Song" by "Example
+// Band" listing cands in order.
+func searchReply(cands ...searchCandidate) []byte {
+	var b strings.Builder
+	fmt.Fprintf(&b, `{"count": %d, "offset": 0, "recordings": [`, len(cands))
+	for i, c := range cands {
+		if i > 0 {
+			b.WriteString(",")
+		}
+		fmt.Fprintf(&b, `{"id": %q, "score": 100, "title": "Example Song", "disambiguation": %q,%s
+  "artist-credit": [{"name": "Example Band", "joinphrase": "", "artist": {"id": "33333333-3333-4333-8333-333333333333", "name": "Example Band"}}],
+  "releases": [`, c.id, c.disambiguation, c.extra)
+		for j, title := range c.releases {
+			if j > 0 {
+				b.WriteString(",")
+			}
+			fmt.Fprintf(&b, `{"id": "%s-%04d-4000-8000-000000000000", "title": %q, "status": "Official"}`, c.id[:8], j+1, title)
+		}
+		b.WriteString("]}")
+	}
+	b.WriteString("]}")
+	return []byte(b.String())
+}
+
+// editions is n release titles, none of them "Example Album".
+func editions(n int) []string {
+	t := make([]string, n)
+	for i := range t {
+		t[i] = fmt.Sprintf("Edition %d", i+1)
+	}
+	return t
+}
+
+// When the album picks one of several exact candidates, a competitor is ruled
+// out only by a release list known to be complete: a list that may be
+// truncated could hide that competitor on the album too, so nothing is picked.
+func TestSearchAlbumTieBreakNeedsCompleteCompetitorLists(t *testing.T) {
+	const (
+		recA = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+		recB = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+		relA = "aaaaaaaa-0001-4000-8000-000000000000"
+	)
+	remaster := searchCandidate{id: recA, disambiguation: "2011 remaster", releases: []string{"Example Album"}}
+	cases := []struct {
+		name      string
+		reply     []byte
+		match     Match
+		reason    Reason
+		recording string
+		release   string
+	}{
+		{"competitor's capped list cannot exclude it",
+			searchReply(remaster, searchCandidate{id: recB, releases: editions(25)}),
+			MatchNone, ReasonAmbiguous, "", ""},
+		{"competitor listed first with a capped list",
+			searchReply(searchCandidate{id: recB, releases: editions(25)}, remaster),
+			MatchNone, ReasonAmbiguous, "", ""},
+		{"competitor's count above its list cannot exclude it",
+			searchReply(remaster, searchCandidate{id: recB, releases: editions(3), extra: `"release-count": 4,`}),
+			MatchNone, ReasonAmbiguous, "", ""},
+		{"competitor's complete list excludes it",
+			searchReply(remaster, searchCandidate{id: recB, releases: editions(24)}),
+			MatchRelease, ReasonNone, recA, relA},
+		{"competitor's capped list confirmed by its count excludes it",
+			searchReply(remaster, searchCandidate{id: recB, releases: editions(25), extra: `"release-count": 25,`}),
+			MatchRelease, ReasonNone, recA, relA},
+		{"picked candidate's own capped list keeps the recording only",
+			searchReply(searchCandidate{id: recA, disambiguation: "2011 remaster", releases: append([]string{"Example Album"}, editions(24)...)},
+				searchCandidate{id: recB, releases: editions(2)}),
+			MatchRecording, ReasonReleaseIncomplete, recA, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFakeService(t)
+			f.route("/ws/2/recording", route{body: tc.reply})
+			res, err := newTestClient(t, f, nil).Resolve(context.Background(),
+				Query{Artist: "Example Band", Title: "Example Song", Album: "Example Album"})
+			if err != nil {
+				t.Fatalf("Resolve: %v", err)
+			}
+			if n := len(f.requests()); n != 1 {
+				t.Fatalf("requests = %d, want 1", n)
+			}
+			if res.Match != tc.match || res.Reason != tc.reason || res.Candidates != 2 {
+				t.Fatalf("got %v/%q candidates=%d, want %v/%q candidates=2",
+					res.Match, res.Reason, res.Candidates, tc.match, tc.reason)
+			}
+			gotRec, gotRel := "", ""
+			if res.Recording != nil {
+				gotRec = res.Recording.ID
+			}
+			if res.Release != nil {
+				gotRel = res.Release.ID()
+			}
+			if gotRec != tc.recording || gotRel != tc.release {
+				t.Fatalf("recording=%q release=%q, want %q %q", gotRec, gotRel, tc.recording, tc.release)
+			}
+		})
 	}
 }
