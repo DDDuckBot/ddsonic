@@ -157,24 +157,35 @@ func (d *daemon) handleV2JobRequest(msg daemonV2JobRequest) {
 		return
 	}
 
+	// ddsonic (#297): a directory lookup runs off the loop and is finished
+	// by finishDirectoryJob when its result comes back.
+	if d.startDirectoryJob(ctx, msg) {
+		return
+	}
+
 	response, protocolErr := d.executeV2Operation(ctx, msg.request)
+	d.finishV2Job(ctx, msg.jobs, msg.jobID, response, protocolErr)
+}
+
+// finishV2Job records a job's outcome. Runs on the control loop.
+func (d *daemon) finishV2Job(ctx context.Context, jobs *ipc.JobStore, jobID string, response ipc.Response, protocolErr *ipc.V2Error) {
 	if ctx.Err() != nil {
-		_ = msg.jobs.Cancel(msg.jobID)
+		_ = jobs.Cancel(jobID)
 		return
 	}
 	if protocolErr != nil {
-		_ = msg.jobs.Fail(msg.jobID, *protocolErr)
+		_ = jobs.Fail(jobID, *protocolErr)
 		return
 	}
 	if !response.OK {
 		protocolErr := daemonV2InternalError()
 		protocolErr.Detail = response.Error
-		_ = msg.jobs.Fail(msg.jobID, *protocolErr)
+		_ = jobs.Fail(jobID, *protocolErr)
 		return
 	}
 	result, err := json.Marshal(response)
 	if err != nil {
-		_ = msg.jobs.Fail(msg.jobID, *daemonV2InternalError())
+		_ = jobs.Fail(jobID, *daemonV2InternalError())
 		return
 	}
 
@@ -183,10 +194,10 @@ func (d *daemon) handleV2JobRequest(msg daemonV2JobRequest) {
 	d.publishRuntimeState()
 	snapshot := d.runtimeSnapshot()
 	if ctx.Err() != nil {
-		_ = msg.jobs.Cancel(msg.jobID)
+		_ = jobs.Cancel(jobID)
 		return
 	}
-	_ = msg.jobs.SucceedWithSnapshot(msg.jobID, result, snapshot)
+	_ = jobs.SucceedWithSnapshot(jobID, result, snapshot)
 }
 
 func (d *daemon) executeV2Operation(ctx context.Context, request ipc.V2Request) (ipc.Response, *ipc.V2Error) {
@@ -363,6 +374,7 @@ func (d *daemon) handleV2PlayNext(request ipc.Request) (ipc.Response, *ipc.V2Err
 	case "playnext.clear":
 		d.playlist.ClearQueue()
 	}
+	d.supersedeDirectoryLoad() // ddsonic (#297)
 	return d.playNextResponse(), nil
 }
 

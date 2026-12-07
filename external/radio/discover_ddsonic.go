@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/bjarneo/cliamp/playlist"
+	"github.com/bjarneo/cliamp/provider"
 )
 
 const (
@@ -19,13 +20,13 @@ const (
 )
 
 // TrendingStations lists the directory's most trending working stations,
-// most trending first, in one request.
-func (p *Provider) TrendingStations() ([]playlist.Track, error) {
+// most trending first, each with its votes, in one request.
+func (p *Provider) TrendingStations() ([]provider.RankedTrack, error) {
 	stations, err := Stations(StationQuery{Order: SortTrend, Limit: trendingLimit})
 	if err != nil {
 		return nil, err
 	}
-	return stationTracks(streamableStations(stations)), nil
+	return rankedStations(streamableStations(stations)), nil
 }
 
 // SurpriseStation draws working stations at random in one request and

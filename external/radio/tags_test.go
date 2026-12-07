@@ -280,8 +280,8 @@ func TestTagBrowserListsOneEntryForSpellingVariants(t *testing.T) {
 		t.Fatalf("Genres: %v", err)
 	}
 	want := []provider.GenreInfo{
-		{ID: "smooth jazz", Name: "smooth jazz (45)"},
-		{ID: "smoothjazz", Name: "smoothjazz (4)"},
+		{ID: "smooth jazz", Name: "smooth jazz (45)", Stations: provider.Counted(45)},
+		{ID: "smoothjazz", Name: "smoothjazz (4)", Stations: provider.Counted(4)},
 	}
 	if !reflect.DeepEqual(genres, want) {
 		t.Fatalf("genres = %+v, want %+v", genres, want)
