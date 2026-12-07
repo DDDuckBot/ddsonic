@@ -78,7 +78,7 @@ func TestStationDetails(t *testing.T) {
 	}
 	wantInView(t, viewText(m), []string{
 		"Station Details", "Title: Radio Uno", "Tags: jazz,swing", "Country: France",
-		"Region: Île-de-France", "Codec: MP3", "Bitrate: 128 kbps",
+		"Region: Île-de-France", "Reported codec: MP3", "Reported bitrate: 128 kbps",
 		"Homepage: https://uno.example", "Type: Live radio",
 	}, []string{"Track Info"})
 	if m.playlist.Len() != 0 {
@@ -93,7 +93,7 @@ func TestStationDetails(t *testing.T) {
 	libSelect(t, &m, "bare")
 	m = libPress(t, m, "i")
 	wantInView(t, viewText(m), []string{"Station Details", "Title: bare", "Type: Live radio"},
-		[]string{"Country:", "Region:", "Codec:", "Bitrate:", "Homepage:", "Tags:"})
+		[]string{"Country:", "Region:", "codec:", "bitrate:", "Homepage:", "Tags:"})
 	m = libPress(t, m, "i") // i closes, as in Track Info
 
 	// The queue's i still shows the queued track's Track Info.
@@ -275,7 +275,7 @@ func TestStationKeysInFavorites(t *testing.T) {
 		t.Errorf("i on a starred station = %q, want Details", got)
 	}
 	m = libPress(t, m, "i")
-	wantInView(t, viewText(m), []string{"Station Details", "Title: Radio Uno", "Country: Chile", "Codec: MP3"}, nil)
+	wantInView(t, viewText(m), []string{"Station Details", "Title: Radio Uno", "Country: Chile", "Reported codec: MP3"}, nil)
 	if m.playlist.Len() != 0 {
 		t.Errorf("details queued %d tracks", m.playlist.Len())
 	}

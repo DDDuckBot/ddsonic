@@ -397,4 +397,5 @@ func (p *Provider) Refresh() {
 	p.tags = nil
 	p.tagGeneration++
 	p.catalog = nil
+	p.fidelity.clear() // ddsonic
 }
