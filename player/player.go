@@ -67,7 +67,7 @@ type Player struct {
 
 	lastPlayedDuration time.Duration // real duration of the track finished by the last gapless swap
 
-	streamTitle      atomic.Value               // stores string: the shown slot's latest title (stream_title_ddsonic.go)
+	streamTitle      atomic.Value               // stores StreamTitleEvidence: the shown slot's (stream_title_ddsonic.go)
 	customFactories  map[string]StreamerFactory // URI scheme prefix -> factory (e.g. "spotify:" -> fn)
 	bufferedURLMatch func(string) bool          // optional: returns true for URLs needing navBuffer pipeline
 	sourceResolvers  map[string]SourceResolver  // URI scheme prefix -> play-time source resolver (e.g. "tidal://")
@@ -76,7 +76,7 @@ type Player struct {
 	loadingFactories map[string]LoadingStreamerFactory
 
 	streamMetaResolver StreamMetadataResolver // optional: API-based now-playing for streams without ICY
-	metaCancel         context.CancelFunc     // cancels the active metadata poller; guarded by mu
+	metaCancel         context.CancelFunc     // cancels the active metadata poller; guarded by mu (ddsonic: p.current's, stream_metadata_ddsonic.go)
 
 	// ddsonic: the title slot StreamTitle shows (stream_title_ddsonic.go)
 	titleMu    sync.Mutex
@@ -145,6 +145,7 @@ func New(q Quality) (*Player, error) {
 		// poller is intentionally not restarted here: gapless advance is for
 		// finite tracks, while resolver-backed streams (NTS, FIP) are infinite
 		// live radio that is never preloaded as a gapless next track.
+		// ddsonic: the replaced pipeline's poller stops with it.
 		p.handleGaplessSwap(token)
 	}
 	return p, nil
@@ -169,8 +170,9 @@ func (p *Player) handleGaplessSwap(token uint64) {
 			p.lastPlayedDuration = old.knownDuration
 		}
 	}
+	p.commitStreamTitleLocked(next.title, 0) // ddsonic: with p.current; no generation names it yet
+	p.replaceStreamMetadataLocked(nil, nil)  // ddsonic: stream_metadata_ddsonic.go
 	p.mu.Unlock()
-	p.showStreamTitle(next.title) // ddsonic: stream_title_ddsonic.go
 	if old != nil {
 		go old.close()
 	}
@@ -278,6 +280,18 @@ func (p *Player) playPipelineForGeneration(tp *trackPipeline, generation uint64)
 	}
 	p.resumeSpeaker(paused)
 
+	// ddsonic: installed under the generation just checked, or for a start
+	// that names none, the one current (stream_title_ddsonic.go).
+	installedGen := generation
+	if installedGen == 0 {
+		installedGen = p.playGen.Load()
+	}
+	// ddsonic: API-based now-playing for streams without ICY metadata, polled
+	// from the install that makes tp p.current (stream_metadata_ddsonic.go).
+	// Resolved here, not in buildPipeline, so preloaded pipelines that may
+	// never play don't spawn pollers.
+	feed := p.resolveStreamMetadata(tp.path)
+
 	// Collect old pipelines to close after releasing locks.
 	var oldCurrent, oldNext *trackPipeline
 
@@ -307,6 +321,8 @@ func (p *Player) playPipelineForGeneration(tp *trackPipeline, generation uint64)
 		oldNext = p.nextPipeline
 		p.current = tp
 		p.nextPipeline = nil
+		p.commitStreamTitleLocked(tp.title, installedGen) // ddsonic: with p.current
+		p.replaceStreamMetadataLocked(feed, tp.title)     // ddsonic: with p.current
 		p.playing.Store(true)
 		p.paused.Store(false)
 		p.mu.Unlock()
@@ -331,6 +347,8 @@ func (p *Player) playPipelineForGeneration(tp *trackPipeline, generation uint64)
 		p.started = true
 		p.current = tp
 		p.nextPipeline = nil
+		p.commitStreamTitleLocked(tp.title, installedGen) // ddsonic: with p.current
+		p.replaceStreamMetadataLocked(feed, tp.title)     // ddsonic: with p.current
 		p.playing.Store(true)
 		p.paused.Store(false)
 		p.mu.Unlock()
@@ -340,11 +358,9 @@ func (p *Player) playPipelineForGeneration(tp *trackPipeline, generation uint64)
 		speaker.Play(p.ctrl)
 	}
 	p.lifecycleMu.Unlock()
-	p.showStreamTitle(tp.title) // ddsonic: stream_title_ddsonic.go
-	// Start API-based now-playing polling for streams without ICY metadata
-	// (no-op otherwise). Done here, not in buildPipeline, so preloaded
-	// pipelines that may never play don't spawn pollers.
-	p.startStreamMetadata(tp.path, tp.title)
+	if testHookAfterInstall != nil {
+		testHookAfterInstall(tp) // ddsonic: stream_title_ddsonic.go
+	}
 	// Close old resources asynchronously to avoid blocking the caller
 	// (UI thread) on slow Close() operations (ffmpeg wait, HTTP teardown).
 	go closePipelines(oldCurrent, oldNext)
@@ -474,6 +490,7 @@ func (p *Player) Stop() {
 	oldNext := p.nextPipeline
 	p.current = nil
 	p.nextPipeline = nil
+	p.replaceStreamMetadataLocked(nil, nil) // ddsonic: with p.current (stream_metadata_ddsonic.go)
 	p.playing.Store(false)
 	p.paused.Store(false)
 	p.mu.Unlock()
@@ -485,7 +502,6 @@ func (p *Player) Stop() {
 
 	// Now safe to close decoder resources: speaker cannot be reading them.
 
-	p.stopStreamMetadata()
 	closePipelines(oldCurrent, oldNext)
 }
 
@@ -787,8 +803,7 @@ func (p *Player) HasPreload() bool {
 // StreamTitle returns the current ICY stream title (e.g., "Artist - Song").
 // Returns "" when no ICY metadata has been received from the playing stream.
 func (p *Player) StreamTitle() string {
-	v, _ := p.streamTitle.Load().(string)
-	return v
+	return p.StreamTitleEvidence().Title // ddsonic: stream_title_ddsonic.go
 }
 
 // RegisterStreamMetadataResolver installs a resolver used to pull now-playing
@@ -797,46 +812,6 @@ func (p *Player) RegisterStreamMetadataResolver(r StreamMetadataResolver) {
 	p.mu.Lock()
 	p.streamMetaResolver = r
 	p.mu.Unlock()
-}
-
-// startStreamMetadata (re)starts background now-playing polling for streamURL,
-// cancelling any previous poller. It is a no-op unless a registered resolver
-// recognizes the URL, so streams that carry ICY metadata (or local files) are
-// unaffected. The poller feeds titles through the same path as ICY metadata.
-func (p *Player) startStreamMetadata(streamURL string, title *streamTitleSlot) {
-	p.stopStreamMetadata()
-
-	p.mu.Lock()
-	resolver := p.streamMetaResolver
-	p.mu.Unlock()
-	if resolver == nil || streamURL == "" || !isURL(streamURL) {
-		return
-	}
-	fetch, interval, ok := resolver(streamURL)
-	if !ok || fetch == nil {
-		return
-	}
-	if interval <= 0 {
-		interval = 15 * time.Second
-	}
-
-	ctx, cancel := context.WithCancel(context.Background())
-	p.mu.Lock()
-	p.metaCancel = cancel
-	p.mu.Unlock()
-
-	go pollStreamMetadata(ctx, fetch, interval, title)
-}
-
-// stopStreamMetadata cancels the active metadata poller, if any.
-func (p *Player) stopStreamMetadata() {
-	p.mu.Lock()
-	cancel := p.metaCancel
-	p.metaCancel = nil
-	p.mu.Unlock()
-	if cancel != nil {
-		cancel()
-	}
 }
 
 // pollStreamMetadata fetches the current title immediately and then on each

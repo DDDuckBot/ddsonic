@@ -6,6 +6,7 @@ package model
 import (
 	"context"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/bjarneo/cliamp/external/radio"
@@ -359,7 +360,10 @@ func TestInfoViewIgnoresCtrlIInLibrary(t *testing.T) {
 			if m.activeScreen() != screenInfo {
 				t.Fatalf("%s in %s: screen %v, want it to stay open", key, title, m.activeScreen())
 			}
-			wantInView(t, viewText(m), []string{title}, []string{"Ctrl+I", "Metadata"})
+			// Track Info's muted metadata_enrichment hint is not the key bar's
+			// "Ctrl+I Metadata"; any other "Metadata" still fails.
+			view := strings.ReplaceAll(viewText(m), enrichHint, "")
+			wantInView(t, view, []string{title}, []string{"Ctrl+I", "Metadata"})
 		}
 		if len(saver.values) != 0 || !m.showMetadata {
 			t.Fatalf("in %s: saved %v, metadata %v; want nothing saved and the preference kept", title, saver.values, m.showMetadata)

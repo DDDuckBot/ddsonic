@@ -42,6 +42,13 @@ type DdsonicConfig struct {
 	// none. Off by default: the lookup is plain HTTP, so the artist and
 	// title go over the network unencrypted (#136).
 	NetEaseLyrics bool
+	// MetadataEnrichment lets Track Info take metadata enrichment
+	// (metadata_enrichment): album artwork identified for the recording a
+	// station plays, and the station artwork permitted for it. Off by
+	// default, Track Info shows the source's own metadata and artwork and
+	// says enrichment is disabled. It routes nothing to any service: no
+	// source of enrichment is wired in yet (#297).
+	MetadataEnrichment bool
 	// SleepFade is how long the sleep timer fades out before it pauses
 	// playback; 0 pauses at once (sleep_fade_seconds, #35).
 	SleepFade time.Duration
@@ -75,6 +82,8 @@ func (c *DdsonicConfig) parseKey(e configEntry) {
 		setBool(&c.Artwork, val)
 	case "netease_lyrics":
 		setBool(&c.NetEaseLyrics, val)
+	case "metadata_enrichment":
+		setBool(&c.MetadataEnrichment, val)
 	case "sleep_fade_seconds":
 		setSeconds(&c.SleepFade, val, MaxSleepFadeSeconds)
 	case "sleep_timer_presets_minutes":

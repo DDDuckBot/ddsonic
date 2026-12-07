@@ -57,6 +57,7 @@ func (m *Model) stopPlayback() (playlist.Track, bool) {
 	nextRequest(&m.requests.stream)
 	m.player.SetPlaybackGeneration(m.requests.stream)
 	m.player.Stop()
+	m.streamRequest = streamRequestRecord{} // ddsonic: no start is wanted now
 	// The refused stream result would have cleared this; nothing else will.
 	m.buffering = false
 	// A pending reconnect would restart the playlist's current track when its

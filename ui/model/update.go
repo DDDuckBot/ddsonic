@@ -40,6 +40,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if nm, ok := next.(Model); ok {
 		nm.dropStalePreload()
 		nm.sleepTick(msg)                 // ddsonic
+		nm.lookupSync()                   // ddsonic: Track Info's metadata lookup (metadata_lookup_ddsonic.go)
 		cmd = nm.libArtworkSync(msg, cmd) // ddsonic: the info view's artwork (library_info.go)
 		if nm.quitting {
 			nm.libStop() // ddsonic: cancels foreground library work
@@ -720,6 +721,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.gen != m.requests.stream || msg.path != track.Path {
 			return m, nil
 		}
+		m.endStreamRequest(msg.gen, msg.path, msg.err) // ddsonic: stream_title_admission_ddsonic.go
 		m.buffering = false
 		var resumeCmd tea.Cmd
 		if errors.Is(msg.err, playlist.ErrNeedsAuth) {

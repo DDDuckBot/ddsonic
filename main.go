@@ -428,6 +428,8 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 	m.SetLibrary(library.Root(src))
 	m.SetFrameBorder(cfg.Ddsonic.Border)
 	m.SetArtwork(artworkLoader(cfg.Ddsonic.Artwork)) // ddsonic: main_ddsonic.go
+	// ddsonic: metadata_enrichment is off by default and routes nothing anywhere.
+	m.SetMetadataEnrichment(cfg.Ddsonic.MetadataEnrichment)
 	cat.configure(&m)
 	if spotifyProv != nil {
 		librarySignIn(&m, spotifyProv) // ddsonic: main_ddsonic.go
