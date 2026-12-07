@@ -508,7 +508,9 @@ func (m Model) centerFrame(frame string) string {
 
 func (m Model) renderTitle() string {
 	label := m.focus.label()
-	if screen := m.activeScreen(); screen != screenMain {
+	if screen := m.activeScreen(); screen == screenInfo {
+		label = m.infoTitle() // ddsonic: Station Details (#297)
+	} else if screen != screenMain {
 		label = screen.label()
 	}
 	if label == "" {

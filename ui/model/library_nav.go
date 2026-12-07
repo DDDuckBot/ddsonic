@@ -79,6 +79,11 @@ type libraryState struct {
 	// ddsonic: #135. The IDs of the channels whose f is still being saved
 	// (library_channel_favorite.go).
 	chanSaving map[string]bool
+
+	// details is the station Station Details shows while the info view is
+	// open from a station list (library_station_details.go); nil for the
+	// queue's Track Info.
+	details *playlist.Track
 }
 
 // libSync is one provider's catalog sync status as the library shows it.
@@ -627,6 +632,10 @@ func (m *Model) handleLibraryKey(msg tea.KeyPressMsg) (cmd tea.Cmd, handled bool
 		return m.togglePlayPause(), true
 	case "f":
 		return m.libToggleFavorite(), true
+	case "i":
+		return m.libOpenStationDetails(), true
+	case "z":
+		m.libSurprise()
 	default:
 		return nil, !libraryPassthroughKeys[key]
 	}
