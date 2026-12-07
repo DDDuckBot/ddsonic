@@ -21,11 +21,11 @@ candidate:
 results:
   - case_id: HUMAN-001
     execution: pass
-    executed_by: Steve
+    executed_by: DaphnisDuck
     executed_at: 2026-10-12T15:00:00Z
   - case_id: HUMAN-002
     execution: fail
-    executed_by: Steve
+    executed_by: DaphnisDuck
     executed_at: 2026-10-12T15:20:00Z
     detail: The note is cut off at 80 columns in Ghostty.
 ```

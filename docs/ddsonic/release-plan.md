@@ -1,6 +1,6 @@
 # ddsonic 1.0 release plan (proposal)
 
-Oct 1, 2026 · @Steve
+Oct 1, 2026 · @DaphnisDuck
 
 > **Historical record.** This is the 1.0 release plan, completed with `v1.0.0` on 2026-10-31, and kept as written. It is not the current roadmap: current plans, platform targets and decisions live on [GitHub issues](https://github.com/DaphnisDuck/ddsonic/issues) and the owner's Project (macOS: [#88](https://github.com/DaphnisDuck/ddsonic/issues/88); other platforms: [#89](https://github.com/DaphnisDuck/ddsonic/issues/89)). It was written while the project was called ddmus and uses the name ddsonic throughout, including in decisions dated before the rename on 2026-10-04. **Historical, not authoritative:** this is a record of past work and does not direct future development; current work is tracked in [GitHub Issues](https://github.com/DaphnisDuck/ddsonic/issues), and contributor guidance is in [development.md](development.md).
 
@@ -193,10 +193,10 @@ Each gate is a checklist; the next phase starts only when every box is ticked or
 **Gate A: clean baseline** (end of `review-fixes`)
 
 - [x] R7 independently verified; dependency refresh reviewed
-- [x] Steve's Kitty check: interrupt an album load with Stop or `n`
-- [x] Steve's Kitty check: the info view while the queue changes
-- [x] Steve's Kitty check: an artist page (cached albums first, Full discography…)
-- [x] Steve's Kitty check: the TUI after the renderer update (resize, queue, info view)
+- [x] The owner's Kitty check: interrupt an album load with Stop or `n`
+- [x] The owner's Kitty check: the info view while the queue changes
+- [x] The owner's Kitty check: an artist page (cached albums first, Full discography…)
+- [x] The owner's Kitty check: the TUI after the renderer update (resize, queue, info view)
 - [x] Review report filed; `plan.md` current
 - [x] You approve; commit, merge and push
 
@@ -240,7 +240,7 @@ That checklist has become **Release Acceptance** ([acceptance.md](acceptance.md)
 
 - [ ] The known rc.3 bugs are triaged or resolved
 - [ ] The checklist is drafted and independently reviewed
-- [ ] Steve executes it against the release candidate
+- [ ] The owner executes it against the release candidate
 - [ ] Vorbis decoder retention is measured with the MP3 measurement and brought to the owner ([acceptance.md](acceptance.md)); a material cost stops release progression
 - [ ] The owner handles the upstream report on go-librespot's `vorbis.Decoder.Close` (outside this repository)
 - [ ] Anything it uncovers is triaged before rc.4 is published
