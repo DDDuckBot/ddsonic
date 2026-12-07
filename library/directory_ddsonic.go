@@ -30,8 +30,12 @@ type DirectoryQuery struct {
 	// Text, when set, keeps the stations with each of its words as the
 	// start of a word of their name or tags, case and accents folded. A
 	// text without words keeps none.
-	Text  string
-	Order DirectoryOrder
+	Text string
+	// AnyTags, when set, keeps the stations carrying at least one of
+	// these tags, each matched exactly as the directory stores it: a
+	// Discover shelf's (#297).
+	AnyTags []string
+	Order   DirectoryOrder
 	// After is the page token of the page before ("" for the first), read
 	// for the same query.
 	After string

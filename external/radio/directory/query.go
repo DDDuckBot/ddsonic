@@ -88,6 +88,12 @@ type Query struct {
 	Text    string
 	Country string // ISO 3166-1 alpha-2, any case, or Unclassified
 	Tag     string // one tag, any case, or Unclassified
+	// AnyTags, when set, keeps the stations carrying at least one of these
+	// tags, each matched exactly as stored (any case), like Tag: a
+	// curated shelf's explicit tags (#297). Blank tags and Unclassified
+	// match nothing, so a set without a usable tag selects no station.
+	// At most maxTags are read.
+	AnyTags []string
 	Order   Order
 	Limit   int // DefaultLimit when <= 0, at most MaxLimit
 	// After continues from a previous page's Next, for the same query.
@@ -160,7 +166,9 @@ func (s *Store) Query(ctx context.Context, q Query) (Page, error) {
 	}
 	country := strings.ToUpper(strings.TrimSpace(q.Country))
 	tag := strings.ToLower(cleanText(q.Tag))
-	fingerprint := fmt.Sprintf("%d\x00%s\x00%s\x00%s", order, match, country, tag)
+	anyTags := shelfTags(q.AnyTags)
+	none = none || (len(q.AnyTags) > 0 && len(anyTags) == 0)
+	fingerprint := fmt.Sprintf("%d\x00%s\x00%s\x00%s\x00%s", order, match, country, tag, strings.Join(anyTags, ","))
 
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
@@ -215,6 +223,13 @@ func (s *Store) Query(ctx context.Context, q Query) (Page, error) {
 	default:
 		where = append(where, `s.id IN (SELECT station_id FROM station_tags WHERE tag = ?)`)
 		args = append(args, tag)
+	}
+	if len(anyTags) > 0 {
+		where = append(where, `s.id IN (SELECT station_id FROM station_tags WHERE tag IN (?`+
+			strings.Repeat(`, ?`, len(anyTags)-1)+`))`)
+		for _, t := range anyTags {
+			args = append(args, t)
+		}
 	}
 
 	// Each part is one range of the order, read with one statement; a page
@@ -307,6 +322,24 @@ func (s *Store) Query(ctx context.Context, q Query) (Page, error) {
 		}
 	}
 	return page, nil
+}
+
+// shelfTags is Query.AnyTags as the stored tags it can match: each
+// lower-cased and cleaned as Tag is, without blanks, Unclassified or
+// repeats, at most maxTags.
+func shelfTags(tags []string) []string {
+	var out []string
+	for _, t := range tags {
+		t = strings.ToLower(cleanText(t))
+		if t == "" || t == Unclassified || contains(out, t) {
+			continue
+		}
+		out = append(out, t)
+		if len(out) == maxTags {
+			break
+		}
+	}
+	return out
 }
 
 type rowKey struct {

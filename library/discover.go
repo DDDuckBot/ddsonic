@@ -23,18 +23,19 @@ type stationDiscovery interface {
 // directory's order (S sorts them as any station list), and Surprise Me, a
 // station drawn at random each time it opens. Each is an ordinary station
 // list: nothing plays until Enter, and nothing is asked of the directory
-// until the list opens.
-func discover(prov playlist.Provider, d stationDiscovery) Level {
-	return Menu("Discover",
-		Entry{Title: "Trending Stations", Open: &stationsLevel{Level: providerLevel("Trending Stations", prov, func(context.Context) ([]Entry, error) {
+// until the list opens. dir, once imported, adds the local shelves
+// (withDiscoverShelves).
+func discover(prov playlist.Provider, d stationDiscovery, dir StationDirectory) Level {
+	return withDiscoverShelves([]Entry{
+		{Title: "Trending Stations", Open: &stationsLevel{Level: providerLevel("Trending Stations", prov, func(context.Context) ([]Entry, error) {
 			ranked, err := d.TrendingStations()
 			if err != nil {
 				return nil, err
 			}
 			return rankedEntries(ranked), nil
 		}), natural: "Most Trending"}},
-		Entry{Title: "Surprise Me", Open: TrackLevel("Surprise Me", prov, func(context.Context) ([]playlist.Track, error) {
+		{Title: "Surprise Me", Open: TrackLevel("Surprise Me", prov, func(context.Context) ([]playlist.Track, error) {
 			return d.SurpriseStation()
 		})},
-	)
+	}, dir)
 }
