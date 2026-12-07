@@ -23,7 +23,7 @@ import (
 
 var (
 	libDetailsKey  = libKeyHelp{[]string{"i"}, "i", "Details"}
-	libSurpriseKey = libKeyHelp{[]string{"z"}, "z", "Surprise Me"}
+	libSurpriseKey = libKeyHelp{[]string{"z"}, "z", "Surprise me"}
 )
 
 // libSelectedStationRow is the live station on the highlighted row of the

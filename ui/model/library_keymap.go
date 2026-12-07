@@ -148,6 +148,7 @@ func (m Model) libraryKeyView() libKeyView {
 	if _, ok := m.libTop().level.(library.OrderedLevel); ok {
 		own = append(own, libOrderKey)
 	}
+	own = append(own, m.libSortKeys()...) // ddsonic: #297
 	own = append(own, libPauseKey, libSkipKey, libQueueKey)
 	if m.lib.refresh != nil {
 		own = append(own, libRefreshKey)
