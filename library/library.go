@@ -70,9 +70,11 @@ type OrderedLevel interface {
 // NotedLevel is implemented by levels whose title alone could mislead about
 // what their rows are. The UI shows the note above the rows, in a populated
 // list and an empty one alike, each line wrapped to the panel. No lines
-// means no note.
+// means no note. rows is how many rows the list shows now, those of the
+// load it accepted last (0 before any): a note about the rows depends on
+// them alone; a fixed note ignores it.
 type NotedLevel interface {
-	Note() []string
+	Note(rows int) []string
 }
 
 // Intent is a UI action an entry requests instead of navigating.

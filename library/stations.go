@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"sync/atomic"
 
 	"github.com/bjarneo/cliamp/catalog"
 	"github.com/bjarneo/cliamp/playlist"
@@ -78,34 +77,21 @@ type stationsLevel struct {
 	Level
 	// limit is the most stations the list holds; 0 when unlimited.
 	limit int
-	// cut says the last successful load returned limit stations, so the
-	// limit, not the directory, decided where the list ends. Set by Load,
-	// which the UI runs off its own goroutine, and read by Note.
-	cut atomic.Bool
 	// natural names the order the stations load in, when the list opens
 	// in it (SortableLevel.NaturalSort); "" when it opens Most Popular.
 	natural string
 }
 
-// Note implements NotedLevel: "Limited to N stations" while the rows loaded
-// last are as many as the limit; nothing for a shorter list, one not yet
-// loaded, or an unlimited provider's. Only the rows' count decides, so the
-// order S shows them in does not change it.
-func (l *stationsLevel) Note() []string {
-	if !l.cut.Load() {
+// Note implements NotedLevel: "Limited to N stations" while the rows the
+// list shows are as many as the limit; nothing for a shorter list, one not
+// yet loaded, or an unlimited provider's. Only the rows' count decides, so
+// the order S shows them in does not change it, and a load the list no
+// longer shows, nor one still on its way, has no say.
+func (l *stationsLevel) Note(rows int) []string {
+	if l.limit <= 0 || rows < l.limit {
 		return nil
 	}
 	return []string{fmt.Sprintf("Limited to %d stations", l.limit)}
-}
-
-// Load implements Level: the stations, which also decide the note. A
-// failed load leaves the note as the rows shown last had it.
-func (l *stationsLevel) Load(ctx context.Context) ([]Entry, error) {
-	entries, err := l.Level.Load(ctx)
-	if err == nil {
-		l.cut.Store(l.limit > 0 && len(entries) >= l.limit)
-	}
-	return entries, err
 }
 
 // Ranking implements SortableLevel.

@@ -128,13 +128,18 @@ const libNoteIndent = "  "
 // both. The note is wrapped to the panel, never cut short: what it
 // qualifies is the reason it is there.
 func (m *Model) libNote() []string {
-	nl, ok := m.libTop().level.(library.NotedLevel)
-	if !ok || m.libSigningInHere(m.libTop()) {
+	f := m.libTop()
+	nl, ok := f.level.(library.NotedLevel)
+	if !ok || m.libSigningInHere(f) {
 		return nil
+	}
+	shown := len(f.entries)
+	if _, sortable := f.level.(library.SortableLevel); sortable {
+		shown = len(f.loaded) // the rows of the load the frame accepted
 	}
 	width, rows := m.bodySize()
 	var lines []string
-	for _, sentence := range nl.Note() {
+	for _, sentence := range nl.Note(shown) {
 		lines = append(lines, wrapText(sentence, width-len(libNoteIndent))...)
 	}
 	if len(lines) == 0 || rows-len(lines) < libNoteMinRows {

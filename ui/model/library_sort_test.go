@@ -913,3 +913,45 @@ func TestSortGenresAndTagsOpenMostStations(t *testing.T) {
 		}
 	}
 }
+
+// A load the list no longer waits for decides nothing about its note. A
+// tag is entered, left with Back before its stations arrive, and entered
+// again; the old load lands after the new one, with the other count. The
+// UI drops its rows, and the note stays what the rows shown say.
+func TestLimitNoteIgnoresASupersededLoad(t *testing.T) {
+	const note = "Limited to 200 stations"
+	stations := func(n int) []provider.RankedTrack {
+		var rows []provider.RankedTrack
+		for i := range n {
+			rows = append(rows, voted(fmt.Sprintf("Station %03d", i), fmt.Sprintf("https://%03d.example", i), i))
+		}
+		return rows
+	}
+	for _, tc := range []struct {
+		name     string
+		shown    int // the rows the current load brings
+		old      int // the rows the superseded load brings
+		wantNote bool
+	}{{"cut list, short old load", 200, 3, true}, {"short list, cut old load", 3, 200, false}} {
+		t.Run(tc.name, func(t *testing.T) {
+			tags := &sortTags{genres: []provider.GenreInfo{{ID: "jazz", Name: "jazz (1134)", Stations: provider.Counted(1134)}}}
+			m, _ := openSortTags(t, tags)
+			libSelect(t, &m, "jazz (1134)")
+			updated, oldLoad := m.Update(libKey("enter")) // its stations are still on the way
+			m = libPress(t, updated.(Model), "esc")
+			tags.stations = stations(tc.shown)
+			m = libEnter(t, m, "jazz (1134)")
+			if len(rowPaths(m)) != tc.shown {
+				t.Fatalf("re-entered: %d rows, want %d", len(rowPaths(m)), tc.shown)
+			}
+			tags.stations = stations(tc.old)
+			m = libRun(t, m, oldLoad)
+			if len(rowPaths(m)) != tc.shown {
+				t.Fatalf("the old load replaced the rows: %d, want %d", len(rowPaths(m)), tc.shown)
+			}
+			if got := strings.Contains(viewText(m), note); got != tc.wantNote {
+				t.Errorf("after the old load: note shown %v, want %v", got, tc.wantNote)
+			}
+		})
+	}
+}

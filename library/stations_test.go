@@ -219,9 +219,10 @@ func directorySearch(t *testing.T, prov playlist.Provider) Level {
 	return nil
 }
 
-func noteOf(l Level) []string {
+// noteOf is l's note over a list showing rows rows.
+func noteOf(l Level, rows int) []string {
 	if nl, ok := l.(NotedLevel); ok {
-		return nl.Note()
+		return nl.Note(rows)
 	}
 	return nil
 }
@@ -248,7 +249,7 @@ func TestStationListsSortAZ(t *testing.T) {
 		if got := trackRows(t, entries); !slices.Equal(got, stationsAZ) {
 			t.Errorf("%s = %q\nwant %q", tc.name, got, stationsAZ)
 		}
-		if got := noteOf(tc.l); got != nil {
+		if got := noteOf(tc.l, len(entries)); got != nil {
 			t.Errorf("%s note = %q, want none", tc.name, got)
 		}
 		// Playing from the list queues it as shown.
@@ -264,7 +265,7 @@ func TestStationListsSortAZ(t *testing.T) {
 // A provider that does not say what its directory lists hold gets no note.
 func TestStationListWithoutSelectionHasNoNote(t *testing.T) {
 	l := directorySearch(t, &directoryRadio{fakeProvider{name: "Radio"}})
-	if note := noteOf(l); note != nil {
+	if note := noteOf(l, 200); note != nil {
 		t.Errorf("note = %q, want none", note)
 	}
 	if rows := load(t, l); len(rows) != 1 || rows[0].Track == nil {
@@ -350,7 +351,7 @@ func TestCliampRadioChannelsSortAZ(t *testing.T) {
 			t.Errorf("row %d (%q) plays %+v, %v; want channel %q", i, rows[i].Title, played, err, wantID)
 		}
 	}
-	if noteOf(child(t, child(t, radio(&fakeRadio{fakeProvider{name: "Radio"}}, channels, nil), "Browse Stations"), "cliamp radio")) != nil {
+	if noteOf(child(t, child(t, radio(&fakeRadio{fakeProvider{name: "Radio"}}, channels, nil), "Browse Stations"), "cliamp radio"), 200) != nil {
 		t.Error("the channels have a note")
 	}
 	if !slices.EqualFunc(channels.lists, lists, func(a, b playlist.PlaylistInfo) bool { return a == b }) {
@@ -374,7 +375,7 @@ func TestUnboundedStationListsHaveNoNote(t *testing.T) {
 		"a tag's stations":     child(t, child(t, browse, "Genres & Tags"), "jazz (100)"),
 	} {
 		load(t, l)
-		if got := noteOf(l); got != nil {
+		if got := noteOf(l, 200); got != nil {
 			t.Errorf("%s note = %q, want none", name, got)
 		}
 	}
@@ -403,38 +404,34 @@ func manyStations(n int) []provider.RankedTrack {
 }
 
 // A directory station list says it is limited only when the limit cut it:
-// its last successful load returned as many stations as the limit. A list
-// not yet loaded, or one that came back shorter, says nothing; a reload
-// decides again, and a failed one leaves what the rows shown last said.
+// the rows it shows are as many as the limit. A list showing none (not yet
+// loaded) or fewer says nothing. Only the count the UI gives decides: a
+// load, failed or not, changes nothing until the UI shows its rows.
 func TestStationListNoteFollowsTheLimit(t *testing.T) {
 	limited := []string{"Limited to 200 stations"}
 	prov := &limitedRadio{fakeProvider: fakeProvider{name: "Radio"}, rows: manyStations(200)}
 	l := directorySearch(t, prov)
-	if got := noteOf(l); got != nil {
-		t.Errorf("before loading: note = %q, want none", got)
+	for _, s := range []struct {
+		rows int
+		want []string
+	}{{0, nil}, {1, nil}, {3, nil}, {199, nil}, {200, limited}} {
+		if got := noteOf(l, s.rows); !slices.Equal(got, s.want) {
+			t.Errorf("over %d rows: note = %q, want %q", s.rows, got, s.want)
+		}
 	}
-	steps := []struct {
-		name string
+	for _, load := range []struct {
 		rows []provider.RankedTrack
 		err  error
-		want []string
-	}{
-		{"200 stations, the limit", manyStations(200), nil, limited},
-		{"199 stations", manyStations(199), nil, nil},
-		{"3 stations", manyStations(3), nil, nil},
-		{"200 again", manyStations(200), nil, limited},
-		{"a failed reload", nil, errors.New("directory down"), limited},
-		{"1 station", manyStations(1), nil, nil},
-		{"none", nil, nil, nil},
-	}
-	for _, s := range steps {
-		prov.rows, prov.err = s.rows, s.err
-		rows, err := l.Load(context.Background())
-		if (err != nil) != (s.err != nil) || len(rows) != len(s.rows) {
-			t.Fatalf("%s: loaded %d rows, err %v", s.name, len(rows), err)
+	}{{manyStations(200), nil}, {manyStations(3), nil}, {nil, errors.New("directory down")}} {
+		prov.rows, prov.err = load.rows, load.err
+		if _, err := l.Load(context.Background()); (err != nil) != (load.err != nil) {
+			t.Fatalf("load of %d rows: err %v", len(load.rows), err)
 		}
-		if got := noteOf(l); !slices.Equal(got, s.want) {
-			t.Errorf("after %s: note = %q, want %q", s.name, got, s.want)
+		if got := noteOf(l, 3); got != nil {
+			t.Errorf("over 3 rows after a load of %d (err %v): note = %q, want none", len(load.rows), load.err, got)
+		}
+		if got := noteOf(l, 200); !slices.Equal(got, limited) {
+			t.Errorf("over 200 rows after a load of %d (err %v): note = %q, want %q", len(load.rows), load.err, got, limited)
 		}
 	}
 }
