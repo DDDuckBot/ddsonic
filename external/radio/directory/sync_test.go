@@ -641,3 +641,205 @@ func TestScheduledChecksAdoptACorroboratedContraction(t *testing.T) {
 		t.Errorf("%d requests, want the import and three weekly checks", h.requests())
 	}
 }
+
+// Only a scheduled check that is not retrying a failure, a day or more after
+// the last counted one, corroborates a contraction; the rest neither count
+// nor, when they say nothing about the export, clear it.
+func TestContractionEvidenceCountsScheduledCyclesOnly(t *testing.T) {
+	t.Run("requested checks", func(t *testing.T) {
+		h := newSyncHarness(t)
+		y := importFull(t, h, week)
+		h.respond = serve(t, `"small"`, churned(1, 12))
+		for range 3 {
+			h.clock.advance(h.clock.Now().Add(2 * 24 * time.Hour))
+			y.Request()
+			y.wait()
+		}
+		if st := h.status(); st.Generation != 1 || st.Contraction.Cycles != 0 {
+			t.Fatalf("after three requested checks: %+v; want held, nothing counted", st)
+		}
+		h.due(y) // scheduled: counts
+		h.clock.advance(h.clock.Now().Add(2 * 24 * time.Hour))
+		y.Request() // comparable, requested: kept, not counted
+		y.wait()
+		if st := h.status(); st.Generation != 1 || st.Contraction.Cycles != 1 {
+			t.Fatalf("scheduled then requested: %+v; want one counted check", st)
+		}
+	})
+
+	t.Run("offline, incomplete download and retries", func(t *testing.T) {
+		h := newSyncHarness(t)
+		y := importFull(t, h, week)
+		h.respond = serve(t, `"small"`, churned(1, 12))
+		h.due(y)
+		h.respond = status(http.StatusServiceUnavailable, "") // offline
+		h.due(y)
+		body := gz(t, churned(2, 12))
+		h.respond = func(w http.ResponseWriter, r *http.Request) { // cut off mid-download
+			w.Header().Set("Content-Length", fmt.Sprint(len(body)))
+			w.Write(body[:len(body)/2])
+		}
+		h.due(y) // the backoff retry
+		st := h.status()
+		if st.Failures != 2 || st.Contraction.Cycles != 1 || st.Generation != 1 {
+			t.Fatalf("after two failed checks: %+v; want the evidence kept, failures counted", st)
+		}
+		h.respond = serve(t, `"small2"`, churned(2, 12))
+		h.due(y) // the next retry downloads the contraction: held, not counted
+		st = h.status()
+		if st.Failures != 0 || st.Contraction.Cycles != 1 || st.Generation != 1 {
+			t.Fatalf("a retry fetched the contraction: %+v; want held, not counted", st)
+		}
+		if at, want := h.armedAt(), h.clock.Now().Add(week+Jitter(st.Seed, week)); !at.Equal(want) {
+			t.Fatalf("next check at %v, want a period after the held retry, %v", at, want)
+		}
+		h.due(y)
+		if st := h.status(); st.Contraction.Cycles != 2 || st.Generation != 1 {
+			t.Fatalf("the next scheduled check: %+v; want it counted", st)
+		}
+	})
+
+	t.Run("checks within a day", func(t *testing.T) {
+		h := newSyncHarness(t)
+		y := importFull(t, h, time.Hour)
+		h.respond = serve(t, `"small"`, churned(1, 12))
+		h.due(y)
+		first := h.status().Contraction.FirstAt
+		checks := 0
+		for h.status().Contraction.Cycles == 1 {
+			h.due(y)
+			checks++
+			if checks > 30 {
+				t.Fatal("hourly checks never counted again")
+			}
+		}
+		st := h.status()
+		if gap := st.Contraction.SeenAt.Sub(first); gap < 24*time.Hour || gap > 25*time.Hour || st.Contraction.Cycles != 2 {
+			t.Errorf("second count %v after the first (%d hourly checks): %+v; want the first check a day later",
+				gap, checks, st.Contraction)
+		}
+		if h.requests() != checks+2 {
+			t.Errorf("%d requests for %d checks", h.requests(), checks+2)
+		}
+	})
+}
+
+// Whatever shows the contraction is not what the source stands by clears
+// the evidence: a not-modified check, a rejected export, an incomparable one
+// (which starts afresh) or a commit.
+func TestContractionEvidenceResets(t *testing.T) {
+	tests := []struct {
+		name    string
+		respond func(t *testing.T) http.HandlerFunc
+		want    Contraction // Cycles and Stations only
+		gen     int64
+	}{
+		{"not modified", func(t *testing.T) http.HandlerFunc { return export(t, `"full"`, 20) }, Contraction{}, 1},
+		{"malformed", func(t *testing.T) http.HandlerFunc {
+			return func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("not gzip")) }
+		}, Contraction{}, 1},
+		{"below the minimum", func(t *testing.T) http.HandlerFunc { return serve(t, `"tiny"`, churned(1, 2)) }, Contraction{}, 1},
+		{"incomparable contraction", func(t *testing.T) http.HandlerFunc { return serve(t, `"smaller"`, churned(1, 6)) },
+			Contraction{Stations: 6, Cycles: 1}, 1},
+		{"within the guard", func(t *testing.T) http.HandlerFunc { return serve(t, `"churn"`, churned(1, 19)) }, Contraction{}, 2},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := newSyncHarness(t)
+			y := importFull(t, h, week)
+			h.respond = serve(t, `"small"`, churned(1, 12))
+			h.due(y)
+			h.respond = tt.respond(t)
+			h.due(y)
+			st := h.status()
+			if st.Generation != tt.gen || st.Contraction.Cycles != tt.want.Cycles || st.Contraction.Stations != tt.want.Stations {
+				t.Fatalf("status %+v; want generation %d, contraction %+v", st, tt.gen, tt.want)
+			}
+			if p := query(t, h.store, Query{}); p.Generation != tt.gen {
+				t.Errorf("readers see generation %d", p.Generation)
+			}
+		})
+	}
+}
+
+// After a contraction is adopted, its generation is the baseline: ordinary
+// churn replaces it at once, and a further sharp contraction needs fresh
+// evidence.
+func TestAdoptedContractionIsTheNewBaseline(t *testing.T) {
+	h := newSyncHarness(t)
+	y := importFull(t, h, week)
+	for i := range ContractionCycles {
+		h.respond = serve(t, fmt.Sprintf(`"small%d"`, i), churned(1+i, 12))
+		h.due(y)
+	}
+	if st := h.status(); st.Generation != 2 || st.Stations != 12 {
+		t.Fatalf("not adopted: %+v", st)
+	}
+	h.respond = export(t, `"small2"`, 0) // unchanged: not modified
+	h.due(y)
+	if st := h.status(); st.Generation != 2 || h.es.reqs[len(h.es.reqs)-1].Header.Get("If-None-Match") != `"small2"` {
+		t.Fatalf("revalidation after adoption: %+v", st)
+	}
+	h.respond = serve(t, `"churn"`, churned(5, 10)) // 12 → 10: within 25%
+	h.due(y)
+	if st := h.status(); st.Generation != 3 || st.Stations != 10 || st.Contraction != (Contraction{}) {
+		t.Fatalf("churn after adoption: %+v; want it committed", st)
+	}
+	h.respond = serve(t, `"half"`, churned(1, 5))
+	h.due(y)
+	if st := h.status(); st.Generation != 3 || st.Contraction.Cycles != 1 || st.Contraction.Stations != 5 {
+		t.Fatalf("a further contraction: %+v; want it held with fresh evidence", st)
+	}
+}
+
+// The evidence and the schedule after a hold are kept in the database: a
+// restart neither forgets counted checks nor checks again early.
+func TestContractionSurvivesRestart(t *testing.T) {
+	h := newSyncHarness(t)
+	y := importFull(t, h, week)
+	for i := range ContractionCycles {
+		h.respond = serve(t, fmt.Sprintf(`"small%d"`, i), churned(1+i, 12))
+		if i > 0 {
+			y.Close()
+			h.clock.advance(h.clock.Now().Add(24 * time.Hour))
+			h.reopen()
+			y = h.syncer(week)
+			y.Start()
+			y.wait()
+			st := h.status()
+			if at, want := h.armedAt(), st.HeldAt.Add(week+Jitter(st.Seed, week)); !at.Equal(want) {
+				t.Fatalf("after a restart the check is at %v, want %v", at, want)
+			}
+			if st.Contraction.Cycles != i || st.Generation != 1 {
+				t.Fatalf("after a restart: %+v", st)
+			}
+		}
+		h.due(y)
+	}
+	if st := h.status(); st.Generation != 2 || st.Stations != 12 || h.requests() != 1+ContractionCycles {
+		t.Fatalf("after restarts: %+v, %d requests", st, h.requests())
+	}
+}
+
+// With automatic refreshing off nothing is scheduled, so a contraction is
+// held for good: only a scheduled check can corroborate it.
+func TestRequestsAloneNeverAdoptAContraction(t *testing.T) {
+	h := newSyncHarness(t)
+	h.respond = export(t, `"full"`, 20)
+	y := h.syncer(0)
+	y.Request()
+	y.wait()
+	for i := range 2 * ContractionCycles {
+		h.clock.advance(h.clock.Now().Add(week))
+		h.respond = serve(t, fmt.Sprintf(`"small%d"`, i), churned(1+i, 12))
+		y.Request()
+		y.wait()
+	}
+	st := h.status()
+	if st.Generation != 1 || st.Stations != 20 || st.Contraction.Cycles != 0 || st.Failure == "" {
+		t.Fatalf("after requested checks with automatic refresh off: %+v", st)
+	}
+	if _, ok := h.clock.next(); ok {
+		t.Error("a refresh is scheduled with automatic refresh off")
+	}
+}
