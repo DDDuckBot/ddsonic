@@ -36,6 +36,9 @@ type libraryState struct {
 	art *libArt
 	// enrich is the metadata_enrichment setting (ddsonic: library_info.go).
 	enrich bool
+	// lookup is Track Info's metadata lookup, nil when no service is wired
+	// in (ddsonic: metadata_lookup_ddsonic.go).
+	lookup *lookupState
 
 	// ctx is the library's lifetime: foreground work (loads, plays,
 	// artwork) derives its timeouts from it, and quitting cancels it, so
@@ -264,6 +267,7 @@ func (m Model) libContext() context.Context {
 
 // libStop cancels foreground library work as ddsonic quits.
 func (m *Model) libStop() {
+	m.lookupQuit() // ddsonic: metadata_lookup_ddsonic.go
 	if m.lib.stop != nil {
 		m.lib.stop()
 	}
@@ -422,6 +426,9 @@ func (m *Model) libraryCatalogChanged(provider string) tea.Cmd {
 // was consumed; the auth URL is also left for cliamp's handler.
 func (m *Model) handleLibraryMsg(msg tea.Msg) (tea.Cmd, bool) {
 	if m.handleArtworkMsg(msg) { // the info view's artwork (library_info.go)
+		return nil, true
+	}
+	if m.handleLookupMsg(msg) { // Track Info's metadata lookup (metadata_lookup_ddsonic.go)
 		return nil, true
 	}
 	switch msg := msg.(type) {

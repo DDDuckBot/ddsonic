@@ -147,7 +147,10 @@ func (m *Model) SetArtwork(load func(context.Context, artwork.Ref) (image.Image,
 // (metadata_enrichment, off by default): RecordingArtworkMsg and
 // stationArtworkMsg. Off, it shows the track's own artwork or none, and
 // libInfoHint says enrichment is disabled. It turns no source on.
-func (m *Model) SetMetadataEnrichment(on bool) { m.lib.enrich = on }
+func (m *Model) SetMetadataEnrichment(on bool) {
+	m.lib.enrich = on
+	m.lookupEnable(on) // metadata_lookup_ddsonic.go
+}
 
 // enrichHint is Track Info's last line while enrichment is off.
 const enrichHint = "Metadata enrichment disabled"

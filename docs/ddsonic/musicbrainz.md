@@ -1,6 +1,6 @@
 # MusicBrainz resolver and Cover Art Archive (isolated slice)
 
-`internal/musicbrainz` resolves a track to MusicBrainz identifiers and fetches a release's front cover from the Cover Art Archive. **Nothing in ddsonic calls it yet.** It has no default service hosts, so it reaches no service until a caller names one. Its tests use only local `httptest` servers and synthetic fixtures.
+`internal/musicbrainz` resolves a track to MusicBrainz identifiers and fetches a release's front cover from the Cover Art Archive. **The app builds no `Client` yet:** Track Info's lookup (`ui/model/metadata_lookup_ddsonic.go`) takes one only when a caller injects it, and nothing does (see [Track Info wiring](#track-info-wiring)). The package has no default service hosts, so it reaches no service until a caller names one. Its tests use only local `httptest` servers and synthetic fixtures.
 
 `plan.md` lists "No automatic metadata correction or MusicBrainz enrichment" as a non-goal "until explicitly scheduled". This slice was scheduled as a local code slice. It corrects nothing: source tags and provider metadata are never changed. Wiring it into the app remains a separate decision (see [Follow-up boundaries](#follow-up-boundaries)).
 
@@ -104,6 +104,21 @@ Nothing else is sent: no file paths, account names, listening history or provide
 
 Tracks whose `Source` is `spotify` are never resolved, which keeps Spotify metadata out of any request to another service. This stays the default until Spotify's developer terms have been reviewed for this use. Changing it means changing `DefaultDisabledSources` or passing `DisabledSources`, and should be a deliberate, recorded decision.
 
+## Track Info wiring
+
+`ui/model` wires the `Session` into Track Info, behind `metadata_enrichment` (off by default), for an injected `MetadataService` (any `Resolver`; `*Client` is one):
+
+```go
+m.SetMetadataLookup(client, func(msg tea.Msg) { go prog.Send(msg) }) // nothing calls this yet
+defer m.CloseMetadataLookup()                                       // after the program ends
+```
+
+- **What is looked up.** The track playing now: a local file with artist and title tags (`Source: "local"`, with its album), or a live station's stream title as `Artist - Title`, only when the UI admits it for the start it requested and saw succeed (`Source: "radio"`). Spotify and other providers' tracks are never looked up.
+- **Playback, not text.** After every `Update` the model compares the playback now with the one it follows: the start's stream generation and, on a station, the admitted title's pipeline and revision. A different playback is `Stop` then `Request`, even for the same `Query`, so a replay, a restart or A→B→A asks again, and every answer is `Admit`ted on the event loop.
+- **What shows.** Track Info, for the playing track only, adds `MusicBrainz recording: <title> · <credit>` and, only for a verified release, `MusicBrainz release: <title>`. Anything short of an identification (no match, ambiguous, failure) shows nothing; no candidates are offered. The source's own fields and artwork are unchanged, and no cover art is fetched.
+- **Off.** Turning `metadata_enrichment` off stops the lookup in flight, empties the cache, refuses queued answers and removes the lines.
+- **Isolation.** Lookups run on the `Session`'s goroutines and reach the program through the non-blocking `send`; `Update` never waits on them, quitting only cancels, and nothing in the lookup touches playback.
+
 ## Follow-up boundaries
 
 These are deliberately not in this slice.
@@ -114,6 +129,6 @@ These are deliberately not in this slice.
   - clear the whole cache when the user opts out.
 
   `artwork/`'s disk cache is not appropriate as it stands. It names files by a SHA-256 of the image URL, and for Cover Art Archive art that URL contains the release ID, so the names can be recomputed from a list of releases. Other open questions: persist vs. cache vs. resolve dynamically (POST-1.0 catalog P-14), and whether a `stale-id` should be reported to the user.
-- **Presentation.** No UI shows anything yet. A presenter should label enriched values as MusicBrainz's, keep them separate from the source's own tags, and show nothing when `Match` is `none`.
-- **Wiring.** No `Config` or `Session` is built anywhere in the app. The caller will consume the stream's track identity once that follow-up is independently reviewed. Production hosts, the opt-in setting, one shared `Gate` per service, and which sources are enabled are all decisions for the wiring step.
+- **Production wiring.** `main` builds no `Config`, `Client` or `Gate` and calls no `SetMetadataLookup`. Production hosts, one shared `Gate` per service, which sources are enabled, and the settings documentation of what is sent remain decisions for that step.
+- **Cover art in Track Info.** Track Info shows no Cover Art Archive art. A radio title carries no album, so it never verifies a release; showing art for local tracks would need a decision on replacing their own artwork, and an in-memory path, because `artwork/`'s disk cache is not appropriate (see Persistent cache).
 - **Out of scope:** release-group art, classical work/movement metadata, tag writing, and a general enrichment framework.
