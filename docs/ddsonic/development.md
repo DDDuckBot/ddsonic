@@ -81,6 +81,8 @@ make install      # installs binary into ~/.local/bin
 - For audio at runtime on PipeWire or PulseAudio, install `pipewire-alsa` or `pulseaudio-alsa` (README, Troubleshooting).
 - Optional runtime dep: `ffmpeg` (AAC/ALAC/Opus/WMA/AIFF, HLS). ddsonic does not use yt-dlp: web page URLs are refused ([yt-dlp.md](yt-dlp.md)).
 
+Memory questions about Spotify playback have a manual, opt-in Linux/glibc diagnostic outside the routine suite: [memory-probe.md](memory-probe.md).
+
 Tests are colocated with sources (`*_test.go`). Favor table-driven tests — the codebase already uses them heavily in `player/`, `playlist/`, `config/`, and `ui/model/`.
 
 Config lives at `~/.config/ddsonic/config.toml` (`DDSONIC_CONFIG_DIR` overrides; example at `config.toml.example`); `radios.toml` and themes live beside it. See `docs/ddsonic/files.md`.

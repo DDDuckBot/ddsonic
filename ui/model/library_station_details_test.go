@@ -12,6 +12,7 @@ import (
 	"github.com/bjarneo/cliamp/internal/ambient"
 	"github.com/bjarneo/cliamp/library"
 	"github.com/bjarneo/cliamp/playlist"
+	"github.com/bjarneo/cliamp/provider"
 )
 
 // stationsRadio is a radio directory whose Trending Stations are stations.
@@ -20,8 +21,8 @@ type stationsRadio struct {
 	stations []playlist.Track
 }
 
-func (r *stationsRadio) TrendingStations() ([]playlist.Track, error) {
-	return slices.Clone(r.stations), nil
+func (r *stationsRadio) TrendingStations() ([]provider.RankedTrack, error) {
+	return unvoted(r.stations...), nil
 }
 func (r *stationsRadio) SurpriseStation() ([]playlist.Track, error) { return nil, nil }
 
@@ -77,9 +78,9 @@ func TestStationDetails(t *testing.T) {
 	}
 	wantInView(t, viewText(m), []string{
 		"Station Details", "Title: Radio Uno", "Tags: jazz,swing", "Country: France",
-		"Region: Île-de-France", "Codec: MP3", "Bitrate: 128 kbps",
+		"Region: Île-de-France", "Reported codec: MP3", "Reported bitrate: 128 kbps",
 		"Homepage: https://uno.example", "Type: Live radio",
-	}, []string{"Track Info"})
+	}, []string{"Track Info", "  Codec:", "  Bitrate:", "Detected", "Verified", "Bit-perfect", "Hz"})
 	if m.playlist.Len() != 0 {
 		t.Fatalf("details queued %d tracks", m.playlist.Len())
 	}
@@ -92,7 +93,7 @@ func TestStationDetails(t *testing.T) {
 	libSelect(t, &m, "bare")
 	m = libPress(t, m, "i")
 	wantInView(t, viewText(m), []string{"Station Details", "Title: bare", "Type: Live radio"},
-		[]string{"Country:", "Region:", "Codec:", "Bitrate:", "Homepage:", "Tags:"})
+		[]string{"Country:", "Region:", "codec:", "Codec:", "bitrate:", "Bitrate:", "Homepage:", "Tags:"})
 	m = libPress(t, m, "i") // i closes, as in Track Info
 
 	// The queue's i still shows the queued track's Track Info.
@@ -119,8 +120,8 @@ func TestStationDetailsOnlyOnStations(t *testing.T) {
 // always another than the one selected, and plays nothing.
 func TestContextualSurpriseMe(t *testing.T) {
 	m := openTrending(t, discoverStation("alpha"), discoverStation("bravo"), discoverStation("charlie"))
-	if got := keyHint(m, "z"); got != "Surprise Me" {
-		t.Errorf("z in a station list = %q, want Surprise Me", got)
+	if got := keyHint(m, "z"); got != "Surprise me" {
+		t.Errorf("z in a station list = %q, want Surprise me", got)
 	}
 	seen := map[string]bool{}
 	for range 60 {
@@ -258,8 +259,8 @@ func TestStationKeysInFavorites(t *testing.T) {
 		t.Fatalf("i on a channel favorite opened screen %v", m.activeScreen())
 	}
 	// From the channel, z can pick either station, and only those.
-	if got := keyHint(m, "z"); got != "Surprise Me" {
-		t.Errorf("z in Favorites = %q, want Surprise Me", got)
+	if got := keyHint(m, "z"); got != "Surprise me" {
+		t.Errorf("z in Favorites = %q, want Surprise me", got)
 	}
 	for range 30 {
 		libSelect(t, &m, "Lofi channel")
@@ -274,7 +275,7 @@ func TestStationKeysInFavorites(t *testing.T) {
 		t.Errorf("i on a starred station = %q, want Details", got)
 	}
 	m = libPress(t, m, "i")
-	wantInView(t, viewText(m), []string{"Station Details", "Title: Radio Uno", "Country: Chile", "Codec: MP3"}, nil)
+	wantInView(t, viewText(m), []string{"Station Details", "Title: Radio Uno", "Country: Chile", "Reported codec: MP3"}, nil)
 	if m.playlist.Len() != 0 {
 		t.Errorf("details queued %d tracks", m.playlist.Len())
 	}
@@ -338,5 +339,45 @@ func TestStationKeysWaitForTheList(t *testing.T) {
 				t.Errorf("i, z on a %s list: screen %v, cursor %d", name, m.activeScreen(), m.libTop().cursor)
 			}
 		})
+	}
+}
+
+// In the library, the info view has no Ctrl+I (#37): a distinguished Ctrl+I
+// and Tab, which is what most terminals send for Ctrl+I, both leave Station
+// Details and Track Info as they are and save nothing. The key bar offers no
+// Ctrl+I, and Esc and i still close. A saved Metadata preference is kept.
+func TestInfoViewIgnoresCtrlIInLibrary(t *testing.T) {
+	m := openTrending(t, detailedStation())
+	saver := &recordingConfigSaver{}
+	m.configSaver = saver
+	m.showMetadata = true
+
+	stays := func(m Model, title string) {
+		t.Helper()
+		for _, key := range []string{"ctrl+i", "tab"} {
+			m = queuePress(m, key)
+			if m.activeScreen() != screenInfo {
+				t.Fatalf("%s in %s: screen %v, want it to stay open", key, title, m.activeScreen())
+			}
+			wantInView(t, viewText(m), []string{title}, []string{"Ctrl+I", "Metadata"})
+		}
+		if len(saver.values) != 0 || !m.showMetadata {
+			t.Fatalf("in %s: saved %v, metadata %v; want nothing saved and the preference kept", title, saver.values, m.showMetadata)
+		}
+	}
+
+	libSelect(t, &m, "Radio Uno")
+	m = libPress(t, m, "i")
+	stays(m, "Station Details")
+	if m = libPress(t, m, "esc"); m.activeScreen() != screenLibrary {
+		t.Fatalf("esc from Station Details: screen %v, want the list", m.activeScreen())
+	}
+
+	m = libPress(t, m, "enter")
+	m = libPress(t, m, "tab")
+	m = libPress(t, m, "i")
+	stays(m, "Track Info")
+	if m = libPress(t, m, "i"); m.activeScreen() != screenMain {
+		t.Fatalf("i from Track Info: screen %v, want the queue", m.activeScreen())
 	}
 }

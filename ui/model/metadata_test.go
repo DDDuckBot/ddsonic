@@ -47,7 +47,7 @@ func TestMetadataFields(t *testing.T) {
 				ProviderMeta: map[string]string{"radio.country": "Norway", "radio.state": "Oslo", "radio.codec": "MP3", "radio.bitrate": "192"},
 			},
 			want: []metadataField{{"Title", "Station"}, {"Tags", "jazz, soul"}, {"Country", "Norway"},
-				{"Region", "Oslo"}, {"Codec", "MP3"}, {"Bitrate", "192 kbps"}, {"Type", "Live radio"}},
+				{"Region", "Oslo"}, {"Reported codec", "MP3"}, {"Reported bitrate", "192 kbps"}, {"Type", "Live radio"}},
 		},
 		{
 			name:  "radio without optional fields",

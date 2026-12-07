@@ -113,6 +113,7 @@ func (m *Model) libListBudget() int {
 		}
 	}
 	budget -= len(m.libNote())
+	budget -= len(m.libAddStationLines())
 	return max(budget, 1)
 }
 
@@ -128,13 +129,14 @@ const libNoteIndent = "  "
 // both. The note is wrapped to the panel, never cut short: what it
 // qualifies is the reason it is there.
 func (m *Model) libNote() []string {
-	nl, ok := m.libTop().level.(library.NotedLevel)
-	if !ok || m.libSigningInHere(m.libTop()) {
+	f := m.libTop()
+	nl, ok := f.level.(library.NotedLevel)
+	if !ok || m.libSigningInHere(f) {
 		return nil
 	}
 	width, rows := m.bodySize()
 	var lines []string
-	for _, sentence := range nl.Note() {
+	for _, sentence := range nl.Note(f.cut) { // what the load the frame accepted said
 		lines = append(lines, wrapText(sentence, width-len(libNoteIndent))...)
 	}
 	if len(lines) == 0 || rows-len(lines) < libNoteMinRows {
@@ -164,6 +166,9 @@ func (m *Model) libHeaderLine() string {
 	label := m.libBreadcrumb()
 	if ol, ok := f.level.(library.OrderedLevel); ok {
 		label += " · " + ol.OrderName()
+	}
+	if name := m.libSortName(); name != "" { // ddsonic: #297
+		label += " · " + name
 	}
 	if badge := m.libSyncBadge(); badge != "" {
 		label += "  " + badge
@@ -242,6 +247,9 @@ func (m *Model) renderLibraryBody() string {
 		return m.libSearchPrompt(sl) + "\n" + body
 	}
 	var b strings.Builder
+	for _, line := range m.libAddStationLines() {
+		b.WriteString(line + "\n")
+	}
 	for _, line := range m.libNote() {
 		b.WriteString(dimStyle.Render(libNoteIndent+line) + "\n")
 	}

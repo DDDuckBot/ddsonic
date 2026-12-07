@@ -4,7 +4,6 @@ import (
 	"context"
 	"slices"
 	"strings"
-	"sync/atomic"
 
 	"github.com/bjarneo/cliamp/catalog"
 	"github.com/bjarneo/cliamp/internal/ambient"
@@ -65,15 +64,37 @@ const (
 	noMatches     = "No matches in your library"
 )
 
-// stationSearcher is the radio provider's directory search.
+// stationSearcher is the radio provider's directory search, each station
+// with its votes.
 type stationSearcher interface {
-	SearchStationTracks(query string) ([]playlist.Track, error)
+	SearchStations(query string) ([]provider.RankedTrack, error)
 }
 
-// contextStationSearcher is stationSearcher stopped when the level's load is
-// (ddsonic, #297).
+// cappedStationSearcher is a stationSearcher that can also say whether the
+// directory's limit cut a search (provider.CappedGenreBrowser's cut).
+type cappedStationSearcher interface {
+	SearchStationsCapped(query string) ([]provider.RankedTrack, bool, error)
+}
+
+// contextStationSearcher is cappedStationSearcher stopped when the level's
+// load is (ddsonic, #297): leaving or replacing the search stops the
+// directory lookup.
 type contextStationSearcher interface {
-	SearchStationTracksContext(ctx context.Context, query string) ([]playlist.Track, error)
+	SearchStationsCappedContext(ctx context.Context, query string) ([]provider.RankedTrack, bool, error)
+}
+
+// searchLoad is st's search for text, stopped with the load's context and
+// saying whether the limit cut it when st can.
+func searchLoad(st stationSearcher, text string) stationsLoad {
+	if cs, ok := st.(contextStationSearcher); ok {
+		return func(ctx context.Context) ([]provider.RankedTrack, bool, error) {
+			return cs.SearchStationsCappedContext(ctx, text)
+		}
+	}
+	if cs, ok := st.(cappedStationSearcher); ok {
+		return func(context.Context) ([]provider.RankedTrack, bool, error) { return cs.SearchStationsCapped(text) }
+	}
+	return rankedLoad(func() ([]provider.RankedTrack, error) { return st.SearchStations(text) })
 }
 
 // catalogView reads the catalog across sources, for search and the Library
@@ -97,8 +118,6 @@ type catalogView struct {
 	// recordings it offers.
 	sounds        bool
 	ambientSounds []ambient.Recording
-	// albumOrder is the Library Albums list's order, a catalog.AlbumOrder.
-	albumOrder atomic.Int32
 }
 
 func newCatalogView(cat catalog.Catalog, src Sources) *catalogView {
@@ -328,12 +347,7 @@ func (s *catalogView) beyond(q catalog.Query, source string) []Entry {
 	}
 	if st, ok := s.radioProv.(stationSearcher); ok && source == catalog.Radio {
 		entries = append(entries, Entry{Section: beyondSection, Title: "Search the radio directory for “" + text + "”",
-			Open: directoryStationsLevel("Radio directory", s.radioProv, func(ctx context.Context) ([]playlist.Track, error) {
-				if cst, ok := st.(contextStationSearcher); ok { // ddsonic (#297)
-					return cst.SearchStationTracksContext(ctx, text)
-				}
-				return st.SearchStationTracks(text)
-			}), Source: catalog.Radio})
+			Open: directoryStationsLevel("Radio directory", s.radioProv, searchLoad(st, text)), Source: catalog.Radio})
 	}
 	return entries
 }
@@ -344,9 +358,9 @@ func (s *catalogView) beyond(q catalog.Query, source string) []Entry {
 func (s *catalogView) entry(r catalog.SearchResult) (e Entry, ok bool) {
 	switch {
 	case r.Artist != nil:
-		e, ok = s.artistRow(*r.Artist, false)
+		e, ok = s.artistRow(*r.Artist)
 	case r.Album != nil:
-		e, ok = s.albumRow(*r.Album, false)
+		e, ok = s.albumRow(*r.Album)
 	case r.Playlist != nil && s.synced[r.Playlist.Ref.Provider] != nil:
 		e, ok = s.synced[r.Playlist.Ref.Provider].playlistEntry(*r.Playlist), true
 		e.Source = r.Playlist.Ref.Provider
@@ -391,9 +405,9 @@ func (s *catalogView) starredStationMeta(url string) map[string]string {
 	return nil
 }
 
-// artistRow is an artist's row, built by its source, and labelled with it
-// when named is set. ok is false when the source is not configured.
-func (s *catalogView) artistRow(a catalog.Artist, named bool) (Entry, bool) {
+// artistRow is an artist's row, built by its source. ok is false when the
+// source is not configured.
+func (s *catalogView) artistRow(a catalog.Artist) (Entry, bool) {
 	var e Entry
 	switch b := s.synced[a.Ref.Provider]; {
 	case b != nil:
@@ -403,23 +417,13 @@ func (s *catalogView) artistRow(a catalog.Artist, named bool) (Entry, bool) {
 	default:
 		return Entry{}, false
 	}
-	e.Detail = s.sourceLabel(a.Ref.Provider, named)
 	e.Source = a.Ref.Provider
 	return e, true
 }
 
-// sourceLabel labels an album's or artist's row with its source, when named
-// is set.
-func (s *catalogView) sourceLabel(provider string, named bool) string {
-	if !named {
-		return ""
-	}
-	return SourceLabel(provider)
-}
-
-// albumRow is an album's row, built by its source, and labelled with it
-// when named is set. ok is false when the source is not configured.
-func (s *catalogView) albumRow(a catalog.Album, named bool) (Entry, bool) {
+// albumRow is an album's row, built by its source. ok is false when the
+// source is not configured.
+func (s *catalogView) albumRow(a catalog.Album) (Entry, bool) {
 	var e Entry
 	switch b := s.synced[a.Ref.Provider]; {
 	case b != nil:
@@ -429,8 +433,6 @@ func (s *catalogView) albumRow(a catalog.Album, named bool) (Entry, bool) {
 	default:
 		return Entry{}, false
 	}
-	// The source comes first so a long credit cannot truncate it away.
-	e.Detail = joinDetail(s.sourceLabel(a.Ref.Provider, named), e.Detail)
 	e.Source = a.Ref.Provider
 	return e, true
 }
@@ -493,14 +495,4 @@ func SourceLabel(provider string) string {
 		return ""
 	}
 	return strings.ToUpper(provider[:1]) + provider[1:]
-}
-
-func joinDetail(parts ...string) string {
-	var out []string
-	for _, p := range parts {
-		if p != "" {
-			out = append(out, p)
-		}
-	}
-	return strings.Join(out, " · ")
 }

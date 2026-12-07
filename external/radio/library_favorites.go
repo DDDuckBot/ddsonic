@@ -9,6 +9,7 @@ import (
 	"sync"
 
 	"github.com/bjarneo/cliamp/playlist"
+	"github.com/bjarneo/cliamp/provider"
 )
 
 // FavoriteTracks returns the favorite stations as playable tracks, in saved
@@ -27,9 +28,11 @@ func (p *Provider) FavoriteTracks() []playlist.Track {
 func (p *Provider) LocalStationTracks() []playlist.Track {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	tracks := make([]playlist.Track, len(p.stations))
-	for i, s := range p.stations {
-		tracks[i] = playlist.Track{Path: s.url, Title: s.name, Stream: true, Realtime: true}
+	tracks := make([]playlist.Track, 0, len(p.stations))
+	for _, s := range p.stations {
+		if !s.gone {
+			tracks = append(tracks, playlist.Track{Path: s.url, Title: s.name, Stream: true, Realtime: true})
+		}
 	}
 	return tracks
 }
@@ -86,9 +89,29 @@ func (f *Favorites) toggled() {
 	}
 }
 
-// SearchStationTracks searches the Radio Browser directory by station name
-// and returns the playable stations, most voted first. Unlike SearchCatalog
-// it leaves the provider's own search results alone.
-func (p *Provider) SearchStationTracks(query string) ([]playlist.Track, error) {
-	return p.SearchStationTracksContext(context.Background(), query) // ddsonic (#297)
+// SearchStations searches the Radio Browser directory by station name and
+// returns the playable stations, most voted first, each with its votes
+// (#297). Unlike SearchCatalog it leaves the provider's own search results
+// alone.
+func (p *Provider) SearchStations(query string) ([]provider.RankedTrack, error) {
+	stations, _, err := p.SearchStationsCapped(query)
+	return stations, err
+}
+
+// SearchStationsCapped is SearchStations, saying too whether the limit cut
+// the directory's reply: it was searchLimit stations long before the
+// unplayable ones were dropped.
+func (p *Provider) SearchStationsCapped(query string) ([]provider.RankedTrack, bool, error) {
+	return p.SearchStationsCappedContext(context.Background(), query)
+}
+
+// SearchStationsCappedContext is SearchStationsCapped, stopped when ctx
+// ends: the library's directory search passes its load's context, so
+// leaving or replacing the search stops the lookup (#297).
+func (*Provider) SearchStationsCappedContext(ctx context.Context, query string) ([]provider.RankedTrack, bool, error) {
+	stations, err := StationsContext(ctx, StationQuery{Name: query, Order: SortVotes, Limit: searchLimit})
+	if err != nil {
+		return nil, false, err
+	}
+	return rankedStations(streamableStations(stations)), len(stations) >= searchLimit, nil
 }

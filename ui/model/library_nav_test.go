@@ -48,7 +48,7 @@ func libRun(t testing.TB, m Model, cmd tea.Cmd) Model {
 		return m
 	}
 	switch msg := cmd().(type) {
-	case libraryLoadedMsg, libraryPlayMsg, libraryAuthDoneMsg, librarySearchTickMsg, libFavoriteSavedMsg, libChannelFavoriteSavedMsg:
+	case libraryLoadedMsg, libraryPlayMsg, libraryAuthDoneMsg, librarySearchTickMsg, libFavoriteSavedMsg, libChannelFavoriteSavedMsg, libStationAddedMsg, libStationRemovedMsg:
 		updated, next := m.Update(msg)
 		return libRun(t, updated.(Model), next)
 	}
@@ -385,7 +385,7 @@ func (allLevel) CatalogProvider() string { return "" }
 func TestCatalogSyncRefreshesAllSourceLevels(t *testing.T) {
 	rows := []library.Entry{{ID: "a", Title: "A"}}
 	loads := 0
-	m := newLibraryModel(library.Menu("Music", library.Entry{Title: "All Music", Open: allLevel{catLevel{"Albums", &rows, &loads}}}))
+	m := newLibraryModel(library.Menu("Music", library.Entry{Title: "Search", Open: allLevel{catLevel{"Search", &rows, &loads}}}))
 	m = libPress(t, m, "enter")
 	for _, p := range []string{"spotify", "local"} {
 		updated, cmd := m.Update(CatalogSyncMsg{Provider: p, Phase: CatalogSyncCollectionDone})

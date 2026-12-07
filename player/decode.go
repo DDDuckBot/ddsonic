@@ -268,7 +268,7 @@ func extFromContentType(ct string) string {
 		return ".mp3"
 	case "audio/ogg", "application/ogg":
 		return ".ogg"
-	case "audio/flac":
+	case "audio/flac", "audio/x-flac", "application/x-flac":
 		return ".flac"
 	case "audio/wav", "audio/x-wav":
 		return ".wav"

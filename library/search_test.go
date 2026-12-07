@@ -11,6 +11,7 @@ import (
 
 	"github.com/bjarneo/cliamp/catalog"
 	"github.com/bjarneo/cliamp/playlist"
+	"github.com/bjarneo/cliamp/provider"
 )
 
 // searchable is a Spotify provider that can also search live, and a radio
@@ -23,8 +24,8 @@ func (*searchable) SearchTracks(context.Context, string, int) ([]playlist.Track,
 
 type directoryRadio struct{ fakeProvider }
 
-func (*directoryRadio) SearchStationTracks(q string) ([]playlist.Track, error) {
-	return []playlist.Track{{Path: "https://dir/" + q, Title: "Directory " + q}}, nil
+func (*directoryRadio) SearchStations(q string) ([]provider.RankedTrack, error) {
+	return unranked([]playlist.Track{{Path: "https://dir/" + q, Title: "Directory " + q}}), nil
 }
 
 func lref3(p, id string) catalog.Ref { return catalog.Ref{Provider: p, ProviderID: id} }
@@ -374,13 +375,8 @@ func TestRowsCarryTheirSource(t *testing.T) {
 	for _, e := range load(t, root) {
 		got = append(got, e.Title+"="+e.Source)
 	}
-	if want := []string{"All Music=", "Spotify=spotify", "Local=local", "Radio=radio", "Search="}; !slices.Equal(got, want) {
+	if want := []string{"Spotify=spotify", "Local=local", "Radio=radio", "Search="}; !slices.Equal(got, want) {
 		t.Errorf("root sources = %v, want %v", got, want)
-	}
-	for _, e := range load(t, child(t, child(t, root, "All Music"), "Albums")) {
-		if e.Source == "" {
-			t.Errorf("All Music album %q has no source", e.Title)
-		}
 	}
 }
 

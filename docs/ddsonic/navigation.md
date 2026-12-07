@@ -5,14 +5,12 @@ Now playing, progress, volume, EQ and the visualizer stay where they were.
 
 ```
 Music
-├── All Music      Albums · Artists (every source together)
 ├── Spotify        Albums · Artists · Playlists · Liked Songs
 ├── Local          Albums · Artists · Genres · Folders · Playlists
-├── Radio          Browse Stations (cliamp radio · Countries · Genres & Tags) · Favorites · Discover (Trending Stations · Surprise Me)
+├── Radio          Browse Stations (cliamp radio · Countries · Genres & Tags) · Favorites · Discover (Trending Stations · Surprise Me) · Recently Played
 ├── Sounds         Ambient Sounds · Generated Noise
 └── Search
 ```
-- **All Music:** Albums and Artists from Spotify and Local in one list each, every row labelled with its source. The same album or artist in both stays two rows, side by side. Opening a row goes to that source's own album or artist.
 - **Spotify:**
   - **Albums** are your saved albums.
   - **Artists** are the artists you follow. Each one opens the albums of theirs the catalog knows, with no wait, and a **Full discography…** row that loads all their albums and singles from Spotify. An artist with no albums in the catalog opens the full discography directly.
@@ -25,13 +23,35 @@ Music
   - **Playlists** are your saved local playlists.
 - **Radio:**
   - **Browse Stations** lists the cliamp radio channels and the station directory by country or tag.
-  - **Favorites** are your starred stations and favorite cliamp radio channels, in one A–Z list; a channel is marked `cliamp radio`. Enter on a station plays it; Enter on a channel queues its songs, as in Browse Stations. A channel with no songs now shows an error rather than playing its live stream; one the channel list no longer has shows "channel no longer available", and one whose list cannot load shows the load error. A favorite is never removed for you: `f` removes it.
-  - **Discover** has **Trending Stations**, the directory's 50 most trending stations, most trending first, and **Surprise Me**, one station drawn at random. Each asks the directory once when you open it, and nothing plays until you press Enter on a station. Back and Enter on Surprise Me draws again. `f` works on their stations as on any directory station.
-  - **Station Details:** `i` on a station in any list shows what the directory gave for it (tags, country, region, codec, bitrate, homepage, stream URL), leaving out what it did not. It asks nothing and plays nothing; `Esc` or `i` goes back to the list.
-  - **Surprise Me in a list:** `z` in a list of stations (a country, a tag, Favorites, Trending, search results) selects one of that list's stations at random, another than the one selected. Nothing plays until you press Enter. Radio → Discover → Surprise Me still draws from the whole directory.
+  - **Favorites** are your starred stations, your own stations and favorite cliamp radio channels, in one A–Z list; a channel is marked `cliamp radio`, and a station of your own, from `radios.toml`, is marked `custom station`. Enter on a station plays it; Enter on a channel queues its songs, as in Browse Stations. A channel with no songs now shows an error rather than playing its live stream; one the channel list no longer has shows "channel no longer available", and one whose list cannot load shows the load error. A favorite is never removed for you: `f` removes it.
+  - **Adding a station of your own:** `a` in Favorites asks for the stream's address, then a name, and adds the station to Favorites. Type or paste each, and press Enter; Esc cancels. The address must be a direct `http` or `https` stream address (a station's stream, an `.m3u` or `.pls` playlist), not a web page; it is checked when you press Enter, and one of your stations already playing that stream is refused. Nothing is fetched when you add it: whether it plays shows when you play it. The station is written at the end of `radios.toml` in ddsonic's config folder, as a `[[station]]` section like those you write by hand. The rest of the file is kept as it was, comments included. Search finds the station too. A stream that is both one of your stations and a starred station is listed once, as the starred station. `f` does not apply to them.
+  - **Editing or removing a station of your own:** on one of your stations in Favorites, `e` opens the same form, filled with its address and name; change either and press Enter on each, or Esc to cancel. The address is checked as when adding, and one another of your stations already uses is refused. `x` asks `Remove "name"? [y/n]`: `y` removes it, any other key keeps it. Only that station's lines in `radios.toml` change, or go; the rest of the file stays as it was, comments and any other `[table]` included. A station whose `name` or `url` is written under another `[table]` heading is refused, to be changed by hand. A station playing when you edit or remove it plays on until you play something else. `e` and `x` apply to your own stations only: a stream that is both yours and starred is listed as the starred station, and `f` unstars it; removing it from `radios.toml` is then done by hand ([configuration](../configuration.md#custom-radio-stations)).
+  - **Discover** has **Trending Stations**, the directory's 50 most trending stations, opening most trending first (the header says `Most Trending`; `S` sorts them as any station list, and they open most trending first again next time), and **Surprise Me**, one station drawn at random. Each asks the directory once when you open it, and nothing plays until you press Enter on a station. Back and Enter on Surprise Me draws again. `f` works on their stations as on any directory station.
+  - **Recently Played** lists the stations you played from Radio, most recently played first, each once: a directory station, a station from radios.toml, or a cliamp radio channel (marked `cliamp radio`; its songs count as the channel). Playing a station again moves it to the top. Enter plays it as it was played: a station as that station, a channel by queueing its songs, as in Favorites. A station is recorded when it starts playing, from any Radio list or from search's stations; a stream given on the command line is not. The list keeps the last 200 stations, in `radio_recent.toml` in the config folder, and is never sent anywhere. It keeps its own order: `S` does not sort it. `X` asks, and a second `X` clears it; any other key cancels. Clearing leaves what is playing and the queue alone.
+  - **Station Details:** `i` on a station in any list shows what the directory gave for it (tags, country, region, reported codec and bitrate, homepage, stream URL), leaving out what it did not. While that station is the one playing, it also shows the song its stream says is playing and what playback detected in the stream: the codec, sample rate and channels where ddsonic's own decoder reads them (MP3, FLAC, WAV, Ogg Vorbis; an MP3's channels are not read). A stream decoded by FFmpeg (AAC, Opus, HLS) shows nothing detected, and no bitrate is detected. It asks nothing and plays nothing; `Esc` or `i` goes back to the list.
+  - **Surprise me in a list:** `z` in a list of stations (a country, a tag, Favorites, Trending, search results) selects one of that list's stations at random, another than the one selected. Nothing plays until you press Enter. Radio → Discover → Surprise Me still draws from the whole directory.
 - **Search:** searches everything the catalog holds as you type; `/` opens it from anywhere. See [search.md](search.md). Without a catalog it is the provider's own search (Spotify if configured, else Local).
 
-Lists sort A–Z as names are written ("The Planets" under T), ignoring case, accents and leading punctuation. Albums sort by title; press `o` to sort by artist instead. Radio lists sort the same way by the name they show: Favorites, the cliamp radio channels, a country's or a tag's stations, and the results of "Search the radio directory". Names in other scripts sort by script (Latin, then Greek, Cyrillic, Arabic, CJK), with no language's own rules; names that differ only in case or accents come in a fixed order. A country's or a tag's stations and a directory search are the directory's 200 most-voted, listed A–Z; the list says so above its rows ("Top 200 by votes, listed A–Z."). Countries stay grouped by region, most stations first, and Genres & Tags lists the most-used tags first. Starting with the live channels queued (auto-play) keeps cliamp radio's own order.
+Lists sort A–Z as names are written ("The Planets" under T), ignoring case, accents and leading punctuation. Albums sort by title; press `o` to sort by artist instead. Radio lists sort the same way by the name they show: Favorites, the cliamp radio channels, and a radio list `S` has put A–Z. Names in other scripts sort by script (Latin, then Greek, Cyrillic, Arabic, CJK), with no language's own rules; names that differ only in case or accents come in a fixed order. A country's or a tag's stations and a directory search are the directory's 200 most-voted and open Most Popular; when the limit cut the list (the directory sent 200 stations, even if a few of them could not play and were left out), it says so above its rows ("Limited to 200 stations"), and a shorter list says nothing. Countries, grouped by region, open A–Z; Genres & Tags opens Most Stations.
+
+**Sorting radio lists:** `S` moves a radio list to its next order; after the last it comes back to the order the list opened in. The header names the order (`Jazz (1134) · Most Popular`).
+
+| List | Opens | `S` then cycles |
+|---|---|---|
+| A country's or a region's stations, a tag's stations | Most Popular | Least Popular, A–Z, Z–A |
+| "Search the radio directory" | Most Popular | Least Popular, A–Z, Z–A |
+| Trending Stations | Most Trending (the directory's order) | A–Z, Z–A, Most Popular, Least Popular |
+| Countries | A–Z under the region headings | Z–A, Most Stations, Fewest Stations |
+| Genres & Tags | Most Stations | Fewest Stations, A–Z, Z–A |
+| Favorites | A–Z | Z–A |
+
+The directory searches station names and ranks what it finds by votes; it has no relevance order, so a search opens Most Popular, which is the directory's own ranking. Popularity is the directory's votes for a station, the votes its listeners gave it over time, not how often it is played or how it trends; a category's stations are the count the directory gives beside its name. Ranked, ties and the stations or categories the directory gave no number for (they come last) are in name order; a list with no numbers at all keeps all its orders, Most and Least Popular then in name order. A–Z and Z–A put Latin names first, in both directions: a name whose first letter is of another script follows them, and a name with no letter files with them; a ranking has no such split.
+
+Countries under Most and Fewest Stations are one worldwide list of countries with no headings at all. The regions of your own country are no countries, so the ranked orders leave them out; A–Z or Z–A brings the headings back, your country's regions first under its heading. In Favorites `S` sorts every row, stations and favorite channels together, A–Z or Z–A; it needs two rows. Each row keeps its source: Enter on a channel plays the channel, `f` unstars a station or a channel from its own favorites. Favorites keep no votes, so they have no popularity orders.
+
+Genres & Tags lists the directory's tag index as the directory gives it: every tag, a tag with no stations included, each with the directory's full count (broken stations counted, as the directory counts them by default), each spelling its own row ("jazz", "Jazz" and "jazz " are three tags), each asking the directory for the stations with exactly that tag, as written. The directory itself matches tags without regard to case, so "jazz" and "Jazz" list the same stations. A tag name shows as written, unless the terminal would not show it as it is: a name with control characters, spaces at either end, an empty name or a name starting with `"` shows quoted, its control characters escaped (`"jazz\x1b[31m"`), so no two tags look the same and none can write to the terminal.
+
+`S` sorts the rows already listed: it asks the directory nothing, plays nothing and leaves the queue as it is, and shows the new order from its top, the first row highlighted. A reload of the list (a retry, a reread) keeps the order and the highlighted row. Enter then plays the station in the list as shown. The order lasts while the list is open, through Back from a list opened from it; a list opened again starts in its opening order, and nothing is saved between sessions. `S` is not offered, and does nothing, in Favorites with fewer than two rows, the cliamp radio channels (they keep their order), Surprise Me, search results, other sources' lists, and a list still loading or that failed to load. Starting with the live channels queued (auto-play) keeps cliamp radio's own order.
 
 Enter on a track replaces the queue with the list it's in and starts at that track, the way an album plays. The library stays on screen.
 
@@ -52,8 +72,12 @@ The bar at the bottom of each view lists every key that works there, and only th
 | `Ctrl+D` `Ctrl+U` / `PgDn` `PgUp` | Page down / up |
 | `l` `Enter` `→` | Open, or play |
 | `f` | On a station from the radio directory, or a cliamp radio channel with songs: add it to Radio → Favorites, or take it out |
+| `a` | In Radio → Favorites: add a station of your own |
+| `e` `x` | In Radio → Favorites, on a station of your own: edit it, remove it (`y` confirms) |
 | `i` | On a station: Station Details |
-| `z` | In a list with more than one station: Surprise Me, select another of its stations at random |
+| `z` | In a list with more than one station: Surprise me, select another of its stations at random |
+| `X` | In Recently Played: clear it (press twice) |
+| `S` | In a radio list that sorts (a country's or a tag's stations, a directory search, Trending, Favorites, Countries, Genres & Tags): next order, see *Sorting radio lists* above |
 | `h` `Esc` `Backspace` `←` | Back; at Music, nothing |
 | `q` | Quit |
 | `/` | Search |
@@ -118,7 +142,7 @@ The settings panel shows the queue's settings: **SRC** is the playing track's so
 
 ## Disabled cliamp keys
 
-Keys that jump to other parts of cliamp are disabled, including provider switching (`S`, `R`, `L`, `N`, …), the pickers (`t`, `Ctrl+V`, `d`), the full-screen visualizer (`V`), `u`, `w`, the playlist manager and the favorite-tracks playlist (their `p` and `n` are previous and next here; `f` stars radio stations, see above), Mono (`m`), Metadata (`Ctrl+I`, which terminals send as Tab) and the keymap overlay (`?`, `Ctrl+K`). The key bar replaces the overlay; `Ctrl+K` still opens it over cliamp's own screens.
+Keys that jump to other parts of cliamp are disabled, including provider switching (`S`, `R`, `L`, `N`, …; `S` sorts the radio lists that sort, see above), the pickers (`t`, `Ctrl+V`, `d`), the full-screen visualizer (`V`), `u`, `w`, the playlist manager and the favorite-tracks playlist (their `p` and `n` are previous and next here; `f` stars radio stations, see above), Mono (`m`), Metadata (`Ctrl+I`, which terminals send as Tab) and the keymap overlay (`?`, `Ctrl+K`). The key bar replaces the overlay; `Ctrl+K` still opens it over cliamp's own screens.
 
 Each view's keys come from one table in `ui/model/library_keymap.go`: the library's own keys, then the cliamp keys it passes through. The gate passes exactly the cliamp keys the table lists, and the key bar shows the same table, so a cliamp key works in a view if and only if its bar lists it. The library's own keys are handled in `handleLibraryKey` (`ui/model/library_nav.go`); a new one needs a row in the table too. To bring a cliamp key back, add a row to the view's table.
 

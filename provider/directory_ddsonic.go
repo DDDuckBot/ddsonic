@@ -39,3 +39,10 @@ type DirectoryGenreBrowser interface {
 	GenresContext(ctx context.Context) ([]GenreInfo, error)
 	GenreTracksContext(ctx context.Context, genreID, sortType string) ([]playlist.Track, error)
 }
+
+// DirectoryCappedGenreBrowser is CappedGenreBrowser bounded by ctx: a
+// category's stations, each with its votes, and whether the directory's
+// limit cut them.
+type DirectoryCappedGenreBrowser interface {
+	GenreStationsCappedContext(ctx context.Context, genreID, sortType string) (stations []RankedTrack, cut bool, err error)
+}

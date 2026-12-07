@@ -7,6 +7,7 @@ import (
 
 	radiodir "github.com/bjarneo/cliamp/external/radio"
 	"github.com/bjarneo/cliamp/playlist"
+	"github.com/bjarneo/cliamp/provider"
 )
 
 // The radio directory offers Discover.
@@ -22,9 +23,9 @@ type discoverRadio struct {
 	asked    []string
 }
 
-func (r *discoverRadio) TrendingStations() ([]playlist.Track, error) {
+func (r *discoverRadio) TrendingStations() ([]provider.RankedTrack, error) {
 	r.asked = append(r.asked, "trending")
-	return slices.Clone(r.trending), r.err
+	return unranked(slices.Clone(r.trending)), r.err
 }
 
 func (r *discoverRadio) SurpriseStation() ([]playlist.Track, error) {
@@ -68,7 +69,7 @@ func TestRadioDiscover(t *testing.T) {
 	if queued, at := Tracks(rows, 1); !slices.Equal(stationNames(queued), stationNames(trending)) || at != 1 {
 		t.Errorf("trending plays %q from %d, want the list as shown from 1", stationNames(queued), at)
 	}
-	if noteOf(child(t, discover, "Trending Stations")) != nil {
+	if noteOf(child(t, discover, "Trending Stations"), true) != nil {
 		t.Error("trending has a note")
 	}
 

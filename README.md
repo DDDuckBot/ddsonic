@@ -12,14 +12,13 @@ ddsonic is a fork of [cliamp](https://github.com/bjarneo/cliamp), the Winamp-ins
 
 ```
 Music
-├── All Music      Albums · Artists (Spotify and Local together)
 ├── Spotify        Albums · Artists · Playlists · Liked Songs
 ├── Local          Albums · Artists · Genres · Folders · Playlists
 ├── Radio          Browse Stations (cliamp radio · Countries · Genres & Tags) · Favorites
 └── Search
 ```
 
-Each source has its own entry. All Music lists the albums and artists of Spotify and Local together, each row labelled with its source.
+Each source has its own entry. Search (`/`) finds music across all of them, each source in its own tab.
 
 ## Why ddsonic
 
@@ -167,7 +166,7 @@ ddsonic reads `~/.config/ddsonic/config.toml`. `ddsonic setup` writes the parts 
 - **Spotify:** `ddsonic setup` offers a choice between your own Spotify Developer app, which is recommended, and a shared client that is rate-limited more often. [docs/spotify.md](docs/spotify.md) shows how to create the app. `ddsonic spotify reset` signs you out.
 - **YouTube Music** was retired: its settings are ignored, and [docs/ddsonic/youtube.md](docs/ddsonic/youtube.md) says what happens to them.
 - **Local music:** one folder is indexed: `initial_directory` in `config.toml`, else `$XDG_MUSIC_DIR`, else `~/Music`. Only changed files are reread at each start.
-- **Radio:** add your own stations in `~/.config/ddsonic/radios.toml`; see [Custom Radio Stations](docs/configuration.md#custom-radio-stations).
+- **Radio:** add your own stations with `a` in Radio → Favorites, and edit or remove them there with `e` and `x`, or in `~/.config/ddsonic/radios.toml`; see [Custom Radio Stations](docs/configuration.md#custom-radio-stations).
 - **Lyrics:** looked up on LRCLIB over HTTPS. The NetEase fallback is off by default because it sends the artist and title over unencrypted HTTP; `netease_lyrics = true` in the `[ddsonic]` table turns it on. Without it, "No lyrics found" can mean a song's lyrics are only on NetEase; "Lyrics service unavailable" means LRCLIB could not be reached, and `r` in the lyrics view tries again ([lyrics](docs/ddsonic/lyrics.md)).
 - **How often sources sync, artwork and the border:**
 

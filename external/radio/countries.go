@@ -91,6 +91,7 @@ func (p *Provider) GenresContext(ctx context.Context) ([]provider.GenreInfo, err
 			Name:     fmt.Sprintf("%s (%d)", c.Name, c.StationCount),
 			Group:    Region(c.Code),
 			Favorite: pinned[id],
+			Stations: provider.Counted(c.StationCount), // ddsonic: #297
 		})
 	}
 	return out, nil
@@ -125,6 +126,10 @@ func (p *Provider) homeRegionGenres(ctx context.Context, home Place, pinned map[
 			Name:     fmt.Sprintf("%s (%d)", s.Name, s.StationCount),
 			Group:    home.Name,
 			Favorite: pinned[id],
+			Stations: provider.Counted(s.StationCount), // ddsonic: #297
+			// ddsonic: a region is part of a listed country, so a ranking
+			// of the countries by size leaves it out (#297).
+			Subdivision: true,
 		})
 	}
 	return out
@@ -154,9 +159,21 @@ func (p *Provider) GenreTracks(genreID, sortType string) ([]playlist.Track, erro
 
 // GenreTracksContext is GenreTracks, stopped when ctx ends. ddsonic (#297).
 func (p *Provider) GenreTracksContext(ctx context.Context, genreID, sortType string) ([]playlist.Track, error) {
+	stations, _, err := placeStations(ctx, genreID, sortType)
+	if err != nil {
+		return nil, err
+	}
+	return stationTracks(stations), nil
+}
+
+// placeStations is a place's streamable stations, as GenreTracks lists
+// them, stopped when ctx ends. ddsonic: shared with GenreStations (#297);
+// cut reports that the directory's reply reached the limit before
+// unplayable stations were dropped.
+func placeStations(ctx context.Context, genreID, sortType string) (_ []CatalogStation, cut bool, _ error) {
 	code, state, ok := parsePlaceID(genreID)
 	if !ok {
-		return nil, fmt.Errorf("radio: unknown place %q", genreID)
+		return nil, false, fmt.Errorf("radio: unknown place %q", genreID)
 	}
 
 	stations, err := StationsContext(ctx, StationQuery{
@@ -166,9 +183,9 @@ func (p *Provider) GenreTracksContext(ctx context.Context, genreID, sortType str
 		Limit:       countryTrackLimit,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("radio: list stations for %s: %w", genreID, err)
+		return nil, false, fmt.Errorf("radio: list stations for %s: %w", genreID, err)
 	}
-	return stationTracks(streamableStations(stations)), nil
+	return streamableStations(stations), len(stations) >= countryTrackLimit, nil
 }
 
 // ToggleGenreFavorite pins or unpins a place. Pinned places show in the radio
