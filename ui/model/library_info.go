@@ -115,6 +115,9 @@ func (m Model) ArtworkCleanup() string {
 	if a := m.lib.art; a != nil && a.sent != "" {
 		return kittyimg.Delete(a.id)
 	}
+	if a := m.lib.artwork.freed; a != nil { // ddsonic: turned off in Settings (library_settings.go)
+		return kittyimg.Delete(a.id)
+	}
 	return ""
 }
 

@@ -9,7 +9,8 @@ Music
 ├── Local          Albums · Artists · Genres · Folders · Playlists
 ├── Radio          Browse Stations (cliamp radio · Countries · Genres & Tags) · Favorites · Discover (Trending Stations · Surprise Me)
 ├── Sounds         Ambient Sounds · Generated Noise
-└── Search
+├── Search
+└── Settings       Artwork in Track Info
 ```
 - **Spotify:**
   - **Albums** are your saved albums.
@@ -30,6 +31,7 @@ Music
   - **Station Details:** `i` on a station in any list shows what the directory gave for it (tags, country, region, codec, bitrate, homepage, stream URL), leaving out what it did not. It asks nothing and plays nothing; `Esc` or `i` goes back to the list.
   - **Surprise me in a list:** `z` in a list of stations (a country, a tag, Favorites, Trending, search results) selects one of that list's stations at random, another than the one selected. Nothing plays until you press Enter. Radio → Discover → Surprise Me still draws from the whole directory.
 - **Search:** searches everything the catalog holds as you type; `/` opens it from anywhere. See [search.md](search.md). Without a catalog it is the provider's own search (Spotify if configured, else Local).
+- **Settings:** **Artwork in Track Info** shows `On` or `Off`; Enter changes it. The change applies at once and is saved as `artwork` in the `[ddsonic]` section of `config.toml`, with the rest of the file kept as it was, comments included. If it cannot be saved, nothing changes and the status line says why. See [artwork.md](artwork.md#settings).
 
 Lists sort A–Z as names are written ("The Planets" under T), ignoring case, accents and leading punctuation. Albums sort by title; press `o` to sort by artist instead. Radio lists sort the same way by the name they show: Favorites, the cliamp radio channels, and a radio list `S` has put A–Z. Names in other scripts sort by script (Latin, then Greek, Cyrillic, Arabic, CJK), with no language's own rules; names that differ only in case or accents come in a fixed order. A country's or a tag's stations and a directory search are the directory's 200 most-voted and open Most Popular; when the limit cut the list (the directory sent 200 stations, even if a few of them could not play and were left out), it says so above its rows ("Limited to 200 stations"), and a shorter list says nothing. Countries, grouped by region, open A–Z; Genres & Tags opens Most Stations.
 

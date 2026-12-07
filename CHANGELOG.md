@@ -7,6 +7,7 @@ ddsonic is a fork of [cliamp](https://github.com/bjarneo/cliamp). Versions befor
 ## [Unreleased]
 
 ### Added
+- **Settings**, last on the Music root, with one setting for now: **Artwork in Track Info**. Enter turns it on or off. The change applies at once and is saved as `artwork` under `[ddsonic]` in `config.toml`, changing only that line and keeping your comments and other settings. If the save fails, the setting stays as it was and the status line says why.
 - Radio favorites added from the directory Catalog or search results also save the station's Radio Browser ID (`stationuuid`) in `radio_favorites.toml`. Stations favorited from the playlist, the playing station or the Library's station lists save no ID. Favorites are still matched by station URL, IPC favorite IDs stay `f:<station URL>`, and existing files are read unchanged. An older ddsonic drops the new line the next time it saves a favorite.
 
 ### Changed

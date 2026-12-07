@@ -34,6 +34,8 @@ type libraryState struct {
 	border bool
 	// art is the info view's artwork, nil when off (ddsonic: library_info.go).
 	art *libArt
+	// artwork is the Artwork in Track Info setting (library_settings.go).
+	artwork libArtworkSetting
 
 	// ctx is the library's lifetime: foreground work (loads, plays,
 	// artwork) derives its timeouts from it, and quitting cancels it, so
@@ -459,8 +461,9 @@ func (m *Model) handleLibraryMsg(msg tea.Msg) (tea.Cmd, bool) {
 		}
 		f.err = msg.err
 		if msg.err == nil {
-			f.cut = msg.cut                         // a failed load keeps what the rows shown said
-			if !m.libSearchLoaded(f, msg.entries) { // search's tabs keep their own cursors
+			msg.entries = m.libSettingValues(msg.entries) // a setting row shows its value (library_settings.go)
+			f.cut = msg.cut                               // a failed load keeps what the rows shown said
+			if !m.libSearchLoaded(f, msg.entries) {       // search's tabs keep their own cursors
 				f.setLoaded(msg.entries) // in its order, where S sorts it (library_sort.go)
 				f.cursor = min(f.cursor, max(len(f.entries)-1, 0))
 				if f.keepID != "" {
@@ -744,6 +747,8 @@ func (m *Model) libraryActivate() tea.Cmd {
 		return m.librarySignInProvider(e.Source)
 	case e.Intent == library.IntentFolders:
 		m.openFileBrowser()
+	case e.Intent == library.IntentSetting:
+		return m.libToggleSetting(e.Setting) // library_settings.go
 	case e.Intent == library.IntentSearch:
 		if e.Query != "" {
 			return m.openProviderSearchQuery(e.Provider, e.Query)

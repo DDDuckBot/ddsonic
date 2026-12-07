@@ -28,7 +28,7 @@ import (
 // providers stay constructed (playback, resume and IPC still use them) but
 // have no root entry until each gets its own release.
 func librarySources(providers []model.ProviderEntry, initialDir string, rt *catalogRuntime) library.Sources {
-	src := library.Sources{MusicDir: local.MusicDir(initialDir), Catalog: rt.catalog(), Sounds: true, AmbientSounds: offeredAmbientSounds(ambient.Endpoint)}
+	src := library.Sources{MusicDir: local.MusicDir(initialDir), Catalog: rt.catalog(), Sounds: true, AmbientSounds: offeredAmbientSounds(ambient.Endpoint), Settings: true}
 	for _, p := range providers {
 		switch p.Key {
 		case "spotify":
