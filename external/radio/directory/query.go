@@ -422,6 +422,14 @@ func (s *Store) Tags(ctx context.Context, limit int) ([]Facet, error) {
 		ORDER BY n DESC, tag LIMIT ?`, min(limit, MaxLimit))
 }
 
+// AllTags lists every tag in the directory with how many committed
+// stations carry it, most first, then by name: the whole index, which no
+// limit cuts. A station counts once for a tag, however often its export
+// repeated it.
+func (s *Store) AllTags(ctx context.Context) ([]Facet, error) {
+	return s.facets(ctx, `SELECT tag, COUNT(*) AS n FROM station_tags GROUP BY tag ORDER BY n DESC, tag`)
+}
+
 func (s *Store) facets(ctx context.Context, q string, args ...any) ([]Facet, error) {
 	rows, err := s.db.QueryContext(ctx, q, args...)
 	if err != nil {

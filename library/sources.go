@@ -306,7 +306,8 @@ func radio(prov, channels playlist.Provider, channelFavs func() []ChannelRef, di
 
 // browseStations lists the ways to browse stations: All Stations once dir
 // holds a directory (withAllStations), the cliamp radio channels, and the
-// directory's online categories.
+// directory's categories: online until a directory is imported, then the
+// directory's own indexes where it keeps them (withDirectoryIndex).
 func browseStations(prov, channels playlist.Provider, dir StationDirectory) Level {
 	var entries []Entry
 	if channels != nil {
@@ -334,7 +335,12 @@ func browseStations(prov, channels playlist.Provider, dir StationDirectory) Leve
 				if gl, ok := gb.(provider.GenreLabeler); ok {
 					title = gl.GenreLabel()
 				}
-				entries = append(entries, Entry{Title: title, Open: genresLevel(prov, gb, title)})
+				online := genresLevel(prov, gb, title)
+				var open Level = online
+				if idx, ok := prov.(provider.DirectoryIndexer); ok { // ddsonic: local indexes
+					open = withDirectoryIndex(online, prov, idx, idx.DirectoryIndexFor(be.ID), dir)
+				}
+				entries = append(entries, Entry{Title: title, Open: open})
 			}
 		}
 	}
@@ -385,7 +391,7 @@ func (l categoriesLevel) Sorts() []Sort { return l.sorts }
 // still picks which stations a category shows (its first sort type, most
 // voted for radio); only their order is the library's, and the provider's
 // StationLimit says how many they are at most.
-func genresLevel(prov playlist.Provider, gb provider.GenreBrowser, title string) Level {
+func genresLevel(prov playlist.Provider, gb provider.GenreBrowser, title string) categoriesLevel {
 	sort := ""
 	if types := gb.GenreSortTypes(); len(types) > 0 {
 		sort = types[0].ID
