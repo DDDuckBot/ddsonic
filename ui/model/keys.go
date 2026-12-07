@@ -290,6 +290,12 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 			m.showInfo = false
 			m.lib.details = nil
 		case "ctrl+i":
+			// ddsonic: the library drops Ctrl+I here as in the queue (#37),
+			// so it cannot swap Station Details for the queue item's Track
+			// Info or flip the saved Metadata preference.
+			if m.libraryEnabled() {
+				return nil
+			}
 			m.showInfo = false
 			m.lib.details = nil
 			m.toggleMetadata()
