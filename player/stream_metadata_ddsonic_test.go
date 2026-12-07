@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -16,15 +17,49 @@ import (
 
 const fakeFeedInterval = 5 * time.Millisecond
 
-// fakeFeed is one station's now-playing API: it counts its fetches.
+// fakeFeed is one station's now-playing API: it counts its fetches. Once
+// retired, a fetch whose ctx is still live is a poller polling a station
+// that is no longer playing: it is counted as live after retirement. A fetch
+// with a cancelled ctx is not: the poller discards its result, and a real
+// feed sends no request for it.
 type fakeFeed struct {
 	name    string
 	fetches atomic.Int64
+
+	retired     atomic.Bool
+	liveRetired atomic.Int64
+
+	firstOnce sync.Once
+	first     chan struct{} // closed at the first fetch
+}
+
+func newFakeFeed(name string) *fakeFeed {
+	return &fakeFeed{name: name, first: make(chan struct{})}
 }
 
 func (f *fakeFeed) fetch(ctx context.Context) (string, error) {
+	if f.retired.Load() && ctx.Err() == nil {
+		f.liveRetired.Add(1)
+	}
 	n := f.fetches.Add(1)
+	f.firstOnce.Do(func() { close(f.first) })
 	return fmt.Sprintf("%s - Poll %d", f.name, n), nil
+}
+
+// retire marks the feed's station as no longer playing. The caller retires
+// it only after the player has cancelled, or never started, every poller
+// that may poll it live.
+func (f *fakeFeed) retire() { f.retired.Store(true) }
+
+// waitFirstFetch waits, bounded, for the feed's first fetch. Every poller
+// fetches once as it starts, so a feed with a poller is fetched at least once.
+func waitFirstFetch(t *testing.T, f *fakeFeed, what string) {
+	t.Helper()
+	select {
+	case <-f.first:
+	case <-time.After(5 * time.Second):
+		t.Fatalf("%s: %s's feed was never fetched", what, f.name)
+	}
 }
 
 // registerFakeFeeds makes the player poll feeds[url] for a station at url.
@@ -77,7 +112,7 @@ func holdInstallOf(t *testing.T, url string) (installed <-chan struct{}, release
 func TestPollerOfASupersededInstallNeverReplacesItsSuccessors(t *testing.T) {
 	p, _, _ := playingAtGeneration(t)
 	b, c := silentStation(t, "b.wav"), silentStation(t, "a.wav")
-	fb, fc := &fakeFeed{name: "Artist B"}, &fakeFeed{name: "Artist C"}
+	fb, fc := newFakeFeed("Artist B"), newFakeFeed("Artist C")
 	registerFakeFeeds(p, map[string]*fakeFeed{b.url(): fb, c.url(): fc})
 	bInstalled, releaseB := holdInstallOf(t, b.url())
 
@@ -91,11 +126,12 @@ func TestPollerOfASupersededInstallNeverReplacesItsSuccessors(t *testing.T) {
 	if err := <-doneB; err != nil {
 		t.Fatal(err)
 	}
+	fb.retire() // C replaced B before B returned
 
-	bAfter, cAfter := fb.fetches.Load(), fc.fetches.Load()
+	cAfter := fc.fetches.Load()
 	waitFetches(t, fc, cAfter+10, "C's feed after superseded B returned")
-	if got := fb.fetches.Load(); got != bAfter {
-		t.Errorf("replaced B's feed was fetched %d more times after B returned, want 0", got-bAfter)
+	if n := fb.liveRetired.Load(); n != 0 {
+		t.Errorf("replaced B's feed was fetched %d times with a live ctx after B returned, want 0", n)
 	}
 	e := waitEvidence(t, p, func(e StreamTitleEvidence) bool {
 		return strings.HasPrefix(e.Title, "Artist C - Poll ") && e.Title != fmt.Sprintf("Artist C - Poll %d", cAfter)
@@ -105,27 +141,29 @@ func TestPollerOfASupersededInstallNeverReplacesItsSuccessors(t *testing.T) {
 	}
 }
 
-// A start that installed and was then stopped never starts its poller after
-// the stop: B installs and is held as it returns, Stop runs, and when B
-// returns its feed is not polled again.
+// A start that installed and was then stopped never polls its station
+// after the stop: B installs and is held as it returns, Stop runs, and once
+// B has returned no fetch of B's feed carries a live ctx. B's poller fetches
+// at least once, so waiting for that first fetch bounds the check: before
+// the fix, it was B's poller started after the stop, with a live ctx.
 func TestPollerOfAStoppedInstallNeverRestarts(t *testing.T) {
 	p, _, _ := playingAtGeneration(t)
 	b := silentStation(t, "b.wav")
-	fb := &fakeFeed{name: "Artist B"}
+	fb := newFakeFeed("Artist B")
 	registerFakeFeeds(p, map[string]*fakeFeed{b.url(): fb})
 	bInstalled, releaseB := holdInstallOf(t, b.url())
 
 	doneB := startAtGeneration(t, p, b, 2)
 	<-bInstalled
 	p.Stop()
-	stopped := fb.fetches.Load()
+	fb.retire() // Stop has cancelled every poller it replaced
 	releaseB()
 	if err := <-doneB; err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(40 * fakeFeedInterval)
-	if got := fb.fetches.Load(); got != stopped {
-		t.Errorf("stopped B's feed was fetched %d more times after Stop, want 0", got-stopped)
+	waitFirstFetch(t, fb, "B returned after Stop")
+	if n := fb.liveRetired.Load(); n != 0 {
+		t.Errorf("stopped B's feed was fetched %d times with a live ctx after Stop, want 0", n)
 	}
 }
 
