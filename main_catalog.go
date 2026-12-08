@@ -275,11 +275,16 @@ func (rt *catalogRuntime) catalog() catalog.Catalog {
 var _ catalogsync.AlbumStore = (*sqlite.Store)(nil)
 
 // fillingCatalog is the store plus the filler's on-demand album fetch, so
-// opening an uncached album caches it.
+// opening an uncached album caches it. It embeds the store itself, not the
+// Catalog interface, so the library keeps the store's optional
+// capabilities with Spotify configured as without: Local → Favorites reads
+// its tracks with TracksByRef (ddsonic #324).
 type fillingCatalog struct {
-	catalog.Catalog
+	*sqlite.Store
 	filler *catalogsync.Filler
 }
+
+var _ catalog.TrackFinder = fillingCatalog{}
 
 func (c fillingCatalog) FetchAlbumTracks(ctx context.Context, album catalog.Album) ([]catalog.Track, error) {
 	if album.Ref.Provider != catalog.Spotify {
