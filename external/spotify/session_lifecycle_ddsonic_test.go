@@ -275,7 +275,7 @@ func TestInteractiveSignInCommitsCredentialOnlyWhenAccepted(t *testing.T) {
 		})
 	}
 	t.Run("first run: nothing is written for a sign-in that fails", func(t *testing.T) {
-		t.Setenv("CLIAMP_CONFIG_DIR", t.TempDir())
+		t.Setenv("DDSONIC_CONFIG_DIR", t.TempDir())
 		path, _ := CredsPath()
 		b := stubBuild(t)
 		b.initErr = errors.New("spotify: player init: no audio key")
@@ -624,7 +624,7 @@ func signedInSession(t *testing.T) (*SpotifyProvider, *Session) {
 // the credential: neither a renewal that was still waiting for Spotify, nor
 // the old token source's rotation callback.
 func TestRetiredSignInCannotWriteCredential(t *testing.T) {
-	t.Setenv("CLIAMP_CONFIG_DIR", t.TempDir())
+	t.Setenv("DDSONIC_CONFIG_DIR", t.TempDir())
 	path, _ := CredsPath()
 	stubBuild(t)
 	entered, release := make(chan struct{}), make(chan struct{})
@@ -735,7 +735,7 @@ func TestPendingWriteIsNotSentAfterSignIn(t *testing.T) {
 
 // The credential is read and rotated under one lock (for the race detector).
 func TestCredentialSnapshotsAreLocked(t *testing.T) {
-	t.Setenv("CLIAMP_CONFIG_DIR", t.TempDir())
+	t.Setenv("DDSONIC_CONFIG_DIR", t.TempDir())
 	stubBuild(t)
 	fakeSpotifyHTTP(t, tokenOK, apiOK)
 	_, sess := signedInSession(t)
@@ -1463,7 +1463,7 @@ func TestOnlyTheStandingSignInRotatesTheCredential(t *testing.T) {
 		}
 	})
 	t.Run("a session published by a sign-in rotates as itself", func(t *testing.T) {
-		t.Setenv("CLIAMP_CONFIG_DIR", t.TempDir())
+		t.Setenv("DDSONIC_CONFIG_DIR", t.TempDir())
 		stubBuild(t)
 		fakeSpotifyHTTP(t, func(int) (int, string) { return tokenAnswer("auto-access", "rotated-after-sign-in") }, apiOK)
 		old := brokenSession()
@@ -1485,7 +1485,7 @@ func TestOnlyTheStandingSignInRotatesTheCredential(t *testing.T) {
 	})
 	t.Run("a coordinator whose session was closed or replaced writes nothing", func(t *testing.T) {
 		for _, ending := range []string{"closed", "replaced by a sign-in"} {
-			t.Setenv("CLIAMP_CONFIG_DIR", t.TempDir())
+			t.Setenv("DDSONIC_CONFIG_DIR", t.TempDir())
 			stubBuild(t)
 			entered, release := make(chan struct{}), make(chan struct{})
 			fakeSpotifyHTTP(t, func(n int) (int, string) {

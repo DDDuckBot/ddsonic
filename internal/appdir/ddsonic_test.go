@@ -30,7 +30,7 @@ func TestOldDdmusFoldersAreNotUsed(t *testing.T) {
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_CONFIG_HOME", "")
 	t.Setenv("XDG_CACHE_HOME", "")
-	t.Setenv("CLIAMP_CONFIG_DIR", "")
+	t.Setenv(ConfigDirEnv, "")
 	old := []string{
 		filepath.Join(home, ".config", "ddmus", "config.toml"),
 		filepath.Join(home, ".local", "share", "ddmus", "library.db"),

@@ -13,7 +13,7 @@ import (
 func newRecentAt(t *testing.T) (*RecentStations, string) {
 	t.Helper()
 	dir := t.TempDir()
-	t.Setenv("CLIAMP_CONFIG_DIR", dir)
+	t.Setenv("DDSONIC_CONFIG_DIR", dir)
 	return LoadRecentStations(), dir
 }
 

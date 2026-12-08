@@ -20,7 +20,7 @@ import (
 func setupHome(t *testing.T, initial string) string {
 	t.Helper()
 	dir := filepath.Join(t.TempDir(), "config")
-	t.Setenv("CLIAMP_CONFIG_DIR", dir)
+	t.Setenv("DDSONIC_CONFIG_DIR", dir)
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("XDG_MUSIC_DIR", "")
 	path := filepath.Join(dir, "config.toml")
@@ -270,7 +270,7 @@ func TestDdsonicSetupUnwritableConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.Chmod(parent, 0o700) })
-	t.Setenv("CLIAMP_CONFIG_DIR", filepath.Join(parent, "config"))
+	t.Setenv("DDSONIC_CONFIG_DIR", filepath.Join(parent, "config"))
 	for _, key := range []string{"spotify", "local"} {
 		m := fillSetup(t, key, "default", map[string]string{"initial_directory": t.TempDir()})
 		if m.saveFailed == nil || m.stage != stageResult {

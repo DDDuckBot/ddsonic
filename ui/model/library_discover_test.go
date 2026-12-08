@@ -44,7 +44,7 @@ func (r *discoverRadio) SurpriseStation() ([]playlist.Track, error) {
 
 func openDiscover(t *testing.T, r *discoverRadio) Model {
 	t.Helper()
-	t.Setenv("CLIAMP_CONFIG_DIR", t.TempDir())
+	t.Setenv("DDSONIC_CONFIG_DIR", t.TempDir())
 	m := Model{player: &playbackFakeEngine{}, playlist: playlist.New(), plVisible: 10}
 	m.SetRadioFavorites(radio.LoadFavorites()) // f stars a drawn station
 	m.SetLibrary(library.Root(library.Sources{Radio: r}))

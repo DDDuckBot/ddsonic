@@ -5,7 +5,7 @@ package radio
 import "testing"
 
 func TestLocalStationTracksAndFavoritesObserver(t *testing.T) {
-	t.Setenv("CLIAMP_CONFIG_DIR", t.TempDir())
+	t.Setenv("DDSONIC_CONFIG_DIR", t.TempDir())
 	p := New(Options{Favorites: &Favorites{byURL: map[string]struct{}{}}})
 	local := p.LocalStationTracks()
 	if len(local) == 0 || local[0].Path != BuiltinURL || !local[0].Stream {
@@ -30,7 +30,7 @@ func TestLocalStationTracksAndFavoritesObserver(t *testing.T) {
 // cliamp's queue star do it, reaches the observer as one starred through
 // the provider does: the catalogued favorites follow every toggle.
 func TestFavoritesStoreToggleReachesTheObserver(t *testing.T) {
-	t.Setenv("CLIAMP_CONFIG_DIR", t.TempDir())
+	t.Setenv("DDSONIC_CONFIG_DIR", t.TempDir())
 	favs := LoadFavorites()
 	p := New(Options{Favorites: favs})
 	toggled := 0
@@ -58,7 +58,7 @@ func TestFavoritesStoreToggleReachesTheObserver(t *testing.T) {
 
 // What plays but is not a directory station gives no station to star.
 func TestOnlyDirectoryStationsAreStations(t *testing.T) {
-	t.Setenv("CLIAMP_CONFIG_DIR", t.TempDir())
+	t.Setenv("DDSONIC_CONFIG_DIR", t.TempDir())
 	p := New(Options{Favorites: LoadFavorites()})
 	for _, track := range p.LocalStationTracks() {
 		if s, ok := StationFromTrack(track); ok {

@@ -329,7 +329,7 @@ func TestAcceptanceSpotifyFirstRunSignIn(t *testing.T) {
 // port is opened, in this package's tests as in every other's.
 func TestSignInFailsClosedInTheApp(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
-	t.Setenv("CLIAMP_CONFIG_DIR", t.TempDir())
+	t.Setenv("DDSONIC_CONFIG_DIR", t.TempDir())
 	dir := t.TempDir()
 	marker := filepath.Join(dir, "opened")
 	if err := os.WriteFile(filepath.Join(dir, "xdg-open"), []byte("#!/bin/sh\necho \"$@\" > "+marker+"\n"), 0o755); err != nil {

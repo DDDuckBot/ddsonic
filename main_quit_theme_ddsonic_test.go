@@ -30,7 +30,7 @@ func quitConfig(t *testing.T, body string) string {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", "")
 	dir := filepath.Join(t.TempDir(), "config")
-	t.Setenv("CLIAMP_CONFIG_DIR", dir)
+	t.Setenv("DDSONIC_CONFIG_DIR", dir)
 	path := filepath.Join(dir, "config.toml")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)

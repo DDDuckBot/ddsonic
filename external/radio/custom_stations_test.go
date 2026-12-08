@@ -28,7 +28,7 @@ func customTitles(tracks []playlist.Track) []string {
 // streams; the built-in cliamp radio listing is not one of them.
 func TestCustomStationTracksAreRadiosToml(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("CLIAMP_CONFIG_DIR", dir)
+	t.Setenv("DDSONIC_CONFIG_DIR", dir)
 	writeFile(t, filepath.Join(dir, "radios.toml"), "# mine\n[[station]]\nname = \"Zebra FM\"\nurl = \"http://127.0.0.1/zebra\"\n\n[[station]]\nname = \"No URL\"\n")
 	p := New(Options{Favorites: &Favorites{byURL: map[string]struct{}{}}})
 	got := p.CustomStationTracks()
@@ -49,7 +49,7 @@ func TestCustomStationTracksAreRadiosToml(t *testing.T) {
 // file's own changes since start are kept and read back too.
 func TestAddStationAppendsToRadiosToml(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("CLIAMP_CONFIG_DIR", dir)
+	t.Setenv("DDSONIC_CONFIG_DIR", dir)
 	path := filepath.Join(dir, "radios.toml")
 	original := "# my stations\n[[station]]\nname = \"Zebra FM\"\nurl = \"http://127.0.0.1/zebra\""
 	writeFile(t, path, original)
@@ -94,7 +94,7 @@ func TestAddStationAppendsToRadiosToml(t *testing.T) {
 // the stations as they were and tells no one.
 func TestAddStationRefusals(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("CLIAMP_CONFIG_DIR", dir)
+	t.Setenv("DDSONIC_CONFIG_DIR", dir)
 	path := filepath.Join(dir, "radios.toml")
 	original := "[[station]]\nname = \"Zebra FM\"\nurl = \"http://127.0.0.1/zebra\"\n"
 	writeFile(t, path, original)
@@ -134,7 +134,7 @@ func TestAddStationRefusals(t *testing.T) {
 // With no radios.toml yet, the first station added creates it.
 func TestAddStationCreatesRadiosToml(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "config")
-	t.Setenv("CLIAMP_CONFIG_DIR", dir)
+	t.Setenv("DDSONIC_CONFIG_DIR", dir)
 	p := New(Options{Favorites: &Favorites{byURL: map[string]struct{}{}}})
 	if _, err := p.AddStation("First", "http://first.example/live"); err != nil {
 		t.Fatal(err)
@@ -154,7 +154,7 @@ func TestAddStationCreatesRadiosToml(t *testing.T) {
 // as it was before. The observer hears of it so the catalog follows.
 func TestRemoveStationKeepsTheRestOfRadiosToml(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("CLIAMP_CONFIG_DIR", dir)
+	t.Setenv("DDSONIC_CONFIG_DIR", dir)
 	path := filepath.Join(dir, "radios.toml")
 	original := "# my stations\n[[station]]\nname = \"Zebra FM\"\nurl = \"http://127.0.0.1/zebra\"\n\n# keep me\n[[station]]\n  name = \"Mid\" \n  url = \"https://mid.example/live\"\n\n[[station]]\nname = \"Last\"\nurl = \"https://last.example/s\"\n"
 	writeFile(t, path, original)
@@ -206,7 +206,7 @@ func TestRemoveStationKeepsTheRestOfRadiosToml(t *testing.T) {
 // Sections that repeat the stream, listed once, change with it.
 func TestEditStationChangesOnlyItsValues(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("CLIAMP_CONFIG_DIR", dir)
+	t.Setenv("DDSONIC_CONFIG_DIR", dir)
 	target := filepath.Join(t.TempDir(), "my-radios.toml")
 	original := "# mine\r\n[[station]]\r\n  name   =  \"Zebra FM\"  \r\nurl=\"http://127.0.0.1/zebra\"\r\n# after\r\n\r\n[[station]]\nname = \"Other\"\nurl = \"https://other.example/s\"\n[[station]]\nname = \"Zebra again\"\nurl = \"http://127.0.0.1/zebra\"\n"
 	writeFile(t, target, original)
@@ -258,7 +258,7 @@ func TestEditStationChangesOnlyItsValues(t *testing.T) {
 // another station has, or a station radios.toml no longer has.
 func TestEditStationRefusals(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("CLIAMP_CONFIG_DIR", dir)
+	t.Setenv("DDSONIC_CONFIG_DIR", dir)
 	path := filepath.Join(dir, "radios.toml")
 	original := "[[station]]\nname = \"One\"\nurl = \"http://127.0.0.1/one\"\n\n[[station]]\nname = \"Two\"\nurl = \"http://127.0.0.1/two\"\n"
 	writeFile(t, path, original)
@@ -295,7 +295,7 @@ func TestEditStationRefusals(t *testing.T) {
 // ErrStationAmbiguous, leaving the file alone.
 func TestStationChangesKeepOtherTables(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("CLIAMP_CONFIG_DIR", dir)
+	t.Setenv("DDSONIC_CONFIG_DIR", dir)
 	path := filepath.Join(dir, "radios.toml")
 	original := "[[station]]\nname = \"A\"\nurl = \"http://127.0.0.1/a\"\n[meta]\nowner = \"me\"\n\n[[station]]\nname = \"B\"\nurl = \"http://127.0.0.1/b\"\n"
 	writeFile(t, path, original)
@@ -355,7 +355,7 @@ func localIDs(t *testing.T, p *Provider) map[string]string {
 // station's stream, and a station added later gets a new ID.
 func TestLocalStationIDsStayAfterChanges(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("CLIAMP_CONFIG_DIR", dir)
+	t.Setenv("DDSONIC_CONFIG_DIR", dir)
 	writeFile(t, filepath.Join(dir, "radios.toml"), "[[station]]\nname = \"One\"\nurl = \"http://127.0.0.1/one\"\n\n[[station]]\nname = \"Two\"\nurl = \"http://127.0.0.1/two\"\n\n[[station]]\nname = \"Three\"\nurl = \"http://127.0.0.1/three\"\n")
 	p := New(Options{Favorites: &Favorites{byURL: map[string]struct{}{}}})
 	before := localIDs(t, p)
@@ -397,7 +397,7 @@ func TestLocalStationIDsStayAfterChanges(t *testing.T) {
 // Saves that overlap in one process leave its stations as the file's.
 func TestOverlappingStationSavesAgreeWithTheFile(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("CLIAMP_CONFIG_DIR", dir)
+	t.Setenv("DDSONIC_CONFIG_DIR", dir)
 	path := filepath.Join(dir, "radios.toml")
 	p := New(Options{Favorites: &Favorites{byURL: map[string]struct{}{}}})
 	var wg sync.WaitGroup

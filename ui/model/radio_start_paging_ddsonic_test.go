@@ -119,7 +119,7 @@ func runProviderWork(t *testing.T, m Model, cmd tea.Cmd) (Model, []tea.Msg) {
 
 func radioStartEntry(t *testing.T) (ProviderEntry, *radio.Provider) {
 	t.Helper()
-	t.Setenv("CLIAMP_CONFIG_DIR", t.TempDir())
+	t.Setenv("DDSONIC_CONFIG_DIR", t.TempDir())
 	p := radio.New(radio.Options{Favorites: radio.LoadFavorites()})
 	return ProviderEntry{Key: "radio", Name: "Radio", Provider: p}, p
 }

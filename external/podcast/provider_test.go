@@ -40,7 +40,7 @@ const providerTestRSS = `<rss version="2.0" xmlns:i="http://www.itunes.com/dtds/
 
 func newProviderTest(t *testing.T, handler http.HandlerFunc) *Provider {
 	t.Helper()
-	t.Setenv("CLIAMP_CONFIG_DIR", t.TempDir())
+	t.Setenv("DDSONIC_CONFIG_DIR", t.TempDir())
 	p := New("us")
 	if handler == nil {
 		handler = func(w http.ResponseWriter, r *http.Request) {
@@ -77,7 +77,7 @@ func TestProviderNewOffline(t *testing.T) {
 	} {
 		t.Run(tt.country, func(t *testing.T) {
 			dir := t.TempDir()
-			t.Setenv("CLIAMP_CONFIG_DIR", dir)
+			t.Setenv("DDSONIC_CONFIG_DIR", dir)
 			p := New(tt.country)
 			if p == nil || p.country != tt.want || p.client == nil || p.shows == nil || p.categoryCache == nil || p.storeErr != nil {
 				t.Fatalf("New(%q) = %+v, want initialized provider for %q", tt.country, p, tt.want)

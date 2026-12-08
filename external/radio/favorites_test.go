@@ -35,7 +35,7 @@ func TestFavoritesToggle(t *testing.T) {
 // Toggle reports which lookup failed when no config directory can be resolved,
 // since the UI surfaces the raw error text.
 func TestFavoritesToggleConfigDirError(t *testing.T) {
-	for _, key := range []string{"CLIAMP_CONFIG_DIR", "XDG_CONFIG_HOME", "HOME", "USERPROFILE", "APPDATA"} {
+	for _, key := range []string{"DDSONIC_CONFIG_DIR", "XDG_CONFIG_HOME", "HOME", "USERPROFILE", "APPDATA"} {
 		t.Setenv(key, "")
 	}
 	f := &Favorites{}
@@ -78,7 +78,7 @@ func TestFavoritesRoundTrip(t *testing.T) {
 }
 
 func TestFavoritesToggleSharedWithProvider(t *testing.T) {
-	t.Setenv("CLIAMP_CONFIG_DIR", t.TempDir())
+	t.Setenv("DDSONIC_CONFIG_DIR", t.TempDir())
 	favorites := LoadFavorites()
 	p := New(Options{Favorites: favorites, Country: CountryDeclined})
 	station := CatalogStation{Name: "Jazz FM", URL: "https://jazz.example/stream"}
@@ -172,7 +172,7 @@ func TestFavoritesConcurrentAccess(t *testing.T) {
 // Both stores start with the same empty snapshot. Each mutation must use the
 // latest disk contents while preserving the intent of the local snapshot.
 func TestFavoritesReloadBeforeToggle(t *testing.T) {
-	t.Setenv("CLIAMP_CONFIG_DIR", t.TempDir())
+	t.Setenv("DDSONIC_CONFIG_DIR", t.TempDir())
 	a, b := LoadFavorites(), LoadFavorites()
 	first := CatalogStation{Name: "First", URL: "https://radio.example/first"}
 	second := CatalogStation{Name: "Second", URL: "https://radio.example/second"}
@@ -200,7 +200,7 @@ func TestFavoritesReloadBeforeToggle(t *testing.T) {
 func TestFavoritesTogglePreservesSnapshotIntent(t *testing.T) {
 	for _, remove := range []bool{false, true} {
 		t.Run(fmt.Sprintf("remove=%v", remove), func(t *testing.T) {
-			t.Setenv("CLIAMP_CONFIG_DIR", t.TempDir())
+			t.Setenv("DDSONIC_CONFIG_DIR", t.TempDir())
 			local := LoadFavorites()
 			station := CatalogStation{Name: "Station", URL: "https://radio.example/station"}
 			if remove {
@@ -242,7 +242,7 @@ func TestFavoritesTogglePreservesSnapshotIntent(t *testing.T) {
 }
 
 func TestFavoritesLockFailurePreservesState(t *testing.T) {
-	t.Setenv("CLIAMP_CONFIG_DIR", t.TempDir())
+	t.Setenv("DDSONIC_CONFIG_DIR", t.TempDir())
 	f := LoadFavorites()
 	station := CatalogStation{Name: "Station", URL: "https://radio.example/stream"}
 	if _, err := f.Toggle(station); err != nil {
@@ -296,7 +296,7 @@ func TestFavoritesConcurrentProcesses(t *testing.T) {
 		}
 		return
 	}
-	t.Setenv("CLIAMP_CONFIG_DIR", t.TempDir())
+	t.Setenv("DDSONIC_CONFIG_DIR", t.TempDir())
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	var wg sync.WaitGroup
@@ -305,7 +305,7 @@ func TestFavoritesConcurrentProcesses(t *testing.T) {
 			cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestFavoritesConcurrentProcesses$")
 			cmd.Env = append(os.Environ(),
 				fmt.Sprintf("CLIAMP_TEST_RADIO_FAVORITES_CHILD=%d", i),
-				"CLIAMP_TEST_RADIO_FAVORITES_PATH="+filepath.Join(os.Getenv("CLIAMP_CONFIG_DIR"), favoritesFile),
+				"CLIAMP_TEST_RADIO_FAVORITES_PATH="+filepath.Join(os.Getenv("DDSONIC_CONFIG_DIR"), favoritesFile),
 			)
 			if out, err := cmd.CombinedOutput(); err != nil {
 				t.Errorf("child %d: %v\n%s", i, err, out)

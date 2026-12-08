@@ -51,7 +51,7 @@ func TestCanonicalDefaults(t *testing.T) {
 	}
 	// No file at all has the same defaults.
 	t.Setenv("HOME", t.TempDir())
-	t.Setenv("CLIAMP_CONFIG_DIR", filepath.Join(t.TempDir(), "none"))
+	t.Setenv("DDSONIC_CONFIG_DIR", filepath.Join(t.TempDir(), "none"))
 	cfg, err := Load()
 	if err != nil || !reflect.DeepEqual(cfg.Ddsonic, loadText(t, "").Ddsonic) {
 		t.Errorf("without a file: %+v (err %v)", cfg.Ddsonic, err)
@@ -309,7 +309,7 @@ func TestSettingsWriteCanonicalRootEntries(t *testing.T) {
 	// Without a file, one is created with the entry alone.
 	t.Setenv("HOME", t.TempDir())
 	dir := filepath.Join(t.TempDir(), "config")
-	t.Setenv("CLIAMP_CONFIG_DIR", dir)
+	t.Setenv("DDSONIC_CONFIG_DIR", dir)
 	if err := SaveMetadataEnrichment(true); err != nil {
 		t.Fatal(err)
 	}

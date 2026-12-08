@@ -158,7 +158,7 @@ func TestCheckSyntaxAcceptsTheExampleConfig(t *testing.T) {
 // What ddsonic itself writes is valid TOML, the output device's name included.
 func TestCheckSyntaxAcceptsWhatSaveWrites(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("CLIAMP_CONFIG_DIR", dir)
+	t.Setenv("DDSONIC_CONFIG_DIR", dir)
 	for key, value := range map[string]string{
 		"theme":        `"Tokyo Night"`,
 		"eq":           "[1, 2, 3, 0, 0, 0, 0, 0, 0, -1.5]",
@@ -277,7 +277,7 @@ func TestQuoteStringRoundTrips(t *testing.T) {
 
 func TestCheckSyntaxOfTheConfigFile(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("CLIAMP_CONFIG_DIR", dir)
+	t.Setenv("DDSONIC_CONFIG_DIR", dir)
 	path := filepath.Join(dir, "config.toml")
 
 	// No file is not an error: ddsonic starts on its defaults.
@@ -364,7 +364,7 @@ func TestSaveWritesAnyDeviceNameAsValidTOML(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
-			t.Setenv("CLIAMP_CONFIG_DIR", dir)
+			t.Setenv("DDSONIC_CONFIG_DIR", dir)
 			if err := Save("volume", "0"); err != nil {
 				t.Fatal(err)
 			}

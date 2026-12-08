@@ -41,7 +41,7 @@ A case's `lane` says where it executes.
 Each case gets its own environment (`acceptance/harness`):
 
 - a fresh base directory with a **short path** under `/tmp`, holding its own home, config, data, cache and music folders. Runtime files are short-lived and the IPC socket's path has a limit ([files.md](files.md)); evidence is kept elsewhere, below;
-- an environment with nothing inherited: no real home, no `DDSONIC_CONFIG_DIR` or `CLIAMP_CONFIG_DIR`, a `PATH` that holds only the harness's own `bin`;
+- an environment with nothing inherited: no real home, no `DDSONIC_CONFIG_DIR`, a `PATH` that holds only the harness's own `bin`;
 - **no session bus**, so the desktop's media keys and MPRIS name are untouched;
 - **ALSA's null device**, so everything plays and nothing is heard;
 - **no network, enforced by the kernel** (next section). The status line of a deterministic run therefore shows the radio directory failing to load; that is expected there;
