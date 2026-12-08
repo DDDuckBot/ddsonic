@@ -2,22 +2,19 @@ package config
 
 // ddsonic: the settings the Library's Settings menu writes.
 
-import (
-	"strconv"
+import "strconv"
 
-	"github.com/bjarneo/cliamp/internal/appdir"
-)
-
-// SaveArtwork writes [ddsonic] artwork, Artwork in Track Info, and nothing
-// else: the rest of the file is kept as it is, comments included. Like the
-// other section writes, it refuses an inline [ddsonic] table, and a result
-// that would not load, leaving the file unchanged.
+// SaveArtwork writes the root artwork key, Artwork in Track Info, and
+// nothing else: the rest of the file is kept as it is, comments included,
+// a legacy [ddsonic] table too (#318). Like every root write (Save), it
+// refuses an artwork the file holds as a table, and a result that would not
+// load, leaving the file unchanged.
 func SaveArtwork(on bool) error {
-	return saveSectionValue(appdir.Name, "artwork", strconv.FormatBool(on))
+	return Save("artwork", strconv.FormatBool(on))
 }
 
-// SaveMetadataEnrichment writes [ddsonic] metadata_enrichment, Metadata
+// SaveMetadataEnrichment writes the root metadata_enrichment key, Metadata
 // Enrichment, and nothing else, as SaveArtwork writes artwork.
 func SaveMetadataEnrichment(on bool) error {
-	return saveSectionValue(appdir.Name, "metadata_enrichment", strconv.FormatBool(on))
+	return Save("metadata_enrichment", strconv.FormatBool(on))
 }

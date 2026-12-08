@@ -10,8 +10,12 @@
 # which line is wrong.
 #
 # ddsonic is a fork of cliamp and reads the same file format. The sections of
-# cliamp's other providers ([navidrome], [plex], [jellyfin], …) and of its
-# plugins may stay in the file; ddsonic ignores them.
+# cliamp's other providers ([navidrome], [plex], [jellyfin], [podcast], …) and
+# of its plugins may stay in the file; ddsonic does not read them.
+#
+# Settings without a [section] go at the top, before the first [section].
+# The [ddsonic] table of earlier versions is no longer read: move its lines
+# to the keys below (docs/ddsonic/files.md, "The config.toml layout").
 
 # --- Playback ---
 
@@ -94,26 +98,17 @@ eq = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 
 # --- ddsonic ---
 
-# [ddsonic]
-# How old a source's last sync may get before ddsonic syncs it again at
-# startup. "0s" syncs at every start; `r` in the library syncs on demand.
-# spotify_refresh = "2h"
-#
-# How often the Radio Browser station directory is checked for a new copy
-# while ddsonic runs: at least "24h"; "off" checks only on `r`.
-# radio_directory_refresh = "168h"
-#
 # A border around the screen (default: true)
 # border = true
-#
+
 # Album artwork in the track info view, in Kitty and Ghostty (default: true).
 # Library → Settings → Artwork in Track Info changes it and saves it here.
 # artwork = true
-#
+
 # When LRCLIB has no lyrics, also look on NetEase Cloud Music (default: false).
-# Plain HTTP: the artist and title are sent unencrypted. See docs/lyrics.md.
+# Plain HTTP: the artist and title are sent unencrypted. See docs/ddsonic/lyrics.md.
 # netease_lyrics = false
-#
+
 # Metadata enrichment in Track Info (default: false). Off, Track Info shows
 # the source's own metadata and artwork and says "Metadata enrichment
 # disabled", and nothing is sent. On, the track playing is looked up on
@@ -124,12 +119,12 @@ eq = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 # sent. Library → Settings → Metadata Enrichment changes it, asking before
 # it turns it on, and saves it here. See docs/ddsonic/musicbrainz.md.
 # metadata_enrichment = false
-#
+
 # The sleep timer (Z) fades out over this many seconds before it pauses
 # playback; 0 pauses without a fade, at most 3600 (default: 30).
 # See docs/ddsonic/navigation.md.
 # sleep_fade_seconds = 30
-#
+
 # The durations Z steps through before off: whole minutes from 1 to 1440,
 # increasing. Any other value keeps the default; delete or
 # comment out the line to restore it.
@@ -146,12 +141,24 @@ eq = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 # [spotify]
 # client_id = "your-spotify-app-client-id"
 # bitrate = 320
+#
+# How old the last Spotify sync may get before ddsonic syncs it again at
+# startup: at least "2h" (default: "6h"). "off" syncs only when you press
+# `r` in the library or sign in. See docs/ddsonic/catalog.md.
+# refresh = "6h"
 
-# YouTube Music was retired: a [ytmusic] section, youtube_refresh and
-# youtube_playlists left in your file are ignored, and you may delete them.
+# YouTube Music was retired: a [ytmusic] section left in your file is
+# ignored, and you may delete it.
 # See docs/ddsonic/youtube.md.
 
 # --- Radio ---
 #
 # Radio needs no settings here. Your own stations go in
 # ~/.config/ddsonic/radios.toml (see "Custom Radio Stations" in docs/configuration.md).
+#
+# [radio]
+# How often the Radio Browser station directory is checked for a new copy
+# while ddsonic runs: at least "24h" (default: "168h", weekly). Each check
+# downloads the export (about 6 MiB) only when it changed. "off" checks only
+# on `r`. See docs/ddsonic/catalog.md.
+# directory_refresh = "168h"

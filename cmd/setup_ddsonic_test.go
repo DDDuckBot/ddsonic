@@ -104,7 +104,8 @@ func TestDdsonicSetupFresh(t *testing.T) {
 // TestDdsonicSetupRerunKeepsOtherKeys: an existing config and a rerun. The
 // wizard's own keys change (client_id goes with the switch to the shared
 // client); everything else stays where it was. A managed value over
-// several lines goes whole; an unknown one stays whole (#75).
+// several lines goes whole; an unknown one stays whole (#75). [spotify]
+// refresh is kept, and so is the retired [ddsonic] table, unread (#318).
 func TestDdsonicSetupRerunKeepsOtherKeys(t *testing.T) {
 	initial := `theme = "nord"
 
@@ -117,6 +118,7 @@ extra = [
   "x", # note
 ]
 device_name = "desk"
+refresh = "3h"
 
 [ddsonic]
 spotify_refresh = "1h"
@@ -131,6 +133,7 @@ extra = [
   "x", # note
 ]
 device_name = "desk"
+refresh = "3h"
 bitrate   = 96
 
 [ddsonic]
@@ -146,7 +149,7 @@ spotify_refresh = "1h"
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Spotify.ClientID != "xyz" || cfg.Spotify.Bitrate != 320 || cfg.Ddsonic.SpotifyRefresh.String() != "1h0m0s" || cfg.Theme != "nord" {
+	if cfg.Spotify.ClientID != "xyz" || cfg.Spotify.Bitrate != 320 || cfg.Ddsonic.SpotifyRefresh.String() != "3h0m0s" || cfg.Theme != "nord" {
 		t.Errorf("after the rerun: spotify %+v, theme %q, refresh %v", cfg.Spotify, cfg.Theme, cfg.Ddsonic.SpotifyRefresh)
 	}
 }

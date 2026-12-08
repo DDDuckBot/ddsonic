@@ -40,8 +40,8 @@ func TestLoadReadsTOML(t *testing.T) {
 		check func(Config) any // got
 		want  any
 	}{
-		{"comment after a header", "[ddsonic] # fork settings\nborder = false\n",
-			func(c Config) any { return c.Ddsonic.Border }, false},
+		{"comment after a header", "[spotify] # source\nrefresh = \"off\"\n",
+			func(c Config) any { return c.Ddsonic.SpotifyRefresh }, time.Duration(0)},
 		{"comment after a float", "volume = -5 # quieter\n",
 			func(c Config) any { return c.Volume }, -5.0},
 		{"comment after a bool", "shuffle = true # c\n",
@@ -50,23 +50,19 @@ func TestLoadReadsTOML(t *testing.T) {
 			func(c Config) any { return c.Theme }, "nord"},
 		{"a # inside a string is no comment", "theme = \"a#b\" # c\n",
 			func(c Config) any { return c.Theme }, "a#b"},
-		{"comment in a provider section", "[navidrome] # server\nuser = \"me\" # c\n",
-			func(c Config) any { return c.Navidrome.User }, "me"},
+		{"comment in a source section", "[radio] # stations\ncountry = \"DE\" # c\n",
+			func(c Config) any { return c.Radio.Country }, "DE"},
 		{"multi-line eq", "eq = [\n  1, 2.5, # low\n  -3,\n]\n",
 			func(c Config) any { return c.EQ }, [10]float64{1, 2.5, -3}},
-		{"multi-line sleep presets", "[ddsonic]\nsleep_timer_presets_minutes = [\n  10, # short\n  1_440,\n]\n",
+		{"multi-line sleep presets", "sleep_timer_presets_minutes = [\n  10, # short\n  1_440,\n]\n",
 			func(c Config) any { return c.Ddsonic.SleepPresets }, []time.Duration{10 * time.Minute, 1440 * time.Minute}},
-		{"multi-line plex libraries", "[plex]\nlibraries = [\n  \"Music\", # main\n  \"Jazz\",\n]\n",
-			func(c Config) any { return c.Plex.Libraries }, []string{"Music", "Jazz"}},
-		{"multi-line audiobookshelf libraries", "[audiobookshelf]\nlibraries = [\n  \"Books\",\n]\n",
-			func(c Config) any { return c.Audiobookshelf.Libraries }, []string{"Books"}},
-		{"escapes in a basic string are decoded", "[navidrome]\npassword = \"p\\\"w\\\\d\"\n",
-			func(c Config) any { return c.Navidrome.Password }, `p"w\d`},
-		{"a literal string is as written", "[navidrome]\npassword = 'p\\w'\n",
-			func(c Config) any { return c.Navidrome.Password }, `p\w`},
+		{"escapes in a basic string are decoded", "[spotify]\nclient_id = \"p\\\"w\\\\d\"\n",
+			func(c Config) any { return c.Spotify.ClientID }, `p"w\d`},
+		{"a literal string is as written", "[spotify]\nclient_id = 'p\\w'\n",
+			func(c Config) any { return c.Spotify.ClientID }, `p\w`},
 		{"a quote at a string's end is kept", "theme = 'x\"'\n",
 			func(c Config) any { return c.Theme }, `x"`},
-		{"hex integer", "[ddsonic]\nsleep_fade_seconds = 0x10\n",
+		{"hex integer", "sleep_fade_seconds = 0x10\n",
 			func(c Config) any { return c.Ddsonic.SleepFade }, 16 * time.Second},
 		{"plus-signed integer", "padding_horizontal = +5\n",
 			func(c Config) any { return c.PaddingH }, 5},
@@ -76,18 +72,18 @@ func TestLoadReadsTOML(t *testing.T) {
 			func(c Config) any { return c.Volume }, def.Volume},
 		{"a string is no bool", "shuffle = \"true\"\n",
 			func(c Config) any { return c.Shuffle }, false},
-		{"dotted key", "ddsonic.border = false\n",
-			func(c Config) any { return c.Ddsonic.Border }, false},
-		{"spaces in a header", "[ ddsonic ]\nborder = false\n",
-			func(c Config) any { return c.Ddsonic.Border }, false},
-		{"section names ignore case", "[Navidrome]\nuser = \"me\"\n",
-			func(c Config) any { return c.Navidrome.User }, "me"},
+		{"dotted key", "radio.country = \"DE\"\n",
+			func(c Config) any { return c.Radio.Country }, "DE"},
+		{"spaces in a header", "[ radio ]\ncountry = \"DE\"\n",
+			func(c Config) any { return c.Radio.Country }, "DE"},
+		{"section names ignore case", "[Radio]\ncountry = \"DE\"\n",
+			func(c Config) any { return c.Radio.Country }, "DE"},
 		{"a retired plugin section's keys are no settings", "[plugins.x] # c\nvolume = 5 # c\n",
 			func(c Config) any { return c.Volume }, def.Volume},
 		{"the device line older versions wrote", "audio_device = My Speakers\n",
 			func(c Config) any { return c.AudioDevice }, "My Speakers"},
-		{"a key after a dotted one is in its own table", "[ddsonic]\nx.y = 1\nborder = false\n",
-			func(c Config) any { return c.Ddsonic.Border }, false},
+		{"a key after a dotted one is in its own table", "[radio]\nx.y = 1\ncountry = \"DE\"\n",
+			func(c Config) any { return c.Radio.Country }, "DE"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			writeConfigFile(t, tt.toml)
@@ -108,7 +104,7 @@ func TestLoadReadsTOML(t *testing.T) {
 func TestLoadRefusesInvalidTOML(t *testing.T) {
 	for _, body := range []string{
 		"expanded = True\n",                      // a bool is lower case
-		"[ddsonic]\nspotify_refresh = 90s\n",     // a duration is a string
+		"[spotify]\nrefresh = 90s\n",             // a duration is a string
 		"theme = \"nord\"\n[ddsonic\nborder = 1", // an unclosed header
 	} {
 		path := writeConfigFile(t, body)

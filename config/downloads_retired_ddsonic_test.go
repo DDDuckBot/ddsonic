@@ -29,7 +29,7 @@ func TestRetiredDownloadsSettingIsReadPast(t *testing.T) {
 				t.Fatal(err)
 			}
 			// Top-level keys must come before any table.
-			top, tables := "volume = -9\nshuffle = true\n", "\n[spotify]\nclient_id = \"abc\"\n\n[ddsonic]\nsleep_fade_seconds = 12\n"
+			top, tables := "volume = -9\nshuffle = true\nsleep_fade_seconds = 12\n", "\n[spotify]\nclient_id = \"abc\"\n"
 			body := top + tables + "\n" + downloads
 			if !strings.HasPrefix(downloads, "[") {
 				body = top + downloads + tables

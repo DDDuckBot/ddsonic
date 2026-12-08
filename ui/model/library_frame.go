@@ -16,7 +16,7 @@ import (
 	"github.com/bjarneo/cliamp/ui"
 )
 
-// SetFrameBorder turns the border and rules on or off ([ddsonic] border).
+// SetFrameBorder turns the border and rules on or off (the root border).
 func (m *Model) SetFrameBorder(on bool) {
 	m.lib.border = on
 	m.recomputeLayout()

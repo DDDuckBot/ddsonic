@@ -496,83 +496,6 @@ func TestQobuzIsSet(t *testing.T) {
 	}
 }
 
-func TestLoadQobuz(t *testing.T) {
-	tests := []struct {
-		name        string
-		body        string
-		wantIsSet   bool
-		wantQuality int
-	}{
-		{"section enables, default quality", "[qobuz]\n", true, 6},
-		{"explicit quality", "[qobuz]\nquality = 27\n", true, 27},
-		{"disabled", "[qobuz]\nenabled = false\n", false, 6},
-		{"absent", "", false, 6},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Setenv("HOME", t.TempDir())
-			path := filepath.Join(os.Getenv("HOME"), ".config", "ddsonic", "config.toml")
-			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-				t.Fatalf("MkdirAll: %v", err)
-			}
-			if err := os.WriteFile(path, []byte(tt.body), 0o644); err != nil {
-				t.Fatalf("WriteFile: %v", err)
-			}
-			cfg, err := Load()
-			if err != nil {
-				t.Fatalf("Load() error = %v", err)
-			}
-			if got := cfg.Qobuz.IsSet(); got != tt.wantIsSet {
-				t.Errorf("Qobuz.IsSet() = %v, want %v", got, tt.wantIsSet)
-			}
-			if cfg.Qobuz.Quality != tt.wantQuality {
-				t.Errorf("Qobuz.Quality = %d, want %d", cfg.Qobuz.Quality, tt.wantQuality)
-			}
-		})
-	}
-}
-
-func TestLoadTidal(t *testing.T) {
-	tests := []struct {
-		name      string
-		body      string
-		wantIsSet bool
-		wantCfg   TidalConfig
-	}{
-		{"section enables", "[tidal]\n", true, TidalConfig{Enabled: true}},
-		{
-			"full config",
-			"[tidal]\nquality = \"hires\"\nclient_id = \"id\"\nclient_secret = \"sec\"\n",
-			true,
-			TidalConfig{Enabled: true, Quality: "hires", ClientID: "id", ClientSecret: "sec"},
-		},
-		{"disabled", "[tidal]\nenabled = false\n", false, TidalConfig{Enabled: true, Disabled: true}},
-		{"absent", "", false, TidalConfig{}},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Setenv("HOME", t.TempDir())
-			path := filepath.Join(os.Getenv("HOME"), ".config", "ddsonic", "config.toml")
-			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-				t.Fatalf("MkdirAll: %v", err)
-			}
-			if err := os.WriteFile(path, []byte(tt.body), 0o644); err != nil {
-				t.Fatalf("WriteFile: %v", err)
-			}
-			cfg, err := Load()
-			if err != nil {
-				t.Fatalf("Load() error = %v", err)
-			}
-			if got := cfg.Tidal.IsSet(); got != tt.wantIsSet {
-				t.Errorf("Tidal.IsSet() = %v, want %v", got, tt.wantIsSet)
-			}
-			if cfg.Tidal != tt.wantCfg {
-				t.Errorf("Tidal = %+v, want %+v", cfg.Tidal, tt.wantCfg)
-			}
-		})
-	}
-}
-
 func TestPlexIsSet(t *testing.T) {
 	tests := []struct {
 		name string
@@ -858,36 +781,5 @@ func TestOverridesApplyExpanded(t *testing.T) {
 	Overrides{Expanded: &expanded}.Apply(&cfg)
 	if !cfg.Expanded {
 		t.Error("Expanded should be true after applying the override")
-	}
-}
-
-func TestLoadNavidromeFormat(t *testing.T) {
-	tests := []struct {
-		name string
-		body string
-		want string
-	}{
-		{"absent", "[navidrome]\nurl = \"https://e.com\"\nuser = \"a\"\npassword = \"b\"\n", ""},
-		{"raw", "[navidrome]\nurl = \"https://e.com\"\nuser = \"a\"\npassword = \"b\"\nformat = \"raw\"\n", "raw"},
-		{"mp3", "[navidrome]\nurl = \"https://e.com\"\nuser = \"a\"\npassword = \"b\"\nformat = \"mp3\"\n", "mp3"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Setenv("HOME", t.TempDir())
-			path := filepath.Join(os.Getenv("HOME"), ".config", "ddsonic", "config.toml")
-			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-				t.Fatalf("MkdirAll: %v", err)
-			}
-			if err := os.WriteFile(path, []byte(tt.body), 0o644); err != nil {
-				t.Fatalf("WriteFile: %v", err)
-			}
-			cfg, err := Load()
-			if err != nil {
-				t.Fatalf("Load() error = %v", err)
-			}
-			if cfg.Navidrome.Format != tt.want {
-				t.Errorf("Navidrome.Format = %q, want %q", cfg.Navidrome.Format, tt.want)
-			}
-		})
 	}
 }

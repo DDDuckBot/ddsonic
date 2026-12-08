@@ -1,7 +1,7 @@
 package model
 
 // ddsonic: the Library's Settings menu (library.Settings). Its first row is
-// Artwork in Track Info, the [ddsonic] artwork preference. Enter saves the
+// Artwork in Track Info, the root artwork preference. Enter saves the
 // new value, then applies it at once: off frees the image the terminal
 // holds and stops loading artwork; on loads it again at the next open of
 // the info view. A save that fails changes nothing, in the file or on
@@ -48,7 +48,7 @@ type libArtworkSetting struct {
 // libChangeKey is Enter's row on a setting.
 var libChangeKey = libKeyHelp{libOpenKey.keys, libOpenKey.keyLabel, "Change"}
 
-// SetArtworkSetting sets up Artwork in Track Info: on is [ddsonic] artwork
+// SetArtworkSetting sets up Artwork in Track Info: on is the root artwork
 // as configured, load the loader for this terminal (nil when it cannot draw
 // images), save what persists a change made in Settings. Call it after
 // SetLibrary, in place of SetArtwork.

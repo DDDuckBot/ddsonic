@@ -4,10 +4,10 @@ package library
 // preference Enter turns on and off (IntentSetting); the UI shows its value
 // and saves the change.
 
-// SettingArtwork is Artwork in Track Info: [ddsonic] artwork.
+// SettingArtwork is Artwork in Track Info: the root artwork.
 const SettingArtwork = "artwork"
 
-// SettingMetadata is Metadata Enrichment: [ddsonic] metadata_enrichment.
+// SettingMetadata is Metadata Enrichment: the root metadata_enrichment.
 // The UI asks before turning it on (#41).
 const SettingMetadata = "metadata_enrichment"
 

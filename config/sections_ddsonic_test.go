@@ -4,8 +4,8 @@ package config
 // audit D1). A key under any other table — an unknown or retired section,
 // a subtable of a section ddsonic reads, an inline table, however it is
 // spelled — is no root setting, and no setting of the section it sits
-// under. The exact [ddsonic] table is still read as it is until the
-// canonical root/source-section conversion retires it.
+// under. The retired [ddsonic] table is read past in every shape
+// (canonical_ddsonic_test.go).
 
 import (
 	"os"
@@ -119,20 +119,14 @@ func TestSupportedTableShapesAreStillRead(t *testing.T) {
 	}{
 		"root keys": {"theme = \"Nord\"\nvolume = -9\nshuffle = true\n",
 			func(c Config) bool { return c.Theme == "Nord" && c.Volume == -9 && c.Shuffle }},
-		"ddsonic section": {"[ddsonic]\nborder = false\nartwork = false\nsleep_fade_seconds = 12\n",
+		"ddsonic root keys": {"border = false\nartwork = false\nsleep_fade_seconds = 12\n",
 			func(c Config) bool {
 				return !c.Ddsonic.Border && !c.Ddsonic.Artwork && c.Ddsonic.SleepFade == 12*time.Second
 			}},
-		"ddsonic section any case": {"[DDSONIC]\nborder = false\n",
-			func(c Config) bool { return !c.Ddsonic.Border }},
-		"ddsonic quoted name": {"[\"ddsonic\"]\nborder = false\n",
-			func(c Config) bool { return !c.Ddsonic.Border }},
-		"ddsonic dotted root key": {"ddsonic.border = false\n",
-			func(c Config) bool { return !c.Ddsonic.Border }},
-		"ddsonic inline table": {"ddsonic = { border = false }\n",
-			func(c Config) bool { return !c.Ddsonic.Border }},
-		"ddsonic after its child": {"[ddsonic.sub]\nx = 1\n[ddsonic]\nborder = false\n",
-			func(c Config) bool { return !c.Ddsonic.Border }},
+		"spotify refresh after its child": {"[spotify.extra]\nrefresh = \"off\"\n[spotify]\nrefresh = \"8h\"\n",
+			func(c Config) bool { return c.Ddsonic.SpotifyRefresh == 8*time.Hour }},
+		"radio refresh dotted root key": {"radio.directory_refresh = \"off\"\n",
+			func(c Config) bool { return c.Ddsonic.RadioDirectoryRefresh == 0 }},
 		"spotify after its child": {"[spotify.extra]\nx = 1\n[spotify]\nclient_id = \"abc\"\n",
 			func(c Config) bool { return c.Spotify.Enabled && c.Spotify.ClientID == "abc" }},
 		"spotify dotted root key": {"spotify.client_id = \"abc\"\n",
@@ -170,12 +164,12 @@ func TestSaveRootSettingIsNotShadowedBySection(t *testing.T) {
 		t.Errorf("file after Save:\n%s\nwant:\n%s", got, want)
 	}
 
-	// A [ddsonic] write leaves its child table as written.
+	// The root artwork write leaves the tables after it as written.
 	if err := SaveArtwork(false); err != nil {
 		t.Fatalf("SaveArtwork: %v", err)
 	}
 	got, _ = os.ReadFile(path)
-	if want := "theme = \"Nord\"\n" + tail + "\n[ddsonic]\nartwork = false"; string(got) != want {
+	if want := "theme = \"Nord\"\n\n# my lastfm notes\nartwork = false\n" + tail[len("\n# my lastfm notes\n"):]; string(got) != want {
 		t.Errorf("file after SaveArtwork:\n%s\nwant:\n%s", got, want)
 	}
 	if cfg, err = Load(); err != nil || cfg.Ddsonic.Artwork || !cfg.Ddsonic.Border {

@@ -1,6 +1,6 @@
 package model
 
-// ddsonic: Settings → Metadata Enrichment (#41), the [ddsonic]
+// ddsonic: Settings → Metadata Enrichment (#41), the root
 // metadata_enrichment preference, off by default. Turning it on asks
 // first, over the list as Remove Station asks, saying what Track Info
 // would send where (docs/ddsonic/musicbrainz.md has the full account): y
