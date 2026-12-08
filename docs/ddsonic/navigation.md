@@ -95,7 +95,7 @@ The bar at the bottom of each view lists every key that works there, and only th
 | `i` | On a station: Station Details |
 | `z` | In a list with more than one station: Surprise me, select another of its stations at random |
 | `X` | In Recently Played: clear it (press twice) |
-| `S` | In a radio list that sorts (All Stations, a country's or a tag's stations, a directory search, Trending, Popular, Favorites, Countries, Genres & Tags): next order, see *Sorting radio lists* above |
+| `S` | In a radio list that sorts (All Stations, a country's or a tag's stations, a directory search, Trending, Popular, Lossless, High Quality, Favorites, Countries, Genres & Tags): next order, see *Sorting radio lists* above |
 | `h` `Esc` `Backspace` `←` | Back; at Music, nothing |
 | `q` | Quit |
 | `/` | Search |

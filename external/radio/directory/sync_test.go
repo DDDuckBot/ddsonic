@@ -714,9 +714,12 @@ func TestContractionEvidenceCountsScheduledCyclesOnly(t *testing.T) {
 			}
 		}
 		st := h.status()
-		if gap := st.Contraction.SeenAt.Sub(first); gap < 24*time.Hour || gap > 25*time.Hour || st.Contraction.Cycles != 2 {
-			t.Errorf("second count %v after the first (%d hourly checks): %+v; want the first check a day later",
-				gap, checks, st.Contraction)
+		// Each check comes a period and the install's jitter after the last,
+		// so the first check a day later is less than one such step past it.
+		step := time.Hour + Jitter(st.Seed, time.Hour)
+		if gap := st.Contraction.SeenAt.Sub(first); gap < 24*time.Hour || gap >= 24*time.Hour+step || st.Contraction.Cycles != 2 {
+			t.Errorf("second count %v after the first (%d hourly checks, %v apart): %+v; want the first check a day later",
+				gap, checks, step, st.Contraction)
 		}
 		if h.requests() != checks+2 {
 			t.Errorf("%d requests for %d checks", h.requests(), checks+2)
