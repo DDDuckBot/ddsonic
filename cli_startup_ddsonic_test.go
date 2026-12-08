@@ -283,7 +283,7 @@ func TestNothingToPlay(t *testing.T) {
 		if err != nil {
 			t.Fatalf("resolve %q: %v", args, err)
 		}
-		return nothingToPlay(args, r)
+		return nothingToPlay(args, r, len(r.Tracks))
 	}
 	for _, args := range [][]string{
 		nil,
@@ -319,6 +319,31 @@ func TestNothingToPlay(t *testing.T) {
 			if err == nil || !strings.Contains(err.Error(), w) {
 				t.Errorf("%q: %v, want %q", tt.args, err, w)
 			}
+		}
+	}
+}
+
+// A start queue that already holds tracks, as --playlist or config.toml's
+// playlist gives, plays: arguments that give nothing beside it are skipped,
+// as before #274. An empty start queue still gets the reasons (R1).
+func TestNothingToPlayBesideAStartPlaylist(t *testing.T) {
+	t.Chdir(t.TempDir())
+	if err := os.WriteFile("notes.txt", nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir("empty", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"notes.txt"}, {"empty"}, {"notes.txt", "empty"}} {
+		r, err := resolve.Args(args)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := nothingToPlay(args, r, 1); err != nil {
+			t.Errorf("%q beside a one-track playlist: %v", args, err)
+		}
+		if err := nothingToPlay(args, r, 0); err == nil || !strings.Contains(err.Error(), "nothing to play") {
+			t.Errorf("%q beside an empty playlist: %v", args, err)
 		}
 	}
 }

@@ -228,11 +228,6 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 	if err != nil {
 		return err
 	}
-	// ddsonic: files, folders or playlists with nothing to play say so, in
-	// place of an empty player (cli_paths_ddsonic.go, #274).
-	if err := nothingToPlay(positional, resolved); err != nil {
-		return err
-	}
 
 	defaultProvider := cfg.Provider
 	if defaultProvider == "" {
@@ -271,6 +266,12 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 		resolved.Pending = append(resolved.Pending, radio.BuiltinURL) // ddsonic: in the M3U's order; the library lists the channels A–Z
 	}
 	pl.Add(resolved.Tracks...)
+	// ddsonic: arguments that give nothing to play, with nothing else in
+	// the start queue (--playlist or config.toml's playlist), say so in
+	// place of an empty player (cli_paths_ddsonic.go, #274).
+	if err := nothingToPlay(positional, resolved, pl.Len()); err != nil {
+		return err
+	}
 
 	restoredJellyfinChoice := false
 	restoredJellyfinIndex := 0
