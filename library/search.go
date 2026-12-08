@@ -26,6 +26,18 @@ type SearchLevel interface {
 	Sources() []string
 }
 
+// SearchTyper is a SearchLevel whose sources' results come in types (the
+// headings of their sections) that a tab can be narrowed to. SearchTypes is
+// what source can really return, in the order its sections show; a source
+// with fewer than two has nothing to choose among.
+type SearchTyper interface {
+	SearchTypes(source string) []string
+}
+
+// SearchBeyond reports whether e is a row that searches beyond the catalog
+// (a live search, the radio directory), which every type of its tab keeps.
+func SearchBeyond(e Entry) bool { return e.Section == beyondSection }
+
 // SearchMatched reports whether a tab's rows hold a result, rather than
 // only the "no matches" row and the rows that search beyond the catalog.
 func SearchMatched(rows []Entry) bool {
@@ -180,6 +192,39 @@ func (s *catalogView) searchSources() []string {
 	return out
 }
 
+// searchTypes are the result types source's tab can show: the kinds its
+// rows are built for (a synced source's playlists, Radio's stations), as
+// their section headings. Sounds' sections are its lists, not types, and a
+// source searched only live has no catalog rows: neither has any.
+func (s *catalogView) searchTypes(source string) []string {
+	var kinds []catalog.SearchKind
+	switch {
+	case source == catalog.Radio && slices.Contains(s.searchSources(), catalog.Radio):
+		kinds = []catalog.SearchKind{catalog.SearchStation}
+	case s.synced[source] != nil:
+		kinds = []catalog.SearchKind{catalog.SearchArtist, catalog.SearchAlbum, catalog.SearchTrack, catalog.SearchPlaylist}
+	case source == catalog.Local && s.localTab:
+		kinds = []catalog.SearchKind{catalog.SearchArtist, catalog.SearchAlbum, catalog.SearchTrack}
+	}
+	var types []string
+	for _, sec := range searchSections {
+		if slices.Contains(kinds, sec.kind) {
+			types = append(types, sec.heading)
+		}
+	}
+	return types
+}
+
+// SearchTypeOf is kind's type, the heading of its section: "Albums".
+func SearchTypeOf(kind catalog.SearchKind) string {
+	for _, sec := range searchSections {
+		if sec.kind == kind {
+			return sec.heading
+		}
+	}
+	return ""
+}
+
 func (s *catalogView) level(query string) SearchLevel { return &searchLevel{s: s, query: query} }
 
 type searchLevel struct {
@@ -195,6 +240,7 @@ func (l *searchLevel) Title() string                      { return "Search" }
 func (l *searchLevel) Query() string                      { return l.query }
 func (l *searchLevel) WithQuery(query string) SearchLevel { return l.s.level(query) }
 func (l *searchLevel) Sources() []string                  { return l.s.searchSources() }
+func (l *searchLevel) SearchTypes(source string) []string { return l.s.searchTypes(source) }
 func (l *searchLevel) Load(ctx context.Context) ([]Entry, error) {
 	return l.s.results(ctx, l.query)
 }

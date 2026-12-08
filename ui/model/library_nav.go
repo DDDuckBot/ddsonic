@@ -80,6 +80,9 @@ type libraryState struct {
 	// searchTab is the source whose search tab shows, once one is chosen
 	// (library_search_tabs.go).
 	searchTab string
+	// searchType is the result type the shown tab is narrowed to, "" for
+	// All; choosing another source resets it.
+	searchType string
 
 	// barRows is how many rows the layout gave the key bar (0 before any).
 	barRows int
@@ -650,9 +653,9 @@ func (m *Model) handleLibraryKey(msg tea.KeyPressMsg) (cmd tea.Cmd, handled bool
 	}
 
 	if sl, ok := m.libSearchLevel(); ok {
-		// Shift+Left/Right step through the source tabs, from the query too,
-		// ahead of the text editor and of cliamp's far seek.
-		if step, ok := libSearchStepKey(key); ok && m.libSearchStep(step) {
+		// The Shift+arrows choose the source and the type, from the query
+		// too, ahead of the text editor (library_search_tabs.go).
+		if m.libSearchSelectorKey(key) {
 			m.libAdjustScroll()
 			return nil, true
 		}

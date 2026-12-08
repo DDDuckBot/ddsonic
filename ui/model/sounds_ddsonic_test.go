@@ -158,7 +158,7 @@ func TestSoundsSearchPlaysARecording(t *testing.T) {
 	if got := libRowTitles(m); !slices.Equal(got, []string{"Spaceship 1", "Spaceship 2"}) || m.lib.searchTab != library.SoundsSource {
 		t.Fatalf("results %v in tab %q, want the spaceships in Sounds", got, m.lib.searchTab)
 	}
-	if tabs := m.libSearchTabLine(); !strings.Contains(tabs, "Radio") || strings.Index(tabs, "Radio") > strings.Index(tabs, "[Sounds]") {
+	if tabs := libSearchTabLine(m); !strings.Contains(tabs, "Radio") || strings.Index(tabs, "Radio") > strings.Index(tabs, "[Sounds]") {
 		t.Errorf("tab strip %q, want Radio, then Sounds shown", tabs)
 	}
 	m = libPress(t, m, "enter")

@@ -107,10 +107,7 @@ func (m *Model) libAdjustScroll() {
 func (m *Model) libListBudget() int {
 	_, budget := m.bodySize()
 	if _, ok := m.libSearchLevel(); ok {
-		budget--
-		if libSearchSources(m.libTop()) != nil {
-			budget-- // the tab strip
-		}
+		budget -= 1 + len(m.libSearchSelectorLines()) // the input and the selectors
 	}
 	budget -= len(m.libNote())
 	budget -= len(m.libAddStationLines())
@@ -232,14 +229,15 @@ func (m *Model) renderLibraryBody() string {
 		budget := m.libListBudget()
 		body := m.renderLibraryList(budget)
 		if sl.Query() == "" {
-			lines := make([]string, len(libSearchHint))
-			for i, h := range libSearchHint {
+			hints := m.libSearchHintLines(sl)
+			lines := make([]string, len(hints))
+			for i, h := range hints {
 				lines[i] = dimStyle.Render(truncate(h, ui.PanelWidth))
 			}
 			body = bodyLines(lines, budget)
 		}
-		if tabs := m.libSearchTabLine(); tabs != "" {
-			body = tabs + "\n" + body
+		if selectors := m.libSearchSelectorLines(); len(selectors) > 0 {
+			body = strings.Join(selectors, "\n") + "\n" + body
 		}
 		return m.libSearchPrompt(sl) + "\n" + body
 	}
