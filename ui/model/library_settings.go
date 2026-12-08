@@ -1,13 +1,15 @@
 package model
 
-// ddsonic: the Library's Settings menu (library.Settings). Its one row is
+// ddsonic: the Library's Settings menu (library.Settings). Its first row is
 // Artwork in Track Info, the [ddsonic] artwork preference. Enter saves the
 // new value, then applies it at once: off frees the image the terminal
 // holds and stops loading artwork; on loads it again at the next open of
 // the info view. A save that fails changes nothing, in the file or on
-// screen, and says why. The save is the same small read-modify-write of
-// config.toml as cliamp's own settings (saveConfigKey), so it runs on the
-// UI goroutine, as they do, one at a time.
+// screen, and says why. Metadata Enrichment, the second, asks before it
+// turns on (library_settings_metadata_ddsonic.go). The save is the same
+// small read-modify-write of config.toml as cliamp's own settings
+// (saveConfigKey), so it runs on the UI goroutine, as they do, one at a
+// time.
 
 import (
 	"context"
@@ -80,6 +82,11 @@ func (m Model) libSettingValue(setting string) string {
 			return "On"
 		}
 		return "Off"
+	case library.SettingMetadata: // ddsonic: library_settings_metadata_ddsonic.go
+		if m.lib.enrich {
+			return "On"
+		}
+		return "Off"
 	}
 	return ""
 }
@@ -112,6 +119,10 @@ func (m Model) libSettingSelected() bool {
 // libToggleSetting turns setting over: saved first, then applied, and the
 // rows that show it updated. A failed save keeps the value in effect.
 func (m *Model) libToggleSetting(setting string) tea.Cmd {
+	if setting == library.SettingMetadata { // ddsonic: asks first (library_settings_metadata_ddsonic.go)
+		m.libToggleMetadata()
+		return nil
+	}
 	a := m.lib.artwork
 	if setting != library.SettingArtwork || a == nil {
 		return nil
@@ -124,14 +135,19 @@ func (m *Model) libToggleSetting(setting string) tea.Cmd {
 		}
 	}
 	cmd := m.applyArtwork(on)
+	m.libShowSettingValues()
+	m.status.Showf(statusTTLMedium, "Artwork in Track Info: %s", m.libSettingValue(setting))
+	return cmd
+}
+
+// libShowSettingValues updates the rows that show a setting's value.
+func (m *Model) libShowSettingValues() {
 	for i := range m.lib.stack {
 		f := &m.lib.stack[i]
 		if rows := m.libSettingValues(f.entries); !slices.Equal(detailsOf(rows), detailsOf(f.entries)) {
 			f.setEntries(rows)
 		}
 	}
-	m.status.Showf(statusTTLMedium, "Artwork in Track Info: %s", m.libSettingValue(setting))
-	return cmd
 }
 
 // detailsOf is entries' details, in order.

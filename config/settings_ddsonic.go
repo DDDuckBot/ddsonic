@@ -15,3 +15,9 @@ import (
 func SaveArtwork(on bool) error {
 	return saveSectionValue(appdir.Name, "artwork", strconv.FormatBool(on))
 }
+
+// SaveMetadataEnrichment writes [ddsonic] metadata_enrichment, Metadata
+// Enrichment, and nothing else, as SaveArtwork writes artwork.
+func SaveMetadataEnrichment(on bool) error {
+	return saveSectionValue(appdir.Name, "metadata_enrichment", strconv.FormatBool(on))
+}

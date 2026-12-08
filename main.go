@@ -432,10 +432,12 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 	m.SetArtworkSetting(cfg.Ddsonic.Artwork, artworkLoader(true), config.SaveArtwork)
 	// ddsonic: metadata_enrichment is off by default and routes nothing
 	// anywhere; on, Track Info looks the playing track up on MusicBrainz
-	// (main_metadata_ddsonic.go).
+	// (main_metadata_ddsonic.go). Settings turns it on, after asking, and
+	// off, saved to that line alone (ui/model/library_settings_metadata_ddsonic.go).
 	m.SetMetadataEnrichment(cfg.Ddsonic.MetadataEnrichment)
+	m.SetMetadataSetting(config.SaveMetadataEnrichment)
 	lookupSend := &programSend{}
-	if err := wireMetadataLookup(&m, cfg.Ddsonic.MetadataEnrichment, lookupSend); err != nil {
+	if err := wireMetadataLookup(&m, lookupSend.send, nil); err != nil {
 		applog.Warn("metadata lookup unavailable: %v", err)
 	}
 	defer m.CloseMetadataLookup() // ddsonic: after the program ends: cancels and waits, bounded

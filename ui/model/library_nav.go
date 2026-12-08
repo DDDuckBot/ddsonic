@@ -41,6 +41,11 @@ type libraryState struct {
 	// lookup is Track Info's metadata lookup, nil when no service is wired
 	// in (ddsonic: metadata_lookup_ddsonic.go).
 	lookup *lookupState
+	// enrichSave persists Metadata Enrichment changed in Settings, nil
+	// persists nothing; enrichAsking is its question, open before it is
+	// turned on (ddsonic: library_settings_metadata_ddsonic.go).
+	enrichSave   func(on bool) error
+	enrichAsking bool
 
 	// ctx is the library's lifetime: foreground work (loads, plays,
 	// artwork) derives its timeouts from it, and quitting cancels it, so
@@ -611,6 +616,10 @@ func (m *Model) handleLibraryKey(msg tea.KeyPressMsg) (cmd tea.Cmd, handled bool
 	}
 	if m.lib.removing != nil { // ddsonic: the question takes the keys (library_edit_station.go)
 		return m.handleLibRemoveStationKey(msg), true
+	}
+	if m.lib.enrichAsking { // ddsonic: the question takes the keys (library_settings_metadata_ddsonic.go)
+		m.handleLibMetadataAskKey(msg)
+		return nil, true
 	}
 
 	if sl, ok := m.libSearchLevel(); ok {

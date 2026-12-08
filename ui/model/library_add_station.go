@@ -216,7 +216,7 @@ func libAddStationError(err error) string {
 func (m Model) libAddStationLines() []string {
 	a := m.lib.adding
 	if a == nil {
-		return m.libRemoveStationLines()
+		return append(m.libRemoveStationLines(), m.libMetadataAskLines()...) // ddsonic: library_settings_metadata_ddsonic.go
 	}
 	var lines []string
 	if a.step == addStepURL {

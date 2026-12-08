@@ -13,7 +13,9 @@ func TestRootListsSettingsLast(t *testing.T) {
 		t.Fatalf("root = %v, want %v", got, want)
 	}
 	rows := load(t, child(t, root, "Settings"))
-	if len(rows) != 1 || rows[0].Title != "Artwork in Track Info" || rows[0].Intent != IntentSetting || rows[0].Setting != SettingArtwork {
-		t.Errorf("Settings = %+v, want the one Artwork in Track Info setting", rows)
+	if len(rows) != 2 ||
+		rows[0].Title != "Artwork in Track Info" || rows[0].Intent != IntentSetting || rows[0].Setting != SettingArtwork ||
+		rows[1].Title != "Metadata Enrichment" || rows[1].Intent != IntentSetting || rows[1].Setting != SettingMetadata {
+		t.Errorf("Settings = %+v, want Artwork in Track Info, then Metadata Enrichment", rows)
 	}
 }

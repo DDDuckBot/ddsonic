@@ -117,7 +117,8 @@ eq = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 # station's "Artist - Title"); a local file's album is used locally and not
 # sent. Only a verified release ID is sent to the Cover Art Archive, and the
 # front cover it returns is kept in memory only. Spotify tracks are never
-# sent. See docs/ddsonic/musicbrainz.md.
+# sent. Library → Settings → Metadata Enrichment changes it, asking before
+# it turns it on, and saves it here. See docs/ddsonic/musicbrainz.md.
 # metadata_enrichment = false
 #
 # The sleep timer (Z) fades out over this many seconds before it pauses

@@ -84,3 +84,35 @@ func TestSaveArtworkRefusalsLeaveTheFile(t *testing.T) {
 		})
 	}
 }
+
+// SaveMetadataEnrichment writes [ddsonic] metadata_enrichment alone, through
+// the same section writer as SaveArtwork: the rest of the file is kept,
+// comments included, and an inline table is refused.
+func TestSaveMetadataEnrichmentKeepsTheRestOfTheFile(t *testing.T) {
+	path := writeConfigFile(t, "# mine\n[ddsonic]\nartwork = false # pictures\n# metadata_enrichment = false\n[radio]\ncountry = \"DE\"\n")
+	if err := SaveMetadataEnrichment(true); err != nil {
+		t.Fatal(err)
+	}
+	want := "# mine\n[ddsonic]\nartwork = false # pictures\n# metadata_enrichment = false\nmetadata_enrichment = true\n[radio]\ncountry = \"DE\"\n"
+	if got, _ := os.ReadFile(path); string(got) != want {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+	if cfg, err := Load(); err != nil || !cfg.Ddsonic.MetadataEnrichment || cfg.Ddsonic.Artwork {
+		t.Errorf("Load = enrichment %v, artwork %v, err %v; want true, false", cfg.Ddsonic.MetadataEnrichment, cfg.Ddsonic.Artwork, err)
+	}
+	if err := SaveMetadataEnrichment(false); err != nil {
+		t.Fatal(err)
+	}
+	if cfg, err := Load(); err != nil || cfg.Ddsonic.MetadataEnrichment {
+		t.Errorf("off again: Load = enrichment %v, err %v", cfg.Ddsonic.MetadataEnrichment, err)
+	}
+
+	inline := writeConfigFile(t, "ddsonic = { metadata_enrichment = false }\n")
+	var refused *InlineTableError
+	if err := SaveMetadataEnrichment(true); !errors.As(err, &refused) {
+		t.Errorf("err = %v, want the inline table refused", err)
+	}
+	if got, _ := os.ReadFile(inline); string(got) != "ddsonic = { metadata_enrichment = false }\n" {
+		t.Errorf("the file changed:\n%s", got)
+	}
+}
