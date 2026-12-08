@@ -1,8 +1,8 @@
 package main
 
 // ddsonic: Sounds on the command line (#274). "--sound NAME" starts with a
-// sound from Sounds, "--sound list" names them, and "remote sound NAME"
-// plays one in the running player through the v2 track.play operation.
+// sound from Sounds, "sound list" names them, and "sound NAME" plays one in
+// the running player through the v2 track.play operation.
 
 import (
 	"bytes"
@@ -48,13 +48,13 @@ func runSoundsCLI(t *testing.T, args ...string) (string, error) {
 	return out.String(), err
 }
 
-// "--sound list" names every sound by the ID --sound takes, under its list,
-// and starts nothing.
+// "sound list" names every sound by the ID --sound and sound take, under
+// its list, and starts nothing.
 func TestSoundListNamesTheSounds(t *testing.T) {
 	soundsConfigDir(t)
-	out, err := runSoundsCLI(t, "--sound", "list")
+	out, err := runSoundsCLI(t, "sound", "list")
 	if err != nil {
-		t.Fatalf("--sound list: %v", err)
+		t.Fatalf("sound list: %v", err)
 	}
 	for _, want := range []string{
 		`(?m)^Ambient Sounds$`,
@@ -64,11 +64,11 @@ func TestSoundListNamesTheSounds(t *testing.T) {
 		`(?m)^  pink +Pink noise$`,
 	} {
 		if !regexp.MustCompile(want).MatchString(out) {
-			t.Errorf("--sound list lacks %s:\n%s", want, out)
+			t.Errorf("sound list lacks %s:\n%s", want, out)
 		}
 	}
 	if strings.Index(out, "Ambient Sounds") > strings.Index(out, "Generated Noise") {
-		t.Errorf("--sound list is not in menu order:\n%s", out)
+		t.Errorf("sound list is not in menu order:\n%s", out)
 	}
 }
 
@@ -83,9 +83,9 @@ func TestSoundRefusesAmbiguousStarts(t *testing.T) {
 	}{
 		{[]string{"--sound", "pink", "song.mp3"}, "--sound"},
 		{[]string{"--sound", "pink", "--playlist", "Mix"}, "--playlist"},
-		{[]string{"--sound", "purple"}, "--sound list"},
-		{[]string{"--sound", "spaceship"}, "--sound list"},
-		{[]string{"--sound", ""}, "--sound list"},
+		{[]string{"--sound", "purple"}, `"ddsonic sound list"`},
+		{[]string{"--sound", "spaceship"}, `"ddsonic sound list"`},
+		{[]string{"--sound", ""}, `"ddsonic sound list"`},
 	} {
 		_, err := runSoundsCLI(t, tc.args...)
 		if err == nil || !strings.Contains(err.Error(), tc.want) || reachedPlayer(err) {
@@ -106,9 +106,10 @@ func reachedPlayer(err error) bool {
 	return errors.As(err, &syntax)
 }
 
-// "remote sound NAME" plays the sound in the running player as v2
-// track.play plays any supplied track: added to the list and played now.
-func TestRemoteSoundPlaysThroughTrackPlay(t *testing.T) {
+// "sound NAME" plays the sound in the running player as v2 track.play
+// plays any supplied track: added to the list and played now. The player
+// here is the daemon's dispatcher, as the TUI's handles track.play alike.
+func TestSoundPlaysInTheRunningPlayer(t *testing.T) {
 	soundsConfigDir(t)
 	srv, err := ipc.NewServer(ipc.DefaultSocketPath())
 	if err != nil {
@@ -132,8 +133,12 @@ func TestRemoteSoundPlaysThroughTrackPlay(t *testing.T) {
 		}
 	}()
 
-	if _, err := runSoundsCLI(t, "remote", "sound", "Pink noise"); err != nil {
-		t.Fatalf("remote sound: %v", err)
+	out, err := runSoundsCLI(t, "sound", "Pink noise")
+	if err != nil {
+		t.Fatalf("sound: %v", err)
+	}
+	if out != "Playing sound: pink (Pink noise)\n" {
+		t.Errorf("printed %q", out)
 	}
 	d.mu.Lock()
 	track, _ := d.playlist.Current()
@@ -147,7 +152,7 @@ func TestRemoteSoundPlaysThroughTrackPlay(t *testing.T) {
 }
 
 // A name that is no sound's is refused before anything is sent.
-func TestRemoteSoundRefusesUnknownWithoutDialing(t *testing.T) {
+func TestSoundRefusesUnknownWithoutDialing(t *testing.T) {
 	soundsConfigDir(t)
 	ln, err := net.Listen("unix", ipc.DefaultSocketPath())
 	if err != nil {
@@ -166,7 +171,7 @@ func TestRemoteSoundRefusesUnknownWithoutDialing(t *testing.T) {
 			_ = conn.Close()
 		}
 	}()
-	for _, args := range [][]string{{"remote", "sound", "purple"}, {"remote", "sound"}, {"remote", "sound", "pink", "rain"}} {
+	for _, args := range [][]string{{"sound", "purple"}, {"sound", ""}, {"sound", "pink", "rain"}} {
 		if _, err := runSoundsCLI(t, args...); err == nil {
 			t.Errorf("%q succeeded", args)
 		}

@@ -109,6 +109,12 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 		return fmt.Errorf("config: %w", err)
 	}
 	savedAutoPlay := cfg.AutoPlay // ddsonic: Settings → Auto Play shows config.toml's, not a flag's
+	// ddsonic (#274 §10.7): --volume below the configured floor is refused,
+	// not clamped. The ceiling is refused with the other options.
+	if v := overrides.Volume; v != nil && *v < cfg.VolumeMin {
+		return fmt.Errorf("--volume %s is below volume_min (%s dB); give a value from %s to +%s, or lower volume_min in config.toml",
+			decimal(*v), decimal(cfg.VolumeMin), decimal(cfg.VolumeMin), decimal(player.MaxVolume))
+	}
 	overrides.Apply(&cfg)
 	retiredStart := hideProviders(&cfg) // ddsonic: only 1.0's providers (providers_ddsonic.go)
 	// ddsonic: the plain-HTTP NetEase lyrics only when asked for (#136).
@@ -429,6 +435,7 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 	m.SetLyricsOffset(cfg.LyricsOffsetMs)
 	m.SetInitialDirectory(cfg.InitialDirectory)
 	m.SetPendingURLs(resolved.Pending)
+	m.SetAudioDevice(cfg.AudioDevice) // ddsonic: what "ddsonic device" reports (ui/model/device_ddsonic.go)
 	if cfg.Playlist != "" && len(resolved.Tracks) == 0 && len(resolved.Pending) == 0 {
 		m.SetLoadedPlaylist(cfg.Playlist)
 	}
@@ -699,6 +706,11 @@ func ipcSendWithContext(ctx context.Context, operation string, params ipc.Reques
 	if err != nil {
 		return ipc.Response{}, fmt.Errorf("marshal %s parameters: %w", operation, err)
 	}
+	return ipcSendRaw(ctx, operation, raw)
+}
+
+// ipcSendRaw is ipcSendWithContext with the parameters already encoded.
+func ipcSendRaw(ctx context.Context, operation string, raw json.RawMessage) (ipc.Response, error) {
 	response, err := ipc.SendV2(ipc.DefaultSocketPath(), ipc.V2Request{
 		ID:        json.RawMessage(`"cliamp"`),
 		Method:    "operation.submit",

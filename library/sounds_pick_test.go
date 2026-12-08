@@ -65,7 +65,7 @@ func TestPickSoundRefusesUnknownNames(t *testing.T) {
 			t.Errorf("PickSound(%q) = %v, %v; want an error and nothing", tc.name, tracks, err)
 			continue
 		}
-		if !strings.Contains(err.Error(), "--sound list") {
+		if !strings.Contains(err.Error(), `"ddsonic sound list"`) {
 			t.Errorf("PickSound(%q) error %q does not say how to list the sounds", tc.name, err)
 		}
 	}

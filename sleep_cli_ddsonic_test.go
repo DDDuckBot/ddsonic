@@ -69,27 +69,44 @@ func runSleepCLI(args ...string) (string, error) {
 }
 
 func TestSleepCommandSendsTheOperation(t *testing.T) {
+	const (
+		on     = `{"ok":true,"sleep":{"active":true,"remaining_seconds":61}}`
+		fading = `{"ok":true,"sleep":{"active":true,"remaining_seconds":12,"fading":true}}`
+		off    = `{"ok":true,"sleep":{"active":false}}`
+	)
 	for _, tt := range []struct {
+		name   string
 		args   []string
-		params string
 		result string
+		sent   []string
 		out    string
 	}{
-		{[]string{"30"}, `{"value":30,"name":"start"}`, `{"ok":true,"sleep":{"active":true,"remaining_seconds":1800}}`, "Sleep timer: 30m left\n"},
-		{[]string{"off"}, `{"name":"off"}`, `{"ok":true,"sleep":{"active":false}}`, "Sleep timer: off\n"},
-		{[]string{"OFF"}, `{"name":"off"}`, `{"ok":true,"sleep":{"active":false}}`, "Sleep timer: off\n"},
-		{[]string{"status"}, `{"name":"status"}`, `{"ok":true,"sleep":{"active":true,"remaining_seconds":61}}`, "Sleep timer: 2m left\n"},
-		{nil, `{"name":"status"}`, `{"ok":true,"sleep":{"active":true,"remaining_seconds":12,"fading":true}}`, "Sleep timer: 12s left, fading\n"},
-		{[]string{"status"}, `{"name":"status"}`, `{"ok":true,"sleep":{"active":true,"fading":true}}`, "Sleep timer: 0s left, fading\n"},
+		{"start", []string{"30"}, `{"ok":true,"sleep":{"active":true,"remaining_seconds":1800}}`,
+			[]string{`{"value":30,"name":"start"}`}, "Sleep timer set: 30m left\n"},
+		{"start at the limit", []string{"1440"}, `{"ok":true,"sleep":{"active":true,"remaining_seconds":86400}}`,
+			[]string{`{"value":1440,"name":"start"}`}, "Sleep timer set: 1440m left\n"},
+		// off reads the timer first, and cancels only one that is set.
+		{"off cancels", []string{"off"}, on, []string{`{"name":"status"}`, `{"name":"off"}`}, "Sleep timer cancelled\n"},
+		{"OFF cancels", []string{"OFF"}, on, []string{`{"name":"status"}`, `{"name":"off"}`}, "Sleep timer cancelled\n"},
+		{"off with none set", []string{"off"}, off, []string{`{"name":"status"}`}, "Sleep timer: off (none was set)\n"},
+		// The bare command reads the timer and changes nothing.
+		{"query", nil, on, []string{`{"name":"status"}`}, "Sleep timer: 2m left\n"},
+		{"query fading", nil, fading, []string{`{"name":"status"}`}, "Sleep timer: 12s left, fading\n"},
+		{"query at the deadline", nil, `{"ok":true,"sleep":{"active":true,"fading":true}}`, []string{`{"name":"status"}`}, "Sleep timer: 0s left, fading\n"},
+		{"query off", nil, off, []string{`{"name":"status"}`}, "Sleep timer: off\n"},
 	} {
-		t.Run(strings.Join(tt.args, " "), func(t *testing.T) {
+		t.Run(tt.name, func(t *testing.T) {
 			p := startSleepPlayer(t, tt.result)
 			out, err := runSleepCLI(append([]string{"sleep"}, tt.args...)...)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got := p.requests(); !slices.Equal(got, []string{"sleep " + tt.params}) {
-				t.Errorf("requests %q, want sleep %s", got, tt.params)
+			var want []string
+			for _, s := range tt.sent {
+				want = append(want, "sleep "+s)
+			}
+			if got := p.requests(); !slices.Equal(got, want) {
+				t.Errorf("requests %q, want %q", got, want)
 			}
 			if out != tt.out {
 				t.Errorf("printed %q, want %q", out, tt.out)
@@ -98,10 +115,24 @@ func TestSleepCommandSendsTheOperation(t *testing.T) {
 	}
 }
 
+// A bare query, repeated, never changes the timer.
+func TestSleepQueryRepeatedSendsOnlyStatus(t *testing.T) {
+	p := startSleepPlayer(t, `{"ok":true,"sleep":{"active":true,"remaining_seconds":600}}`)
+	for range 3 {
+		if out, err := runSleepCLI("sleep"); err != nil || out != "Sleep timer: 10m left\n" {
+			t.Fatalf("sleep = %q, %v", out, err)
+		}
+	}
+	want := []string{`sleep {"name":"status"}`, `sleep {"name":"status"}`, `sleep {"name":"status"}`}
+	if got := p.requests(); !slices.Equal(got, want) {
+		t.Errorf("requests %q", got)
+	}
+}
+
 // A value the player would refuse fails before anything is sent.
 func TestSleepCommandRejectsBadValues(t *testing.T) {
 	p := startSleepPlayer(t, `{"ok":true}`)
-	for _, args := range [][]string{{"0"}, {"-5"}, {"1.5"}, {"1441"}, {"soon"}, {"30m"}, {"30", "extra"}} {
+	for _, args := range [][]string{{"0"}, {"-5"}, {"-0"}, {"1.5"}, {"1441"}, {"soon"}, {"30m"}, {"1h"}, {"status"}, {""}, {"30", "extra"}} {
 		_, err := runSleepCLI(append([]string{"sleep"}, args...)...)
 		if err == nil || !strings.Contains(err.Error(), "1 to 1440") {
 			t.Errorf("sleep %q: %v, want the usage", args, err)

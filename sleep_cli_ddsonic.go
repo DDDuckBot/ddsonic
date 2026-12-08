@@ -1,11 +1,12 @@
 package main
 
-// ddsonic: the sleep timer from the command line. "ddsonic sleep MINUTES",
-// "sleep off" and "sleep status" (or just "sleep") send the V2 "sleep"
-// operation to the running player, whose Model owns the timer
+// ddsonic: the sleep timer from the command line. "ddsonic sleep MINUTES"
+// sets it, "sleep off" cancels it, and the bare "sleep" reads it, through
+// the V2 "sleep" operation to the running player, whose Model owns the timer
 // (ui/model/sleep_ddsonic.go); --sleep MINUTES starts it with the player.
 // Both use the timer Z sets: the same fade, expiry and cancellation, and
-// nothing is saved.
+// nothing is saved. The operation's "status" name is the bare command's;
+// "off" reads the timer first, so that it says whether it cancelled one.
 
 import (
 	"context"
@@ -34,7 +35,7 @@ var sleepOperation = ipc.Operation{
 func sleepFlag() *cli.IntFlag {
 	return &cli.IntFlag{
 		Name:        "sleep",
-		Usage:       fmt.Sprintf("start the sleep timer: pause playback after this many minutes (1-%d)", ipc.SleepMaxMinutes),
+		Usage:       fmt.Sprintf("start the sleep timer: fade out and pause after this many minutes (1-%d)", ipc.SleepMaxMinutes),
 		HideDefault: true,
 		Validator: func(v int) error {
 			if _, err := sleepMinutes(strconv.Itoa(v)); err != nil {
@@ -65,35 +66,57 @@ func sleepOverride(c *cli.Command) *time.Duration {
 }
 
 func sleepCommand() *cli.Command {
-	usage := fmt.Sprintf("usage: %s sleep [MINUTES|off|status]  (MINUTES: 1 to %d)", appmeta.ClientName(), ipc.SleepMaxMinutes)
+	usage := fmt.Sprintf("usage: %s sleep [MINUTES|off]  (MINUTES: whole minutes, 1 to %d)", appmeta.ClientName(), ipc.SleepMaxMinutes)
 	return &cli.Command{
 		Name:      "sleep",
-		Usage:     "set, stop or show the sleep timer",
-		ArgsUsage: "[MINUTES|off|status]",
+		Usage:     "show the sleep timer, set it in minutes, or turn it off",
+		ArgsUsage: "[MINUTES|off]",
+		Description: fmt.Sprintf("With no argument, shows the time left. MINUTES (1 to %d) starts the\n"+
+			"timer, or restarts it from now. When the time is up, playback fades out\n"+
+			"and pauses (sleep_fade_seconds, 30 by default; 0 pauses with no fade),\n"+
+			"keeping the track and its place. A volume or playback command during\n"+
+			"the fade cancels the timer. The timer does not survive a restart.", ipc.SleepMaxMinutes),
 		Action: func(ctx context.Context, c *cli.Command) error {
 			if c.Args().Len() > 1 {
 				return fmt.Errorf("%s", usage)
 			}
-			req := ipc.Request{Name: "status"}
-			switch arg := strings.ToLower(c.Args().First()); arg {
-			case "", "status":
-			case "off":
-				req.Name = "off"
-			default:
-				n, err := sleepMinutes(arg)
+			if c.Args().Len() == 0 {
+				resp, err := ipcSendWithContext(ctx, "sleep", ipc.Request{Name: "status"})
 				if err != nil {
-					return fmt.Errorf("%s", usage)
+					return err
 				}
-				req = ipc.Request{Name: "start", Value: float64(n)}
+				return printLine(c, sleepLine(resp.Sleep))
 			}
-			resp, err := ipcSendWithContext(ctx, "sleep", req)
+			arg := strings.ToLower(strings.TrimSpace(c.Args().First()))
+			if arg == "off" {
+				return sleepOff(ctx, c)
+			}
+			n, err := sleepMinutes(arg)
+			if err != nil {
+				return fmt.Errorf("%s", usage)
+			}
+			resp, err := ipcSendWithContext(ctx, "sleep", ipc.Request{Name: "start", Value: float64(n)})
 			if err != nil {
 				return err
 			}
-			_, err = fmt.Fprintln(c.Root().Writer, sleepLine(resp.Sleep))
-			return err
+			return printLine(c, strings.Replace(sleepLine(resp.Sleep), "Sleep timer:", "Sleep timer set:", 1))
 		},
 	}
+}
+
+// sleepOff cancels the timer if one is set, and says which it did.
+func sleepOff(ctx context.Context, c *cli.Command) error {
+	resp, err := ipcSendWithContext(ctx, "sleep", ipc.Request{Name: "status"})
+	if err != nil {
+		return err
+	}
+	if resp.Sleep == nil || !resp.Sleep.Active {
+		return printLine(c, "Sleep timer: off (none was set)")
+	}
+	if _, err := ipcSendWithContext(ctx, "sleep", ipc.Request{Name: "off"}); err != nil {
+		return err
+	}
+	return printLine(c, "Sleep timer cancelled")
 }
 
 // sleepLine is the timer's state as the command prints it, in the badge's

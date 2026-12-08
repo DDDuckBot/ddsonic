@@ -2,7 +2,7 @@ package main
 
 // ddsonic: the public individual EQ-band controls and visstream were retired
 // from the command line (owner, #274/#302). The equalizer and visualizers,
-// "eq <preset>", --eq-preset, "vis" and the IPC operations behind them stay.
+// "eq <preset>", --eq, "vis" and the IPC operations behind them stay.
 
 import (
 	"context"
@@ -84,7 +84,8 @@ func TestEQPresetStillSetsThePlayersEQ(t *testing.T) {
 
 // No command line sets one EQ band any more. Each of these is refused before
 // anything reaches the running player, and its EQ is left as it was. A blank
-// preset name used to reach the player as "set band 0 to 0 dB".
+// preset name used to reach the player as "set band 0 to 0 dB". The bare
+// "eq" reads the preset (#274, Omakase III), and changes nothing.
 func TestEQBandControlsAreRetired(t *testing.T) {
 	for _, tt := range []struct {
 		args []string
@@ -93,9 +94,8 @@ func TestEQBandControlsAreRetired(t *testing.T) {
 		{[]string{"eq", "--band", "0", "6"}, "flag provided but not defined: -band"},
 		{[]string{"eq", "-band", "3", "-2"}, "flag provided but not defined: -band"},
 		{[]string{"eq", "--band=9", "1.5"}, "flag provided but not defined: -band"},
-		{[]string{"eq", ""}, "usage: cliamp eq <preset>"},
-		{[]string{"eq", "  "}, "usage: cliamp eq <preset>"},
-		{[]string{"eq"}, "usage: cliamp eq <preset>"},
+		{[]string{"eq", ""}, `no EQ preset is called ""`},
+		{[]string{"eq", "  "}, `no EQ preset is called "  "`},
 	} {
 		t.Run(strings.Join(tt.args, " "), func(t *testing.T) {
 			before := [10]float64{4, 3, 2, 1, 0, -1, -2, -3, -4, -5}
@@ -111,6 +111,26 @@ func TestEQBandControlsAreRetired(t *testing.T) {
 				t.Errorf("the player's EQ changed to %v", bands)
 			}
 		})
+	}
+}
+
+func TestBareEQReadsWithoutChanging(t *testing.T) {
+	before := [10]float64{4, 3, 2, 1, 0, -1, -2, -3, -4, -5}
+	live := startLiveEQDaemon(t, before)
+	app := ddsonicApp()
+	var out strings.Builder
+	app.Writer = &out
+	if err := app.Run(context.Background(), []string{appdir.Name, "eq"}); err != nil {
+		t.Fatalf("eq = %v", err)
+	}
+	if !strings.HasPrefix(out.String(), "EQ: ") {
+		t.Errorf("printed %q", out.String())
+	}
+	if n := live.dispatched.Load(); n != 1 {
+		t.Errorf("%d requests reached the player, want the one read", n)
+	}
+	if bands, _ := live.state(); bands != before {
+		t.Errorf("the player's EQ changed to %v", bands)
 	}
 }
 

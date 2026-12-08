@@ -96,19 +96,23 @@ func TestOldStartOptionNamesAreRefused(t *testing.T) {
 	}
 }
 
-// "--device list" lists the output devices and starts nothing: a malformed
-// config.toml, which a start would refuse first, is never read.
+// "--device list" is refused, now that "device list" lists the devices,
+// and starts nothing: a malformed config.toml, which a start would refuse
+// first, is never read.
 func TestDeviceListListsWithoutStarting(t *testing.T) {
 	dir := shortConfigDir(t)
 	if err := os.WriteFile(filepath.Join(dir, "config.toml"), []byte("this is not toml\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("PATH", t.TempDir()) // no pactl: the listing fails, offline and fast
+	t.Setenv("PATH", t.TempDir()) // no pactl: a listing fails, offline and fast
 	for _, args := range [][]string{{"--device", "list"}, {"--device=LIST"}} {
 		err := ddsonicApp().Run(context.Background(), append([]string{"ddsonic"}, args...))
 		var syntax *config.SyntaxError
 		if errors.As(err, &syntax) {
 			t.Errorf("%q started the player: %v", args, err)
+		}
+		if err == nil || !strings.Contains(err.Error(), `"ddsonic device list"`) {
+			t.Errorf("%q = %v, want the refusal naming device list", args, err)
 		}
 	}
 }
