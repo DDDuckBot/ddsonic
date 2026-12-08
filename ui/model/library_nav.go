@@ -72,6 +72,11 @@ type libraryState struct {
 	// Catalog sync status per provider, and the action behind "r".
 	sync    map[string]*libSync
 	refresh func(provider string)
+	// ddsonic: #297. syncLine: the sync line shows; syncLineGen moves on
+	// with each sync's start and end, so a dismissal scheduled before
+	// either is stale (library_syncline_ddsonic.go).
+	syncLine    bool
+	syncLineGen uint64
 	// refreshRequired is refresh for the sync a sign-in requires
 	// (SetCatalogSyncRequired); nil without a catalog runtime.
 	refreshRequired func(provider string) uint64
@@ -141,6 +146,9 @@ type libSync struct {
 	// emptyUntilSuccess: the source has nothing to browse before its first
 	// success (CatalogStatus.EmptyUntilSuccess).
 	emptyUntilSuccess bool
+	// inLine: the source synced since the sync line appeared, which lists
+	// it (library_syncline_ddsonic.go).
+	inLine bool
 }
 
 // CatalogSyncPhase is the stage a CatalogSyncMsg reports.
@@ -547,6 +555,7 @@ func (m *Model) handleLibraryMsg(msg tea.Msg) (tea.Cmd, bool) {
 		switch msg.Phase {
 		case CatalogSyncStarted:
 			st.running = true
+			m.libSyncLineStarted(msg.Provider)
 		case CatalogSyncCollectionDone:
 			if msg.Err == nil {
 				return m.libraryCatalogChanged(msg.Provider), true
@@ -570,8 +579,12 @@ func (m *Model) handleLibraryMsg(msg tea.Msg) (tea.Cmd, bool) {
 			// The sync's final sweep may have deleted rows the collections'
 			// rereads still found; reread after it (failed collections
 			// included: the sweep runs after those too).
-			return m.libraryCatalogChanged(msg.Provider), true
+			return tea.Batch(m.libraryCatalogChanged(msg.Provider), m.libSyncLineSettle()), true
 		}
+		return nil, true
+
+	case libSyncDismissMsg: // ddsonic: #297
+		m.libSyncLineDismiss(msg)
 		return nil, true
 
 	case CatalogChangedMsg:
