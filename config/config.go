@@ -817,10 +817,11 @@ func (c Config) ApplyPlayer(p PlayerConfig) {
 	if c.Speed != 0 && c.Speed != 1.0 {
 		p.SetSpeed(c.Speed)
 	}
-	if c.EQPreset == "" || c.EQPreset == "Custom" {
-		for i, gain := range c.EQ {
-			p.SetEQBand(i, gain)
-		}
+	// The saved curve always applies first. The caller applies a built-in
+	// preset's bands over it; any other name labels this curve, so skipping it
+	// here would play, and later save, flat bands instead (D10).
+	for i, gain := range c.EQ {
+		p.SetEQBand(i, gain)
 	}
 	if c.Mono {
 		p.ToggleMono()

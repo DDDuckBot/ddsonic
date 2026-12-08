@@ -762,18 +762,20 @@ func TestApplyPlayerDefaultSpeed(t *testing.T) {
 	}
 }
 
-func TestApplyPlayerWithPreset(t *testing.T) {
-	cfg := defaultConfig()
-	cfg.EQPreset = "Rock"
-	cfg.EQ = [10]float64{1, 2, 3, 4, 5, 6, 7, 8, 9, 10}
+// ApplyPlayer always applies the saved curve. A built-in preset's bands are
+// applied over it afterwards by the caller (main.go, for the TUI and the
+// daemon); a name that is not built in keeps the curve (D10).
+func TestApplyPlayerWithPresetAppliesSavedCurve(t *testing.T) {
+	for _, preset := range []string{"Rock", "Lua Warm", "custom"} {
+		cfg := defaultConfig()
+		cfg.EQPreset = preset
+		cfg.EQ = [10]float64{1, 2, 3, 4, 5, 6, 7, 8, 9, 10}
 
-	p := &mockPlayer{}
-	cfg.ApplyPlayer(p)
+		p := &mockPlayer{}
+		cfg.ApplyPlayer(p)
 
-	// With a preset set (not Custom/""), individual EQ bands should NOT be applied
-	for i, v := range p.eq {
-		if v != 0 {
-			t.Errorf("eq[%d] = %f, want 0 (preset should skip band apply)", i, v)
+		if p.eq != cfg.EQ {
+			t.Errorf("eq_preset %q: eq = %v, want saved curve %v", preset, p.eq, cfg.EQ)
 		}
 	}
 }
