@@ -36,6 +36,10 @@ var retiredWordStarts = [][]string{
 	{"youtube", "signin", "--force"},
 	{"upgrade"},
 	{"upgrade", "--prerelease"},
+	// visstream was a full command, retired with the EQ-band controls
+	// (#274/#302); its word goes the same way.
+	{"visstream"},
+	{"visstream", "--fps", "10"},
 }
 
 // retiredWord is the index of the retired word in args: the first argument

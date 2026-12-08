@@ -69,13 +69,10 @@ command ddsonic load
 command ddsonic queue
 command ddsonic theme
 command ddsonic vis
-command ddsonic visstream
-ddsonic visstream flag fps int default=30
 command ddsonic shuffle
 command ddsonic repeat
 command ddsonic speed
 command ddsonic eq
-ddsonic eq flag band int default=-1
 command ddsonic device
 command ddsonic sleep
 command ddsonic remote

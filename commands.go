@@ -90,7 +90,6 @@ func buildApp() *cli.Command {
 			queueCommand(),
 			themeCommand(),
 			visCommand(),
-			visStreamCommand(),
 			shuffleCommand(),
 			repeatCommand(),
 			speedCommand(),
@@ -698,26 +697,6 @@ func themeCommand() *cli.Command {
 	}
 }
 
-func visStreamCommand() *cli.Command {
-	return &cli.Command{
-		Name:  "visstream",
-		Usage: "stream visualizer bands as NDJSON (one frame per line)",
-		Flags: []cli.Flag{
-			&cli.IntFlag{Name: "fps", Value: 30, Usage: "frames per second (1-60)"},
-		},
-		Action: func(ctx context.Context, c *cli.Command) error {
-			fps := c.Int("fps")
-			if fps < 1 {
-				fps = 1
-			}
-			if fps > 60 {
-				fps = 60
-			}
-			return userIPCError(ipc.StreamBands(ctx, ipc.DefaultSocketPath(), time.Second/time.Duration(fps), os.Stdout))
-		},
-	}
-}
-
 func visCommand() *cli.Command {
 	return &cli.Command{
 		Name:      "vis",
@@ -828,34 +807,16 @@ func speedCommand() *cli.Command {
 	}
 }
 
+// ddsonic: presets only. The individual-band control (--band) was retired
+// from the command line (#302), and a blank name is refused here because the
+// player reads an eq request without a name as "set band 0".
 func eqCommand() *cli.Command {
 	return &cli.Command{
 		Name:      "eq",
-		Usage:     "set EQ preset or individual band",
-		ArgsUsage: "<preset|band> [dB]",
-		Flags: []cli.Flag{
-			&cli.IntFlag{Name: "band", Usage: "EQ band index (0-9)", Value: -1, HideDefault: true},
-		},
+		Usage:     "set EQ preset",
+		ArgsUsage: "<preset>",
 		Action: func(ctx context.Context, c *cli.Command) error {
-			band := int(c.Int("band"))
-			if band >= 0 {
-				// Set a specific band.
-				if c.Args().Len() == 0 {
-					return fmt.Errorf("usage: cliamp eq --band N <dB>")
-				}
-				db, err := strconv.ParseFloat(c.Args().First(), 64)
-				if err != nil {
-					return fmt.Errorf("invalid dB value %q", c.Args().First())
-				}
-				resp, err := ipcSend("eq", ipc.Request{Band: band, Value: db})
-				if err != nil {
-					return err
-				}
-				fmt.Printf("EQ band %d: %.1f dB (preset: %s)\n", band, db, resp.EQPreset)
-				return nil
-			}
-			// Apply a preset by name.
-			if c.Args().Len() == 0 {
+			if strings.TrimSpace(c.Args().First()) == "" {
 				return fmt.Errorf("usage: cliamp eq <preset>  (e.g. Flat, Rock, Pop, Jazz)")
 			}
 			resp, err := ipcSend("eq", ipc.Request{Name: c.Args().First()})

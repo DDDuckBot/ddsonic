@@ -173,7 +173,6 @@ func TestCommandsReportAnOverlongSocketPath(t *testing.T) {
 		{"vis", "next"},
 		{"status"},
 		{"toggle"},
-		{"visstream"},
 		{"remote", "state"},
 		{"remote", "events", "runtime.state"},
 	} {
