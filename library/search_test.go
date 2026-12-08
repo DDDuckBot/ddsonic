@@ -515,3 +515,33 @@ func TestBrowsedTrackRowsCarryNoSourceLabel(t *testing.T) {
 		}
 	}
 }
+
+// source: and type: are retired from the search screen (#325): its
+// selectors choose the source and type, so the screen's search ignores
+// them and searches every set-up source for every kind, while field terms
+// and phrases keep their meaning. The query language (catalog.ParseQuery)
+// is unchanged.
+func TestSearchIgnoresRetiredOperators(t *testing.T) {
+	cat, _, search := newSearchFixture(t)
+	entries := searchFor(t, search, "artist:holst \"the planets\" source:radio type:album provider:spotify")
+	q := cat.queries[len(cat.queries)-1]
+	if !slices.Equal(q.Providers, []string{catalog.Local, catalog.Radio, catalog.Spotify}) || len(q.Kinds) != 0 {
+		t.Errorf("searched providers %v kinds %v, want every configured source, every kind", q.Providers, q.Kinds)
+	}
+	want := []catalog.Term{{Field: catalog.FieldArtist, Text: "holst"}, {Text: "the planets", Phrase: true}}
+	if !slices.Equal(q.Terms, want) {
+		t.Errorf("terms %+v, want %+v", q.Terms, want)
+	}
+	var tabs []string
+	for _, e := range entries {
+		if !slices.Contains(tabs, e.Source) {
+			tabs = append(tabs, e.Source)
+		}
+	}
+	if !slices.Equal(tabs, []string{catalog.Spotify, catalog.Local, catalog.Radio}) {
+		t.Errorf("tabs %v, want every source's", tabs)
+	}
+	if got := catalog.ParseQuery("source:radio type:album x"); !slices.Equal(got.Providers, []string{catalog.Radio}) || !slices.Equal(got.Kinds, []catalog.SearchKind{catalog.SearchAlbum}) {
+		t.Errorf("the query language lost source:/type: %+v", got)
+	}
+}

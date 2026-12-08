@@ -255,6 +255,9 @@ func (s *catalogView) results(ctx context.Context, query string) ([]Entry, error
 	if q.Empty() {
 		return nil, nil
 	}
+	// The screen's selectors choose the source and the type, so a source:
+	// or type: in the query is ignored: every tab is searched (#325).
+	q.Providers, q.Kinds = nil, nil
 	channels := channelFavoriteMatches(q, s.channels, s.channelFavs) // ddsonic: #135
 	var found catalog.SearchResults
 	if scoped := q; s.restrict(&scoped) {
@@ -340,8 +343,8 @@ func (s *catalogView) more(q catalog.Query, kind catalog.SearchKind, heading str
 
 // restrict limits q to the configured sources, so results of a source that
 // is no longer set up (its rows still in the catalog) neither show nor take
-// the places of results that would. An explicit source: keeps only its
-// configured sources. It reports false when none is left to search.
+// the places of results that would. Providers already set (a "More…"
+// list's source) keep only those configured. It reports false when none is left to search.
 func (s *catalogView) restrict(q *catalog.Query) bool {
 	var sources []string
 	for _, p := range s.sources() {

@@ -147,7 +147,7 @@ func TestSearchSelectorsFromTerminalSequences(t *testing.T) {
 }
 
 // Shift+Up and Shift+Down step through the sources, wrapping at both
-// ends and skipping a source with nothing to show; the query, its text
+// ends, a source with nothing to show included; the query, its text
 // cursor and the focus stay, and a new source starts at All types.
 func TestSearchSourceSelector(t *testing.T) {
 	m, loads := newSelectorSearch(t, func(q string) tabRows {
@@ -182,12 +182,12 @@ func TestSearchSourceSelector(t *testing.T) {
 	m = libPress(t, m, "end")
 	m = typeText(t, m, "q")
 	m = libPress(t, m, "enter")
-	m = libPress(t, m, "shift+down") // Spotify has nothing: skipped
-	if m.lib.searchTab != catalog.Radio || m.lib.searchInput {
-		t.Errorf("Shift+Down from Local shows %q (input %v), want Radio, Spotify skipped, results focused", m.lib.searchTab, m.lib.searchInput)
+	m = libPress(t, m, "shift+down") // Spotify has nothing, and is still reachable
+	if m.lib.searchTab != catalog.Spotify || m.lib.searchInput {
+		t.Errorf("Shift+Down from Local shows %q (input %v), want Spotify, results focused", m.lib.searchTab, m.lib.searchInput)
 	}
-	if got := libRowTitles(m); !slices.Equal(got, []string{"BBC", "Search the radio directory"}) {
-		t.Errorf("Radio rows %v", got)
+	if got := libRowTitles(m); !slices.Equal(got, []string{"No matches in your library"}) {
+		t.Errorf("Spotify rows %v", got)
 	}
 	if tabs := strings.Join(m.libSearchSelectorLines(), "\n"); !strings.Contains(tabs, "Spotify") {
 		t.Errorf("selector %q hides Spotify, want it shown, dim", tabs)
@@ -348,51 +348,72 @@ func TestSearchContextualHints(t *testing.T) {
 	}
 }
 
-// Typed source: and type: become the selectors once the word is done (a
-// space, or Enter), with a status line saying so; the rest of the query,
-// its fields and phrases, stays as typed.
-func TestSearchRetiredOperatorsBecomeSelectors(t *testing.T) {
+// source: and type: are retired from the search input (#325): typed, they
+// stay in the query as typed, choose nothing, and the status line says the
+// search ignores them and which selector chooses instead. A phrase's text,
+// field terms and the rest of the query are untouched.
+func TestSearchRetiredOperatorsChooseNothing(t *testing.T) {
 	m, loads := newSelectorSearch(t, selectorRows)
 	m = libPress(t, m, "/")
-	m = typeText(t, m, "artist:bo source:radio")
-	if sl, _ := m.libSearchLevel(); !strings.Contains(sl.Query(), "source:radio") {
-		t.Fatalf("query %q: source:radio taken before its word was done", sl.Query())
+	m = typeText(t, m, "artist:bo source:radio ")
+	if sl, _ := m.libSearchLevel(); sl.Query() != "artist:bo source:radio " || m.lib.searchTab != catalog.Local {
+		t.Errorf("after source:radio: query %q in %q, want it as typed, in Local", sl.Query(), m.lib.searchTab)
 	}
-	m = typeText(t, m, " ")
-	if sl, _ := m.libSearchLevel(); sl.Query() != "artist:bo " || m.lib.searchTab != catalog.Radio {
-		t.Errorf("after source:radio and a space: query %q in %q, want artist:bo in Radio", sl.Query(), m.lib.searchTab)
+	if st := m.status.text; !strings.Contains(st, "ignores source:radio") || !strings.Contains(st, "Shift ↑ ↓") {
+		t.Errorf("status %q, want source:radio ignored and the source keys named", st)
 	}
-	if st := m.status.text; !strings.Contains(st, "Radio") || !strings.Contains(st, "Shift") {
-		t.Errorf("status %q, want it to say Radio is chosen and how to choose", st)
-	}
-	if got := (*loads)[len(*loads)-1]; got != "artist:bo " {
-		t.Errorf("last load %q, want the query without the operator", got)
+	if got := (*loads)[len(*loads)-1]; got != "artist:bo source:radio " {
+		t.Errorf("last load %q, want the query as typed", got)
 	}
 
-	m = typeText(t, m, "\"source:local\" source:local type:albums")
+	m = typeText(t, m, "type:albums")
 	m = libPress(t, m, "enter")
-	if sl, _ := m.libSearchLevel(); sl.Query() != "artist:bo \"source:local\"" {
-		t.Errorf("after Enter: query %q, want the phrase kept and the operators gone", sl.Query())
+	if sl, _ := m.libSearchLevel(); sl.Query() != "artist:bo source:radio type:albums" {
+		t.Errorf("after Enter: query %q, want it as typed", sl.Query())
 	}
-	if m.lib.searchTab != catalog.Local || m.lib.searchType != "Albums" || m.lib.searchInput {
-		t.Errorf("after Enter: %q/%q (input %v), want Local Albums, results focused", m.lib.searchTab, m.lib.searchType, m.lib.searchInput)
+	if m.lib.searchTab != catalog.Local || m.lib.searchType != "" || m.lib.searchInput {
+		t.Errorf("after Enter: %q/%q (input %v), want Local at All, results focused", m.lib.searchTab, m.lib.searchType, m.lib.searchInput)
 	}
-	if got := libRowTitles(m); !slices.Equal(got, []string{"Bolero", "Boléro II"}) {
-		t.Errorf("rows %v, want Local's albums", got)
+	if st := m.status.text; !strings.Contains(st, "ignores type:albums") || !strings.Contains(st, "Shift ← →") {
+		t.Errorf("status %q, want type:albums ignored and the type keys named", st)
 	}
 
-	// A type the source lacks, or a source not set up, says so and changes nothing.
+	// In a phrase it is text: nothing to say.
+	m.status.text = ""
 	m = libPress(t, m, "/")
-	m = typeText(t, m, " type:station ")
-	if m.lib.searchType != "Albums" || !strings.Contains(m.status.text, "no stations") {
-		t.Errorf("type:station in Local: type %q, status %q", m.lib.searchType, m.status.text)
+	m = libPress(t, m, "ctrl+u")
+	m = typeText(t, m, "\"source:local\" b")
+	if m.status.text != "" {
+		t.Errorf("a phrase's source:local: status %q, want none", m.status.text)
 	}
-	m = typeText(t, m, "source:sounds ")
-	if m.lib.searchTab != catalog.Local || !strings.Contains(m.status.text, "Sounds") {
-		t.Errorf("source:sounds: tab %q, status %q", m.lib.searchTab, m.status.text)
+}
+
+// A source with no match for the current query is still a step away: the
+// next query may want it, and source: no longer chooses it.
+func TestSearchSourceWithoutMatchesStaysReachable(t *testing.T) {
+	m, loads := newSelectorSearch(t, func(q string) tabRows {
+		return tabRows{catalog.Local: {result("Berg", "Artists")}}
+	})
+	m = libPress(t, m, "/")
+	m = typeText(t, m, "b")
+	before := len(*loads)
+	m = libPress(t, m, "shift+down")
+	if m.lib.searchTab != catalog.Spotify {
+		t.Errorf("Shift+Down from Local shows %q, want Spotify, though it has no match", m.lib.searchTab)
 	}
-	if sl, _ := m.libSearchLevel(); sl.Query() != "artist:bo \"source:local\" " {
-		t.Errorf("query %q, want the retired operators gone", sl.Query())
+	m = libPress(t, m, "shift+down")
+	if m.lib.searchTab != catalog.Radio {
+		t.Errorf("Shift+Down shows %q, want Radio", m.lib.searchTab)
+	}
+	if got := libRowTitles(m); !slices.Equal(got, []string{"No matches in your library"}) {
+		t.Errorf("Radio rows %v, want its no-match row", got)
+	}
+	if len(*loads) != before {
+		t.Errorf("the selectors loaded %v", (*loads)[before:])
+	}
+	m = typeText(t, m, "b")
+	if m.lib.searchTab != catalog.Radio {
+		t.Errorf("the next query shows %q, want Radio kept", m.lib.searchTab)
 	}
 }
 

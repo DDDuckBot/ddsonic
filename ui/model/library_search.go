@@ -87,10 +87,6 @@ func (m *Model) handleLibrarySearchInput(msg tea.KeyPressMsg, sl library.SearchL
 		m.lib.searchInput = false
 		return m.libraryPop()
 	case "enter", "down", "tab":
-		// A source: or type: ending the query is done now (#325).
-		if query := m.libSearchAdopt(sl.Query(), true); query != sl.Query() {
-			m.libSearchSetQuery(sl, query) // its pause is dropped below
-		}
 		// A query still settling runs now, so the results focused are its
 		// own and no late reload moves the cursor.
 		if m.lib.searchPending {
@@ -111,9 +107,10 @@ func (m *Model) handleLibrarySearchInput(msg tea.KeyPressMsg, sl library.SearchL
 	if !m.editText(librarySearchField, &query, msg) {
 		return nil
 	}
-	if query = m.libSearchAdopt(query, false); query == sl.Query() {
+	if query == sl.Query() {
 		return nil
 	}
+	m.libSearchSayRetired(sl.Query(), query) // #325
 	return m.libSearchSetQuery(sl, query)
 }
 

@@ -8,10 +8,10 @@ package model
 // the shown source can really return (library.SearchTyper).
 //
 // Shift+Up and Shift+Down step to the previous and next source, Shift+Left
-// and Shift+Right to the previous and next type, wrapping at both ends and
-// skipping an option with nothing to show, from the query or the results:
-// the query, its text cursor and the focus stay. A new source starts at
-// All. Each source keeps its cursor across switches and refreshes. A
+// and Shift+Right to the previous and next type, wrapping at both ends, from
+// the query or the results. Every source is reachable; a type with nothing
+// to show is skipped. The query, its text cursor and the focus stay. A
+// new source starts at All. Each source keeps its cursor across switches and refreshes. A
 // single source has no source selector, and a source with a single type
 // no type selector. The selectors only show rows already loaded: they
 // never load anything.
@@ -22,7 +22,6 @@ import (
 
 	"charm.land/lipgloss/v2"
 
-	"github.com/bjarneo/cliamp/catalog"
 	"github.com/bjarneo/cliamp/library"
 	"github.com/bjarneo/cliamp/ui"
 )
@@ -140,21 +139,10 @@ func (m *Model) libSearchLoaded(f *libFrame, entries []library.Entry) bool {
 	return true
 }
 
-// libSearchChoose chooses the tab to show when the query asks for one, or
-// none is chosen yet. A source: still being typed names the tabs it wants,
-// and one of them shows. Otherwise the first tab with matches is chosen,
-// once: after that, the tab changes only when the user changes it, never as
-// matches come and go while they type.
+// libSearchChoose chooses the tab to show when none is chosen yet: the
+// first tab with matches, once. After that, the tab changes only when the
+// user changes it, never as matches come and go while they type.
 func (m *Model) libSearchChoose(f *libFrame, sources []string) {
-	sl, _ := f.level.(library.SearchLevel)
-	if named := catalog.ParseQuery(sl.Query()).Providers; len(named) > 0 && !slices.Contains(named, m.lib.searchTab) {
-		for _, s := range sources {
-			if slices.Contains(named, s) {
-				m.libSearchSetSource(s)
-				return
-			}
-		}
-	}
 	if slices.Contains(sources, m.lib.searchTab) {
 		return
 	}
@@ -231,13 +219,6 @@ func libSearchRowsKnown(f *libFrame) bool {
 	return f.tabs != nil && !f.tabs.newQuery
 }
 
-// libSearchSourceEnabled reports whether source has something to show: a
-// result, or a row that searches beyond the catalog. Until the rows are
-// known every source has.
-func libSearchSourceEnabled(f *libFrame, source string) bool {
-	return !libSearchRowsKnown(f) || slices.ContainsFunc(f.tabs.rows[source], func(e library.Entry) bool { return e.Section != "" })
-}
-
 // libSearchTypeEnabled reports whether source has a result of typ. All
 // ("") always has something to show.
 func libSearchTypeEnabled(f *libFrame, source, typ string) bool {
@@ -268,7 +249,9 @@ func (m *Model) libSearchStepSource(step int) bool {
 		return false
 	}
 	shown := m.libSearchShown(f)
-	next := libStepOption(sources, shown, step, func(s string) bool { return libSearchSourceEnabled(f, s) })
+	// Every source is a step away, matched or not: the next query may want
+	// it, and the selector is the only way to choose it (#325).
+	next := libStepOption(sources, shown, step, func(string) bool { return true })
 	if next == shown {
 		return true
 	}
