@@ -17,6 +17,7 @@ ddsonic is a fork of [cliamp](https://github.com/bjarneo/cliamp). Versions befor
 
 ### Removed
 - **All Music** is no longer on the Music root. It repeated each source's own Albums and Artists in one list, so the root now starts with your first source. Browse a source's albums and artists from its own entry, or find them across sources with Search (`/`), which shows each source in its own tab. Nothing you saved is affected: your catalog, config, playlists, history and resume state are unchanged, and ddsonic never stored anything for All Music.
+- The hidden `mono`, `open`, `plugins`, `protocol`, `radio`, `qobuz`, `tidal`, `youtube` and `upgrade` commands, which only said they were not part of ddsonic. Their code was already gone. Each word is now read like any other word on the command line, as a file or folder to play, so `ddsonic radio` plays a folder named `radio`, and without one it reports that the path does not exist. YouTube addresses, `ddsonic search` and `search-sc` are still refused.
 
 ### Fixed
 - Library search (`/`) keeps its results while you start the next word of a name. Typing `ozzy o` no longer drops Ozzy Osbourne between `ozzy` and `ozzy os`, in every tab: Spotify, Local, Radio's favorite channels and Sounds. A single letter on its own still matches only a whole word.

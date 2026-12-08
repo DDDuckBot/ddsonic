@@ -12,7 +12,7 @@ YouTube Music did not fit that. It saw little use, its documented interfaces can
 
 - **The library** has no YouTube Music entry, and search shows no YouTube rows.
 - **A YouTube address**, on the command line, through the control socket (`ddsonic queue`, for one), in a playlist file or in the queue ddsonic restores at start, is refused with "YouTube and YouTube Music were retired from ddsonic". This covers `youtube.com` and its `www.`, `m.` and `music.` addresses, `youtu.be`, `youtube-nocookie.com` and `youtubekids.com`, over http or https. Nothing else is played in its place. In a queue that mixes YouTube with other tracks, playback stops at a YouTube entry with that message; skip to the next track to go on.
-- **`ddsonic youtube signin`**, **`ddsonic search`** (it searched YouTube) and **`--provider ytmusic`** say that YouTube was retired. `--expand-playlist` is gone.
+- **`ddsonic search`** (it searched YouTube) and **`--provider ytmusic`** say that YouTube was retired. `ddsonic youtube` is no longer a command: the word is read as a file name, like any other. `--expand-playlist` is gone.
 
 ## Your existing files
 
