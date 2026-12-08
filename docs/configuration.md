@@ -60,7 +60,7 @@ eq_preset = "Flat"
 
 # 10-band EQ gains in dB (range: -12 to 12)
 # Bands: 70Hz, 180Hz, 320Hz, 600Hz, 1kHz, 3kHz, 6kHz, 12kHz, 14kHz, 16kHz
-# Saved Custom curve; applied when eq_preset is "Custom" or empty
+# Saved Custom curve; applied when eq_preset is "Custom", empty or not a built-in preset
 eq = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 
 # Manual EQ changes update this curve automatically. Cycling presets with e

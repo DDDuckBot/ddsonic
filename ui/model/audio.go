@@ -36,7 +36,8 @@ func (m *Model) SetEQPreset(name string, bands *[10]float64) {
 	}
 
 	// "Custom" restores the saved curve. Other names keep the current bands and
-	// use the name as a plugin-defined label.
+	// use the name as a plugin-defined label; at startup those are the saved
+	// curve, which config.ApplyPlayer has already applied.
 	m.eqPresetIdx = -1
 	if name == "" || strings.EqualFold(name, "Custom") {
 		m.applyEQBands(m.eqCustomBands)
