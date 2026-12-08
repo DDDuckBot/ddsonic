@@ -460,9 +460,10 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 	m.SetBorderSetting(config.SaveBorder)
 	m.SetAutoPlaySetting(savedAutoPlay, config.SaveAutoPlay)
 	// ddsonic: Settings → Music Sources → Radio → Automatic Refresh saves
-	// [radio] directory_refresh for the next launch's directory schedule;
-	// its Refresh Now is the catalog runtime's refresh (cat.configure).
-	m.SetRadioRefreshSetting(cfg.Ddsonic.RadioDirectoryRefresh, config.SaveRadioDirectoryRefresh)
+	// [radio] directory_refresh and moves the running directory schedule
+	// to it, sending nothing; its Refresh Now is the catalog runtime's
+	// refresh (cat.configure).
+	m.SetRadioRefreshSetting(cfg.Ddsonic.RadioDirectoryRefresh, cat.radioRefreshSaver(config.SaveRadioDirectoryRefresh))
 	// ddsonic: artwork as configured, changed in Settings and saved to
 	// the root artwork alone (main_ddsonic.go, ui/model/library_settings.go)
 	m.SetArtworkSetting(cfg.Ddsonic.Artwork, artworkLoader(true), config.SaveArtwork)

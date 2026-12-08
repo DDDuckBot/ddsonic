@@ -82,7 +82,7 @@ directory_refresh = "168h"
 
 Durations are strings in Go's format, in quotes: `"30m"`, `"6h"`, `"168h"`. `"off"` and `"0s"` both mean manual: nothing syncs on its own, at startup or later, and a failed sync is not retried; `r` (and, for Spotify, signing in) still syncs, and Spotify's background album fill runs only after such a sync. A value shorter than the minimum, or invalid, keeps the default. A `[spotify]` section turns Spotify on, so add `refresh` only if you use it. These replace `spotify_refresh` and `radio_directory_refresh` in the retired `[ddsonic]` table, which ddsonic no longer reads ([files.md](files.md#the-configtoml-layout)).
 
-Settings → Music Sources → Radio sets `directory_refresh` too: **Automatic Refresh** saves Daily (`"24h"`), Weekly (`"168h"`) or Off (`"off"`), for the next launch, and **Refresh Now** shows the directory's status and checks it now, as `r` does ([navigation.md](navigation.md)).
+Settings → Music Sources → Radio sets `directory_refresh` too: **Automatic Refresh** saves Daily (`"24h"`), Every 3 days (`"72h"`), Weekly (`"168h"`), Every 2 weeks (`"336h"`), Monthly (`"720h"`, a fixed 30 days) or Manual only (`"off"`). The change applies at once and sends nothing: the next check moves to the new period after the last one, never sooner than 15 minutes from the change, and a failure's backoff or the server's Retry-After still holds; Manual only stops automatic checks. A period you set by hand shows as it is (`Every 36 hours`), and Enter moves on to the next longer choice. **Refresh Now** shows the directory's status and checks it now, as `r` does ([navigation.md](navigation.md)).
 
 ## Starting over
 

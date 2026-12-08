@@ -42,7 +42,8 @@ func TestRootListsSettingsLast(t *testing.T) {
 }
 
 // Settings → Music Sources holds Radio, whose rows are Automatic Refresh
-// and Refresh Now, A–Z; Radio says when Automatic Refresh applies.
+// and Refresh Now, A–Z. Automatic Refresh applies at once, so Radio has no
+// next-launch note.
 func TestSettingsMusicSourcesRadio(t *testing.T) {
 	sources := child(t, Settings(), "Music Sources")
 	if got := titles(load(t, sources)); !slices.Equal(got, []string{"Radio"}) {
@@ -58,7 +59,7 @@ func TestSettingsMusicSourcesRadio(t *testing.T) {
 			t.Errorf("row %d = %+v, want setting %q", i, rows[i], want)
 		}
 	}
-	if n, ok := radio.(NotedLevel); !ok || !strings.Contains(strings.Join(n.Note(false), " "), "next launch") {
-		t.Error("Radio does not say Automatic Refresh applies from the next launch")
+	if n, ok := radio.(NotedLevel); ok && strings.Contains(strings.Join(n.Note(false), " "), "next launch") {
+		t.Error("Radio still says Automatic Refresh applies from the next launch")
 	}
 }

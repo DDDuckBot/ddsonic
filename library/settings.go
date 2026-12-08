@@ -21,8 +21,8 @@ const SettingMetadata = "metadata_enrichment"
 
 // SettingRadioRefresh is Music Sources → Radio → Automatic Refresh: [radio]
 // directory_refresh, how often the running app checks the Radio Browser
-// directory for a new copy. Enter steps through Daily, Weekly and Off; the
-// next launch reads it.
+// directory for a new copy. Enter steps through Daily, Every 3 days,
+// Weekly, Every 2 weeks, Monthly and Manual only; a change applies at once.
 const SettingRadioRefresh = "radio.directory_refresh"
 
 // SettingRadioRefreshNow is Music Sources → Radio → Refresh Now: its value
@@ -37,9 +37,6 @@ const RadioDirectorySource = "radio directory"
 
 // autoPlayNote says when Auto Play applies, above General's rows.
 var autoPlayNote = []string{"Applies from the next launch; --auto-play and --no-auto-play still decide over it."}
-
-// radioNote says when Automatic Refresh applies, above Radio's rows.
-var radioNote = []string{"Automatic Refresh applies from the next launch."}
 
 // Settings returns the Settings menu: Appearance, General, Metadata &
 // Lyrics, and Music Sources.
@@ -57,13 +54,10 @@ func Settings() Level {
 			setting(SettingMetadata, "Metadata Enrichment"),
 		)},
 		Entry{Title: "Music Sources", Open: Menu("Music Sources",
-			Entry{Title: "Radio", Open: &notedMenu{
-				Level: Menu("Radio",
-					setting(SettingRadioRefresh, "Automatic Refresh"),
-					setting(SettingRadioRefreshNow, "Refresh Now"),
-				),
-				note: radioNote,
-			}},
+			Entry{Title: "Radio", Open: Menu("Radio",
+				setting(SettingRadioRefresh, "Automatic Refresh"),
+				setting(SettingRadioRefreshNow, "Refresh Now"),
+			)},
 		)},
 	)
 }
