@@ -519,6 +519,11 @@ func Save(key, value string) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
+	unlock, err := LockConfig(path)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 
 	value = saveValue(key, value) // ddsonic: what is written is TOML (syntax_ddsonic.go)
 	line := fmt.Sprintf("%s = %s", key, value)
@@ -588,6 +593,11 @@ func saveSectionValue(section, key, value string) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return fmt.Errorf("create config directory: %w", err)
 	}
+	unlock, err := LockConfig(path)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 
 	line := fmt.Sprintf("%s = %s", key, value)
 
