@@ -103,7 +103,7 @@ func TestCuratedRadioNavigation(t *testing.T) {
 	wantTitles(t, "Discover, before an import", openEntry(t, radioMenu, "Discover"),
 		"Trending Stations", "Popular Stations", "Lossless", "High Quality", "Surprise Me")
 	wantTitles(t, "Browse Stations, before an import", openEntry(t, radioMenu, "Browse Stations"),
-		"Countries", "Genres & Tags", "cliamp radio")
+		"Countries", "Genres & Tags", "CLIAMP Radio")
 
 	rt.refresh(catalog.Radio)
 	for {
@@ -118,7 +118,7 @@ func TestCuratedRadioNavigation(t *testing.T) {
 	wantTitles(t, "Discover, imported", openEntry(t, radioMenu, "Discover"),
 		"Trending Stations", "Popular Stations", "Genres & Moods", "Lossless", "High Quality", "Surprise Me")
 	wantTitles(t, "Browse Stations, imported", openEntry(t, radioMenu, "Browse Stations"),
-		"All Stations", "Countries", "Genres & Tags", "cliamp radio")
+		"All Stations", "Countries", "Genres & Tags", "CLIAMP Radio")
 	if n := len(export.sent()); n != 1 {
 		t.Errorf("%d export requests, want the one import", n)
 	}

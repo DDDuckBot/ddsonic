@@ -268,10 +268,16 @@ func TestRadioLevels(t *testing.T) {
 	}
 
 	browse := child(t, root, "Browse Stations")
-	if got := titles(load(t, browse)); !slices.Equal(got, []string{"Countries", "cliamp radio"}) {
+	// ddsonic, Omakase III §6.4: the channels' row and heading read CLIAMP
+	// Radio; the provider keeps its own name.
+	if got := titles(load(t, browse)); !slices.Equal(got, []string{"Countries", "CLIAMP Radio"}) {
 		t.Fatalf("browse = %v", got)
 	}
-	chans := load(t, child(t, browse, "cliamp radio"))
+	chanLevel := child(t, browse, "CLIAMP Radio")
+	if chanLevel.Title() != "CLIAMP Radio" || channels.Name() != "cliamp radio" {
+		t.Errorf("channels heading %q, provider name %q; want CLIAMP Radio over the unchanged provider", chanLevel.Title(), channels.Name())
+	}
+	chans := load(t, chanLevel)
 	if len(chans) != 1 || chans[0].Title != "Chill" || chans[0].Play == nil {
 		t.Fatalf("channels = %+v", chans)
 	}

@@ -368,13 +368,20 @@ func browseStations(prov, channels playlist.Provider, dir StationDirectory) Leve
 		// The channels list A–Z, as stations do. The startup queue of live
 		// channels (main.go, streams.m3u) is a separate list and keeps the
 		// server's order. ddsonic (Omakase III): after the directory's
-		// categories.
-		entries = append(entries, Entry{Title: channels.Name(), Open: playlistsLevel(channels.Name(), sortedPlaylists{channels}, nil, func(info playlist.PlaylistInfo) Entry {
+		// categories, titled ChannelsTitle.
+		entries = append(entries, Entry{Title: ChannelsTitle, Open: playlistsLevel(ChannelsTitle, sortedPlaylists{channels}, nil, func(info playlist.PlaylistInfo) Entry {
 			return channelRow(channels, info) // ddsonic: f favorites it (#135)
 		})})
 	}
 	return withAllStations(entries, dir)
 }
+
+// ChannelsTitle is the cliamp radio channels' row under Browse Stations,
+// and the heading of the list it opens (ddsonic, Omakase III §6.4, the
+// owner's capitalization). The channel provider keeps its own name, and
+// the channels' source markers elsewhere (Favorites, Recently Played) are
+// unchanged.
+const ChannelsTitle = "CLIAMP Radio"
 
 // libraryGenreRouter is a GenreBrowseRouter with browsers of its own for
 // the library, where a category route lists its categories differently

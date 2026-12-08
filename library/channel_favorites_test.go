@@ -48,7 +48,7 @@ func refs(rs ...ChannelRef) func() []ChannelRef { return func() []ChannelRef { r
 func TestBrowseChannelRowCarriesChannelOnlyWithSongs(t *testing.T) {
 	channels := snapshotChannels(t)
 	channels.lists = append(channels.lists, playlist.PlaylistInfo{ID: "live", Name: "Live · live"})
-	rows := load(t, child(t, child(t, radio(&fakeRadio{fakeProvider{name: "Radio"}}, channels, nil, nil), "Browse Stations"), "cliamp radio"))
+	rows := load(t, child(t, child(t, radio(&fakeRadio{fakeProvider{name: "Radio"}}, channels, nil, nil), "Browse Stations"), ChannelsTitle))
 	for _, e := range rows {
 		if live := e.Title == "Live · live"; (e.Channel == nil) != live {
 			t.Errorf("row %q Channel = %+v", e.Title, e.Channel)
