@@ -19,7 +19,8 @@ import (
 )
 
 // libSearchRetiredWords is query's source: (or provider:) and type: words
-// that the query language reads as operators, outside phrases.
+// that the query language reads as operators, outside phrases and
+// /patterns/.
 func libSearchRetiredWords(query string) []string {
 	var words []string
 	quoted := false
@@ -27,6 +28,10 @@ func libSearchRetiredWords(query string) []string {
 		r, size := utf8.DecodeRuneInString(query[i:])
 		if r == '"' {
 			quoted = !quoted
+		}
+		if r == '/' && !quoted { // a pattern runs to its closing slash
+			i = libSearchPatternEnd(query, i)
+			continue
 		}
 		if quoted || r == '"' || unicode.IsSpace(r) {
 			i += size
@@ -38,6 +43,10 @@ func libSearchRetiredWords(query string) []string {
 			if unicode.IsSpace(r) || r == '"' {
 				break
 			}
+			if r == '/' && query[j-1] == ':' { // field:/pattern/
+				j = libSearchPatternEnd(query, j)
+				break
+			}
 			j += size
 		}
 		if word := query[i:j]; libSearchRetiredWord(word) {
@@ -46,6 +55,21 @@ func libSearchRetiredWords(query string) []string {
 		i = j
 	}
 	return words
+}
+
+// libSearchPatternEnd is the index after the pattern opening at query[i]:
+// after its closing slash, one a backslash does not escape, or the end
+// (catalog.ParseQuery's rule).
+func libSearchPatternEnd(query string, i int) int {
+	for j := i + 1; j < len(query); j++ {
+		switch query[j] {
+		case '\\':
+			j++
+		case '/':
+			return j + 1
+		}
+	}
+	return len(query)
 }
 
 // libSearchRetiredWord reports whether word is a source: or type: with a

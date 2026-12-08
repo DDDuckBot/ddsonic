@@ -1,6 +1,10 @@
 package catalog
 
 import (
+	"errors"
+	"fmt"
+	"regexp"
+	"regexp/syntax"
 	"slices"
 	"strings"
 	"unicode"
@@ -44,6 +48,9 @@ type Term struct {
 	Field  string // FieldAny or one field
 	Text   string
 	Phrase bool
+	// Pattern is set for a /pattern/ term (#325), compiled once with the
+	// query; Text is its source.
+	Pattern *regexp.Regexp
 }
 
 // Query is a parsed search: every term must match, and results are limited
@@ -56,6 +63,14 @@ type Query struct {
 	// each provider's, of each kind, so a provider with many matches (a
 	// large local library) cannot take the places of another's.
 	BySource bool
+	// PatternErr says why a /pattern/ could not be compiled; the query
+	// then holds no pattern.
+	PatternErr error
+}
+
+// HasPattern reports whether a term is a /pattern/.
+func (q Query) HasPattern() bool {
+	return slices.ContainsFunc(q.Terms, func(t Term) bool { return t.Pattern != nil })
 }
 
 // Empty reports whether the query has nothing to match.
@@ -84,6 +99,8 @@ func (q Query) Text() string {
 //	                      (artist, album, title, genre)
 //	source:local          only one provider (spotify, local, radio, sounds); also provider:
 //	type:album            only one kind (artist, album, track, playlist, station)
+//	/mahler.*no\. 5/      a regular expression (Go's regexp), case-insensitive
+//	                      unless it says (?-i); also field:/pattern/
 //
 // An unknown operator, or a known one with a value it does not know, is
 // plain text. An unbalanced quote runs to the end.
@@ -98,6 +115,8 @@ func ParseQuery(s string) Query {
 	}, s)
 	for _, tok := range tokenize(s) {
 		switch {
+		case tok.pattern:
+			q.addPattern(tok.field, tok.text)
 		case tok.phrase:
 			q.addText(tok.text, true)
 		case tok.field != "":
@@ -152,6 +171,29 @@ func (q *Query) addTerm(field, text string, phrase bool) {
 	}
 }
 
+// addPattern adds a /pattern/ term, compiled once here, limited to field
+// when it names one. An empty pattern is still being typed; a malformed one
+// sets PatternErr and is left out.
+func (q *Query) addPattern(field, src string) {
+	if src == "" {
+		return
+	}
+	re, err := regexp.Compile("(?i)" + src)
+	if err != nil {
+		if q.PatternErr == nil {
+			msg := err.Error()
+			var se *syntax.Error
+			if errors.As(err, &se) {
+				msg = string(se.Code)
+			}
+			q.PatternErr = fmt.Errorf("/%s/: %s", src, msg)
+		}
+		return
+	}
+	f, _ := termField(field)
+	q.Terms = append(q.Terms, Term{Field: f, Text: src, Pattern: re})
+}
+
 // addText adds a plain term if it holds anything searchable.
 func (q *Query) addText(text string, phrase bool) {
 	if searchable(text) {
@@ -191,12 +233,15 @@ func kind(v string) (SearchKind, bool) {
 	return "", false
 }
 
-// token is one space-separated piece of a query: a word, a "phrase", or a
-// field:"phrase" (field set, text the phrase).
+// token is one space-separated piece of a query: a word, a "phrase", a
+// field:"phrase" (field set, text the phrase), or a /pattern/ or
+// field:/pattern/ (text the pattern, "" while its closing slash is still to
+// be typed).
 type token struct {
-	text   string
-	phrase bool
-	field  string
+	text    string
+	phrase  bool
+	pattern bool
+	field   string
 }
 
 func tokenize(s string) []token {
@@ -211,6 +256,20 @@ func tokenize(s string) []token {
 		}
 		return strings.TrimSpace(string(rs[i+1 : j])), j + 1
 	}
+	// slashed reads a pattern opening at rs[i] up to its closing slash, one
+	// a backslash does not escape, and returns it and the index after the
+	// slash; without one it is unfinished: "" and the end.
+	slashed := func(i int) (string, int) {
+		for j := i + 1; j < len(rs); j++ {
+			switch rs[j] {
+			case '\\':
+				j++
+			case '/':
+				return string(rs[i+1 : j]), j + 1
+			}
+		}
+		return "", len(rs)
+	}
 	for i := 0; i < len(rs); {
 		switch {
 		case unicode.IsSpace(rs[i]):
@@ -219,12 +278,22 @@ func tokenize(s string) []token {
 			var text string
 			text, i = quoted(i)
 			out = append(out, token{text: text, phrase: true})
+		case rs[i] == '/':
+			var text string
+			text, i = slashed(i)
+			out = append(out, token{text: text, pattern: true})
 		default:
 			j := i
-			for j < len(rs) && !unicode.IsSpace(rs[j]) && rs[j] != '"' {
+			for j < len(rs) && !unicode.IsSpace(rs[j]) && rs[j] != '"' && !(rs[j] == '/' && rs[j-1] == ':') {
 				j++
 			}
 			word := string(rs[i:j])
+			if j < len(rs) && rs[j] == '/' {
+				var text string
+				text, i = slashed(j)
+				out = append(out, token{text: text, pattern: true, field: strings.TrimSuffix(word, ":")})
+				continue
+			}
 			if j < len(rs) && rs[j] == '"' && strings.HasSuffix(word, ":") {
 				var text string
 				text, i = quoted(j)

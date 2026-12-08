@@ -166,13 +166,17 @@ func TestLibraryKeyBarListsTable(t *testing.T) {
 					t.Errorf("bar lists %q:\n%s", n, plain)
 				}
 			}
-			// The keymap overlay lists the same rows, in the same order.
+			// The keymap overlay lists the same rows, in the same order;
+			// search's then teach its query syntax (#325).
 			v := m.libraryKeyView()
 			var want, got []string
 			for _, r := range slices.Concat(v.own, v.pass) {
 				want = append(want, r.label)
 			}
 			for _, e := range m.libraryKeymapEntries() {
+				if e.action == libSearchSyntaxHelp[0].action {
+					break
+				}
 				if !e.divider {
 					got = append(got, e.action)
 				}

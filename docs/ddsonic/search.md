@@ -56,7 +56,7 @@ Album track lists keep the album order and show track numbers and known duration
 
 ## Beyond your library
 
-Search reads only the catalog, and the Sounds that ddsonic holds itself, so it never waits on the network. A row at the end of a source's tab reaches outside it when you choose it:
+Search reads only the catalog, and the Sounds that ddsonic holds itself, so it never waits on the network. A row at the end of a source's tab reaches outside it when you choose it (with a [regular expression](#regular-expressions) in the query, only the imported radio directory's row is offered):
 
 - **Search Spotify for "…"**, in the Spotify tab, opens that service's own search with your query already running, in place of the library's results. The screen names the service and the query ("Searching Spotify for …", then "Spotify results for …"), since a recording you have locally is often on the service too and its rows carry no source label. There you can find music you haven't saved, and add it to a playlist. On a Spotify album, `S` saves the album to your Spotify library ([below](#saving-a-spotify-album-to-your-library)). `Enter` on an album opens its tracks and leaves playback and the queue alone. `Esc` returns to the same result. From the results, `Esc` goes back to the query, and `Esc` again to your library's results. `Enter` on a track replaces the queue and plays it; inside an album, it plays the album from that track, as the library does. Use `a` to append a track or album, or `q` to queue it next. Stopping playback while an album is still loading cancels the load.
 - **Search the radio directory for "…"**, in the Radio tab, lists matching stations from the Radio Browser directory (about 58,000 stations).
@@ -82,8 +82,20 @@ In Spotify's own search (`Ctrl+F`, or **Search Spotify for "…"** above), selec
 | `"new world"` | The words in order |
 | `artist:ozawa` | Only in the artist field (also `album:`, `title:`, `genre:`) |
 | `album:"the planets"` | A phrase in one field |
+| `/Mahler.*Symphony No\. [1-9]\b/` | A regular expression, in any case: "Mahler: Symphony No. 5" |
+| `artist:/Mozart\|Haydn/` | A regular expression in one field |
 
-Everything must match. A single letter on its own matches only a whole word: prefix matching starts at the second letter, where the results become useful. Beside a longer word, a single letter is a prefix too, so `ozzy o` finds Ozzy Osbourne as `ozzy` and `ozzy os` do. An operator you type half-way (`artist:`) is ignored until it has a value, and anything that isn't an operator is searched as text. The empty search screen names the sources searched and nothing more: it lists neither this syntax nor keys. The selector keys are in the key bar, as hint mode allows, and in the keymap (`Ctrl+K`). To narrow to a source or a type, use the selectors ([above](#results)); `source:` and `type:` typed in the query are ignored.
+Everything must match. A single letter on its own matches only a whole word: prefix matching starts at the second letter, where the results become useful. Beside a longer word, a single letter is a prefix too, so `ozzy o` finds Ozzy Osbourne as `ozzy` and `ozzy os` do. An operator you type half-way (`artist:`) is ignored until it has a value, and anything that isn't an operator is searched as text. The empty search screen names the sources searched and nothing more: it lists neither this syntax nor keys. The selector keys are in the key bar, as hint mode allows, and in the keymap (`Ctrl+K`), which in search also lists this syntax. To narrow to a source or a type, use the selectors ([above](#results)); `source:` and `type:` typed in the query are ignored.
+
+### Regular expressions
+
+A query word that starts with `/` is a regular expression up to the next `/`: `/^(Mahler|Bruckner)/`, `/Symphony No\. (5|6|7)\b/`. It may hold spaces; write `\/` for a slash inside it. A slash inside a word (`AC/DC`) is ordinary text, and so is a pattern in quotes. The syntax is Go's [regexp](https://pkg.go.dev/regexp/syntax) (RE2): no backreferences or lookaround, and no pattern can take exponential time. Matching ignores case unless the pattern starts with `(?-i)`; accents count (`/dvorak/` does not find "Dvořák", while the word `dvorak` does).
+
+- **What it matches.** Without a field, any field a result has: an artist's name; an album's title or artist; a track's title, artist, album or genre; a playlist's name; a station's name or tags. With `title:`, `artist:`, `album:` or `genre:` before it, that field alone, as for words. Each pattern and word must match, not necessarily in the same field; ordinary words beside a pattern keep their usual meaning.
+- **While you type.** Nothing is searched for a pattern until its closing `/`. A malformed pattern says why in place of the results, for example `invalid pattern /(5|6/: missing closing )`; the rest of the query waits for it too.
+- **Order.** Results are A–Z within each section, with favorite stations first, rather than ranked by relevance.
+- **Only what ddsonic holds.** A pattern searches the catalog (your synced libraries, local music, catalogued stations), Sounds and your favorite channels, never a service: a tab with a pattern has no **Search Spotify** row, and before the radio directory is imported, no radio directory row either. Once it is imported, **Search the radio directory for "…"** reads it on this machine a page at a time, A–Z or Z–A (`S`), and keeps the stations whose name as listed ("Name · Country") or tags match.
+- **Speed.** A pattern reads every row of the kinds it searches, off the screen's thread, and a new keystroke stops it. On a test catalog of 100,000 local tracks a pattern search took 0.15–0.6 s, against tens of milliseconds for words, and reading a directory of 58,000 stations to its end took about 0.4–0.6 s per page of results. A word beside a pattern makes the catalog part quick (about 60 ms there), as the index narrows the rows first.
 
 ## Ranking
 

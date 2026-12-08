@@ -2,6 +2,7 @@ package library
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 
@@ -252,6 +253,9 @@ func (l *searchLevel) Load(ctx context.Context) ([]Entry, error) {
 // search beyond the catalog.
 func (s *catalogView) results(ctx context.Context, query string) ([]Entry, error) {
 	q := catalog.ParseQuery(query)
+	if q.PatternErr != nil { // ddsonic: #325
+		return nil, fmt.Errorf("invalid pattern %w", q.PatternErr)
+	}
 	if q.Empty() {
 		return nil, nil
 	}
@@ -272,7 +276,7 @@ func (s *catalogView) results(ctx context.Context, query string) ([]Entry, error
 	dir := s.importedDirectory(ctx) // ddsonic: #297
 	var entries []Entry
 	for _, source := range s.searchSources() {
-		tab := s.tab(q, source, found, channels, dir)
+		tab := s.tab(q, query, source, found, channels, dir)
 		for i := range tab {
 			tab[i].Source = source
 		}
@@ -282,7 +286,7 @@ func (s *catalogView) results(ctx context.Context, query string) ([]Entry, error
 }
 
 // tab is source's rows of the search screen, from all sources' results.
-func (s *catalogView) tab(q catalog.Query, source string, found catalog.SearchResults, channels []Entry, dir StationDirectory) []Entry {
+func (s *catalogView) tab(q catalog.Query, query, source string, found catalog.SearchResults, channels []Entry, dir StationDirectory) []Entry {
 	if source == SoundsSource { // ddsonic: #47
 		if rows := soundMatches(q, s.ambientSounds); len(rows) > 0 {
 			return rows
@@ -320,7 +324,7 @@ func (s *catalogView) tab(q catalog.Query, source string, found catalog.SearchRe
 	if len(entries) == 0 {
 		entries = append(entries, Entry{Title: noMatches})
 	}
-	return append(entries, s.beyond(q, source, dir)...)
+	return append(entries, s.beyond(q, query, source, dir)...)
 }
 
 // more lists up to moreLimit results of one kind.
@@ -389,8 +393,16 @@ func (s *catalogView) rows(results []catalog.SearchResult) []Entry {
 // beyond is source's rows that search outside the catalog: its own live
 // search (Spotify's) or the radio directory, run only when chosen. The
 // radio directory row searches dir, the persistent directory, when set,
-// and the directory online otherwise.
-func (s *catalogView) beyond(q catalog.Query, source string, dir StationDirectory) []Entry {
+// and the directory online otherwise. A /pattern/ is never sent anywhere
+// (#325): its only row searches dir, when set, as typed (query).
+func (s *catalogView) beyond(q catalog.Query, query, source string, dir StationDirectory) []Entry {
+	if q.HasPattern() {
+		if _, ok := s.radioProv.(stationSearcher); !ok || source != catalog.Radio || dir == nil {
+			return nil
+		}
+		return []Entry{{Section: beyondSection, Title: "Search the radio directory for “" + strings.TrimSpace(query) + "”",
+			Open: &directoryPatternLevel{dir: dir, q: q}, Source: catalog.Radio}}
+	}
 	text := q.Text()
 	if text == "" {
 		return nil

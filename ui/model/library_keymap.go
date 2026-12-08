@@ -306,5 +306,18 @@ func (m Model) libraryKeymapEntries() []keymapEntry {
 	for _, r := range slices.Concat(v.own, v.pass) {
 		out = append(out, keymapEntry{key: r.keyLabel, action: r.label})
 	}
+	if _, searching := m.libSearchLevel(); searching {
+		out = append(out, libSearchSyntaxHelp...)
+	}
 	return out
+}
+
+// libSearchSyntaxHelp is search's query syntax, which only the keymap
+// (contextual help) and the user guide teach: never the screen (#325).
+var libSearchSyntaxHelp = []keymapEntry{
+	{action: "— search query —", divider: true},
+	{key: `"…"`, action: "Exact phrase"},
+	{key: "artist: album: title: genre:", action: "One field"},
+	{key: "/…/", action: "Regular expression, any case"},
+	{key: "artist:/…/", action: "Regular expression in one field"},
 }
