@@ -339,4 +339,17 @@ func TestLibrarySearchTabKeysDecodeFromTerminal(t *testing.T) {
 }
 
 // libSearchTabLine is the search's selector lines as one string.
-func libSearchTabLine(m Model) string { return strings.Join(m.libSearchSelectorLines(), "\n") }
+func libSearchTabLine(m Model) string { return strings.Join(libSearchSelectorLines(m), "\n") }
+
+// libSearchSelectorLines are the selector rows shown, unstyled: the source
+// row, then the type row, each where it applies.
+func libSearchSelectorLines(m Model) []string {
+	var lines []string
+	src, typ := m.libSearchSelectorPlain()
+	for _, row := range []string{src, typ} {
+		if row != "" {
+			lines = append(lines, row)
+		}
+	}
+	return lines
+}

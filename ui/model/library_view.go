@@ -107,7 +107,7 @@ func (m *Model) libAdjustScroll() {
 func (m *Model) libListBudget() int {
 	_, budget := m.bodySize()
 	if _, ok := m.libSearchLevel(); ok {
-		budget -= 1 + len(m.libSearchSelectorLines()) // the input and the selectors
+		budget -= 1 + m.libSearchSelectorCount() // the input and the selectors
 	}
 	budget -= len(m.libNote())
 	budget -= len(m.libAddStationLines())
@@ -226,20 +226,22 @@ func (m *Model) libHelpLine() string {
 
 func (m *Model) renderLibraryBody() string {
 	if sl, ok := m.libSearchLevel(); ok && !m.libSigningInHere(m.libTop()) {
+		// Three rows (#325): the sources, the query, the types. An empty
+		// query shows nothing under them: the chosen source says where
+		// the search looks.
 		budget := m.libListBudget()
 		body := m.renderLibraryList(budget)
 		if sl.Query() == "" {
-			hints := m.libSearchHintLines(sl)
-			lines := make([]string, len(hints))
-			for i, h := range hints {
-				lines[i] = dimStyle.Render(truncate(h, ui.PanelWidth))
+			body = bodyLines(nil, budget)
+		}
+		var b strings.Builder
+		sourceRow, typeRow := m.libSearchSelectorRows()
+		for _, row := range []string{sourceRow, m.libSearchPrompt(sl), typeRow} {
+			if row != "" {
+				b.WriteString(row + "\n")
 			}
-			body = bodyLines(lines, budget)
 		}
-		if selectors := m.libSearchSelectorLines(); len(selectors) > 0 {
-			body = strings.Join(selectors, "\n") + "\n" + body
-		}
-		return m.libSearchPrompt(sl) + "\n" + body
+		return b.String() + body
 	}
 	var b strings.Builder
 	for _, line := range m.libAddStationLines() {

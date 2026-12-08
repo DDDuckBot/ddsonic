@@ -166,8 +166,8 @@ func TestLibrarySearchResultActions(t *testing.T) {
 func TestLibrarySearchRenders(t *testing.T) {
 	m, _ := newSearchModel(t)
 	m = libPress(t, m, "/")
-	if body := m.renderLibraryBody(); !strings.Contains(body, "Search: _") || !strings.Contains(body, "Type to search") || strings.Contains(body, "artist:") {
-		t.Errorf("empty search body = %q, want the prompt and a hint without query syntax", body)
+	if body := m.renderLibraryBody(); !strings.Contains(body, "Search: _") || strings.Contains(body, "Type to search") || strings.Contains(body, "artist:") {
+		t.Errorf("empty search body = %q, want the prompt alone (#325)", body)
 	}
 	m = typeText(t, m, "x")
 	body := m.renderLibraryBody()
