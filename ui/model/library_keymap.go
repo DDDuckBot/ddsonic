@@ -16,8 +16,6 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
-
-	"github.com/bjarneo/cliamp/library"
 )
 
 // libKeyHelp is one row of a view's keys.
@@ -46,7 +44,6 @@ var (
 	libPauseKey   = libKeyHelp{[]string{"space"}, "Space", "Pause"}
 	libQuitKey    = libKeyHelp{[]string{"q"}, "q", "Quit"}
 	libQueueKey   = libKeyHelp{[]string{"tab"}, "Tab", "Queue"}
-	libOrderKey   = libKeyHelp{[]string{"o"}, "o", "Order"}
 	libRefreshKey = libKeyHelp{[]string{"r"}, "r", "Sync"}
 	// libEQKey passes in the queue always; it is listed only where e
 	// cycles the preset (eqCycleEnabled).
@@ -80,8 +77,9 @@ var (
 	libPlayerKeys = []libKeyHelp{
 		{[]string{"s"}, "s", "Stop"},
 		{[]string{"+", "=", "-"}, "+ -", "Volume"},
-		{[]string{"Z"}, "Z", "Sleep"}, // the sleep timer (sleep_ddsonic.go)
-		{[]string{"ctrl+g"}, "Ctrl+G", "Hide keys"},
+		{[]string{"Z"}, "Z", "Sleep"},              // the sleep timer (sleep_ddsonic.go)
+		{[]string{"ctrl+g"}, "Ctrl+G", "Hints"},    // Full, Minimal, Off (key_hints.go)
+		{[]string{"ctrl+k"}, "Ctrl+K", "All keys"}, // the keymap: this table, whatever the bar shows
 	}
 
 	// libQueuePassKeys are cliamp's queue keys, live while the queue has the
@@ -140,7 +138,14 @@ func (m Model) libraryKeyView() libKeyView {
 	if m.lib.removing != nil { // the question takes every key
 		return libKeyView{title: "Remove Station", own: libRemoveStationKeys}
 	}
-	own := slices.Concat(libMoveKeys, []libKeyHelp{libOpenKey}, m.libFavoriteKeys(), m.libAddStationKeys(), m.libEditStationKeys(), m.libStationDetailsKeys(), m.libSurpriseKeys())
+	if m.lib.enrichAsking { // ddsonic: library_settings_metadata_ddsonic.go
+		return libKeyView{title: "Metadata Enrichment", own: libMetadataAskKeys}
+	}
+	open := libOpenKey
+	if m.libSettingSelected() { // ddsonic: Enter changes a setting (library_settings.go)
+		open = libChangeKey
+	}
+	own := slices.Concat(libMoveKeys, []libKeyHelp{open}, m.libFavoriteKeys(), m.libAddStationKeys(), m.libEditStationKeys(), m.libTransferStationKeys(), m.libStationDetailsKeys(), m.libSurpriseKeys())
 	if _, searching := m.libSearchLevel(); searching {
 		if m.lib.searchInput { // the input takes every other key as text
 			return libKeyView{title: "Library Search", own: slices.Concat(libSearchInputKeys, m.libSearchTabsKey())}
@@ -151,9 +156,6 @@ func (m Model) libraryKeyView() libKeyView {
 		own = append(own, libBackKey)
 	}
 	own = append(own, libSearchKey)
-	if _, ok := m.libTop().level.(library.OrderedLevel); ok {
-		own = append(own, libOrderKey)
-	}
 	own = append(own, m.libSortKeys()...) // ddsonic: #297
 	// ddsonic: X clears Recently Played (library_recent.go).
 	own = append(own, m.libClearKeys()...)
@@ -197,7 +199,7 @@ func (m Model) libraryQuitsOnQ() bool {
 		m.navBrowser.visible, m.themePicker.visible, m.visPicker.visible, m.plManager.visible, m.subs.visible:
 		return false
 	}
-	if m.lib.visible && (m.lib.adding != nil || m.lib.removing != nil) {
+	if m.lib.visible && (m.lib.adding != nil || m.lib.removing != nil || m.lib.enrichAsking) {
 		return false // the add-station form takes q as text, the question as No
 	}
 	_, searching := m.libSearchLevel()
@@ -233,11 +235,37 @@ func (m Model) libKeyBar(width int) (bar string, ok bool) {
 	return strings.Join(lines, "\n"), true
 }
 
+// libMinimalKeys are the keys whose rows a library view's bar keeps in
+// Minimal: moving, open or play, back, search or filter, pause, the queue
+// switch, quit, the hint toggle and the keymap. A row stays when it handles
+// any of them.
+var libMinimalKeys = []string{"up", "enter", "esc", "/", "space", "tab", "q", "ctrl+g", "ctrl+k"}
+
+// libMinimalRows keeps the rows of a view's table that Minimal shows. A question
+// or form (Add Station, Remove Station) keeps all its rows: each answers it.
+// A pending confirmation keeps the row that answers it (ddsonic: X Confirm
+// clear, while Recently Played's X has asked; library_recent.go).
+func (m Model) libMinimalRows(rows []libKeyHelp) []libKeyHelp {
+	if m.lib.visible && (m.lib.adding != nil || m.lib.removing != nil || m.lib.enrichAsking) {
+		return rows
+	}
+	return slices.DeleteFunc(slices.Clone(rows), func(r libKeyHelp) bool {
+		if r.label == libConfirmRecentKey.label {
+			return false
+		}
+		return !slices.ContainsFunc(r.keys, func(k string) bool { return slices.Contains(libMinimalKeys, k) })
+	})
+}
+
 func (m Model) libKeyBarLines(width int) []string {
 	v := m.libraryKeyView()
+	rows := slices.Concat(v.own, v.pass)
+	if m.keyHints == keyHintsMinimal {
+		rows = m.libMinimalRows(rows)
+	}
 	var lines []string
 	line := ""
-	for _, r := range slices.Concat(v.own, v.pass) {
+	for _, r := range rows {
 		hint := helpKey(r.keyLabel, r.label)
 		switch {
 		case line == "":

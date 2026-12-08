@@ -13,8 +13,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
-
-	"github.com/bjarneo/cliamp/library"
 )
 
 // libViews builds a model in each library view.
@@ -32,11 +30,10 @@ func libViews(t *testing.T) map[string]Model {
 	input = typeText(t, input, "x")
 	results := libPress(t, libClone(input), "enter")
 
-	ordered := newLibraryModel(library.Menu("Music", library.Entry{Title: "Albums", Open: orderedLevel{backward: new(bool)}}))
-	ordered = libPress(t, ordered, "enter")
+	albums := albumSortModel(t, "Spotify", albumSortFixture) // S sorts it (#301)
 
 	return map[string]Model{"Library": browse, "Library below the root": deep, "Queue": queue,
-		"Library Search": input, "Search Results": results, "ordered list": ordered}
+		"Library Search": input, "Search Results": results, "sorted Albums list": albums}
 }
 
 // libClone copies m with its own navigation stack, so keys sent to the copy
@@ -140,14 +137,14 @@ func TestLibraryKeyBarListsTable(t *testing.T) {
 		view      string
 		want, not []string
 	}{
-		{"Library", []string{"Move", "Open", "Search", "Queue", "Sync", "Quit", "Stop", "Prev, next", "Volume", "Hide keys"},
+		{"Library", []string{"Move", "Open", "Search", "Queue", "Sync", "Quit", "Stop", "Prev, next", "Volume", "Hints", "All keys"},
 			[]string{"Back", "Order", "Help", "Info", "Shuffle", "Seek far", "Clear queue"}},
 		{"Library below the root", []string{"Back", "Quit"}, nil},
-		{"ordered list", []string{"Order"}, []string{"Sync"}},
+		{"sorted Albums list", []string{"Sort"}, []string{"Order", "Sync"}},
 		{"Queue", []string{"Library", "Play", "Filter", "Seek", "Shuffle", "Repeat", "Play next", "Up next", "Remove",
-			"Reorder", "Undo", "Clear queue", "EQ", "Speed", "Info", "Lyrics", "Jump", "Quit", "Stop", "Volume", "Hide keys", "Prev, next", "Seek far"},
+			"Reorder", "Undo", "Clear queue", "EQ", "Speed", "Info", "Lyrics", "Jump", "Quit", "Stop", "Volume", "Hints", "All keys", "Prev, next", "Seek far"},
 			[]string{"Help", "Favorite", "Open", "Sync", "Mono"}},
-		{"Library Search", []string{"Results", "Close", "Clear"}, []string{"Stop", "Volume", "Move", "Hide keys"}},
+		{"Library Search", []string{"Results", "Close", "Clear"}, []string{"Stop", "Volume", "Move", "Hints"}},
 		{"Search Results", []string{"Query", "Move", "Open", "Stop", "Quit", "Prev, next"}, []string{"Search", "Sync", "Seek far"}},
 	}
 	views := libViews(t)
@@ -213,47 +210,111 @@ func barHas(plain, label string) bool {
 	return regexp.MustCompile(`(^|\s)` + regexp.QuoteMeta(label) + `(\s|$)`).MatchString(plain)
 }
 
-// The bar wraps within the frame, and the frame still fits the terminal.
-func TestLibraryKeyBarFits(t *testing.T) {
+// In Minimal, each library view's bar keeps only its essential rows, in the
+// table's order: moving, open or play, back, search, pause, the queue
+// switch, quit, the hint toggle and the keymap. A question or form keeps
+// every key, since each answers it. The keymap still lists the whole table.
+func TestLibraryMinimalKeyBar(t *testing.T) {
+	space := regexp.MustCompile(`\s+`)
+	tests := []struct{ view, want string }{
+		{"Library", "j k Move Enter l Open / Search Space Pause Tab Queue q Quit Ctrl+G Hints Ctrl+K All keys"},
+		{"Library below the root", "j k Move Enter l Open Esc h Back / Search Space Pause Tab Queue q Quit Ctrl+G Hints Ctrl+K All keys"},
+		{"Queue", "Tab Esc Library j k Move Enter Play Space Pause / Filter q Quit Ctrl+G Hints Ctrl+K All keys"},
+		{"Library Search", "Enter Tab Results Esc Close"},
+		{"Search Results", "j k Move Enter l Open / Esc h Query Space Pause Tab Queue q Quit Ctrl+G Hints Ctrl+K All keys"},
+		{"Remove Station", "y Remove n Esc Keep"},
+	}
 	views := libViews(t)
-	for _, size := range []struct{ w, h int }{{80, 24}, {120, 40}, {56, 16}, {40, 12}} {
-		for name, view := range views {
-			t.Run(fmt.Sprintf("%dx%d/%s", size.w, size.h, name), func(t *testing.T) {
-				m := libClone(view)
-				m.width, m.height = size.w, size.h
-				m.recomputeLayout()
-				out := m.View().Content
-				if got := lipgloss.Height(out); got > size.h {
-					t.Fatalf("view height = %d, want <= %d\n%s", got, size.h, out)
-				}
-				for _, line := range strings.Split(out, "\n") {
-					if got := lipgloss.Width(line); got > size.w {
-						t.Fatalf("line width = %d, want <= %d: %q", got, size.w, line)
-					}
-				}
-				bar, _ := m.libKeyBar(m.layout.panelWidth)
-				if shown, all := strings.Count(bar, "\n")+1, len(m.libKeyBarLines(m.layout.panelWidth)); size.w >= 80 && shown != all {
-					t.Errorf("bar shows %d of its %d rows", shown, all)
-				}
-				for _, line := range strings.Split(bar, "\n") {
-					if !strings.Contains(out, line) {
-						t.Errorf("frame lacks key bar line %q:\n%s", ansi.Strip(line), ansi.Strip(out))
-					}
-				}
-			})
+	question := libClone(views["Library"])
+	question.lib.removing = &libRemoveStation{}
+	views["Remove Station"] = question
+	for _, tt := range tests {
+		t.Run(tt.view, func(t *testing.T) {
+			m := views[tt.view]
+			full := m.libraryKeymapEntries()
+			m.keyHints = keyHintsMinimal
+			bar, _ := m.libKeyBar(200)
+			if got := space.ReplaceAllString(strings.TrimSpace(ansi.Strip(bar)), " "); got != tt.want {
+				t.Errorf("minimal bar\n got %q\nwant %q", got, tt.want)
+			}
+			if !slices.Equal(m.libraryKeymapEntries(), full) {
+				t.Error("minimal hints filtered the keymap")
+			}
+		})
+	}
+}
+
+// Minimal hands most of the rows the queue's wrapped bar took back to the
+// list: one row at 120 columns and two at 80, where Full wraps to several.
+func TestLibraryMinimalKeyBarRows(t *testing.T) {
+	for _, tt := range []struct{ width, rows int }{{120, 1}, {80, 2}} {
+		m := libViews(t)["Queue"]
+		full := len(m.libKeyBarLines(tt.width))
+		m.keyHints = keyHintsMinimal
+		if n := len(m.libKeyBarLines(tt.width)); n != tt.rows || n >= full {
+			t.Errorf("%d columns: minimal queue bar is %d rows, full %d; want %d", tt.width, n, full, tt.rows)
 		}
 	}
 }
 
-// ? and Ctrl+K open nothing on a library view; Ctrl+K still opens the keymap
-// over a cliamp overlay.
-func TestLibraryViewsHaveNoKeymapOverlay(t *testing.T) {
-	for name, m := range libViews(t) {
-		for _, k := range []string{"?", "ctrl+k"} {
-			updated, _ := m.Update(keyMsg(t, k))
-			if updated.(Model).keymap.visible {
-				t.Errorf("%s: %q opened the keymap", name, k)
+// The bar wraps within the frame, and the frame still fits the terminal, in
+// Full and Minimal.
+func TestLibraryKeyBarFits(t *testing.T) {
+	views := libViews(t)
+	for _, size := range []struct{ w, h int }{{80, 24}, {120, 40}, {56, 16}, {40, 12}} {
+		for name, view := range views {
+			for _, hints := range []keyHintMode{keyHintsFull, keyHintsMinimal} {
+				t.Run(fmt.Sprintf("%dx%d/%s/%v", size.w, size.h, name, hints), func(t *testing.T) {
+					m := libClone(view)
+					m.keyHints = hints
+					m.width, m.height = size.w, size.h
+					m.recomputeLayout()
+					out := m.View().Content
+					if got := lipgloss.Height(out); got > size.h {
+						t.Fatalf("view height = %d, want <= %d\n%s", got, size.h, out)
+					}
+					for _, line := range strings.Split(out, "\n") {
+						if got := lipgloss.Width(line); got > size.w {
+							t.Fatalf("line width = %d, want <= %d: %q", got, size.w, line)
+						}
+					}
+					bar, _ := m.libKeyBar(m.layout.panelWidth)
+					if shown, all := strings.Count(bar, "\n")+1, len(m.libKeyBarLines(m.layout.panelWidth)); size.w >= 80 && shown != all {
+						t.Errorf("bar shows %d of its %d rows", shown, all)
+					}
+					for _, line := range strings.Split(bar, "\n") {
+						if !strings.Contains(out, line) {
+							t.Errorf("frame lacks key bar line %q:\n%s", ansi.Strip(line), ansi.Strip(out))
+						}
+					}
+				})
 			}
+		}
+	}
+}
+
+// Ctrl+K opens the keymap, the view's complete key table, on every library
+// view that takes the player's keys, whatever the hint bar shows; ? stays
+// unbound there. Library Search takes no player keys while its input has the
+// keyboard. Ctrl+K still opens the keymap over a cliamp overlay.
+func TestLibraryViewsOpenKeymapWithCtrlK(t *testing.T) {
+	for name, m := range libViews(t) {
+		updated, _ := m.Update(keyMsg(t, "?"))
+		if updated.(Model).keymap.visible {
+			t.Errorf("%s: ? opened the keymap", name)
+		}
+		if name == "Library Search" {
+			continue
+		}
+		want := m.libraryKeymapEntries()
+		updated, _ = m.Update(keyMsg(t, "ctrl+k"))
+		got := updated.(Model)
+		if !got.keymap.visible {
+			t.Errorf("%s: Ctrl+K did not open the keymap", name)
+			continue
+		}
+		if !slices.Equal(got.keymap.entries, want) {
+			t.Errorf("%s: keymap lists %d entries, want the view's %d", name, len(got.keymap.entries), len(want))
 		}
 	}
 	m := libViews(t)["Queue"]

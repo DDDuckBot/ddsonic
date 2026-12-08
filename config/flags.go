@@ -1,5 +1,7 @@
 package config
 
+import "time"
+
 // Overrides holds CLI flag values. Nil pointers mean "not set".
 type Overrides struct {
 	Volume          *float64
@@ -21,6 +23,9 @@ type Overrides struct {
 	Playlist        *string
 	LogLevel        *string
 	LowPower        *bool
+	// ddsonic: --sleep, the sleep timer's startup duration. It is not a
+	// setting: Apply leaves the config alone, and nothing saves it.
+	Sleep *time.Duration
 }
 
 // Apply merges non-nil overrides into cfg and clamps the result.

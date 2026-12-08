@@ -9,7 +9,7 @@ ddsonic keeps your Spotify library and an index of your local music folder in on
 - **Radio:** your favorite stations and the built-in and `radios.toml` stations, so [search](search.md) finds them. They are read from local files at every start, whenever you star or unstar a station and whenever you add, edit or remove one of your own. Browsing Radio → Favorites still reads them directly.
 - **Search index:** a full-text index of everything above, kept in step with every change. See [search.md](search.md).
 - **YouTube Music**, retired, is no longer synced. What an earlier version synced stays in the file, unread: it is not shown, searched or played, and it is not removed. See [youtube.md](youtube.md).
-- **Not in the catalog:** the radio directory, local playlists, and an artist's full Spotify discography. These are always loaded live. A Spotify artist page shows the albums the catalog knows at once; its **Full discography…** row loads the rest from Spotify when you open it.
+- **Not in the catalog:** the radio directory (it has its own database; see [below](#the-radio-directory)), local playlists, and an artist's full Spotify discography. These are always loaded live. A Spotify artist page shows the albums the catalog knows at once; its **Full discography…** row loads the rest from Spotify when you open it.
 
 No account passwords or tokens are stored in the catalog: Spotify's credentials stay in `~/.config/ddsonic/` (`spotify_credentials.json`). A radio station's URL is stored as written, so a station URL that carries a password or token puts it in the catalog. The catalog file and its folder are readable only by you.
 
@@ -31,6 +31,19 @@ A Spotify sync first asks for your saved albums' and liked songs' count and newe
 **Spotify quota:** a development-mode app whose quota is used up gets a 429 that says `QUOTA_EXCEEDED` ([Spotify's quota modes](https://developer.spotify.com/documentation/web-api/concepts/quota-modes)). Spotify gives no reset time for it, and ddsonic does not guess one: it pauses the Web API as for any block, says "quota exceeded (no reset time given)", and stops retrying in the background. No automatic sync, retry or background fill runs, including at the next start, until a sync you start with `r` (or by signing in) succeeds. A quota answer also stops a background sync or background fill already running: the album being filled gets no further page. If the quota mark is written to `library.db` only after a sync you started has begun and that sync succeeds, the mark can outlive it: the next start holds again until another sync you start succeeds. This only pauses automatic work; it never sends more.
 
 **Quitting:** when you quit, ddsonic starts no new Spotify Web API request and waits, up to 5 seconds, for the requests already under way, yours included; one that was just about to be sent may still go out, and is waited for like the others. A block or quota mark one of them brings back is written to `library.db` before the catalog closes; each such write is given up to 2 seconds. The overall five-second wait may expire before all persistence writes finish: one quota answer can take up to three writes, up to 6 seconds. A write that misses its time, a write still running when the five seconds end, an answer that arrives after the 5 seconds, or ddsonic being killed (`kill -9`), crashing or losing power may leave the block or mark unrecorded; the next start then does not know about it. Closing the terminal window is not guaranteed to quit this way.
+
+## The radio directory
+
+ddsonic keeps its own copy of the [Radio Browser](https://www.radio-browser.info/) station directory in a separate database, `~/.local/share/ddsonic/radio-directory.db`. It is downloaded from Radio Browser's published daily export (`radiobrowser_stations_latest.json.gz`, about 6 MiB), and nothing else is requested for it. Your favorite stations and `radios.toml` stations are not part of it, and it never changes them. Until the first copy has been imported, browsing Radio stays online as before. Once it has, Radio → Browse Stations lists **All Stations** from this copy, and Radio → Discover adds **Genres & Moods** from it (see [navigation](navigation.md)); Browse Stations → Countries and Genres & Tags are then read from this copy too, and search's "Search the radio directory" row searches it. ddsonic opens the database once, for all of them, and closes it when you quit.
+
+- **When:** a minute after startup when there is no copy yet, then once a week (`radio_directory_refresh`) while ddsonic runs. Each install's week is offset by up to a day, chosen once, so installs don't all ask at the same moment. The schedule is kept in the database, so restarting ddsonic does not check again early.
+- **How:** each check is a conditional request. When the export is unchanged, nothing is downloaded or rewritten. A changed export is checked in full before it replaces the copy; one that fails the checks is rejected, and the last good copy stays.
+- **A much smaller directory:** an export that passes every check but lists more than 25% fewer stations than your copy is held back at first: the copy stays as it was, the status reads `sync failed`, and the next check is a week later as usual (not a retry). It replaces the copy at the third scheduled check that finds a similar export, within 10% of the first one's size, at least a day apart. With the default schedule that is two weeks after it first appeared. Checks you start with `r`, retries after a failed check, and further checks on the same day don't count towards the three. An unchanged export, a rejected one, a much different size, or a normal-sized export starts the count again. A failed or cut-off download changes nothing. An export with fewer than 20,000 stations is always rejected. With `radio_directory_refresh = "off"` nothing is scheduled, so a much smaller directory is never taken.
+- **On `r`:** `r` at the Music root or in Radio also checks the directory, at once. A check already under way is not repeated.
+- **After a failure:** a retry after 15 minutes, doubling up to once a day, and never sooner than Radio Browser's `Retry-After`. Restarting does not reset the wait. `r` skips the 15-minute-to-a-day wait, but not a `Retry-After`.
+- **Quitting** cancels a check or import under way; the last good copy stays, and the cancelled check is not counted as a failure.
+
+Its status shows with the others as `Radio directory`. Until the first copy has been imported, a failed check reads `sync failed` alone, not `· cached`: Radio is still browsing online. To start over, quit ddsonic and delete `radio-directory.db` with its `-wal` and `-shm` files.
 
 ## Status
 
@@ -61,6 +74,8 @@ In `~/.config/ddsonic/config.toml`:
 [ddsonic]
 # sync Spotify at startup if the last sync is older than this; "0s" syncs every time
 spotify_refresh = "2h"
+# check the radio directory this often while running; at least "24h", or "off" (only on r)
+radio_directory_refresh = "168h"
 ```
 
 Durations are strings in Go's format, in quotes: `"90s"`, `"30m"`, `"2h"`. An invalid value keeps the default. `youtube_refresh` and `youtube_playlists`, YouTube Music's, are ignored since its retirement ([youtube.md](youtube.md)).

@@ -99,7 +99,7 @@ func restoreJellyfinContext(state resume.State, prov *jellyfin.Provider) ([]play
 	return tracks, index, tracks[index].Path, true
 }
 
-func run(overrides config.Overrides, positional []string, daemon, visualizer60FPS bool) error {
+func run(overrides config.Overrides, positional []string, daemon, visualizer60FPS bool, sound soundStart) error {
 	// ddsonic: no player without a usable IPC socket or with a config.toml
 	// that cannot be read as written (configcheck_ddsonic.go).
 	if err := startupChecks(); err != nil {
@@ -235,18 +235,24 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 	if defaultProvider == "" {
 		defaultProvider = "cliamp"
 	}
-	defaultRadio := len(positional) == 0 && defaultProvider == "radio"
+	defaultRadio := len(positional) == 0 && !sound.chosen() && defaultProvider == "radio" // ddsonic: a --sound is chosen too (#274)
 	// The cliamp radio view waits for the listener to pick a channel. The
 	// daemon has no view, and auto-play expects sound without a keypress, so
 	// both start with the live channel streams instead.
 	// ddsonic: not when config.toml's start provider was YouTube's, retired:
 	// the channels would play in its place.
 	liveChannels := defaultRadio ||
-		(len(positional) == 0 && defaultProvider == "cliamp" && (daemon || cfg.AutoPlay) && !retiredStart)
+		(len(positional) == 0 && !sound.chosen() && defaultProvider == "cliamp" && (daemon || cfg.AutoPlay) && !retiredStart) // ddsonic: #274
 	resumeState := resume.Load()
 
 	pl := playlist.New()
-	if cfg.Playlist != "" && localProv != nil {
+	if sound.chosen() {
+		// ddsonic: --sound (#274) plays in place of config.toml's playlist,
+		// as its list, from the sound chosen.
+		cfg.Playlist = ""
+		pl.Add(sound.tracks...)
+		pl.SetIndex(sound.index)
+	} else if cfg.Playlist != "" && localProv != nil {
 		tracks, err := localProv.Tracks(cfg.Playlist)
 		if err != nil {
 			return fmt.Errorf("playlist %q: %w", cfg.Playlist, err)
@@ -399,11 +405,17 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 	if restoredJellyfinChoice {
 		m.SetInitialTrack(restoredJellyfinIndex)
 	}
+	if sound.chosen() {
+		m.SetInitialTrack(sound.index) // ddsonic: --sound (#274)
+	}
 	m.SetIPCBroker(pluginBroker)
 	m.SetCustomEQBands(cfg.EQ)
 	m.SetVisVolumeLinked(cfg.VisVolumeLinked)
 	m.SetSleepFade(cfg.Ddsonic.SleepFade)       // ddsonic: the sleep timer
 	m.SetSleepPresets(cfg.Ddsonic.SleepPresets) // ddsonic: its presets (#204)
+	if overrides.Sleep != nil {
+		m.StartSleepTimer(*overrides.Sleep) // ddsonic: --sleep (sleep_cli_ddsonic.go)
+	}
 	m.SetVisRows(cfg.VisRows)
 	m.SetVisualizer60FPS(visualizer60FPS)
 
@@ -423,17 +435,22 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 	defer cat.close()
 	src := librarySources(providers, cfg.InitialDirectory, cat) // ddsonic: #135
 	src.ChannelFavorites = channelFavorites(&m)                 // ddsonic: #135
+	src.RadioDirectory = cat.radioDirectory()                   // ddsonic: #297, the runtime's store
 	// ddsonic: Radio → Recently Played, kept in the config directory only.
 	src.RecentlyPlayed = m.SetRecentStations(radio.LoadRecentStations())
 	m.SetLibrary(library.Root(src))
 	m.SetFrameBorder(cfg.Ddsonic.Border)
-	m.SetArtwork(artworkLoader(cfg.Ddsonic.Artwork)) // ddsonic: main_ddsonic.go
+	// ddsonic: artwork as configured, changed in Settings and saved to
+	// [ddsonic] artwork alone (main_ddsonic.go, ui/model/library_settings.go)
+	m.SetArtworkSetting(cfg.Ddsonic.Artwork, artworkLoader(true), config.SaveArtwork)
 	// ddsonic: metadata_enrichment is off by default and routes nothing
 	// anywhere; on, Track Info looks the playing track up on MusicBrainz
-	// (main_metadata_ddsonic.go).
+	// (main_metadata_ddsonic.go). Settings turns it on, after asking, and
+	// off, saved to that line alone (ui/model/library_settings_metadata_ddsonic.go).
 	m.SetMetadataEnrichment(cfg.Ddsonic.MetadataEnrichment)
+	m.SetMetadataSetting(config.SaveMetadataEnrichment)
 	lookupSend := &programSend{}
-	if err := wireMetadataLookup(&m, cfg.Ddsonic.MetadataEnrichment, lookupSend); err != nil {
+	if err := wireMetadataLookup(&m, lookupSend.send, nil); err != nil {
 		applog.Warn("metadata lookup unavailable: %v", err)
 	}
 	defer m.CloseMetadataLookup() // ddsonic: after the program ends: cancels and waits, bounded

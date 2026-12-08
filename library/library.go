@@ -58,15 +58,6 @@ type CachedLevel interface {
 	LoadCached(ctx context.Context) (entries []Entry, ok bool, err error)
 }
 
-// OrderedLevel is implemented by levels that can list their rows in more
-// than one order. The UI's order key calls NextOrder and reloads the level.
-type OrderedLevel interface {
-	// OrderName describes the current order, e.g. "by title".
-	OrderName() string
-	// NextOrder switches to the next order and returns its name.
-	NextOrder() string
-}
-
 // NotedLevel is implemented by levels whose title alone could mislead about
 // what their rows are. The UI shows the note above the rows, in a populated
 // list and an empty one alike, each line wrapped to the panel. No lines
@@ -106,6 +97,9 @@ const (
 	// says why the list is empty (still syncing, sign-in required, the sync
 	// failed) where it knows.
 	IntentPending
+	// IntentSetting turns the entry's Setting on or off (Settings).
+	// ddsonic.
+	IntentSetting
 )
 
 // Entry is one row of a Level. Exactly one action field is set, except that
@@ -122,9 +116,12 @@ type Entry struct {
 	// Favorite marks a pinned or starred row; the UI draws the marker.
 	Favorite bool
 	// Rank, in a SortableLevel, is the number the row ranks by: a
-	// station's votes, a category's stations. Unknown where the source
-	// gave none. ddsonic: #297.
+	// station's votes, a category's stations, an album's release year.
+	// Unknown where the source gave none. ddsonic: #297, #301.
 	Rank provider.Count
+	// Artist, in a SortableLevel, is the name the artist orders sort the
+	// row by: an album's artist. ddsonic: #301.
+	Artist string
 	// Subdivision marks a category that is part of another one listed
 	// beside it (the home country's regions, beside the countries). A
 	// FlatRankedLevel's ranked orders leave it out; its alphabetical ones
@@ -147,6 +144,9 @@ type Entry struct {
 	Provider playlist.Provider
 	// Query is the text an IntentSearch row searches for.
 	Query string
+	// Setting names the preference an IntentSetting row turns on and off
+	// (SettingArtwork). ddsonic.
+	Setting string
 	// Channel, set on a cliamp radio channel row that can be a favorite,
 	// names the channel for f. ddsonic: issue #135.
 	Channel *ChannelRef

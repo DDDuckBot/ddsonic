@@ -389,33 +389,38 @@ func TestSpotifyCatalogBrowsesOffline(t *testing.T) {
 	}
 }
 
-func TestAlbumsCanBeReordered(t *testing.T) {
+// Albums is sorted by S (#301): it opens Album A–Z, the catalog's title
+// order, and each row carries the artist and the release year (unknown when
+// the source gave none) the other orders sort by. Artists sorts A–Z and Z–A
+// only, opening A–Z; Playlists keeps its own order.
+func TestAlbumsSortWithS(t *testing.T) {
 	cat, live, _ := newCatalogFixture()
 	cat.albums = []catalog.Album{
-		{ID: 1, Title: "Zeta", Artist: "Abbado"},
+		{ID: 1, Title: "Zeta", Artist: "Abbado", Year: 1999},
 		{ID: 2, Title: "Alpha", Artist: "Ozawa"},
 	}
 	root := spotifyMenu(cat, live)
 	albums := child(t, root, "Albums")
-	ol, ok := albums.(OrderedLevel)
+	sl, ok := albums.(SortableLevel)
 	if !ok {
-		t.Fatalf("Albums is %T, not an OrderedLevel", albums)
+		t.Fatalf("Albums is %T, not a SortableLevel", albums)
 	}
-	if got := titles(load(t, albums)); ol.OrderName() != "by title" || !slices.Equal(got, []string{"Alpha", "Zeta"}) {
-		t.Errorf("default %s = %v, want by title", ol.OrderName(), got)
+	if got := SortName(sl, OpeningSort(sl)); got != "Album A–Z" {
+		t.Errorf("Albums opens %q, want Album A–Z", got)
 	}
-	if name := ol.NextOrder(); name != "by artist" {
-		t.Errorf("NextOrder() = %q", name)
+	rows := load(t, albums)
+	if got := titles(rows); !slices.Equal(got, []string{"Alpha", "Zeta"}) {
+		t.Errorf("Albums = %v, want by title", got)
 	}
-	// The order is the browser's: reopening the list keeps it.
-	if got := titles(load(t, child(t, root, "Albums"))); !slices.Equal(got, []string{"Zeta", "Alpha"}) {
-		t.Errorf("by artist = %v", got)
+	if rows[0].Artist != "Ozawa" || rows[0].Rank.Known || rows[1].Artist != "Abbado" || rows[1].Rank != provider.Counted(1999) {
+		t.Errorf("rows carry %q %+v, %q %+v; want each album's artist and year", rows[0].Artist, rows[0].Rank, rows[1].Artist, rows[1].Rank)
 	}
-	if name := ol.NextOrder(); name != "by title" {
-		t.Errorf("NextOrder() back = %q", name)
+	artists, ok := child(t, root, "Artists").(SortableLevel)
+	if !ok || !slices.Equal(artists.Sorts(), []Sort{SortAZ, SortZA}) {
+		t.Errorf("Artists sorts %v (sortable %v), want A–Z and Z–A only", artists, ok)
 	}
-	if _, ok := child(t, root, "Artists").(OrderedLevel); ok {
-		t.Error("Artists offers a reorder it does not have")
+	if _, ok := child(t, root, "Playlists").(SortableLevel); ok {
+		t.Error("Playlists offers a sort it does not have")
 	}
 }
 

@@ -121,11 +121,15 @@ func (m *Model) SetSimplified(v bool) {
 	m.normalizeMainFocus()
 }
 
-// SetHideHelpBar hides the key-binding hint bar and gives the row back to the
-// body. The full keymap stays reachable with "?".
+// SetHideHelpBar applies the legacy hide_help_bar setting: true sets the hint
+// bar Off and gives its row back to the body, false shows it Full. The full
+// keymap stays reachable with Ctrl+K.
 func (m *Model) SetHideHelpBar(v bool) {
-	m.hideHelpBar = v
-	m.refreshChrome()
+	if v {
+		m.setKeyHints(keyHintsOff)
+	} else {
+		m.setKeyHints(keyHintsFull)
+	}
 }
 
 // SetHideSettingsPane closes the settings pane beside the playlist, returning

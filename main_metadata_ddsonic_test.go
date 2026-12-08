@@ -9,8 +9,11 @@ import (
 	"testing"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
+
 	"github.com/bjarneo/cliamp/internal/appmeta"
 	"github.com/bjarneo/cliamp/internal/musicbrainz"
+	"github.com/bjarneo/cliamp/ui/model"
 )
 
 // fakeServices answers MusicBrainz and Cover Art Archive requests in
@@ -56,15 +59,25 @@ func (f *fakeServices) recorded() []recordedReq {
 type noNetwork struct{ t *testing.T }
 
 func (n noNetwork) RoundTrip(req *http.Request) (*http.Response, error) {
-	n.t.Errorf("request sent with metadata_enrichment off: %s", req.URL)
+	n.t.Errorf("request sent before opting in: %s", req.URL)
 	return nil, http.ErrHandlerTimeout
 }
 
-// Off, the default, builds no service, so Track Info has nothing to send with.
-func TestMetadataServiceOffBuildsNothing(t *testing.T) {
-	svc, err := metadataService(false, noNetwork{t})
-	if err != nil || svc != nil {
-		t.Fatalf("metadataService(off) = %v, %v; want nil, nil", svc, err)
+// Built while metadata_enrichment is off, as main builds it so Settings can
+// turn it on, the lookup sends nothing: not as it is built, wired, or
+// closed, and hands the program nothing.
+func TestMetadataLookupWiredOffSendsNothing(t *testing.T) {
+	var m model.Model
+	m.SetMetadataEnrichment(false)
+	sent := make(chan tea.Msg, 1)
+	if err := wireMetadataLookup(&m, func(msg tea.Msg) { sent <- msg }, noNetwork{t}); err != nil {
+		t.Fatal(err)
+	}
+	m.CloseMetadataLookup()
+	select {
+	case msg := <-sent:
+		t.Errorf("handed the program %T while off", msg)
+	default:
 	}
 }
 
@@ -73,9 +86,9 @@ func TestMetadataServiceOffBuildsNothing(t *testing.T) {
 // release's front cover to the Cover Art Archive.
 func TestMetadataServiceUsesDocumentedHTTPSEndpoints(t *testing.T) {
 	fake := &fakeServices{}
-	svc, err := metadataService(true, fake)
+	svc, err := metadataService(fake)
 	if err != nil || svc == nil {
-		t.Fatalf("metadataService(on) = %v, %v", svc, err)
+		t.Fatalf("metadataService = %v, %v", svc, err)
 	}
 	res, err := svc.Resolve(context.Background(), musicbrainz.Query{Source: "local", ReleaseID: fakeReleaseID})
 	if err != nil || res.Release == nil {
@@ -107,8 +120,8 @@ func TestMetadataServiceUsesDocumentedHTTPSEndpoints(t *testing.T) {
 // Archive has a gate of its own.
 func TestMetadataServicesShareOneGatePerService(t *testing.T) {
 	fake := &fakeServices{}
-	a, errA := metadataService(true, fake)
-	b, errB := metadataService(true, fake)
+	a, errA := metadataService(fake)
+	b, errB := metadataService(fake)
 	if errA != nil || errB != nil {
 		t.Fatal(errA, errB)
 	}
@@ -152,7 +165,7 @@ func (h hangingTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 // network: Close cancels it, returns promptly and delivers nothing.
 func TestMetadataLookupTeardownIsBounded(t *testing.T) {
 	h := hangingTransport{started: make(chan struct{}, 1)}
-	svc, err := metadataService(true, h)
+	svc, err := metadataService(h)
 	if err != nil {
 		t.Fatal(err)
 	}

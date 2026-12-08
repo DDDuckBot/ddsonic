@@ -75,7 +75,8 @@ eq = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 # Whether the visualizer's bar height follows the volume (default: true)
 # vis_volume_linked = true
 
-# Hide the key bar at the bottom of the screen. Ctrl+G toggles it.
+# Hide the key bar at the bottom of the screen. Ctrl+G cycles it Full,
+# Minimal, Off, and remembers Off here.
 # hide_help_bar = true
 
 # Reduce CPU usage by lowering UI cadence and disabling visualization
@@ -98,10 +99,15 @@ eq = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 # startup. "0s" syncs at every start; `r` in the library syncs on demand.
 # spotify_refresh = "2h"
 #
+# How often the Radio Browser station directory is checked for a new copy
+# while ddsonic runs: at least "24h"; "off" checks only on `r`.
+# radio_directory_refresh = "168h"
+#
 # A border around the screen (default: true)
 # border = true
 #
-# Album artwork in the track info view, in Kitty and Ghostty (default: true)
+# Album artwork in the track info view, in Kitty and Ghostty (default: true).
+# Library → Settings → Artwork in Track Info changes it and saves it here.
 # artwork = true
 #
 # When LRCLIB has no lyrics, also look on NetEase Cloud Music (default: false).
@@ -115,7 +121,8 @@ eq = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 # station's "Artist - Title"); a local file's album is used locally and not
 # sent. Only a verified release ID is sent to the Cover Art Archive, and the
 # front cover it returns is kept in memory only. Spotify tracks are never
-# sent. See docs/ddsonic/musicbrainz.md.
+# sent. Library → Settings → Metadata Enrichment changes it, asking before
+# it turns it on, and saves it here. See docs/ddsonic/musicbrainz.md.
 # metadata_enrichment = false
 #
 # The sleep timer (Z) fades out over this many seconds before it pauses

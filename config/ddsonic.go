@@ -16,6 +16,11 @@ import (
 // again: Spotify rate-limits development-mode apps; `r` syncs on demand.
 const (
 	DefaultSpotifyRefresh = 2 * time.Hour
+	// DefaultRadioDirectoryRefresh is how often the Radio Browser directory
+	// is checked for a new export; MinRadioDirectoryRefresh, the shortest
+	// period accepted, matches the export's daily publication.
+	DefaultRadioDirectoryRefresh = 7 * 24 * time.Hour
+	MinRadioDirectoryRefresh     = 24 * time.Hour
 	// DefaultSleepFade is the sleep timer's fade-out unless the config
 	// says otherwise.
 	DefaultSleepFade = 30 * time.Second
@@ -33,6 +38,10 @@ type DdsonicConfig struct {
 	// SpotifyRefresh is how old the last successful Spotify sync may get
 	// before startup syncs again; 0 syncs at every startup.
 	SpotifyRefresh time.Duration
+	// RadioDirectoryRefresh is how often the Radio Browser directory is
+	// checked for a new export while ddsonic runs; 0 ("off") checks only
+	// when asked with r.
+	RadioDirectoryRefresh time.Duration
 	// Border draws a border around the screen and rules between its parts.
 	Border bool
 	// Artwork shows album artwork in the track info view, in terminals
@@ -65,7 +74,7 @@ type DdsonicConfig struct {
 }
 
 func defaultDdsonicConfig() DdsonicConfig {
-	return DdsonicConfig{SpotifyRefresh: DefaultSpotifyRefresh, Border: true, Artwork: true, SleepFade: DefaultSleepFade}
+	return DdsonicConfig{SpotifyRefresh: DefaultSpotifyRefresh, RadioDirectoryRefresh: DefaultRadioDirectoryRefresh, Border: true, Artwork: true, SleepFade: DefaultSleepFade}
 }
 
 // parseKey applies one key of the [ddsonic] section. Invalid values keep
@@ -75,6 +84,8 @@ func (c *DdsonicConfig) parseKey(e configEntry) {
 	switch key {
 	case "spotify_refresh":
 		setDuration(&c.SpotifyRefresh, val)
+	case "radio_directory_refresh":
+		setRadioDirectoryRefresh(&c.RadioDirectoryRefresh, val)
 	case "youtube_refresh", "youtube_playlists":
 		c.retired(key)
 	case "border":
@@ -140,6 +151,18 @@ func parseSleepPresets(val string) ([]time.Duration, bool) {
 // or negative.
 func setDuration(d *time.Duration, val string) {
 	if v, err := time.ParseDuration(parseString(val)); err == nil && v >= 0 {
+		*d = v
+	}
+}
+
+// setRadioDirectoryRefresh sets d from "off" or a duration: zero is off,
+// and anything else under MinRadioDirectoryRefresh is invalid and keeps d.
+func setRadioDirectoryRefresh(d *time.Duration, val string) {
+	if parseString(val) == "off" {
+		*d = 0
+		return
+	}
+	if v, err := time.ParseDuration(parseString(val)); err == nil && (v == 0 || v >= MinRadioDirectoryRefresh) {
 		*d = v
 	}
 }

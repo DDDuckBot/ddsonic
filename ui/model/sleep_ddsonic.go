@@ -25,6 +25,8 @@ package model
 
 import (
 	"fmt"
+	"math"
+	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -85,14 +87,18 @@ func (m *Model) sleepFader() playerFader {
 	return f
 }
 
+func (m *Model) sleepPresetList() []time.Duration {
+	if len(m.sleep.presets) == 0 {
+		return sleepPresets
+	}
+	return m.sleep.presets
+}
+
 // cycleSleepTimer is Z: the next preset, counted from now, or Off after the
 // last. A fade under way stops, smoothly.
 func (m *Model) cycleSleepTimer() {
 	m.endSleepFade()
-	presets := m.sleep.presets
-	if len(presets) == 0 {
-		presets = sleepPresets
-	}
+	presets := m.sleepPresetList()
 	m.sleep.preset = (m.sleep.preset + 1) % (len(presets) + 1)
 	if m.sleep.preset == 0 {
 		m.sleep.deadline = time.Time{}
@@ -102,6 +108,71 @@ func (m *Model) cycleSleepTimer() {
 	d := presets[m.sleep.preset-1]
 	m.sleep.deadline = m.sleepNow().Add(d)
 	m.status.Showf(statusTTLDefault, "Sleep timer: %d min. Press Z again for more time.", int(d/time.Minute))
+}
+
+// StartSleepTimer sets the timer to d from now: the --sleep startup
+// duration, and the "sleep" IPC operation (handleV2Sleep). It is Z with a
+// chosen time: a fade under way stops, smoothly, and the next Z steps to the
+// first preset longer than d.
+func (m *Model) StartSleepTimer(d time.Duration) {
+	m.endSleepFade()
+	m.sleep.preset = 0
+	for _, p := range m.sleepPresetList() { // presets are increasing
+		if p <= d {
+			m.sleep.preset++
+		}
+	}
+	m.sleep.deadline = m.sleepNow().Add(d)
+	m.status.Showf(statusTTLDefault, "Sleep timer: %d min", int(d/time.Minute))
+}
+
+// stopSleepTimer is "sleep off": Off, as Z after the last preset is.
+func (m *Model) stopSleepTimer() {
+	m.endSleepFade()
+	m.clearSleep()
+	m.status.Showf(statusTTLDefault, "Sleep timer off")
+}
+
+// sleepInfo is the timer's state for IPC.
+func (m Model) sleepInfo() *ipc.SleepInfo {
+	if m.sleep.pausePending { // at the deadline, waiting for a track to start
+		return &ipc.SleepInfo{Active: true, Fading: m.sleep.fading}
+	}
+	if m.sleep.deadline.IsZero() {
+		return &ipc.SleepInfo{}
+	}
+	left := max(m.sleep.deadline.Sub(m.sleepNow()), 0)
+	return &ipc.SleepInfo{Active: true, RemainingSeconds: int((left + time.Second - 1) / time.Second), Fading: m.sleep.fading}
+}
+
+// handleV2Sleep is the "sleep" operation: name "start" with value, whole
+// minutes from 1 to ipc.SleepMaxMinutes; "off"; or "status". Its result is
+// the timer's state after the command. Anything else fails with
+// invalid_params and changes nothing. Like Z, it is not a transport command:
+// it never cancels the timer on its own account.
+func (m *Model) handleV2Sleep(jobs *ipc.JobStore, jobID string, request ipc.Request) {
+	name := strings.ToLower(request.Name)
+	switch name {
+	case "start":
+		v := request.Value
+		if v < 1 || v > ipc.SleepMaxMinutes || v != math.Trunc(v) {
+			m.failV2Job(jobs, jobID, v2InvalidParamsError())
+			return
+		}
+		m.StartSleepTimer(time.Duration(v) * time.Minute)
+	case "off", "status":
+		if request.Value != 0 {
+			m.failV2Job(jobs, jobID, v2InvalidParamsError())
+			return
+		}
+		if name == "off" {
+			m.stopSleepTimer()
+		}
+	default:
+		m.failV2Job(jobs, jobID, v2InvalidParamsError())
+		return
+	}
+	m.completeV2Job(jobs, jobID, ipc.Response{OK: true, Sleep: m.sleepInfo()})
 }
 
 // endSleepFade brings the level back over a short ramp if a fade is under

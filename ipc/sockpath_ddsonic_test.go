@@ -4,11 +4,9 @@ package ipc
 // in bytes, by the server and by every client.
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net"
 	"os"
 	"path/filepath"
@@ -151,9 +149,6 @@ func TestOverlongSocketPathIsRefusedEverywhere(t *testing.T) {
 				_ = stream.Close()
 			}
 			return err
-		},
-		"StreamBands": func() error {
-			return StreamBands(context.Background(), sock, time.Millisecond, io.Discard)
 		},
 	}
 	for name, use := range users {

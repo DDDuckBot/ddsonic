@@ -129,7 +129,7 @@ func TestMetadataLiveProbe(t *testing.T) {
 	if os.Getenv(probeEnv) != "1" {
 		t.Skipf("live probe off: set %s=1 to send at most %d MusicBrainz and %d Cover Art Archive requests", probeEnv, probeMaxMusicBrainz, probeMaxCoverArt)
 	}
-	svc, err := metadataService(true, liveProbeBudget)
+	svc, err := metadataService(liveProbeBudget)
 	if err != nil {
 		t.Fatal(err)
 	}

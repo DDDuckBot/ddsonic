@@ -1,7 +1,11 @@
 package model
 
 import (
+	"regexp"
+	"strings"
 	"testing"
+
+	"github.com/charmbracelet/x/ansi"
 
 	tea "charm.land/bubbletea/v2"
 )
@@ -78,57 +82,102 @@ func TestHideHelpBarOmitsHelpSection(t *testing.T) {
 	}
 }
 
-// TestCtrlGTogglesHelpBar checks that Ctrl+G reaches the toggle through the
-// main key path, not just through the helper.
-func TestCtrlGTogglesHelpBar(t *testing.T) {
-	m := newLayoutTestModel(80, 24)
-	m.handleKey(tea.KeyPressMsg{Code: 'g', Mod: tea.ModCtrl})
-	if !m.hideHelpBar {
-		t.Fatal("ctrl+g did not hide the hint bar")
-	}
-	m.handleKey(tea.KeyPressMsg{Code: 'g', Mod: tea.ModCtrl})
-	if m.hideHelpBar {
-		t.Fatal("ctrl+g did not restore the hint bar")
-	}
-}
-
-// TestToggleHelpBar checks that toggling restores both the hint bar and the
-// row it borrowed from the body.
-func TestToggleHelpBar(t *testing.T) {
+// TestCtrlGCyclesKeyHints checks that Ctrl+G, through the main key path,
+// steps the hint bar Full, Minimal, Off and back to Full, and that only Off
+// returns the bar's row to the body.
+func TestCtrlGCyclesKeyHints(t *testing.T) {
 	m := newLayoutTestModel(80, 24)
 	rows := m.layout.bodyRows
-
-	m.toggleHelpBar()
-	if !m.hideHelpBar {
-		t.Fatal("toggle did not hide the hint bar")
+	steps := []struct {
+		want     keyHintMode
+		bodyRows int
+	}{
+		{keyHintsMinimal, rows},
+		{keyHintsOff, rows + 1},
+		{keyHintsFull, rows},
 	}
-	if m.layout.bodyRows != rows+1 {
-		t.Fatalf("body rows after hiding = %d, want %d", m.layout.bodyRows, rows+1)
+	if m.keyHints != keyHintsFull {
+		t.Fatalf("default key hints = %v, want Full", m.keyHints)
 	}
-
-	m.toggleHelpBar()
-	if m.hideHelpBar {
-		t.Fatal("toggle did not restore the hint bar")
-	}
-	if m.layout.bodyRows != rows {
-		t.Fatalf("body rows after restoring = %d, want %d", m.layout.bodyRows, rows)
+	for _, step := range steps {
+		m.handleKey(tea.KeyPressMsg{Code: 'g', Mod: tea.ModCtrl})
+		if m.keyHints != step.want {
+			t.Fatalf("ctrl+g gave %v, want %v", m.keyHints, step.want)
+		}
+		if m.layout.bodyRows != step.bodyRows {
+			t.Fatalf("%v: body rows = %d, want %d", step.want, m.layout.bodyRows, step.bodyRows)
+		}
 	}
 }
 
-// TestToggleHelpBarPersists checks that the runtime toggle writes the choice to
-// the config, so the hint bar comes back the way it was left.
-func TestToggleHelpBarPersists(t *testing.T) {
+// TestCtrlGRestoresLegacyHiddenBar checks that a bar hidden by hide_help_bar
+// or --no-help-bar comes back whole with one press, as before.
+func TestCtrlGRestoresLegacyHiddenBar(t *testing.T) {
+	m := newLayoutTestModel(80, 24)
+	m.SetHideHelpBar(true)
+	if m.keyHints != keyHintsOff {
+		t.Fatalf("hide_help_bar gave %v, want Off", m.keyHints)
+	}
+	m.handleKey(tea.KeyPressMsg{Code: 'g', Mod: tea.ModCtrl})
+	if m.keyHints != keyHintsFull {
+		t.Fatalf("ctrl+g from a hidden bar gave %v, want Full", m.keyHints)
+	}
+}
+
+// TestKeyHintsPersistOnlyOff checks that the cycle writes the existing
+// hide_help_bar key only when it enters or leaves Off: Minimal is a choice for
+// the session and never reaches the config.
+func TestKeyHintsPersistOnlyOff(t *testing.T) {
 	saver := &recordingConfigSaver{}
 	m := newColumnTestModel(80, 24)
 	m.configSaver = saver
 
-	m.toggleHelpBar()
+	m.cycleKeyHints() // Full -> Minimal
+	if len(saver.values) != 0 {
+		t.Fatalf("Minimal saved %v, want nothing", saver.values)
+	}
+	m.cycleKeyHints() // Minimal -> Off
 	if got := saver.values["hide_help_bar"]; got != "true" {
 		t.Fatalf("saved hide_help_bar = %q, want %q", got, "true")
 	}
-
-	m.toggleHelpBar()
+	m.cycleKeyHints() // Off -> Full
 	if got := saver.values["hide_help_bar"]; got != "false" {
 		t.Fatalf("saved hide_help_bar = %q, want %q", got, "false")
+	}
+	if len(saver.values) != 1 {
+		t.Fatalf("saved keys %v, want only hide_help_bar", saver.values)
+	}
+}
+
+// TestMinimalHintsKeepTaggedCommands checks that Minimal on a cliamp screen
+// keeps the hints the registry tags Cancel, Primary, Help and Prominent, and
+// drops the rest, which the keymap (Ctrl+K) still lists.
+func TestMinimalHintsKeepTaggedCommands(t *testing.T) {
+	space := regexp.MustCompile(`\s+`)
+	tests := []struct {
+		name       string
+		focus      focusArea
+		full, want string
+	}{
+		{"player", focusPlaylist,
+			"Esc Back to provider Space Play / Pause Ctrl+K Help a Toggle queue (play next) i Track info / metadata Ctrl+I Metadata / Filter/search list",
+			"Esc Back to provider Space Play / Pause Ctrl+K Help"},
+		{"provider", focusProvider,
+			"Esc Back Enter Load Ctrl+K Help Tab/Shift+Tab Focus Ctrl+R Refresh provider",
+			"Esc Back Enter Load Ctrl+K Help"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := newLayoutTestModel(160, 30)
+			m.focus = tt.focus
+			line := func() string { return space.ReplaceAllString(strings.TrimSpace(ansi.Strip(m.renderTierHelp())), " ") }
+			if got := line(); got != tt.full {
+				t.Fatalf("full hints\n got %q\nwant %q", got, tt.full)
+			}
+			m.keyHints = keyHintsMinimal
+			if got := line(); got != tt.want {
+				t.Errorf("minimal hints\n got %q\nwant %q", got, tt.want)
+			}
+		})
 	}
 }
