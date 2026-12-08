@@ -128,8 +128,7 @@ func TestChannelFavoritePlayErrors(t *testing.T) {
 }
 
 // Search's Stations lists a favorite channel whose saved name matches,
-// ahead of the catalog's stations, unless the query rules out stations or
-// radio. Search's word rules apply: a prefix, but a single-letter term
+// ahead of the catalog's stations, unless a field term rules them out. Search's word rules apply: a prefix, but a single-letter term
 // alone only as a whole word. Channels count against the section's five rows.
 func TestSearchListsMatchingChannelFavoritesFirst(t *testing.T) {
 	cat, _, _ := newCatalogFixture()
@@ -158,8 +157,8 @@ func TestSearchListsMatchingChannelFavoritesFirst(t *testing.T) {
 		{"edm m", []string{"EDM Mix", "WBGO"}},
 		{`"edm m"`, []string{"EDM Mix", "WBGO"}},
 		{"source:radio lofi", []string{"Lofi", "WBGO"}},
-		{"source:spotify lofi", nil},
-		{"type:album lofi", nil},
+		{"source:spotify lofi", []string{"Lofi", "WBGO"}}, // retired (#325): ignored
+		{"type:album lofi", []string{"Lofi", "WBGO"}},
 		{"artist:lofi", []string{"WBGO"}},
 	} {
 		if got := stations(tc.query); !slices.Equal(got, tc.want) {

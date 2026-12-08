@@ -187,6 +187,9 @@ func (s *Store) Search(ctx context.Context, q catalog.Query, limit int) (catalog
 }
 
 func (s *Store) searchKind(ctx context.Context, kind catalog.SearchKind, q catalog.Query, limit int) ([]catalog.SearchResult, error) {
+	if q.HasPattern() { // ddsonic: #325
+		return s.searchPattern(ctx, kind, q, limit)
+	}
 	spec := searchKinds[kind]
 	match, ok := ftsMatch(q.Terms, spec.cols)
 	if !ok {

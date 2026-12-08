@@ -133,25 +133,6 @@ func TestLibrarySearchTabCursors(t *testing.T) {
 	}
 }
 
-// source: names the tab to show.
-func TestLibrarySearchSourceOperatorShowsItsTab(t *testing.T) {
-	m := newTabbedSearch(t, func(q string) tabRows {
-		if strings.Contains(q, "source:radio") {
-			return tabRows{catalog.Radio: {result("WBGO", "Stations")}}
-		}
-		return tabRows{catalog.Local: {result("Jazz", "Albums")}, catalog.Radio: {result("WBGO", "Stations")}}
-	})
-	m = libPress(t, m, "/")
-	m = typeText(t, m, "jazz")
-	if m.lib.searchTab != catalog.Local {
-		t.Fatalf("shown tab %q, want Local", m.lib.searchTab)
-	}
-	m = typeText(t, m, " source:radio")
-	if got := libRowTitles(m); !slices.Equal(got, []string{"WBGO"}) {
-		t.Errorf("source:radio shows %v, want Radio's tab", got)
-	}
-}
-
 // A narrow panel shows the shown tab alone, between the step arrows, and
 // still the shown one after a step.
 func TestLibrarySearchTabsNarrow(t *testing.T) {
@@ -195,7 +176,7 @@ func TestLibrarySearchSingleSourceHasNoTabs(t *testing.T) {
 
 // A new query's results start at the top of the shown tab, though the old
 // query's row under the cursor is among them: Enter pressed before the query
-// settled, a settled query, and a source: filter alike.
+// settled, a settled query, and a query with a retired source: word alike.
 func TestLibrarySearchEnterBeforeResultsStartsAtTop(t *testing.T) {
 	m := newTabbedSearch(t, func(q string) tabRows {
 		// Each query's top row is in the next one's results, lower down.
@@ -232,7 +213,7 @@ func TestLibrarySearchEnterBeforeResultsStartsAtTop(t *testing.T) {
 	}
 	m = libPress(t, m, "enter")
 
-	// The same with a source: filter.
+	// The same with a retired source: word, which chooses no tab.
 	m = libPress(t, m, "/")
 	for _, r := range " source:local" {
 		updated, _ = m.Update(libKey(string(r)))

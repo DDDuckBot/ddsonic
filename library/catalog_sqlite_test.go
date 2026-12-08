@@ -133,8 +133,10 @@ func TestSearchSkipsUnconfiguredSourcesBeforeRanking(t *testing.T) {
 	if got := titles("planets"); !slices.Equal(got, []string{"Albums: The Planets Suite"}) {
 		t.Errorf("search = %q, want only the local album, no Spotify album or track", got)
 	}
-	if got := titles("source:spotify planets"); !slices.Equal(got, []string{": " + noMatches}) {
-		t.Errorf("source:spotify = %q, want no matches", got)
+	// source: is retired from the screen (#325): naming Spotify neither
+	// searches it nor hides Local.
+	if got := titles("source:spotify planets"); !slices.Equal(got, []string{"Albums: The Planets Suite"}) {
+		t.Errorf("source:spotify = %q, want only the local album still", got)
 	}
 }
 
