@@ -6,6 +6,7 @@ import (
 
 	"github.com/bjarneo/cliamp/catalog"
 	"github.com/bjarneo/cliamp/playlist"
+	"github.com/bjarneo/cliamp/provider"
 )
 
 // LocalCatalog returns the Local menu. Albums, Artists and Genres come from
@@ -16,8 +17,8 @@ func LocalCatalog(cat catalog.Catalog, prov playlist.Provider, dir string) Level
 	b := localBrowser(cat, prov, dir)
 	return local(prov,
 		Entry{Title: "Albums", Open: b.albumsList("Albums", b.localAlbums)},
-		Entry{Title: "Artists", Open: b.list("Artists", b.localArtists)},
-		Entry{Title: "Genres", Open: b.list("Genres", b.localGenres)},
+		Entry{Title: "Artists", Open: b.sortedList("Artists", sortsAlphabetical, b.localArtists)},
+		Entry{Title: "Genres", Open: b.sortedList("Genres", sortsByName, b.localGenres)},
 	)
 }
 
@@ -92,7 +93,9 @@ func (b *catalogBrowser) localGenres(ctx context.Context) ([]Entry, error) {
 	}
 	entries := make([]Entry, len(genres))
 	for i, g := range genres {
-		entries[i] = Entry{ID: g.Name, Title: g.Name, Detail: albumCount(g.AlbumCount), Open: b.list(g.Name, func(ctx context.Context) ([]Entry, error) {
+		// Rank is the albums the catalog counts in the genre, which the row
+		// shows and S ranks by (#301).
+		entries[i] = Entry{ID: g.Name, Title: g.Name, Detail: albumCount(g.AlbumCount), Rank: provider.Counted(g.AlbumCount), Open: b.list(g.Name, func(ctx context.Context) ([]Entry, error) {
 			albums, err := b.cat.GenreAlbums(ctx, b.provider, g.Name)
 			if err != nil {
 				return nil, err
