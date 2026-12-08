@@ -301,7 +301,11 @@ func radioWithRecent(prov, channels playlist.Provider, channelFavs func() []Chan
 			addable := addableStarredStations{favorites.(*starredStationsLevel), adder}
 			favorites = addable
 			if editor, ok := prov.(StationEditor); ok {
-				favorites = editableStarredStations{addable, editor}
+				editable := editableStarredStations{addable, editor}
+				favorites = editable
+				if importer, ok := prov.(StationImporter); ok {
+					favorites = importableStarredStations{editable, importer}
+				}
 			}
 		}
 		entries = append(entries, Entry{Title: "Favorites", Open: favorites})

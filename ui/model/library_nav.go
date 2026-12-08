@@ -561,6 +561,9 @@ func (m *Model) handleLibraryMsg(msg tea.Msg) (tea.Cmd, bool) {
 	case libStationRemovedMsg: // ddsonic: library_edit_station.go
 		return m.libStationRemoved(msg), true
 
+	case libStationsTransferredMsg: // ddsonic: library_transfer_station.go
+		return m.libStationsTransferred(msg), true
+
 	case libChannelFavoriteSavedMsg: // ddsonic: #135
 		return m.libChannelFavoriteSaved(msg), true
 
@@ -714,6 +717,9 @@ func (m *Model) handleLibraryKey(msg tea.KeyPressMsg) (cmd tea.Cmd, handled bool
 		return nil, true
 	case "x":
 		m.libAskRemoveStation()
+		return nil, true
+	case "I", "E": // ddsonic: library_transfer_station.go
+		m.libOpenTransfer(key == "E")
 		return nil, true
 	case "i":
 		return m.libOpenStationDetails(), true
