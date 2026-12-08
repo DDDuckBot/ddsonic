@@ -948,6 +948,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.status.Errorf(statusTTLDefault, "Switch failed: %s", msg.err)
 		} else {
 			m.status.Showf(statusTTLDefault, "Audio output: %s", msg.name)
+			m.audioDevice = msg.name // ddsonic: device_ddsonic.go
 			_ = m.configSaver.Save("audio_device", msg.name)
 		}
 		// Invalidate cached list so the next open refreshes Active markers.
@@ -1190,6 +1191,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			return m, nil
 		}
+		m.audioDevice = msg.Name // ddsonic: device_ddsonic.go
 		_ = m.configSaver.Save("audio_device", msg.Name)
 		m.status.Showf(statusTTLDefault, "Audio output: %s", msg.Name)
 		// Invalidate cached list so the next open refreshes Active markers.
@@ -1238,6 +1240,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case ipcV2ResponseMsg:
 		if msg.Response.OK {
 			if msg.Operation == "device" && msg.Response.Device != "" {
+				m.audioDevice = msg.Response.Device // ddsonic: device_ddsonic.go
 				_ = m.configSaver.Save("audio_device", msg.Response.Device)
 				m.devicePicker.devices = nil
 			}

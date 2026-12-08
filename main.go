@@ -428,6 +428,7 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 	m.SetLyricsOffset(cfg.LyricsOffsetMs)
 	m.SetInitialDirectory(cfg.InitialDirectory)
 	m.SetPendingURLs(resolved.Pending)
+	m.SetAudioDevice(cfg.AudioDevice) // ddsonic: what "ddsonic device" reports (ui/model/device_ddsonic.go)
 	if cfg.Playlist != "" && len(resolved.Tracks) == 0 && len(resolved.Pending) == 0 {
 		m.SetLoadedPlaylist(cfg.Playlist)
 	}
@@ -688,6 +689,11 @@ func ipcSendWithContext(ctx context.Context, operation string, params ipc.Reques
 	if err != nil {
 		return ipc.Response{}, fmt.Errorf("marshal %s parameters: %w", operation, err)
 	}
+	return ipcSendRaw(ctx, operation, raw)
+}
+
+// ipcSendRaw is ipcSendWithContext with the parameters already encoded.
+func ipcSendRaw(ctx context.Context, operation string, raw json.RawMessage) (ipc.Response, error) {
 	response, err := ipc.SendV2(ipc.DefaultSocketPath(), ipc.V2Request{
 		ID:        json.RawMessage(`"cliamp"`),
 		Method:    "operation.submit",
