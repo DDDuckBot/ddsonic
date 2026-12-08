@@ -427,7 +427,9 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 	src.RecentlyPlayed = m.SetRecentStations(radio.LoadRecentStations())
 	m.SetLibrary(library.Root(src))
 	m.SetFrameBorder(cfg.Ddsonic.Border)
-	m.SetArtwork(artworkLoader(cfg.Ddsonic.Artwork)) // ddsonic: main_ddsonic.go
+	// ddsonic: artwork as configured, changed in Settings and saved to
+	// [ddsonic] artwork alone (main_ddsonic.go, ui/model/library_settings.go)
+	m.SetArtworkSetting(cfg.Ddsonic.Artwork, artworkLoader(true), config.SaveArtwork)
 	// ddsonic: metadata_enrichment is off by default and routes nothing
 	// anywhere; on, Track Info looks the playing track up on MusicBrainz
 	// (main_metadata_ddsonic.go).

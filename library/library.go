@@ -97,6 +97,9 @@ const (
 	// says why the list is empty (still syncing, sign-in required, the sync
 	// failed) where it knows.
 	IntentPending
+	// IntentSetting turns the entry's Setting on or off (Settings).
+	// ddsonic.
+	IntentSetting
 )
 
 // Entry is one row of a Level. Exactly one action field is set, except that
@@ -141,6 +144,9 @@ type Entry struct {
 	Provider playlist.Provider
 	// Query is the text an IntentSearch row searches for.
 	Query string
+	// Setting names the preference an IntentSetting row turns on and off
+	// (SettingArtwork). ddsonic.
+	Setting string
 	// Channel, set on a cliamp radio channel row that can be a favorite,
 	// names the channel for f. ddsonic: issue #135.
 	Channel *ChannelRef

@@ -171,8 +171,10 @@ func (m Model) libInfoHint() string {
 // or "". main writes it after the program ends, for the ways out (a signal)
 // that never reach Update's quit.
 func (m Model) ArtworkCleanup() string {
-	if a := m.lib.art; a != nil && a.sent != "" {
-		return kittyimg.Delete(a.id)
+	for _, a := range m.artworkLeft() { // ddsonic: and Settings' (library_settings.go)
+		if a != nil && a.sent != "" {
+			return kittyimg.Delete(a.id)
+		}
 	}
 	return ""
 }

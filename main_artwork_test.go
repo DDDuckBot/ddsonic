@@ -26,3 +26,10 @@ func TestArtworkLoaderGate(t *testing.T) {
 		})
 	}
 }
+
+// The library lists Settings, where Artwork in Track Info is changed.
+func TestLibraryListsSettings(t *testing.T) {
+	if src := librarySources(nil, "", &catalogRuntime{providers: map[string]*providerSync{}}); !src.Settings {
+		t.Error("the library has no Settings")
+	}
+}
