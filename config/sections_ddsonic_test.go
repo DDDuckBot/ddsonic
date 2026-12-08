@@ -120,7 +120,9 @@ func TestSupportedTableShapesAreStillRead(t *testing.T) {
 		"root keys": {"theme = \"Nord\"\nvolume = -9\nshuffle = true\n",
 			func(c Config) bool { return c.Theme == "Nord" && c.Volume == -9 && c.Shuffle }},
 		"ddsonic section": {"[ddsonic]\nborder = false\nartwork = false\nsleep_fade_seconds = 12\n",
-			func(c Config) bool { return !c.Ddsonic.Border && !c.Ddsonic.Artwork && c.Ddsonic.SleepFade == 12*time.Second }},
+			func(c Config) bool {
+				return !c.Ddsonic.Border && !c.Ddsonic.Artwork && c.Ddsonic.SleepFade == 12*time.Second
+			}},
 		"ddsonic section any case": {"[DDSONIC]\nborder = false\n",
 			func(c Config) bool { return !c.Ddsonic.Border }},
 		"ddsonic quoted name": {"[\"ddsonic\"]\nborder = false\n",
