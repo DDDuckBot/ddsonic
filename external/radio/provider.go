@@ -95,6 +95,7 @@ type Provider struct {
 	states           []State          // cached regions of the home country
 	tags             []Tag            // cached tag index, nil until first browse
 	tagGeneration    uint64           // incremented when Refresh invalidates a tag fetch
+	fidelity         fidelityCache    // ddsonic: Discover's Lossless and High Quality (fidelity_ddsonic.go)
 	// locationSettled is false only until the listener answers the location
 	// question. It gates whether to ask, not whether p.home may be used.
 	locationSettled bool

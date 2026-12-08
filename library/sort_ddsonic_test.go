@@ -49,7 +49,7 @@ func TestSortedOrderLatinFirstOnlyAlphabetically(t *testing.T) {
 // search by votes and has no relevance order, so none is claimed.
 func TestRadioListsOpenInTheirOwnOrders(t *testing.T) {
 	prov := &shuffledRadio{fakeProvider: fakeProvider{name: "Radio"}, stations: unsortedStations}
-	r := radio(prov, nil, nil)
+	r := radio(prov, nil, nil, nil)
 	browse := child(t, r, "Browse Stations")
 	for _, c := range []struct {
 		name  string

@@ -5,7 +5,7 @@ DaphnisDuck's Music Player (`ddsonic`) keeps its own files and runtime names, so
 | What | ddsonic | cliamp |
 |---|---|---|
 | Config (config.toml, playlists, history, resume, radio favorites (`radio_favorites.toml`) and channel favorites (`radio_channel_favorites.toml`), Recently Played (`radio_recent.toml`), credentials, log, IPC socket) | `~/.config/ddsonic` | `~/.config/cliamp` |
-| Data (music catalog `library.db`, embedded album art extracted for MPRIS) | `~/.local/share/ddsonic` | `~/.local/share/cliamp` |
+| Data (music catalog `library.db`, Radio Browser directory `radio-directory.db`, embedded album art extracted for MPRIS) | `~/.local/share/ddsonic` | `~/.local/share/cliamp` |
 | Downloaded album artwork for the info view (`artwork/`, trimmed past 100 MB) and ambient recordings for Sounds (`sounds/`, about 20 MB for all fourteen; downloaded again when played next); safe to delete | `$XDG_CACHE_HOME/ddsonic`, else `~/.cache/ddsonic` | — |
 | Tracks saved with `Ctrl+S` until Track Save was retired (ddsonic no longer writes here; see below) | `~/Music/ddsonic` | `~/Music/cliamp` |
 | Launcher entry and icon (from the AUR package, `make install`, or the release archive's `share/`; remove them to uninstall) | `applications/ddsonic.desktop` and `icons/hicolor/<size>/apps/ddsonic.png`, under `~/.local/share` or, from the package, `/usr/share` | `cliamp.desktop` and cliamp's icon |

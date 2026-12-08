@@ -99,6 +99,10 @@ eq = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 # startup. "0s" syncs at every start; `r` in the library syncs on demand.
 # spotify_refresh = "2h"
 #
+# How often the Radio Browser station directory is checked for a new copy
+# while ddsonic runs: at least "24h"; "off" checks only on `r`.
+# radio_directory_refresh = "168h"
+#
 # A border around the screen (default: true)
 # border = true
 #
