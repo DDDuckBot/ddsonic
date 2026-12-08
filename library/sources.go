@@ -121,7 +121,7 @@ func Spotify(prov playlist.Provider) Level {
 		})},
 		{Title: "Playlists", Open: playlistsLevel("Playlists", prov, func(info playlist.PlaylistInfo) bool {
 			return info.Section == SpotifyOwnPlaylistsSection || info.Section == SpotifyFollowedPlaylistsSection
-		}, playlistEntry(prov))},
+		}, spotifyPlaylistEntry(prov))},
 	}
 	if ab, ok := prov.(provider.AlbumBrowser); ok {
 		entries = append(entries, Entry{Title: "Albums", Open: albumsLevel(prov, ab)})
@@ -130,6 +130,20 @@ func Spotify(prov playlist.Provider) Level {
 		entries = append(entries, Entry{Title: "Artists", Open: artistsLevel(prov, ab)})
 	}
 	return Menu("Spotify", entries...)
+}
+
+// spotifyPlaylistEntry is playlistEntry for Spotify → Playlists: the
+// listener's own playlists, listed first, have no heading, since the
+// breadcrumb already names them; followed playlists keep theirs (#318).
+func spotifyPlaylistEntry(prov playlist.Provider) func(playlist.PlaylistInfo) Entry {
+	toEntry := playlistEntry(prov)
+	return func(info playlist.PlaylistInfo) Entry {
+		e := toEntry(info)
+		if e.Section == SpotifyOwnPlaylistsSection {
+			e.Section = ""
+		}
+		return e
+	}
 }
 
 // FavoritesTitle names a source's own liked list in its menu: Spotify's
