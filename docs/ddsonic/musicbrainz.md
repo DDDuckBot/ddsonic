@@ -1,6 +1,6 @@
 # MusicBrainz resolver and Cover Art Archive
 
-`internal/musicbrainz` resolves a track to MusicBrainz identifiers and fetches a release's front cover from the Cover Art Archive. Track Info's lookup (`ui/model/metadata_lookup_ddsonic.go`) uses it. **The app builds a `Client` only when `metadata_enrichment = true` is set in `config.toml`**, which is off by default (see [Production wiring](#production-wiring)). The package itself has no default service hosts: `main` names them. Its tests, and every other offline test, use only local `httptest` servers, in-process fakes and synthetic fixtures; the one test that reaches the real services is the [qualification probe](#qualification-probe), skipped unless it is asked for.
+`internal/musicbrainz` resolves a track to MusicBrainz identifiers and fetches a release's front cover from the Cover Art Archive. Track Info's lookup (`ui/model/metadata_lookup_ddsonic.go`) uses it. **The app sends nothing unless metadata enrichment is on**, through `metadata_enrichment = true` in `config.toml` or **Library → Settings → Metadata Enrichment**, and it is off by default (see [Production wiring](#production-wiring) and [Turning it on and off](#turning-it-on-and-off)). The package itself has no default service hosts: `main` names them. Its tests, and every other offline test, use only local `httptest` servers, in-process fakes and synthetic fixtures; the one test that reaches the real services is the [qualification probe](#qualification-probe), skipped unless it is asked for.
 
 `plan.md` lists "No automatic metadata correction or MusicBrainz enrichment" as a non-goal "until explicitly scheduled". This work was scheduled (#297). It corrects nothing: source tags and provider metadata are never changed, and nothing is written to them or to disk.
 
@@ -89,7 +89,7 @@ A track that doesn't resolve is not an error. Errors are reserved for network an
 
 ## Data transmission
 
-With `metadata_enrichment = true`, ddsonic sends the following. Off (the default), it builds no client and sends nothing.
+With metadata enrichment on, ddsonic sends the following. Off (the default), it sends nothing.
 
 | To | What | When |
 |---|---|---|
@@ -123,13 +123,23 @@ defer m.CloseMetadataLookup()                                       // after the
 
 `main_metadata_ddsonic.go` is the whole of it. `main.go` calls `wireMetadataLookup` after `SetMetadataEnrichment`:
 
-- **Off by default.** `metadata_enrichment` in `[ddsonic]` is `false` unless `config.toml` says `true`; an invalid value keeps it off. Off, `metadataService` returns nil: no `Client`, `Session` or goroutine exists and nothing can be sent. There is no in-app setting: the value is read once at start.
+- **Off by default.** `metadata_enrichment` in `[ddsonic]` is `false` unless `config.toml` says `true`; an invalid value keeps it off. Nothing ever turns it on but that line or a `y` to the Settings question (see [Turning it on and off](#turning-it-on-and-off)).
+- **Built before opt-in, sending nothing.** `wireMetadataLookup` builds the `Client` and `Session` at start whatever the setting says, so Settings can turn it on while ddsonic runs. Building them sends nothing and starts no goroutine; while the setting is off, the `Session`'s `Enabled` is false, so `Request` sends nothing (`TestMetadataLookupWiredOffSendsNothing`, `TestMetadataSettingAsksBeforeTurningOn`).
 - **Endpoints.** HTTPS only, the services' documented roots: `https://musicbrainz.org/ws/2` ([MusicBrainz API](https://musicbrainz.org/doc/MusicBrainz_API)) and `https://coverartarchive.org` ([Cover Art Archive API](https://musicbrainz.org/doc/Cover_Art_Archive/API)). A cover is `GET https://coverartarchive.org/release/<id>/front-500`, which the archive answers with a redirect to the Internet Archive host serving the image (`archive.org` or an `*.archive.org` host). The client follows at most 5 redirects for one request and refuses https→http.
 - **Identity.** Every request carries `User-Agent: ddsonic/<version> (https://github.com/DaphnisDuck/ddsonic)`, from `appmeta.UserAgent`: the project's name, version and contact URL, as MusicBrainz asks. No personal contact is sent.
 - **Rate.** One `Gate` per service for the process (`musicBrainzGate`, `coverArtGate`), shared by every `Client` `main` builds. Requests to each service start at least one second apart, whatever asks. There is no automatic retry: the client never retries, a failed lookup is asked again only for a later playback, and a failed cover only when Track Info next opens on it, each through the same gate. A 503 or 429 holds the gate back by `Retry-After` (at most 300 s). A cover's redirect hops belong to its one logical request and are not gated separately. Two ddsonic processes have a gate each.
 - **Bounds and cancellation.** Each request has a 10 s timeout, including its wait for a gate slot; replies are capped at 1 MB and images at 10 MB. A cover load also stops at Track Info's artwork timeout and when the library stops.
 - **Teardown.** Answers reach the program through `go prog.Send`, which returns once the program has ended, so a lookup never blocks the event loop or teardown. When the program ends, `StopLibrary` cancels the lookup in flight and the deferred `CloseMetadataLookup` cancels it, delivers nothing more and waits for the lookup's goroutines; a request stalled on the network does not hold it up (`TestMetadataLookupTeardownIsBounded`).
 - **What is never looked up.** Spotify tracks (`DefaultDisabledSources`, and Track Info sends only `local` and `radio` sources), other providers' tracks, and station titles the player has not admitted for the station playing. Nothing offers candidates or picks among them.
+
+## Turning it on and off
+
+**Library → Settings → Metadata Enrichment** shows `On` or `Off`. Enter on it:
+
+- **Off → On asks first.** A question over the list says what would be sent: the playing track's artist and title go to MusicBrainz, a local file's album stays on this machine, a verified release ID goes to the Cover Art Archive for its cover, and Spotify tracks are never sent. `y` turns it on; `n`, `Esc` or any other key keeps it off and sends nothing. On, it is saved as `metadata_enrichment = true` under `[ddsonic]` and takes effect at once: the track playing now is looked up. If the save fails, it stays off and the status line says why.
+- **On → Off asks nothing** and takes effect before the save: the lookup in flight and any cover on its way are cancelled, an answer already on its way is refused, what Track Info showed from MusicBrainz is forgotten with the session's cache, and nothing more is sent. It is saved as `metadata_enrichment = false`. If that save fails, it stays off for this session and the status line says it was not saved; the next start reads `config.toml` again.
+
+The save is the same section write as **Artwork in Track Info**: only that line changes, and comments and other settings are kept. The services' gates, the bounds above and `DefaultDisabledSources` apply whichever way it was turned on.
 
 ## Image rights and display
 

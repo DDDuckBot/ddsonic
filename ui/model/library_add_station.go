@@ -228,7 +228,7 @@ func libAddStationError(err error) string {
 func (m Model) libAddStationLines() []string {
 	a := m.lib.adding
 	if a == nil {
-		return m.libRemoveStationLines()
+		return append(m.libRemoveStationLines(), m.libMetadataAskLines()...) // ddsonic: library_settings_metadata_ddsonic.go
 	}
 	if a.transfer != nil {
 		return m.libTransferLines(a)

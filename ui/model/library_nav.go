@@ -34,11 +34,18 @@ type libraryState struct {
 	border bool
 	// art is the info view's artwork, nil when off (ddsonic: library_info.go).
 	art *libArt
+	// artwork is the Artwork in Track Info setting (library_settings.go).
+	artwork *libArtworkSetting
 	// enrich is the metadata_enrichment setting (ddsonic: library_info.go).
 	enrich bool
 	// lookup is Track Info's metadata lookup, nil when no service is wired
 	// in (ddsonic: metadata_lookup_ddsonic.go).
 	lookup *lookupState
+	// enrichSave persists Metadata Enrichment changed in Settings, nil
+	// persists nothing; enrichAsking is its question, open before it is
+	// turned on (ddsonic: library_settings_metadata_ddsonic.go).
+	enrichSave   func(on bool) error
+	enrichAsking bool
 
 	// ctx is the library's lifetime: foreground work (loads, plays,
 	// artwork) derives its timeouts from it, and quitting cancels it, so
@@ -492,9 +499,10 @@ func (m *Model) handleLibraryMsg(msg tea.Msg) (tea.Cmd, bool) {
 		}
 		f.err = msg.err
 		if msg.err == nil {
-			f.next = msg.next                       // a paged list's next page (library_paging.go)
-			f.cut = msg.cut                         // a failed load keeps what the rows shown said
-			if !m.libSearchLoaded(f, msg.entries) { // search's tabs keep their own cursors
+			msg.entries = m.libSettingValues(msg.entries) // a setting row shows its value (library_settings.go)
+			f.next = msg.next                             // a paged list's next page (library_paging.go)
+			f.cut = msg.cut                               // a failed load keeps what the rows shown said
+			if !m.libSearchLoaded(f, msg.entries) {       // search's tabs keep their own cursors
 				f.setLoaded(msg.entries) // in its order, where S sorts it (library_sort.go)
 				f.cursor = min(f.cursor, max(len(f.entries)-1, 0))
 				if f.keepID != "" {
@@ -635,6 +643,10 @@ func (m *Model) handleLibraryKey(msg tea.KeyPressMsg) (cmd tea.Cmd, handled bool
 	}
 	if m.lib.removing != nil { // ddsonic: the question takes the keys (library_edit_station.go)
 		return m.handleLibRemoveStationKey(msg), true
+	}
+	if m.lib.enrichAsking { // ddsonic: the question takes the keys (library_settings_metadata_ddsonic.go)
+		m.handleLibMetadataAskKey(msg)
+		return nil, true
 	}
 
 	if sl, ok := m.libSearchLevel(); ok {
@@ -792,6 +804,8 @@ func (m *Model) libraryActivate() tea.Cmd {
 		return m.librarySignInProvider(e.Source)
 	case e.Intent == library.IntentFolders:
 		m.openFileBrowser()
+	case e.Intent == library.IntentSetting:
+		return m.libToggleSetting(e.Setting) // library_settings.go
 	case e.Intent == library.IntentSearch:
 		if e.Query != "" {
 			return m.openProviderSearchQuery(e.Provider, e.Query)

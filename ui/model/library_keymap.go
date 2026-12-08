@@ -138,7 +138,14 @@ func (m Model) libraryKeyView() libKeyView {
 	if m.lib.removing != nil { // the question takes every key
 		return libKeyView{title: "Remove Station", own: libRemoveStationKeys}
 	}
-	own := slices.Concat(libMoveKeys, []libKeyHelp{libOpenKey}, m.libFavoriteKeys(), m.libAddStationKeys(), m.libEditStationKeys(), m.libTransferStationKeys(), m.libStationDetailsKeys(), m.libSurpriseKeys())
+	if m.lib.enrichAsking { // ddsonic: library_settings_metadata_ddsonic.go
+		return libKeyView{title: "Metadata Enrichment", own: libMetadataAskKeys}
+	}
+	open := libOpenKey
+	if m.libSettingSelected() { // ddsonic: Enter changes a setting (library_settings.go)
+		open = libChangeKey
+	}
+	own := slices.Concat(libMoveKeys, []libKeyHelp{open}, m.libFavoriteKeys(), m.libAddStationKeys(), m.libEditStationKeys(), m.libTransferStationKeys(), m.libStationDetailsKeys(), m.libSurpriseKeys())
 	if _, searching := m.libSearchLevel(); searching {
 		if m.lib.searchInput { // the input takes every other key as text
 			return libKeyView{title: "Library Search", own: slices.Concat(libSearchInputKeys, m.libSearchTabsKey())}
@@ -192,7 +199,7 @@ func (m Model) libraryQuitsOnQ() bool {
 		m.navBrowser.visible, m.themePicker.visible, m.visPicker.visible, m.plManager.visible, m.subs.visible:
 		return false
 	}
-	if m.lib.visible && (m.lib.adding != nil || m.lib.removing != nil) {
+	if m.lib.visible && (m.lib.adding != nil || m.lib.removing != nil || m.lib.enrichAsking) {
 		return false // the add-station form takes q as text, the question as No
 	}
 	_, searching := m.libSearchLevel()
@@ -239,7 +246,7 @@ var libMinimalKeys = []string{"up", "enter", "esc", "/", "space", "tab", "q", "c
 // A pending confirmation keeps the row that answers it (ddsonic: X Confirm
 // clear, while Recently Played's X has asked; library_recent.go).
 func (m Model) libMinimalRows(rows []libKeyHelp) []libKeyHelp {
-	if m.lib.visible && (m.lib.adding != nil || m.lib.removing != nil) {
+	if m.lib.visible && (m.lib.adding != nil || m.lib.removing != nil || m.lib.enrichAsking) {
 		return rows
 	}
 	return slices.DeleteFunc(slices.Clone(rows), func(r libKeyHelp) bool {

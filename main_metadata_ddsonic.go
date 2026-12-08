@@ -1,9 +1,11 @@
 package main
 
 // ddsonic: production wiring for Track Info's MusicBrainz lookup and Cover
-// Art Archive front covers (#297, docs/ddsonic/musicbrainz.md). Nothing is
-// built, and nothing can be sent, unless metadata_enrichment is on in
-// config.toml; it is off by default and has no in-app setting.
+// Art Archive front covers (#297, docs/ddsonic/musicbrainz.md). The lookup
+// is built at start whatever metadata_enrichment says, so Settings can turn
+// it on and off while ddsonic runs (#41); building it sends nothing, and
+// nothing is sent unless metadata_enrichment is on, which it is not by
+// default.
 
 import (
 	"net/http"
@@ -33,15 +35,12 @@ var (
 	coverArtGate    = musicbrainz.NewGate(musicbrainz.DefaultRateInterval)
 )
 
-// metadataService is Track Info's lookup service, or nil while
-// metadata_enrichment is off. rt carries its requests; nil is
+// metadataService is Track Info's lookup service. Building it sends
+// nothing. rt carries its requests; nil is
 // http.DefaultTransport, which honours the proxy environment. The
 // User-Agent is the project's (appmeta.UserAgent), and Spotify-sourced
 // tracks stay unsent (musicbrainz.DefaultDisabledSources).
-func metadataService(enabled bool, rt http.RoundTripper) (*musicbrainz.Client, error) {
-	if !enabled {
-		return nil, nil
-	}
+func metadataService(rt http.RoundTripper) (*musicbrainz.Client, error) {
 	return musicbrainz.New(musicbrainz.Config{
 		BaseURL:         musicBrainzBaseURL,
 		CoverArtBaseURL: coverArtBaseURL,
@@ -61,15 +60,15 @@ func (s *programSend) send(msg tea.Msg) {
 	}
 }
 
-// wireMetadataLookup gives Track Info its lookup service when
-// metadata_enrichment is on; off, it does nothing. Call it after
-// SetMetadataEnrichment and before the program is made from m; the caller
-// sets send's program and, once the program has ended, calls
-// m.CloseMetadataLookup.
-func wireMetadataLookup(m *model.Model, enabled bool, send *programSend) error {
-	svc, err := metadataService(enabled, nil)
-	if err != nil || svc == nil {
+// wireMetadataLookup gives Track Info its lookup service, its requests
+// carried by rt (nil: http.DefaultTransport), opted in only as
+// SetMetadataEnrichment says. Call it after SetMetadataEnrichment and
+// before the program is made from m; send must not block (programSend's).
+// Once the program has ended, the caller calls m.CloseMetadataLookup.
+func wireMetadataLookup(m *model.Model, send func(tea.Msg), rt http.RoundTripper) error {
+	svc, err := metadataService(rt)
+	if err != nil {
 		return err
 	}
-	return m.SetMetadataLookup(svc, send.send)
+	return m.SetMetadataLookup(svc, send)
 }

@@ -48,6 +48,8 @@ type Sources struct {
 	AmbientSounds []ambient.Recording
 	// RecentlyPlayed, when set, shows Radio → Recently Played.
 	RecentlyPlayed *RecentlyPlayed
+	// Settings shows Settings, last (settings.go). ddsonic.
+	Settings bool
 }
 
 // Root returns the top of the hierarchy: Music.
@@ -88,6 +90,9 @@ func Root(src Sources) Level {
 		searchEntry.Provider = src.Local
 	}
 	entries = append(entries, searchEntry)
+	if src.Settings {
+		entries = append(entries, Entry{Title: "Settings", Open: Settings()})
+	}
 	return Menu("Music", entries...)
 }
 
