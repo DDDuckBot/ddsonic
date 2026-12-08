@@ -77,6 +77,8 @@ A port never brings one of them back, and a file upstream adds under these paths
 
 The code behind the `open`, `protocol`, `radio` and `mono` commands was removed too (2026-12): `open.go`, `internal/deeplink`, `cmd/protocol*.go` (with its `cliamp-url-handler.desktop` template), `cmd/radio*.go`, `internal/globe`, `internal/worldmap`, `external/radio/stats.go`, the `--mono` flag and the TUI's mono socket handling. Their refusal stubs went too (#274): `buildApp` no longer lists them, so each word is a FILE argument like any other. An upstream change to these paths is not ported. The player's mono, the `mono` config key and the headless daemon's mono handling stay.
 
+The `visstream` command and its only client, `ipc/stream.go` (`StreamBands`), were removed too (#302), with `eq --band`: `eqCommand` in `commands.go` sets presets only. An upstream change to `visstream`, `StreamBands` or the band flag is not ported. The IPC `spectrum.get` method and the `eq` operation's band parameters stay.
+
 ## Upstream Spotify code ddsonic replaced
 
 In `external/spotify`, ddsonic's token coordinator, playback bundle and build phases (the `*_ddsonic.go` files; design in [design/spotify-token-coordinator.md](design/spotify-token-coordinator.md)) replace parts of upstream's `session.go` and `provider.go`. An upstream change to these is ported by hand into ddsonic's side:
