@@ -387,16 +387,6 @@ func Load() (Config, error) {
 			case "directory_refresh": // ddsonic: the Radio Browser directory (#318)
 				setRefresh(&cfg.Ddsonic.RadioDirectoryRefresh, val, MinRadioDirectoryRefresh)
 			}
-		default:
-			// ddsonic: root settings come only from the root table (#318).
-			// Any other table is read past and kept in the file: an unknown
-			// or retired section ([plugins], [ytmusic], [ddmus], the
-			// retired [ddsonic], ...), the sections of the providers
-			// ddsonic does not ship ([navidrome], [qobuz], [podcast], ...),
-			// a subtable of a section read above ([spotify.extra]), a
-			// quoted dotted name (["ddsonic.x"]), and an inline table
-			// under any key.
-			continue
 		case "":
 			if cfg.Ddsonic.parseRootKey(e) { // ddsonic: its own root keys (config/ddsonic.go)
 				continue
@@ -500,6 +490,16 @@ func Load() (Config, error) {
 			case "low_power":
 				cfg.LowPower = strings.ToLower(val) == "true"
 			}
+		default:
+			// ddsonic: root settings come only from the root table (#318).
+			// Any other table is read past and kept in the file: an unknown
+			// or retired section ([plugins], [ytmusic], [ddmus], the
+			// retired [ddsonic], ...), the sections of the providers
+			// ddsonic does not ship ([navidrome], [qobuz], [podcast], ...),
+			// a subtable of a section read above ([spotify.extra]), a
+			// quoted dotted name (["ddsonic.x"]), and an inline table
+			// under any key.
+			continue
 		}
 	}
 
