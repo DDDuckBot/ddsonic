@@ -5,7 +5,9 @@ package library
 
 import (
 	"context"
+	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/bjarneo/cliamp/catalog"
 	"github.com/bjarneo/cliamp/internal/ambient"
@@ -145,3 +147,49 @@ type notedLevel struct {
 }
 
 func (l *notedLevel) Note(bool) []string { return l.note }
+
+// SoundName is a sound as the command line names it (#274): its list, its
+// ID and its title.
+type SoundName struct {
+	List, ID, Title string
+}
+
+// SoundNames are Sounds' sounds, in menu order, with recordings the
+// ambient recordings offered.
+func SoundNames(recordings []ambient.Recording) []SoundName {
+	var out []SoundName
+	for _, l := range soundLists(recordings) {
+		for _, e := range l.rows {
+			out = append(out, SoundName{List: l.title, ID: e.ID, Title: e.Title})
+		}
+	}
+	return out
+}
+
+// PickSound is the sound named name, by its ID or its title in any case,
+// as Enter on it in the menu plays it: its list's tracks and its place in
+// them. A name that is not exactly one sound's is refused. It reads only
+// what ddsonic holds, so it downloads nothing.
+func PickSound(name string, recordings []ambient.Recording) ([]playlist.Track, int, error) {
+	want := strings.TrimSpace(name)
+	var (
+		found       []playlist.Track
+		at, matches int
+	)
+	for _, l := range soundLists(recordings) {
+		for i, e := range l.rows {
+			if want != "" && (strings.EqualFold(want, e.ID) || strings.EqualFold(want, e.Title)) {
+				found, at = Tracks(l.rows, i)
+				matches++
+			}
+		}
+	}
+	switch matches {
+	case 1:
+		return found, at, nil
+	case 0:
+		return nil, 0, fmt.Errorf("no sound is called %q; --sound list shows them", want)
+	default:
+		return nil, 0, fmt.Errorf("%q names more than one sound; --sound list shows them", want)
+	}
+}

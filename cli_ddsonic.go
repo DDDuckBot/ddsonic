@@ -74,6 +74,10 @@ func ddsonicApp() *cli.Command {
 			s.Validator = validProvider // providers_ddsonic.go
 		}
 	}
+	// "--sound NAME" starts with a sound from Sounds; "--sound list" names
+	// them (sounds_ddsonic.go, #274).
+	app.Flags = append(app.Flags, soundFlag())
+	app.Action = withSoundList(app.Action)
 	if c := app.Command("setup"); c != nil {
 		c.Usage = "set up Spotify and your Local music folder"
 		c.Description = "Writes ~/.config/" + appdir.Name + "/config.toml, keeping what else is in it."
@@ -91,6 +95,7 @@ func ddsonicApp() *cli.Command {
 				return action(ctx, c)
 			}
 		}
+		r.Commands = append(r.Commands, remoteSoundCommand()) // ddsonic: #274 (sounds_ddsonic.go)
 	}
 	// history's options are for listing; "history clear" takes none.
 	if h := app.Command("history"); h != nil {
