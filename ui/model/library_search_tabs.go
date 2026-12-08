@@ -160,7 +160,12 @@ func (m *Model) libSearchChoose(f *libFrame, sources []string) {
 	}
 	for _, s := range sources {
 		if f.tabs.matched[s] {
-			m.libSearchSetSource(s)
+			// The first tab chosen keeps a type chosen before the rows came,
+			// when it has that type (#325).
+			if !slices.Contains(libSearchTypes(f, s), m.lib.searchType) {
+				m.lib.searchType = ""
+			}
+			m.lib.searchTab = s
 			return
 		}
 	}
@@ -439,8 +444,9 @@ func (m *Model) libSearchSelectorLines() []string {
 	return lines
 }
 
-// libSearchHintLines are shown under an empty query: what is searched, and
-// the selectors there are. They teach no query syntax.
+// libSearchHintLines are shown under an empty query: what is searched. They
+// teach no query syntax and no keys: the selector keys are the key bar's
+// and the keymap's, under the hint policy (key_hints.go).
 func (m *Model) libSearchHintLines(sl library.SearchLevel) []string {
 	var labels []string
 	for _, s := range sl.Sources() {
@@ -453,13 +459,5 @@ func (m *Model) libSearchHintLines(sl library.SearchLevel) []string {
 			what = strings.Join(labels[:n-1], ", ") + " and " + what
 		}
 	}
-	lines := []string{"  Type to search " + what + "."}
-	var keys []string
-	for _, k := range m.libSearchTabsKey() {
-		keys = append(keys, k.keyLabel+" "+strings.ToLower(k.label))
-	}
-	if len(keys) > 0 {
-		lines = append(lines, "  "+strings.Join(keys, " · "))
-	}
-	return lines
+	return []string{"  Type to search " + what + "."}
 }

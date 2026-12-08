@@ -74,7 +74,7 @@ func searchFor(t *testing.T, root Level, query string) []Entry {
 	return load(t, sl.WithQuery(query))
 }
 
-// Each source's results are its own tab: Local, then Spotify, then Radio,
+// Each source's results are its own tab: Spotify, then Local, then Radio,
 // each kind under its heading, then the row that searches the source beyond
 // the catalog. The tab names the source, so its rows do not.
 func TestSearchResultsBySourceTab(t *testing.T) {
@@ -82,7 +82,7 @@ func TestSearchResultsBySourceTab(t *testing.T) {
 	if got := load(t, search); len(got) != 0 {
 		t.Errorf("empty query = %+v, want nothing", got)
 	}
-	if got := search.(SearchLevel).Sources(); !slices.Equal(got, []string{catalog.Local, catalog.Spotify, catalog.Radio}) {
+	if got := search.(SearchLevel).Sources(); !slices.Equal(got, []string{catalog.Spotify, catalog.Local, catalog.Radio}) {
 		t.Errorf("tabs = %v", got)
 	}
 	rows := searchFor(t, search, "holst")
@@ -92,13 +92,13 @@ func TestSearchResultsBySourceTab(t *testing.T) {
 		got = append(got, row{e.Source, e.Section, e.Title, e.Detail})
 	}
 	want := []row{
-		{catalog.Local, "Artists", "Holst", ""},
-		{catalog.Local, "Albums", "The Planets", "Holst · 1990"},
-		{catalog.Local, "Tracks", "Venus", ""},
 		{catalog.Spotify, "Artists", "Ozawa", ""},
 		{catalog.Spotify, "Albums", "Cached", "Ozawa"},
 		{catalog.Spotify, "Playlists", "Mine", "1 tracks"},
 		{catalog.Spotify, beyondSection, "Search Spotify for “holst”", ""},
+		{catalog.Local, "Artists", "Holst", ""},
+		{catalog.Local, "Albums", "The Planets", "Holst · 1990"},
+		{catalog.Local, "Tracks", "Venus", ""},
 		{catalog.Radio, "Stations", "WBGO", ""},
 		{catalog.Radio, beyondSection, "Search the radio directory for “holst”", ""},
 	}
@@ -175,8 +175,8 @@ func TestSearchNoMatchesAndMore(t *testing.T) {
 	cat, _, search := newSearchFixture(t)
 	cat.found = nil
 	// Every tab stays, saying it has no matches.
-	if got := titles(searchFor(t, search, "zzz")); !slices.Equal(got, []string{noMatches,
-		noMatches, "Search Spotify for “zzz”", noMatches, "Search the radio directory for “zzz”"}) {
+	if got := titles(searchFor(t, search, "zzz")); !slices.Equal(got, []string{
+		noMatches, "Search Spotify for “zzz”", noMatches, noMatches, "Search the radio directory for “zzz”"}) {
 		t.Errorf("no matches = %v", got)
 	}
 
@@ -363,8 +363,8 @@ func TestRowsCarryTheirSource(t *testing.T) {
 	for _, e := range searchFor(t, search, "holst") {
 		got = append(got, e.Title+"="+e.Source)
 	}
-	want := []string{"Holst=local", "The Planets=local", "Venus=local", "Ozawa=spotify", "Cached=spotify",
-		"Mine=spotify", "Search Spotify for “holst”=spotify", "WBGO=radio", "Search the radio directory for “holst”=radio"}
+	want := []string{"Ozawa=spotify", "Cached=spotify", "Mine=spotify", "Search Spotify for “holst”=spotify",
+		"Holst=local", "The Planets=local", "Venus=local", "WBGO=radio", "Search the radio directory for “holst”=radio"}
 	if !slices.Equal(got, want) {
 		t.Errorf("search sources = %v, want %v", got, want)
 	}
@@ -431,7 +431,7 @@ func sharedRecording(t *testing.T) (*fakeCatalog, Level) {
 // its source holds it.
 func TestSearchTrackRowsSitInTheirSourceTab(t *testing.T) {
 	_, search := sharedRecording(t)
-	if got := search.(SearchLevel).Sources(); !slices.Equal(got, []string{catalog.Local, "beta", catalog.Spotify, catalog.Radio}) {
+	if got := search.(SearchLevel).Sources(); !slices.Equal(got, []string{catalog.Spotify, "beta", catalog.Local, catalog.Radio}) {
 		t.Errorf("tabs = %v", got)
 	}
 	type row struct{ section, title, source, detail string }
@@ -446,9 +446,9 @@ func TestSearchTrackRowsSitInTheirSourceTab(t *testing.T) {
 		}
 	}
 	want := []row{
-		{"Tracks", "Shared Song", catalog.Local, ""},
-		{"Tracks", "Shared Song", "beta", ""},
 		{"Tracks", "Shared Song", catalog.Spotify, ""},
+		{"Tracks", "Shared Song", "beta", ""},
+		{"Tracks", "Shared Song", catalog.Local, ""},
 		{"Stations", "Echo FM", catalog.Radio, ""},
 	}
 	if !slices.Equal(got, want) {

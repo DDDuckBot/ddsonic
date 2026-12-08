@@ -115,7 +115,9 @@ func searchLoad(st stationSearcher, text string) stationsLoad {
 type catalogView struct {
 	cat    catalog.Catalog
 	synced map[string]*catalogBrowser // by catalog provider name
-	local  *catalogBrowser
+	// musicOrder is the synced sources in the order Root lists them.
+	musicOrder []string
+	local      *catalogBrowser
 	// Beyond the catalog: the providers with their own live search, by
 	// name, and the radio directory.
 	liveSearch []liveSearcher
@@ -141,6 +143,7 @@ func newCatalogView(cat catalog.Catalog, src Sources) *catalogView {
 		channels: src.Channels, channelFavs: src.ChannelFavorites, // ddsonic: #135
 		localTab: src.MusicDir != "", sounds: src.Sounds, ambientSounds: src.AmbientSounds}
 	for _, ss := range src.Synced {
+		s.musicOrder = append(s.musicOrder, ss.Provider)
 		s.synced[ss.Provider] = syncedBrowser(cat, ss)
 		s.addLiveSearch(ss.Provider, ss.Title, ss.Player)
 	}
@@ -163,9 +166,9 @@ func (s *catalogView) addLiveSearch(source, name string, prov playlist.Provider)
 	}
 }
 
-// searchSources are search's tabs: Local first, then the other music sources
-// sorted by provider name, then Radio and Sounds. This is not the Music
-// root's order, which lists Spotify before Local.
+// searchSources are search's tabs, in the Music root's curated order (#325):
+// the synced sources as Root lists them, and Spotify searched live in its
+// place after them, then Local, Radio and Sounds, each when set up.
 func (s *catalogView) searchSources() []string {
 	var out []string
 	add := func(p string) {
@@ -173,15 +176,14 @@ func (s *catalogView) searchSources() []string {
 			out = append(out, p)
 		}
 	}
-	for p := range s.synced {
+	for _, p := range s.musicOrder {
 		add(p)
 	}
 	for _, ls := range s.liveSearch {
 		add(ls.source)
 	}
-	slices.Sort(out)
 	if s.localTab {
-		out = slices.Insert(out, 0, catalog.Local)
+		add(catalog.Local)
 	}
 	if s.radioProv != nil || s.channels != nil && s.channelFavs != nil {
 		add(catalog.Radio)

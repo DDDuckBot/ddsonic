@@ -49,3 +49,35 @@ func TestSearchTypesOfLiveOnlySource(t *testing.T) {
 		t.Errorf("live-only Spotify types = %v, want none", got)
 	}
 }
+
+// Search's sources follow the Library root's curated order: the synced
+// sources (Spotify first), then Local, Radio and Sounds, each only when
+// set up.
+func TestSearchSourcesFollowLibraryOrder(t *testing.T) {
+	cat, _, _ := newCatalogFixture()
+	sp := &searchable{liveSpotify{fakeProvider: fakeProvider{name: "Spotify"}}}
+	beta := SyncedSource{Provider: "beta", Title: "Beta Music", Player: &fakeProvider{name: "Beta Music"},
+		Collections: []string{catalog.CollectionLiked}}
+	root := Root(Sources{Spotify: sp, Local: &fakeProvider{name: "Local"}, Radio: &directoryRadio{fakeProvider{name: "Radio"}},
+		MusicDir: "/m", Catalog: cat, Synced: append(spotifySynced(sp), beta), Sounds: true})
+	got := child(t, root, "Search").(SearchLevel).Sources()
+	want := []string{catalog.Spotify, "beta", catalog.Local, catalog.Radio, SoundsSource}
+	if !slices.Equal(got, want) {
+		t.Fatalf("search sources = %v, want %v", got, want)
+	}
+	var rootOrder []string
+	for _, e := range load(t, root) {
+		if slices.Contains(want, e.Source) {
+			rootOrder = append(rootOrder, e.Source)
+		}
+	}
+	if !slices.Equal(rootOrder, got) {
+		t.Errorf("Library root lists %v, search %v: want the same order", rootOrder, got)
+	}
+
+	// Spotify searched live, without a sync, keeps its place first.
+	live := Root(Sources{Spotify: sp, Local: &fakeProvider{name: "Local"}, MusicDir: "/m", Catalog: cat})
+	if got := child(t, live, "Search").(SearchLevel).Sources(); !slices.Equal(got, []string{catalog.Spotify, catalog.Local}) {
+		t.Errorf("live Spotify search sources = %v, want Spotify, Local", got)
+	}
+}

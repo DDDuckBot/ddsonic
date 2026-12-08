@@ -417,3 +417,53 @@ func TestSearchSelectorsLeaveGlobalKeys(t *testing.T) {
 		t.Errorf("Shift+Down under the keymap chose %q", m.lib.searchTab)
 	}
 }
+
+// A type chosen before the session's first rows arrive is kept when they
+// choose the tab, if that tab has the type; otherwise the tab starts at All.
+func TestSearchTypeChosenBeforeFirstLoad(t *testing.T) {
+	for _, c := range []struct {
+		name     string
+		rows     func(string) tabRows
+		wantTab  string
+		wantType string
+	}{
+		{"same tab", selectorRows, catalog.Local, "Artists"},
+		{"other tab", func(string) tabRows {
+			return tabRows{catalog.Radio: {result("BBC", "Stations")}}
+		}, catalog.Radio, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			m, _ := newSelectorSearch(t, c.rows)
+			m = libPress(t, m, "/")
+			updated, pending := m.Update(libKey("b")) // the query's pause not yet over
+			m = libPress(t, updated.(Model), "shift+right")
+			if m.lib.searchType != "Artists" {
+				t.Fatalf("Shift+Right before the first rows: type %q, want Artists", m.lib.searchType)
+			}
+			m = libRun(t, m, pending)
+			if m.lib.searchTab != c.wantTab || m.lib.searchType != c.wantType {
+				t.Errorf("after the first rows: %q/%q, want %q/%q", m.lib.searchTab, m.lib.searchType, c.wantTab, c.wantType)
+			}
+			if c.wantType == "Artists" && !slices.Equal(libRowTitles(m), []string{"Berg"}) {
+				t.Errorf("rows %v, want Local's artists", libRowTitles(m))
+			}
+		})
+	}
+}
+
+// The search body teaches no keys in any hint mode: the selector keys are
+// the key bar's and the keymap's alone.
+func TestSearchBodyTeachesNoKeys(t *testing.T) {
+	for _, mode := range []keyHintMode{keyHintsFull, keyHintsMinimal, keyHintsOff} {
+		m, _ := newSelectorSearch(t, selectorRows)
+		m.keyHints = mode
+		m = libPress(t, m, "/")
+		for _, body := range []string{m.renderLibraryBody(), func() string { m = typeText(t, m, "b"); return m.renderLibraryBody() }()} {
+			for _, key := range []string{"Shift", "↑", "←", "Ctrl"} {
+				if strings.Contains(body, key) {
+					t.Errorf("hint mode %d: search body names %q: %q", mode, key, body)
+				}
+			}
+		}
+	}
+}
