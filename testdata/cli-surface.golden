@@ -83,5 +83,6 @@ ddsonic status flag json bool default=false
 command ddsonic stop
 command ddsonic theme
 command ddsonic toggle
+command ddsonic update-check
 command ddsonic vis
 command ddsonic volume

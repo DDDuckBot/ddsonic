@@ -27,7 +27,7 @@ var helpGroups = []struct {
 	{"Playback Commands", []string{"next", "pause", "play", "prev", "queue", "seek", "stop", "toggle"}},
 	{"Listening Preferences", []string{"device", "eq", "repeat", "shuffle", "sleep", "sound", "speed", "volume"}},
 	{"Library Commands", []string{"history", "playlist"}},
-	{applicationGroup, []string{"remote", "setup", "spotify", "status", "theme", "vis"}},
+	{applicationGroup, []string{"remote", "setup", "spotify", "status", "theme", "update-check", "vis"}},
 }
 
 // groupHelp groups app's commands, sorts them and its options, and lists
