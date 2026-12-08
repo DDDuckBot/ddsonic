@@ -1,6 +1,6 @@
-// ddsonic: the orders S lists a radio list's (#297) or an Albums list's
-// (#301) loaded rows in. Kept in its own file so upstream merges stay
-// conflict-free.
+// ddsonic: the orders S lists a radio list's (#297) or a catalog Albums,
+// Artists or Local Genres list's (#301) loaded rows in. Kept in its own
+// file so upstream merges stay conflict-free.
 
 package library
 
@@ -44,6 +44,9 @@ const (
 	// Its alphabetical orders name what they sort ("Album A–Z"). ddsonic:
 	// #301.
 	RankRelease
+	// RankAlbums ranks a catalog's categories (Local Genres) by how many
+	// library albums they hold. ddsonic: #301.
+	RankAlbums
 )
 
 // SortableLevel is implemented by the levels S sorts. It is an explicit
@@ -66,7 +69,8 @@ type SortableLevel interface {
 // Opening orders and cycles of the radio lists (#297). Each starts with the
 // order its list opens in.
 var (
-	// sortsByName opens A–Z: Countries, under their headings.
+	// sortsByName opens A–Z: Countries, under their headings, and Local
+	// Genres (#301).
 	sortsByName = []Sort{SortAZ, SortZA, SortMost, SortLeast}
 	// sortsByRank opens ranked, largest first: directory station lists
 	// (Most Popular), Genres & Tags (Most Stations).
@@ -75,7 +79,7 @@ var (
 	// trending first), then cycles as sortsByName does.
 	sortsNaturalFirst = []Sort{SortNatural, SortAZ, SortZA, SortMost, SortLeast}
 	// sortsAlphabetical is A–Z and Z–A only: Favorites, which keep no
-	// numbers to rank by.
+	// numbers to rank by, and a catalog's Artists (#301).
 	sortsAlphabetical = []Sort{SortAZ, SortZA}
 	// sortsAlbums opens Album A–Z: a catalog Albums list (#301). Newest and
 	// Oldest Release are offered only where a row has a year (NextLoadedSort).
@@ -96,6 +100,7 @@ func SortName(l SortableLevel, s Sort) string {
 		return albumSortNames[s]
 	}
 	votes := l.Ranking() == RankVotes
+	albums := l.Ranking() == RankAlbums
 	switch s {
 	case SortNatural:
 		return l.NaturalSort()
@@ -105,10 +110,16 @@ func SortName(l SortableLevel, s Sort) string {
 		if votes {
 			return "Most Popular"
 		}
+		if albums {
+			return "Most Albums"
+		}
 		return "Most Stations"
 	case SortLeast:
 		if votes {
 			return "Least Popular"
+		}
+		if albums {
+			return "Fewest Albums"
 		}
 		return "Fewest Stations"
 	}

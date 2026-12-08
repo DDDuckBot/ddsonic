@@ -1,7 +1,7 @@
 package model
 
-// ddsonic: S sorts the radio lists (#297) and the catalog Albums lists
-// (#301). A list opts in by implementing
+// ddsonic: S sorts the radio lists (#297) and the catalog Albums, Artists
+// and Local Genres lists (#301). A list opts in by implementing
 // library.SortableLevel. S reorders the rows its last load returned, so it
 // asks nothing and plays nothing, and each new order shows from its top,
 // its first row highlighted. Rows are told apart by where they came in the

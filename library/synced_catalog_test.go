@@ -391,7 +391,8 @@ func TestSpotifyCatalogBrowsesOffline(t *testing.T) {
 
 // Albums is sorted by S (#301): it opens Album A–Z, the catalog's title
 // order, and each row carries the artist and the release year (unknown when
-// the source gave none) the other orders sort by. Artists is not sorted.
+// the source gave none) the other orders sort by. Artists sorts A–Z and Z–A
+// only, opening A–Z; Playlists keeps its own order.
 func TestAlbumsSortWithS(t *testing.T) {
 	cat, live, _ := newCatalogFixture()
 	cat.albums = []catalog.Album{
@@ -414,8 +415,12 @@ func TestAlbumsSortWithS(t *testing.T) {
 	if rows[0].Artist != "Ozawa" || rows[0].Rank.Known || rows[1].Artist != "Abbado" || rows[1].Rank != provider.Counted(1999) {
 		t.Errorf("rows carry %q %+v, %q %+v; want each album's artist and year", rows[0].Artist, rows[0].Rank, rows[1].Artist, rows[1].Rank)
 	}
-	if _, ok := child(t, root, "Artists").(SortableLevel); ok {
-		t.Error("Artists offers a sort it does not have")
+	artists, ok := child(t, root, "Artists").(SortableLevel)
+	if !ok || !slices.Equal(artists.Sorts(), []Sort{SortAZ, SortZA}) {
+		t.Errorf("Artists sorts %v (sortable %v), want A–Z and Z–A only", artists, ok)
+	}
+	if _, ok := child(t, root, "Playlists").(SortableLevel); ok {
+		t.Error("Playlists offers a sort it does not have")
 	}
 }
 

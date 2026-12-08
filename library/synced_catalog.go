@@ -45,6 +45,23 @@ func (*catalogAlbumsLevel) Sorts() []Sort { return sortsAlbums }
 // A–Z, which S names itself.
 func (*catalogAlbumsLevel) NaturalSort() string { return "" }
 
+// catalogSortedLevel is a catalog list of categories S sorts: Artists
+// (A–Z and Z–A) and Local Genres (by name and by how many albums). It opens
+// A–Z. ddsonic: #301.
+type catalogSortedLevel struct {
+	catalogLevel
+	sorts []Sort
+}
+
+// Ranking implements SortableLevel: categories rank by their albums.
+func (*catalogSortedLevel) Ranking() Ranking { return RankAlbums }
+
+// Sorts implements SortableLevel.
+func (l *catalogSortedLevel) Sorts() []Sort { return l.sorts }
+
+// NaturalSort implements SortableLevel: the list opens A–Z.
+func (*catalogSortedLevel) NaturalSort() string { return "" }
+
 // albumSortKeys sets what S sorts album row e by: its artist and the
 // release year its source gave, unknown when none.
 func albumSortKeys(e Entry, a catalog.Album) Entry {
@@ -82,7 +99,7 @@ func SyncedMenu(cat catalog.Catalog, src SyncedSource) Level {
 		entry      Entry
 	}{
 		{catalog.CollectionAlbums, Entry{Title: "Albums", Open: b.albumsList("Albums", b.albums)}},
-		{catalog.CollectionArtists, Entry{Title: "Artists", Open: b.list("Artists", b.artists)}},
+		{catalog.CollectionArtists, Entry{Title: "Artists", Open: b.sortedList("Artists", sortsAlphabetical, b.artists)}},
 		{catalog.CollectionPlaylists, Entry{Title: "Playlists", Open: b.list("Playlists", b.playlists)}},
 		{catalog.CollectionLiked, Entry{Title: liked, Open: b.list(liked, b.liked)}},
 	}
@@ -121,6 +138,12 @@ type catalogBrowser struct {
 // albumsList is the albums list, which S sorts.
 func (b *catalogBrowser) albumsList(title string, load func(ctx context.Context) ([]Entry, error)) Level {
 	return &catalogAlbumsLevel{catalogLevel{funcLevel{title, load}, b.provider, nil}}
+}
+
+// sortedList is a top-level catalog list S sorts in sorts, refreshed after
+// syncs. ddsonic: #301.
+func (b *catalogBrowser) sortedList(title string, sorts []Sort, load func(ctx context.Context) ([]Entry, error)) Level {
+	return &catalogSortedLevel{catalogLevel{funcLevel{title, load}, b.provider, nil}, sorts}
 }
 
 // list is a top-level catalog list, refreshed after syncs.
