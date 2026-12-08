@@ -167,5 +167,6 @@ eq = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 # How often the Radio Browser station directory is checked for a new copy
 # while ddsonic runs: at least "24h" (default: "168h", weekly). Each check
 # downloads the export (about 6 MiB) only when it changed. "off" checks only
-# on `r`. See docs/ddsonic/catalog.md.
+# on `r`. Settings → Music Sources → Radio → Automatic Refresh saves it, for
+# the next launch. See docs/ddsonic/catalog.md.
 # directory_refresh = "168h"

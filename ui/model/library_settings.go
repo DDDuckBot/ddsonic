@@ -12,7 +12,9 @@ package model
 // --no-auto-play) as it was. A save that fails changes nothing, in the
 // file or on screen, and says why. Metadata & Lyrics → Metadata
 // Enrichment asks before it turns on
-// (library_settings_metadata_ddsonic.go). The save is the same small
+// (library_settings_metadata_ddsonic.go). Music Sources → Radio saves
+// [radio] directory_refresh for the next launch and refreshes the radio
+// directory when asked (library_settings_radio_ddsonic.go). The save is the same small
 // read-modify-write of config.toml as cliamp's own settings
 // (saveConfigKey), so it runs on the UI goroutine, as they do, one at a
 // time.
@@ -117,6 +119,10 @@ func (m Model) libSettingValue(setting string) string {
 		return onOff(m.lib.autoPlay.on)
 	case library.SettingMetadata: // ddsonic: library_settings_metadata_ddsonic.go
 		return onOff(m.lib.enrich)
+	case library.SettingRadioRefresh: // ddsonic: library_settings_radio_ddsonic.go
+		return radioRefreshLabel(m.lib.radioRefresh.period)
+	case library.SettingRadioRefreshNow:
+		return m.libRadioDirectoryStatus()
 	}
 	return ""
 }
@@ -154,6 +160,15 @@ func (m Model) libSettingSelected() bool {
 		f.entries[f.cursor].Intent == library.IntentSetting
 }
 
+// libSettingKey is Enter's row on the highlighted setting: Change, or
+// Refresh on Refresh Now (library_settings_radio_ddsonic.go).
+func (m Model) libSettingKey() libKeyHelp {
+	if f := m.libTop(); f.entries[f.cursor].Setting == library.SettingRadioRefreshNow {
+		return libRefreshNowKey
+	}
+	return libChangeKey
+}
+
 // libToggleSetting turns setting over: saved first, then applied, and the
 // rows that show it updated. A failed save keeps the value in effect.
 func (m *Model) libToggleSetting(setting string) tea.Cmd {
@@ -167,6 +182,12 @@ func (m *Model) libToggleSetting(setting string) tea.Cmd {
 		return nil
 	case library.SettingAutoPlay:
 		m.libToggleAutoPlay()
+		return nil
+	case library.SettingRadioRefresh: // ddsonic: library_settings_radio_ddsonic.go
+		m.libToggleRadioRefresh()
+		return nil
+	case library.SettingRadioRefreshNow:
+		m.libRefreshRadioDirectory()
 		return nil
 	}
 	a := m.lib.artwork

@@ -22,7 +22,7 @@ import (
 
 // radioDirectoryProvider is the directory's name in the library's sync
 // status and in refresh; it is not a catalog provider.
-const radioDirectoryProvider = "radio directory"
+const radioDirectoryProvider = library.RadioDirectorySource
 
 // radioDirectoryOptions and radioDirectoryFetcher are how the runtime
 // opens and fetches the directory: the store's defaults and the export's

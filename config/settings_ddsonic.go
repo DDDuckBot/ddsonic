@@ -2,7 +2,11 @@ package config
 
 // ddsonic: the settings the Library's Settings menu writes.
 
-import "strconv"
+import (
+	"fmt"
+	"strconv"
+	"time"
+)
 
 // SaveArtwork writes the root artwork key, Artwork in Track Info, and
 // nothing else: the rest of the file is kept as it is, comments included,
@@ -30,4 +34,22 @@ func SaveBorder(on bool) error {
 // --auto-play and --no-auto-play still decide over it (Overrides.Apply).
 func SaveAutoPlay(on bool) error {
 	return Save("auto_play", strconv.FormatBool(on))
+}
+
+// SaveRadioDirectoryRefresh writes [radio] directory_refresh, Settings →
+// Music Sources → Radio → Automatic Refresh, and nothing else: "off" for
+// 0, else the period in whole hours ("168h"). A period under
+// MinRadioDirectoryRefresh, or not whole hours, is refused unwritten, as
+// Load would ignore it. Like SaveRadioCountry, it keeps the rest of the
+// file, refuses a [radio] the file holds inline and a result that would not
+// load, and writes atomically. The runtime reads it at the next launch.
+func SaveRadioDirectoryRefresh(period time.Duration) error {
+	value := "off"
+	if period != 0 {
+		if period < MinRadioDirectoryRefresh || period%time.Hour != 0 {
+			return fmt.Errorf("directory_refresh: %v is not off or whole hours of at least %v", period, MinRadioDirectoryRefresh)
+		}
+		value = strconv.FormatInt(int64(period/time.Hour), 10) + "h"
+	}
+	return saveSectionValue("radio", "directory_refresh", strconv.Quote(value))
 }

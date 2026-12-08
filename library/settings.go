@@ -19,11 +19,30 @@ const SettingAutoPlay = "auto_play"
 // The UI asks before turning it on (#41).
 const SettingMetadata = "metadata_enrichment"
 
+// SettingRadioRefresh is Music Sources → Radio → Automatic Refresh: [radio]
+// directory_refresh, how often the running app checks the Radio Browser
+// directory for a new copy. Enter steps through Daily, Weekly and Off; the
+// next launch reads it.
+const SettingRadioRefresh = "radio.directory_refresh"
+
+// SettingRadioRefreshNow is Music Sources → Radio → Refresh Now: its value
+// is the radio directory's refresh status, and Enter refreshes the
+// directory now, as r does. It is the one row of Settings that reaches the
+// network, and only when chosen.
+const SettingRadioRefreshNow = "radio.refresh_now"
+
+// RadioDirectorySource is the radio directory's name in the library's sync
+// status and in refresh (SetCatalogSync); it is not a catalog provider.
+const RadioDirectorySource = "radio directory"
+
 // autoPlayNote says when Auto Play applies, above General's rows.
 var autoPlayNote = []string{"Applies from the next launch; --auto-play and --no-auto-play still decide over it."}
 
-// Settings returns the Settings menu: Appearance, General, and Metadata &
-// Lyrics.
+// radioNote says when Automatic Refresh applies, above Radio's rows.
+var radioNote = []string{"Automatic Refresh applies from the next launch."}
+
+// Settings returns the Settings menu: Appearance, General, Metadata &
+// Lyrics, and Music Sources.
 func Settings() Level {
 	return Menu("Settings",
 		Entry{Title: "Appearance", Open: Menu("Appearance",
@@ -36,6 +55,15 @@ func Settings() Level {
 		}},
 		Entry{Title: "Metadata & Lyrics", Open: Menu("Metadata & Lyrics",
 			setting(SettingMetadata, "Metadata Enrichment"),
+		)},
+		Entry{Title: "Music Sources", Open: Menu("Music Sources",
+			Entry{Title: "Radio", Open: &notedMenu{
+				Level: Menu("Radio",
+					setting(SettingRadioRefresh, "Automatic Refresh"),
+					setting(SettingRadioRefreshNow, "Refresh Now"),
+				),
+				note: radioNote,
+			}},
 		)},
 	)
 }
