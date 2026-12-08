@@ -51,7 +51,7 @@ func TestRadioDiscover(t *testing.T) {
 		draws:     [][]playlist.Track{{st("First Draw", "https://1")}, {st("Second Draw", "https://2")}},
 	}
 	r := radio(prov, nil, nil, nil)
-	if got := titles(load(t, r)); !slices.Equal(got, []string{"Browse Stations", "Favorites", "Discover"}) {
+	if got := titles(load(t, r)); !slices.Equal(got, []string{"Favorites", "Discover", "Browse Stations"}) {
 		t.Fatalf("radio menu = %q", got)
 	}
 	discover := child(t, r, "Discover")

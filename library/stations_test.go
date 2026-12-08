@@ -356,7 +356,7 @@ func TestCliampRadioChannelsSortAZ(t *testing.T) {
 	for _, l := range lists {
 		channels.tracks[l.ID] = []playlist.Track{st(l.Name, "https://"+l.ID)}
 	}
-	rows := load(t, child(t, child(t, radio(&fakeRadio{fakeProvider{name: "Radio"}}, channels, nil, nil), "Browse Stations"), "cliamp radio"))
+	rows := load(t, child(t, child(t, radio(&fakeRadio{fakeProvider{name: "Radio"}}, channels, nil, nil), "Browse Stations"), ChannelsTitle))
 	if got, want := titles(rows), []string{"ambient", "Ambient · live", "Ambient · live", "Mixed", "Zen"}; !slices.Equal(got, want) {
 		t.Fatalf("channels = %q, want %q", got, want)
 	}
@@ -366,7 +366,7 @@ func TestCliampRadioChannelsSortAZ(t *testing.T) {
 			t.Errorf("row %d (%q) plays %+v, %v; want channel %q", i, rows[i].Title, played, err, wantID)
 		}
 	}
-	if noteOf(child(t, child(t, radio(&fakeRadio{fakeProvider{name: "Radio"}}, channels, nil, nil), "Browse Stations"), "cliamp radio"), true) != nil {
+	if noteOf(child(t, child(t, radio(&fakeRadio{fakeProvider{name: "Radio"}}, channels, nil, nil), "Browse Stations"), ChannelsTitle), true) != nil {
 		t.Error("the channels have a note")
 	}
 	if !slices.EqualFunc(channels.lists, lists, func(a, b playlist.PlaylistInfo) bool { return a == b }) {

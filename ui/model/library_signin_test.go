@@ -240,11 +240,11 @@ func TestSyncedMenuOffersSignInOnEmptyCatalog(t *testing.T) {
 	m := syncEnds(t, l.model(), errSignInNeeded)
 
 	m = pressAll(t, m, "enter") // Music → Spotify
-	wantView(t, "Spotify's menu", m, []string{"Spotify sign-in required", signInRow, "Albums", "Liked Songs"}, "cached", "sync failed")
+	wantView(t, "Spotify's menu", m, []string{"Spotify sign-in required", signInRow, "Favorites", "Albums"}, "cached", "sync failed")
 	if e := m.libTop().entries[0]; e.Intent != library.IntentSignIn || m.libTop().cursor != 0 {
 		t.Errorf("the menu's first row is %+v with the cursor on %d, want the sign-in row under the cursor", e, m.libTop().cursor)
 	}
-	for _, list := range []string{"Albums", "Artists", "Playlists", "Liked Songs"} {
+	for _, list := range []string{"Favorites", "Playlists", "Albums", "Artists"} {
 		lm := openRow(t, m, list)
 		wantView(t, list, lm, []string{signInPrompt, "Spotify sign-in required"}, syncingRow, "press r to retry")
 	}
@@ -259,7 +259,7 @@ func TestSyncedMenuOffersSignInOnEmptyCatalog(t *testing.T) {
 func TestFirstRunSignInSyncsAndRestartsSignedIn(t *testing.T) {
 	l := newSignInLib(t)
 	m := syncEnds(t, l.model(), errSignInNeeded)
-	m = pressAll(t, m, "enter", "j", "enter") // Spotify → Albums
+	m = openRow(t, pressAll(t, m, "enter"), "Albums") // Spotify → Albums
 	wantView(t, "before signing in", m, []string{signInPrompt})
 
 	m = pressAll(t, m, "enter")
@@ -285,7 +285,7 @@ func TestFirstRunSignInSyncsAndRestartsSignedIn(t *testing.T) {
 	// Restart: a new model over the same catalog.
 	r := pressAll(t, l.model(), "enter")
 	wantView(t, "after a restart", r, []string{"Albums", "✓ synced"}, signInRow, "sign-in required")
-	r = pressAll(t, r, "enter")
+	r = openRow(t, r, "Albums")
 	wantView(t, "Albums after a restart", r, []string{"Kind of Blue"}, signInPrompt)
 	if l.prov.auths != 1 {
 		t.Errorf("signed in %d times in all, want 1", l.prov.auths)
@@ -324,10 +324,10 @@ func TestSignInRequiredWithPopulatedCache(t *testing.T) {
 
 	m = pressAll(t, m, "enter")
 	wantView(t, "Spotify's menu", m, []string{"Spotify sign-in required · cached", signInRow})
-	m = pressAll(t, m, "j", "enter")
+	m = openRow(t, m, "Albums")
 	wantView(t, "Albums", m, []string{"Kind of Blue", "Spotify sign-in required · cached"}, signInPrompt)
 
-	m = pressAll(t, m, "h", "k", "enter") // back to the sign-in row
+	m = pressAll(t, m, "h", "g", "enter") // back to the sign-in row
 	if l.prov.auths != 1 || len(l.refreshes) != 1 {
 		t.Errorf("sign-ins = %d, syncs requested = %d, want 1 and 1", l.prov.auths, len(l.refreshes))
 	}
@@ -348,7 +348,7 @@ func TestSpotifyListStates(t *testing.T) {
 			l := newSignInLib(t)
 			m := pressAll(t, syncEnds(t, l.model(), err), "enter")
 			wantView(t, "Spotify's menu", m, []string{"sync failed"}, signInRow, "sign-in required", "cached")
-			m = pressAll(t, m, "enter")
+			m = openRow(t, m, "Albums")
 			wantView(t, "Albums", m, []string{failedRow, "sync failed"}, signInPrompt, syncingRow, "cached")
 			if _ = pressAll(t, m, "enter"); l.prov.auths != 0 {
 				t.Errorf("Enter on a failed list signed in after %v", err)
@@ -358,13 +358,13 @@ func TestSpotifyListStates(t *testing.T) {
 	t.Run("syncing", func(t *testing.T) {
 		l := newSignInLib(t)
 		m := sendAll(t, l.model(), CatalogSyncMsg{Provider: catalog.Spotify, Phase: CatalogSyncStarted})
-		m = pressAll(t, m, "enter", "enter")
+		m = openRow(t, pressAll(t, m, "enter"), "Albums")
 		wantView(t, "Albums", m, []string{"↻ syncing", syncingRow}, signInPrompt, failedRow, "press r")
 	})
 	t.Run("empty and healthy", func(t *testing.T) {
 		l := newSignInLib(t)
 		l.synced()
-		m := pressAll(t, syncEnds(t, l.model(), nil), "enter", "enter")
+		m := openRow(t, pressAll(t, syncEnds(t, l.model(), nil), "enter"), "Albums")
 		wantView(t, "Albums", m, []string{"Nothing here.", "✓ synced"}, signInPrompt, failedRow, syncingRow)
 	})
 	t.Run("cached and offline", func(t *testing.T) {
@@ -373,7 +373,7 @@ func TestSpotifyListStates(t *testing.T) {
 		l.synced()
 		m := pressAll(t, syncEnds(t, l.model(), outage), "enter")
 		wantView(t, "Spotify's menu", m, []string{"sync failed · cached"}, signInRow, "sign-in required")
-		m = pressAll(t, m, "enter")
+		m = openRow(t, m, "Albums")
 		wantView(t, "Albums", m, []string{"Kind of Blue", "sync failed · cached"}, failedRow, signInPrompt)
 	})
 }

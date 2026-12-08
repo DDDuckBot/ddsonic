@@ -107,26 +107,31 @@ const (
 	SpotifyFollowedPlaylistsSection = "Followed playlists"
 )
 
-// Spotify returns the Spotify source menu. Albums and Artists appear when the
-// provider advertises them.
+// Spotify returns the Spotify source menu, curated (ddsonic, Omakase III):
+// Favorites (Spotify's Liked Songs), Playlists, then Albums and Artists
+// when the provider advertises them.
 func Spotify(prov playlist.Provider) Level {
-	var entries []Entry
+	entries := []Entry{
+		{Title: FavoritesTitle, Open: TrackLevel(FavoritesTitle, prov, func(context.Context) ([]playlist.Track, error) {
+			return prov.Tracks(SpotifyLikedSongsID)
+		})},
+		{Title: "Playlists", Open: playlistsLevel("Playlists", prov, func(info playlist.PlaylistInfo) bool {
+			return info.Section == SpotifyOwnPlaylistsSection || info.Section == SpotifyFollowedPlaylistsSection
+		}, playlistEntry(prov))},
+	}
 	if ab, ok := prov.(provider.AlbumBrowser); ok {
 		entries = append(entries, Entry{Title: "Albums", Open: albumsLevel(prov, ab)})
 	}
 	if ab, ok := prov.(provider.ArtistBrowser); ok {
 		entries = append(entries, Entry{Title: "Artists", Open: artistsLevel(prov, ab)})
 	}
-	entries = append(entries,
-		Entry{Title: "Playlists", Open: playlistsLevel("Playlists", prov, func(info playlist.PlaylistInfo) bool {
-			return info.Section == SpotifyOwnPlaylistsSection || info.Section == SpotifyFollowedPlaylistsSection
-		}, playlistEntry(prov))},
-		Entry{Title: "Liked Songs", Open: TrackLevel("Liked Songs", prov, func(context.Context) ([]playlist.Track, error) {
-			return prov.Tracks(SpotifyLikedSongsID)
-		})},
-	)
 	return Menu("Spotify", entries...)
 }
+
+// FavoritesTitle names a source's own liked list in its menu: Spotify's
+// Liked Songs, listed as they are, under ddsonic's one name for what the
+// listener keeps (Radio has its Favorites too).
+const FavoritesTitle = "Favorites"
 
 // playlistsLevel lists prov's playlists that keep accepts (all when keep is
 // nil), each turned into a row by toEntry.
@@ -284,18 +289,20 @@ func (*starredStationsLevel) NaturalSort() string { return "" }
 // and back. They keep no votes to rank by.
 func (*starredStationsLevel) Sorts() []Sort { return sortsAlphabetical }
 
-// radio returns the Radio source menu: Browse Stations, then Favorites
-// when there are favorites to keep, then Discover when the directory can
-// discover stations. dir, when set, adds All Stations to Browse Stations
-// and the local shelves to Discover.
+// radio returns the Radio source menu: Favorites when there are favorites
+// to keep, then Discover when the directory can discover stations, then
+// Browse Stations. dir, when set, adds All Stations to Browse Stations and
+// the local shelves to Discover.
 func radio(prov, channels playlist.Provider, channelFavs func() []ChannelRef, dir StationDirectory) Level {
 	return radioWithRecent(prov, channels, channelFavs, dir, nil)
 }
 
-// radioWithRecent is radio, then Recently Played when there is a history
-// to list.
+// radioWithRecent is radio with Recently Played, after Favorites, when
+// there is a history to list. The order is curated (ddsonic, Omakase III):
+// what the listener chose first, then what to discover, then the whole
+// directory to browse.
 func radioWithRecent(prov, channels playlist.Provider, channelFavs func() []ChannelRef, dir StationDirectory, recent *RecentlyPlayed) Level {
-	entries := []Entry{{Title: "Browse Stations", Open: browseStations(prov, channels, dir)}}
+	var entries []Entry
 	// ddsonic: Favorites also lists the favorite channels (#135).
 	// ddsonic: and the listener's own stations (radios.toml).
 	fs, ok := prov.(favoriteStations)
@@ -315,29 +322,22 @@ func radioWithRecent(prov, channels playlist.Provider, channelFavs func() []Chan
 		}
 		entries = append(entries, Entry{Title: "Favorites", Open: favorites})
 	}
-	if d, ok := prov.(stationDiscovery); ok { // ddsonic: #297
-		entries = append(entries, Entry{Title: "Discover", Open: discover(prov, d, dir)})
-	}
 	if recent != nil && recent.List != nil {
 		entries = append(entries, Entry{Title: "Recently Played", Open: recentlyPlayed(recent, channels)})
 	}
+	if d, ok := prov.(stationDiscovery); ok { // ddsonic: #297
+		entries = append(entries, Entry{Title: "Discover", Open: discover(prov, d, dir)})
+	}
+	entries = append(entries, Entry{Title: "Browse Stations", Open: browseStations(prov, channels, dir)})
 	return Menu("Radio", entries...)
 }
 
 // browseStations lists the ways to browse stations: All Stations once dir
-// holds a directory (withAllStations), the cliamp radio channels, and the
-// directory's categories: online until a directory is imported, then the
-// directory's own indexes where it keeps them (withDirectoryIndex).
+// holds a directory (withAllStations), the directory's categories (online
+// until a directory is imported, then the directory's own indexes where it
+// keeps them, withDirectoryIndex), then the cliamp radio channels.
 func browseStations(prov, channels playlist.Provider, dir StationDirectory) Level {
 	var entries []Entry
-	if channels != nil {
-		// The channels list A–Z, as stations do. The startup queue of live
-		// channels (main.go, streams.m3u) is a separate list and keeps the
-		// server's order.
-		entries = append(entries, Entry{Title: channels.Name(), Open: playlistsLevel(channels.Name(), sortedPlaylists{channels}, nil, func(info playlist.PlaylistInfo) Entry {
-			return channelRow(channels, info) // ddsonic: f favorites it (#135)
-		})})
-	}
 	// The provider advertises its category routes (countries, tags) as
 	// browse entries; each resolves to its own GenreBrowser.
 	router, _ := prov.(provider.GenreBrowseRouter)
@@ -364,8 +364,24 @@ func browseStations(prov, channels playlist.Provider, dir StationDirectory) Leve
 			}
 		}
 	}
+	if channels != nil {
+		// The channels list A–Z, as stations do. The startup queue of live
+		// channels (main.go, streams.m3u) is a separate list and keeps the
+		// server's order. ddsonic (Omakase III): after the directory's
+		// categories, titled ChannelsTitle.
+		entries = append(entries, Entry{Title: ChannelsTitle, Open: playlistsLevel(ChannelsTitle, sortedPlaylists{channels}, nil, func(info playlist.PlaylistInfo) Entry {
+			return channelRow(channels, info) // ddsonic: f favorites it (#135)
+		})})
+	}
 	return withAllStations(entries, dir)
 }
+
+// ChannelsTitle is the cliamp radio channels' row under Browse Stations,
+// and the heading of the list it opens (ddsonic, Omakase III §6.4, the
+// owner's capitalization). The channel provider keeps its own name, and
+// the channels' source markers elsewhere (Favorites, Recently Played) are
+// unchanged.
+const ChannelsTitle = "CLIAMP Radio"
 
 // libraryGenreRouter is a GenreBrowseRouter with browsers of its own for
 // the library, where a category route lists its categories differently
@@ -491,14 +507,15 @@ func groupBySection(entries []Entry) []Entry {
 
 // — Local —
 
-// local returns the Local source menu: the given catalog levels, then
-// Folders, which opens the file browser, and the local provider's saved
-// playlists.
+// local returns the Local source menu, curated (ddsonic, Omakase III): the
+// local provider's saved playlists, the given catalog levels, then Folders,
+// which opens the file browser.
 func local(prov playlist.Provider, indexed ...Entry) Level {
-	entries := append([]Entry{}, indexed...)
-	entries = append(entries, Entry{Title: "Folders", Intent: IntentFolders, Provider: prov})
+	var entries []Entry
 	if prov != nil {
 		entries = append(entries, Entry{Title: "Playlists", Open: playlistsLevel("Playlists", prov, nil, playlistEntry(prov))})
 	}
+	entries = append(entries, indexed...)
+	entries = append(entries, Entry{Title: "Folders", Intent: IntentFolders, Provider: prov})
 	return Menu("Local", entries...)
 }

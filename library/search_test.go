@@ -491,13 +491,13 @@ func TestSearchMoreTracksOfItsSource(t *testing.T) {
 }
 
 // Outside search a list is one source's, and its track rows carry no
-// label: an album's tracks, a playlist's, Liked Songs.
+// label: an album's tracks, a playlist's, Favorites (Liked Songs).
 func TestBrowsedTrackRowsCarryNoSourceLabel(t *testing.T) {
 	_, _, root := newCatalogFixture()
 	lists := map[string][]Entry{
 		"an album's tracks":   load(t, child(t, child(t, root, "Albums"), "Cached")),
 		"a playlist's tracks": load(t, child(t, child(t, root, "Playlists"), "Mine")),
-		"Liked Songs":         load(t, child(t, root, "Liked Songs")),
+		"Favorites":           load(t, child(t, root, "Favorites")),
 	}
 	for name, entries := range lists {
 		tracks := 0

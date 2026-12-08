@@ -103,7 +103,7 @@ func TestRecentlyPlayedRecordsRadioPlays(t *testing.T) {
 	m = libEnter(t, m, "Chile")
 	m = libEnter(t, m, "Radio Uno [Chile · MP3 128k]")
 	m = libBackToRoot(t, m)
-	m = libEnter(t, libEnter(t, libEnter(t, m, "Radio"), "Browse Stations"), "cliamp radio")
+	m = libEnter(t, libEnter(t, libEnter(t, m, "Radio"), "Browse Stations"), library.ChannelsTitle)
 	m = libEnter(t, m, "Lofi")
 	if tr, _ := m.playlist.Track(0); tr.Path != "https://songs.example/lofi/1" {
 		t.Fatalf("Lofi queued %+v", tr)

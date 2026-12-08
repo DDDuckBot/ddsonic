@@ -558,7 +558,7 @@ func TestSortOnlyWhereItApplies(t *testing.T) {
 	}
 	cases := map[string]func(t *testing.T) Model{
 		"the Radio menu":            func(t *testing.T) Model { return open(t, "Radio") },
-		"the cliamp radio channels": func(t *testing.T) Model { return open(t, "Radio", "Browse Stations", "cliamp radio") },
+		"the cliamp radio channels": func(t *testing.T) Model { return open(t, "Radio", "Browse Stations", library.ChannelsTitle) },
 		"a list loading": func(t *testing.T) Model {
 			m := open(t, "Radio", "Browse Stations", "Genres & Tags")
 			libSelect(t, &m, "jazz (2)")
