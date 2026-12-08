@@ -75,3 +75,48 @@ func TestProviderAddedAtAllUnknownHasNoNewestTime(t *testing.T) {
 		t.Errorf("newest = %q, want both undated albums", st.Newest)
 	}
 }
+
+// AlbumsAdded reads the saved albums' dates and the rules version they were
+// written under together: each album's date by catalog ID, an album whose
+// date is unknown left out, and nothing of another collection or provider.
+// ddsonic: #294.
+func TestAlbumsAddedReadsDatesWithTheirVersion(t *testing.T) {
+	s := openTemp(t)
+	ctx := context.Background()
+	saved := time.Date(2020, 5, 6, 7, 8, 9, 0, time.UTC)
+	epoch := time.UnixMilli(0)
+
+	if got, err := s.AlbumsAdded(ctx, catalog.Spotify); err != nil || got.Version != 0 || len(got.At) != 0 {
+		t.Fatalf("empty catalog: %+v, %v; want version 0 and no dates", got, err)
+	}
+
+	albums := []catalog.AlbumRecord{savedAlbum("genuine", saved), savedAlbum("undated", time.Time{}), savedAlbum("epoch", epoch)}
+	apply(t, s, catalog.Snapshot{Collection: catalog.CollectionAlbums, Albums: albums})
+	got, err := s.AlbumsAdded(ctx, catalog.Spotify)
+	if err != nil || got.Version != 0 || len(got.At) != 3 {
+		t.Fatalf("precontract: %+v, %v; want version 0 with every stored time, filler included", got, err)
+	}
+
+	apply(t, s, catalog.Snapshot{Collection: catalog.CollectionAlbums, Albums: albums, ProviderAddedAt: true, Version: 1})
+	// A liked track's album is in the catalog too, but not saved.
+	apply(t, s, catalog.Snapshot{Collection: catalog.CollectionLiked, Tracks: []catalog.TrackRecord{{
+		Ref: sref("t"), Title: "t", Album: &catalog.AlbumRecord{Ref: sref("liked-only"), Title: "liked-only"}, AddedAt: saved}}})
+	got, err = s.AlbumsAdded(ctx, catalog.Spotify)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := map[string]int64{}
+	listed, err := s.Albums(ctx, catalog.Spotify, catalog.ByTitle)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range listed {
+		ids[a.Title] = a.ID
+	}
+	if got.Version != 1 || len(got.At) != 2 || !got.At[ids["genuine"]].Equal(saved) || !got.At[ids["epoch"]].Equal(epoch) {
+		t.Errorf("qualified: %+v (ids %v); want version 1, genuine at %v, epoch at %v, nothing else", got, ids, saved, epoch)
+	}
+	if other, err := s.AlbumsAdded(ctx, catalog.Local); err != nil || other.Version != 0 || len(other.At) != 0 {
+		t.Errorf("another provider: %+v, %v; want nothing", other, err)
+	}
+}

@@ -535,6 +535,15 @@ func TestLibrarySourcesSyncedMenus(t *testing.T) {
 	if len(src.Synced) != 1 || src.Synced[0].Provider != catalog.Spotify || !slices.Equal(src.Synced[0].Collections, []string{"albums"}) {
 		t.Errorf("synced = %+v, want Spotify with its sync's collections", src.Synced)
 	}
+	// Spotify's saved albums offer the date orders once its sync qualifies
+	// them (#294); this catalog has none yet.
+	if len(src.Synced) == 1 {
+		if src.Synced[0].AlbumDates == nil {
+			t.Error("Spotify has no album date reader")
+		} else if dates, err := src.Synced[0].AlbumDates(context.Background()); err != nil || dates != nil {
+			t.Errorf("unsynced catalog dates = %v, %v; want none", dates, err)
+		}
+	}
 	if src := librarySources(providers, "", &catalogRuntime{providers: map[string]*providerSync{}}); len(src.Synced) != 0 || src.Catalog != nil {
 		t.Errorf("without a catalog: synced %+v, catalog %v", src.Synced, src.Catalog)
 	}

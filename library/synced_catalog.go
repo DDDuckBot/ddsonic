@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"sync/atomic"
+	"time"
 
 	"github.com/bjarneo/cliamp/catalog"
 	"github.com/bjarneo/cliamp/playlist"
@@ -86,6 +87,11 @@ type SyncedSource struct {
 	Player playlist.Provider
 	// LikedTitle names the liked list; "Liked Songs" when empty.
 	LikedTitle string
+	// AlbumDates reads when each saved album joined the library, by
+	// catalog album ID, from the catalog alone; nil dates when they are
+	// not the provider's own. A nil AlbumDates offers no date orders.
+	// ddsonic: #294.
+	AlbumDates func(ctx context.Context) (map[int64]time.Time, error)
 }
 
 // SyncedMenu returns a synced source's menu, backed by the catalog. It
@@ -121,7 +127,7 @@ type sourceMenu struct {
 func (m *sourceMenu) SourceProvider() string { return m.provider }
 
 func syncedBrowser(cat catalog.Catalog, src SyncedSource) *catalogBrowser {
-	return &catalogBrowser{cat: cat, prov: src.Player, provider: src.Provider,
+	return &catalogBrowser{cat: cat, prov: src.Player, provider: src.Provider, albumDates: src.AlbumDates,
 		pending: "Syncing your library… (press r to retry if this persists)"}
 }
 
@@ -133,6 +139,8 @@ type catalogBrowser struct {
 	provider string
 	pending  string // shown in an empty list before the first sync
 	none     string // shown in an empty list after it; "" shows nothing
+	// albumDates reads the saved albums' added dates (SyncedSource).
+	albumDates func(ctx context.Context) (map[int64]time.Time, error)
 }
 
 // albumsList is the albums list, which S sorts.
@@ -229,9 +237,20 @@ func (b *catalogBrowser) albums(ctx context.Context) ([]Entry, error) {
 	if err != nil {
 		return nil, err
 	}
+	// The dates are read after the albums, with the version that wrote
+	// them (spotifysrc.AlbumDates): a sync landing between the two reads
+	// can only bring dates of this build's rules, and an album it added is
+	// undated until the reload that sync brings.
+	var added map[int64]time.Time
+	if b.albumDates != nil {
+		if added, err = b.albumDates(ctx); err != nil {
+			return nil, err
+		}
+	}
 	entries := make([]Entry, len(albums))
 	for i, a := range albums {
 		entries[i] = albumSortKeys(b.albumEntry(a, a.Artist), a)
+		entries[i].Added = added[a.ID]
 	}
 	return b.syncingPlaceholder(ctx, entries)
 }

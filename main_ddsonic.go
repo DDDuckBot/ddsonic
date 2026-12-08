@@ -13,6 +13,7 @@ import (
 
 	"github.com/bjarneo/cliamp/artwork"
 	"github.com/bjarneo/cliamp/catalog"
+	"github.com/bjarneo/cliamp/catalogsync/spotifysrc"
 	"github.com/bjarneo/cliamp/external/local"
 	"github.com/bjarneo/cliamp/external/radio"
 	"github.com/bjarneo/cliamp/internal/ambient"
@@ -42,10 +43,12 @@ func librarySources(providers []model.ProviderEntry, initialDir string, rt *cata
 		}
 	}
 	// A synced provider's menu offers the lists its sync provides; it
-	// needs the provider that plays its tracks.
+	// needs the provider that plays its tracks. Spotify's saved albums
+	// offer their added dates once its sync qualifies them (#294).
 	if cols := rt.collections(catalog.Spotify); len(cols) > 0 && src.Spotify != nil {
 		src.Synced = append(src.Synced, library.SyncedSource{
-			Provider: catalog.Spotify, Title: "Spotify", Player: src.Spotify, Collections: cols})
+			Provider: catalog.Spotify, Title: "Spotify", Player: src.Spotify, Collections: cols,
+			AlbumDates: spotifysrc.AlbumDates(rt.store)})
 	}
 	return src
 }

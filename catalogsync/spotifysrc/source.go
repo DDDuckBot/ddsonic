@@ -154,3 +154,20 @@ func (s *Source) AlbumTracks(ctx context.Context, album catalog.Ref) ([]catalog.
 func (s *Source) AlbumTracksOnce(ctx context.Context, album catalog.Ref) ([]catalog.TrackRecord, error) {
 	return s.client.AlbumTrackRecordsOnce(ctx, album.ProviderID)
 }
+
+// AlbumDateReader is the catalog read AlbumDates needs.
+type AlbumDateReader interface {
+	AlbumsAdded(ctx context.Context, provider string) (catalog.AlbumsAdded, error)
+}
+
+// AlbumDates reads Spotify's saved albums' added dates from store, by
+// catalog album ID, when they qualify (GenuineAlbumDates). ddsonic: #294.
+func AlbumDates(store AlbumDateReader) func(ctx context.Context) (map[int64]time.Time, error) {
+	return func(ctx context.Context) (map[int64]time.Time, error) {
+		added, err := store.AlbumsAdded(ctx, catalog.Spotify)
+		if err != nil || !GenuineAlbumDates(catalog.CollectionState{Version: added.Version}) {
+			return nil, err
+		}
+		return added.At, nil
+	}
+}

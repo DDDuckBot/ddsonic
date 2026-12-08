@@ -124,3 +124,14 @@ type Writer interface {
 	// collections, keyed by collection.
 	CollectionStates(ctx context.Context, provider string) (map[string]CollectionState, error)
 }
+
+// AlbumsAdded is when each of a provider's saved albums (CollectionAlbums)
+// joined the library, as stored, with the version of the source's rules
+// that wrote them (CollectionState.Version), read together so the dates are
+// never another version's. ddsonic: #294.
+type AlbumsAdded struct {
+	Version int
+	// At is each saved album's stored added time by catalog album ID. An
+	// album whose provider gave no date (stored as unknown) is left out.
+	At map[int64]time.Time
+}
