@@ -17,46 +17,68 @@ import (
 // quality claim here.
 var highFidelityTags = []string{"alac", "flac", "lossless"}
 
-// genresAndMoods is the curated Genres & Moods menu, A–Z: each shelf names
-// the raw directory tags it lists, exactly as stored. The full tag index
-// stays under Browse Stations → Genres & Tags, unchanged.
-var genresAndMoods = []struct {
+// curatedShelf is one Genres & Moods shelf: its title and the raw
+// directory tags it lists, exactly as stored.
+type curatedShelf struct {
 	title string
 	tags  []string
-}{
+}
+
+// curatedGenres are Genres & Moods → Genres, A–Z: musical styles. The full
+// tag index stays under Browse Stations → Genres & Tags, unchanged.
+var curatedGenres = []curatedShelf{
 	{"Ambient", []string{"ambient"}},
 	{"Blues", []string{"blues"}},
-	{"Chill", []string{"chill", "chillout", "lounge"}},
 	{"Classical", []string{"classical"}},
 	{"Electronic", []string{"electronic"}},
 	{"Folk", []string{"folk"}},
 	{"Hip-Hop", []string{"hip hop", "hip-hop", "hiphop"}},
 	{"Jazz", []string{"jazz"}},
 	{"Lo-Fi", []string{"lo-fi", "lofi"}},
+	{"Lounge", []string{"lounge"}},
 	{"Reggae", []string{"reggae"}},
-	{"Relaxing", []string{"relax", "relaxing"}},
 	{"Rock", []string{"rock"}},
 	{"Soul", []string{"soul"}},
 }
 
+// curatedMoods are Genres & Moods → Moods, A–Z: what the listener means
+// to do, not a style. A station may carry tags of several moods, and of
+// genres too, and is listed under each.
+var curatedMoods = []curatedShelf{
+	{"Chill", []string{"chill", "chillout", "chill out"}},
+	{"Focus", []string{"focus", "study", "concentration"}},
+	{"Meditation", []string{"meditation"}},
+	{"Relaxation", []string{"relax", "relaxing", "relaxation"}},
+	{"Sleep", []string{"sleep", "sleep music", "sleeping"}},
+}
+
+// shelfMenu is a menu of the curated shelves, each listing dir's stations
+// carrying any of its tags under a note that names them.
+func shelfMenu(title string, dir StationDirectory, curated []curatedShelf) Level {
+	shelves := make([]Entry, len(curated))
+	for i, g := range curated {
+		shelves[i] = Entry{Title: g.title, Open: &tagShelfLevel{dir: dir, title: g.title, tags: g.tags,
+			note: []string{"Stations tagged " + strings.Join(g.tags, ", ") + " in the station directory."}}}
+	}
+	return Menu(title, shelves...)
+}
+
 // withDiscoverShelves is Discover, entries, followed by High-Fidelity and
-// Genres & Moods once dir has a directory imported. Until then, and when
+// Genres & Moods (Genres, then Moods) once dir has a directory imported. Until then, and when
 // dir cannot say, it is entries alone.
 func withDiscoverShelves(entries []Entry, dir StationDirectory) Level {
 	if dir == nil {
 		return Menu("Discover", entries...)
-	}
-	shelves := make([]Entry, len(genresAndMoods))
-	for i, g := range genresAndMoods {
-		shelves[i] = Entry{Title: g.title, Open: &tagShelfLevel{dir: dir, title: g.title, tags: g.tags,
-			note: []string{"Stations tagged " + strings.Join(g.tags, ", ") + " in the station directory."}}}
 	}
 	hifi := Entry{Title: "High-Fidelity", Open: &tagShelfLevel{dir: dir, title: "High-Fidelity", tags: highFidelityTags,
 		note: []string{
 			"Stations tagged " + strings.Join(highFidelityTags, ", ") + " in the station directory.",
 			"Not verified: the stream's codec has not been checked.",
 		}}}
-	more := []Entry{hifi, {Title: "Genres & Moods", Open: Menu("Genres & Moods", shelves...)}}
+	more := []Entry{hifi, {Title: "Genres & Moods", Open: Menu("Genres & Moods",
+		Entry{Title: "Genres", Open: shelfMenu("Genres", dir, curatedGenres)},
+		Entry{Title: "Moods", Open: shelfMenu("Moods", dir, curatedMoods)},
+	)}}
 	return NewLevel("Discover", func(ctx context.Context) ([]Entry, error) {
 		if ok, err := dir.Imported(ctx); err != nil || !ok {
 			return entries, nil

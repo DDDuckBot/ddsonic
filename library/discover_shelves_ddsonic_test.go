@@ -82,36 +82,73 @@ func TestHighFidelityIsTheDirectorysLosslessTags(t *testing.T) {
 	}
 }
 
-// Genres & Moods is a curated menu: each entry lists the stations carrying
-// any of its explicit tags, which its note shows exactly as matched.
+// Genres & Moods separates musical genres from listening intentions:
+// Genres, then Moods, each a curated A–Z menu. Every entry lists the
+// stations carrying any of its explicit tags, which its note shows exactly
+// as matched.
 func TestGenresAndMoodsAreCuratedExplicitTags(t *testing.T) {
 	dir := &fakeDirectory{names: []string{"Alpha"}, size: 10, imported: true}
 	gm := child(t, discoverWithDirectory(t, dir), "Genres & Moods")
-	shelves := load(t, gm)
-	if len(shelves) == 0 {
-		t.Fatal("Genres & Moods is empty")
+	if got := titles(load(t, gm)); !slices.Equal(got, []string{"Genres", "Moods"}) {
+		t.Fatalf("Genres & Moods = %q, want Genres then Moods", got)
 	}
-	if got := titles(shelves); !slices.IsSorted(got) {
-		t.Errorf("Genres & Moods = %q, want A–Z", got)
-	}
-
-	chill := child(t, gm, "Chill")
-	if got := titles(load(t, chill)); !slices.Equal(got, []string{"Alpha"}) {
-		t.Errorf("Chill = %q", got)
-	}
-	if want := "az{chill,chillout,lounge}:"; !slices.Equal(dir.calls, []string{want}) {
-		t.Errorf("Chill read %q, want %q", dir.calls, want)
-	}
-	nl, ok := chill.(NotedLevel)
-	if note := ""; !ok {
-		t.Error("Chill has no note")
-	} else if note = strings.Join(nl.Note(false), " "); !strings.Contains(note, "chill, chillout, lounge") {
-		t.Errorf("Chill note = %q, want its tags", note)
+	if len(dir.calls) != 0 {
+		t.Errorf("listing Genres & Moods read stations %q", dir.calls)
 	}
 
-	// Every shelf asks for at least one tag, each as the directory stores
-	// tags: lower case, trimmed, no commas.
-	for _, e := range shelves {
+	// Moods are the approved listening intentions and their exact tags.
+	moods := child(t, gm, "Moods")
+	wantMoods := []struct{ title, call, tags string }{
+		{"Chill", "az{chill,chillout,chill out}:", "chill, chillout, chill out"},
+		{"Focus", "az{focus,study,concentration}:", "focus, study, concentration"},
+		{"Meditation", "az{meditation}:", "meditation"},
+		{"Relaxation", "az{relax,relaxing,relaxation}:", "relax, relaxing, relaxation"},
+		{"Sleep", "az{sleep,sleep music,sleeping}:", "sleep, sleep music, sleeping"},
+	}
+	var moodTitles []string
+	for _, w := range wantMoods {
+		moodTitles = append(moodTitles, w.title)
+	}
+	if got := titles(load(t, moods)); !slices.Equal(got, moodTitles) {
+		t.Errorf("Moods = %q, want %q", got, moodTitles)
+	}
+	for _, w := range wantMoods {
+		dir.calls = nil
+		shelf := child(t, moods, w.title)
+		if got := titles(load(t, shelf)); !slices.Equal(got, []string{"Alpha"}) {
+			t.Errorf("%s = %q", w.title, got)
+		}
+		if !slices.Equal(dir.calls, []string{w.call}) {
+			t.Errorf("%s read %q, want %q", w.title, dir.calls, w.call)
+		}
+		nl, ok := shelf.(NotedLevel)
+		if !ok {
+			t.Errorf("%s has no note", w.title)
+		} else if note := strings.Join(nl.Note(false), " "); note != "Stations tagged "+w.tags+" in the station directory." {
+			t.Errorf("%s note = %q, want its tags alone", w.title, note)
+		}
+	}
+
+	// Genres are musical styles: none is a mood or lists a mood's tag.
+	genres := load(t, child(t, gm, "Genres"))
+	if got := titles(genres); len(got) == 0 || !slices.IsSorted(got) {
+		t.Errorf("Genres = %q, want a curated A–Z list", got)
+	}
+	moodTags := map[string]bool{}
+	for _, w := range wantMoods {
+		for _, tag := range strings.Split(strings.Trim(w.call[2:], "{}:"), ",") {
+			moodTags[tag] = true
+		}
+	}
+	for _, want := range []string{"Jazz", "Rock", "Lounge"} {
+		if !slices.Contains(titles(genres), want) {
+			t.Errorf("Genres has no %q", want)
+		}
+	}
+	for _, e := range genres {
+		if slices.Contains(moodTitles, e.Title) {
+			t.Errorf("Genres lists the mood %q", e.Title)
+		}
 		dir.calls = nil
 		load(t, e.Open)
 		if len(dir.calls) != 1 {
@@ -124,9 +161,14 @@ func TestGenresAndMoodsAreCuratedExplicitTags(t *testing.T) {
 			t.Errorf("%q read %q, want its tags", e.Title, call)
 			continue
 		}
+		// Each tag as the directory stores tags: lower case, trimmed, no
+		// commas; and none of them a mood's.
 		for _, tag := range strings.Split(call[open+1:end], ",") {
 			if tag != strings.ToLower(strings.TrimSpace(tag)) || tag == "" {
 				t.Errorf("%q tag %q is not a stored tag", e.Title, tag)
+			}
+			if moodTags[tag] {
+				t.Errorf("genre %q lists the mood tag %q", e.Title, tag)
 			}
 		}
 	}
