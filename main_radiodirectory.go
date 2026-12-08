@@ -10,6 +10,7 @@ package main
 import (
 	"context"
 	"path/filepath"
+	"time"
 
 	"github.com/bjarneo/cliamp/applog"
 	"github.com/bjarneo/cliamp/catalog"
@@ -37,6 +38,7 @@ var (
 type directorySync interface {
 	Start()
 	Request()
+	SetPeriod(time.Duration)
 	Close()
 }
 
@@ -102,6 +104,22 @@ func (rt *catalogRuntime) notifyDirectory(ev directory.SyncEvent) {
 		phase = model.CatalogSyncStarted
 	}
 	rt.send(model.CatalogSyncMsg{Provider: radioDirectoryProvider, Phase: phase, Err: ev.Err})
+}
+
+// radioRefreshSaver is Settings → Automatic Refresh's save: save, then,
+// once saved, the running directory schedule's new period (Syncer.SetPeriod,
+// which sends nothing). A failed save changes neither; without a directory
+// the saved period waits for a launch that has one.
+func (rt *catalogRuntime) radioRefreshSaver(save func(time.Duration) error) func(time.Duration) error {
+	return func(period time.Duration) error {
+		if err := save(period); err != nil {
+			return err
+		}
+		if rt.dir != nil {
+			rt.dir.SetPeriod(period)
+		}
+		return nil
+	}
 }
 
 // closeRadioDirectory stops the directory's synchronizer, which cancels a

@@ -92,7 +92,7 @@ type SyncerOptions struct {
 	// filesystem.
 	TempDir string
 	// Period is the time between automatic checks; 0 turns automatic
-	// refreshing off, leaving Request.
+	// refreshing off, leaving Request. SetPeriod changes it later.
 	Period time.Duration
 	// StartupDelay is the least time from Start to its first refresh;
 	// DefaultStartupDelay when 0.
@@ -119,6 +119,9 @@ type Syncer struct {
 	running bool
 	closed  bool
 	timer   Timer
+	// period is the schedule's period: opts.Period, then SetPeriod's.
+	// Guarded by mu.
+	period time.Duration
 }
 
 // NewSyncer returns a Syncer for s. Nothing runs until Start or Request.
@@ -138,7 +141,7 @@ func NewSyncer(s *Store, o SyncerOptions) *Syncer {
 	if o.Notify == nil {
 		o.Notify = func(SyncEvent) {}
 	}
-	y := &Syncer{store: s, opts: o}
+	y := &Syncer{store: s, opts: o, period: o.Period}
 	y.ctx, y.cancel = context.WithCancel(context.Background())
 	return y
 }
@@ -163,6 +166,36 @@ func (y *Syncer) Start() {
 // Retry-After does (the refresh ends at once with a RetryLaterError). It
 // does not block.
 func (y *Syncer) Request() { y.trigger(true) }
+
+// SetPeriod changes the automatic schedule's period from now on, as Period
+// does at the start; 0 turns automatic refreshing off, leaving Request. It
+// sends nothing itself: the schedule is re-armed for the new period's due
+// time (NextAttempt, so a failure's backoff and the server's Retry-After
+// still hold), but no sooner than MinBackoff from now, so a change to an
+// already due period waits that long and stepping through periods sends
+// nothing. A refresh in progress is not interrupted and serves the change.
+// It does not block.
+func (y *Syncer) SetPeriod(period time.Duration) {
+	y.mu.Lock()
+	defer y.mu.Unlock()
+	y.period = period
+	if y.closed {
+		return
+	}
+	y.wg.Add(1)
+	go func() {
+		defer y.wg.Done()
+		y.schedule(MinBackoff)
+	}()
+}
+
+// Period is the automatic schedule's period now: Period, or the last
+// SetPeriod's; 0 is off.
+func (y *Syncer) Period() time.Duration {
+	y.mu.Lock()
+	defer y.mu.Unlock()
+	return y.period
+}
 
 // Close cancels a refresh in progress, stops the schedule and waits for
 // the Syncer's goroutines. A cancelled refresh is not recorded as failed.
@@ -223,7 +256,7 @@ func (y *Syncer) attempt(manual bool) (bool, error) {
 			return true, &RetryLaterError{At: st.RetryAt}
 		}
 	} else {
-		if y.opts.Period <= 0 || NextAttempt(st, y.opts.Period).After(now) {
+		if period := y.Period(); period <= 0 || NextAttempt(st, period).After(now) {
 			return false, nil // not due: refreshed elsewhere, or the timer was early
 		}
 		y.opts.Notify(SyncEvent{Started: true})
@@ -233,27 +266,46 @@ func (y *Syncer) attempt(manual bool) (bool, error) {
 }
 
 // schedule arms the automatic refresh for its next due time, at least floor
-// from now. With automatic refreshing off it arms nothing.
+// from now, replacing any armed before. With automatic refreshing off it
+// disarms it. A period changed while it computed is computed again, so the
+// timer left armed is always the current period's.
 func (y *Syncer) schedule(floor time.Duration) {
-	if y.opts.Period <= 0 {
-		return
+	for {
+		period := y.Period()
+		delay := floor
+		if period > 0 {
+			st, err := y.store.Status(y.ctx)
+			if err == nil {
+				delay = max(NextAttempt(st, period).Sub(y.opts.Now()), floor)
+				// A clock set back must not postpone refreshing indefinitely.
+				delay = min(delay, period+Jitter(st.Seed, period)+MaxRetryAfter)
+			} else if errors.Is(err, context.Canceled) {
+				return
+			}
+		}
+		if y.arm(period, delay) {
+			return
+		}
 	}
-	delay := floor
-	st, err := y.store.Status(y.ctx)
-	if err == nil {
-		delay = max(NextAttempt(st, y.opts.Period).Sub(y.opts.Now()), floor)
-		// A clock set back must not postpone refreshing indefinitely.
-		delay = min(delay, y.opts.Period+Jitter(st.Seed, y.opts.Period)+MaxRetryAfter)
-	} else if errors.Is(err, context.Canceled) {
-		return
-	}
+}
+
+// arm replaces the armed refresh with one after delay, or none for a period
+// of 0, unless the period is no longer period; it reports whether it was.
+func (y *Syncer) arm(period, delay time.Duration) bool {
 	y.mu.Lock()
 	defer y.mu.Unlock()
 	if y.closed {
-		return
+		return true
+	}
+	if y.period != period {
+		return false
 	}
 	if y.timer != nil {
 		y.timer.Stop()
+		y.timer = nil
 	}
-	y.timer = y.opts.AfterFunc(delay, func() { y.trigger(false) })
+	if period > 0 {
+		y.timer = y.opts.AfterFunc(delay, func() { y.trigger(false) })
+	}
+	return true
 }
