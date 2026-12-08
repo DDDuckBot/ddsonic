@@ -51,6 +51,9 @@ type libraryState struct {
 	borderSave func(on bool) error
 	// autoPlay is the Auto Play setting (ddsonic: library_settings.go).
 	autoPlay libAutoPlaySetting
+	// radioRefresh is Settings → Music Sources → Radio → Automatic
+	// Refresh (library_settings_radio_ddsonic.go).
+	radioRefresh libRadioRefreshSetting
 
 	// ctx is the library's lifetime: foreground work (loads, plays,
 	// artwork) derives its timeouts from it, and quitting cancels it, so
@@ -529,6 +532,10 @@ func (m *Model) handleLibraryMsg(msg tea.Msg) (tea.Cmd, bool) {
 
 	case CatalogSyncMsg:
 		st := m.libSyncState(msg.Provider)
+		if msg.Provider == library.RadioDirectorySource {
+			// ddsonic: Settings' Refresh Now shows it (library_settings_radio_ddsonic.go).
+			defer m.libShowSettingValues()
+		}
 		switch msg.Phase {
 		case CatalogSyncStarted:
 			st.running = true
