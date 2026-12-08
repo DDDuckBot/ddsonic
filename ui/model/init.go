@@ -1,6 +1,8 @@
 package model
 
 import (
+	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -174,8 +176,11 @@ func (m *Model) SetSeekStepLarge(d time.Duration) {
 }
 
 // SetTheme finds a theme by name and applies it. Returns true if found.
+// Every name Default goes by (theme.IsDefaultName) applies Default. It saves
+// nothing: startup applies the configured theme, or a --start-theme override,
+// with it.
 func (m *Model) SetTheme(name string) bool {
-	if name == "" || strings.EqualFold(name, "default") {
+	if theme.IsDefaultName(name) {
 		m.themeIdx = -1
 		applyThemeAll(theme.Default())
 		return true
@@ -261,6 +266,30 @@ func (m Model) ResumeState() (path string, secs int, playlist string) {
 // ResumeContext returns the complete list the active track was selected from.
 func (m Model) ResumeContext() ([]playlist.Track, int) {
 	return cloneTracks(m.exitResume.context), m.exitResume.contextIndex
+}
+
+// chooseTheme applies the theme called name, found among the themes on disk
+// now (so a new custom theme file counts), and saves its own name, or "" for
+// Default. A name no theme has changes nothing: not the theme showing, not
+// the theme list, not config.toml. found reports whether the theme was
+// found; err is the save's failure, after the theme has been applied.
+func (m *Model) chooseTheme(name string) (found bool, err error) {
+	themes := theme.LoadAll()
+	if !theme.IsDefaultName(name) && !slices.ContainsFunc(themes, func(t theme.Theme) bool {
+		return strings.EqualFold(t.Name, name)
+	}) {
+		return false, nil
+	}
+	m.themes = themes
+	m.SetTheme(name)
+	saved := m.ThemeName()
+	if saved == theme.DefaultName {
+		saved = ""
+	}
+	if m.configSaver == nil {
+		return true, nil
+	}
+	return true, m.configSaver.Save("theme", fmt.Sprintf("%q", saved))
 }
 
 // ThemeName returns the current theme name.

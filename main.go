@@ -460,8 +460,11 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 	if cfg.EQPreset != "" && cfg.EQPreset != "Custom" {
 		m.SetEQPreset(cfg.EQPreset, nil)
 	}
-	if cfg.Theme != "" {
-		m.SetTheme(cfg.Theme)
+	// ddsonic: applied, not saved (quitting does not save it either), so a
+	// --start-theme override or a theme = "$NAME" stays what config.toml
+	// holds, and so does a configured theme that cannot be found.
+	if cfg.Theme != "" && !m.SetTheme(cfg.Theme) {
+		applog.Info("theme %q is not available; using the default", cfg.Theme)
 	}
 	if cfg.Visualizer != "" && !m.SetVisualizer(cfg.Visualizer) {
 		// ddsonic: say so. A config may name a mode ddsonic does not offer (Logo).
