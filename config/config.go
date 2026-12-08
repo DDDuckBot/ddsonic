@@ -496,12 +496,14 @@ func Load() (Config, error) {
 				cfg.Audiobookshelf.Libraries = e.stringSlice()
 			}
 		default:
-			// ddsonic: Lua plugins were retired. Their [plugins] and
-			// [plugins.*] sections stay in the file and are read past, so
-			// none of their keys is taken for a top-level setting.
-			if section == "plugins" || strings.HasPrefix(section, "plugins.") {
-				continue
-			}
+			// ddsonic: root settings come only from the root table (#318).
+			// Any other table is read past and kept in the file: an unknown
+			// or retired section ([plugins], [ytmusic], [ddmus], ...), a
+			// subtable of a section read above ([spotify.extra],
+			// [ddsonic.sub]), a quoted dotted name (["ddsonic.x"]), and
+			// an inline table under any key.
+			continue
+		case "":
 			switch key {
 			case "volume":
 				if v, err := strconv.ParseFloat(val, 64); err == nil {
