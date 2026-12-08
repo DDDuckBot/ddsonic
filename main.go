@@ -448,7 +448,7 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 	defer cat.close()
 	src := librarySources(providers, cfg.InitialDirectory, cat) // ddsonic: #135
 	src.ChannelFavorites = channelFavorites(&m)                 // ddsonic: #135
-	src.LocalFavorites = localFavorites(&m)                     // ddsonic: #324
+	src.LocalFavorites = localFavorites(&m, cat)                // ddsonic: #324
 	src.RadioDirectory = cat.radioDirectory()                   // ddsonic: #297, the runtime's store
 	// ddsonic: Radio → Recently Played, kept in the config directory only.
 	src.RecentlyPlayed = m.SetRecentStations(radio.LoadRecentStations())

@@ -34,7 +34,7 @@ Each describes a part ddsonic shares with cliamp. The key presses they mention a
 | [themes.md](themes.md) | The theme files and settings apply. Choose a theme with `--start-theme` or `ddsonic theme`; the `t` picker is not in ddsonic |
 | [playlists.md](playlists.md) | The playlist file format and the `ddsonic playlist` commands apply. The playlist-manager keys do not |
 | [lyrics.md](lyrics.md) | Lyrics open with `y` in the queue |
-| [history.md](history.md) | `ddsonic history` applies. In ddsonic the history is at Local → Playlists → Recently Played |
+| [history.md](history.md) | `ddsonic history` applies. In ddsonic the history is at Local → Recently Played |
 | [mediactl.md](mediactl.md) | Media keys and desktop controls apply; ddsonic's MPRIS name is `org.mpris.MediaPlayer2.ddsonic` |
 | [remote-control.md](remote-control.md), [upgrading-ipc-v2.md](upgrading-ipc-v2.md) | The socket API applies, except the `mono` operation and the plugin operations, which ddsonic does not have. The `load` operation stays; its command is `ddsonic playlist play NAME`, not `load` |
 | [cli.md](cli.md) | Many commands are the same, but `--daemon`, `--mono`, `upgrade`, `protocol`, `open`, `plugins` and `load` are not in ddsonic. ddsonic names three start options differently: `--volume` (cliamp's `--vol`), `--device` (`--audio-device`) and `--eq` (`--eq-preset`), and plays a saved playlist in the running player with `ddsonic playlist play NAME` (cliamp's `load`). `ddsonic --help` is the accurate list |

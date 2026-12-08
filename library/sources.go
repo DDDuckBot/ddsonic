@@ -518,13 +518,18 @@ func local(prov playlist.Provider, indexed ...Entry) Level {
 	return localWith(prov, nil, indexed...)
 }
 
-// localWith is local with favorites, when set, first (ddsonic #324).
+// localWith is local with favorites, when set, first (ddsonic #324), then
+// Recently Played where the provider keeps the history (localPlaylists).
 func localWith(prov playlist.Provider, fav *Entry, indexed ...Entry) Level {
 	var entries []Entry
 	if fav != nil {
 		entries = append(entries, *fav)
 	}
-	if prov != nil {
+	if lists, ok := prov.(localPlaylists); ok {
+		entries = append(entries,
+			Entry{Title: RecentlyPlayedTitle, Open: TrackLevel(RecentlyPlayedTitle, prov, recentlyPlayedTracks(lists))},
+			Entry{Title: "Playlists", Open: savedPlaylistsLevel(prov, lists)})
+	} else if prov != nil {
 		entries = append(entries, Entry{Title: "Playlists", Open: playlistsLevel("Playlists", prov, nil, playlistEntry(prov))})
 	}
 	entries = append(entries, indexed...)

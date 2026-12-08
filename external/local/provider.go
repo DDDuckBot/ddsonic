@@ -101,10 +101,22 @@ func (p *Provider) Playlists() ([]playlist.PlaylistInfo, error) {
 	if info, ok := p.historyInfo(); ok {
 		lists = append(lists, info)
 	}
+	files, err := p.filePlaylists(true)
+	if err != nil {
+		return nil, err
+	}
+	return append(lists, files...), nil
+}
 
+// filePlaylists lists the playlist files. With migrate, a physical
+// Favorites.toml is first renamed for the virtual Favorites playlist
+// (migrateFavoritesToml); without, every file is listed as it is.
+// ddsonic: split out of Playlists for SavedPlaylists (#324).
+func (p *Provider) filePlaylists(migrate bool) ([]playlist.PlaylistInfo, error) {
+	var lists []playlist.PlaylistInfo
 	entries, err := os.ReadDir(p.dir)
 	if errors.Is(err, fs.ErrNotExist) {
-		return lists, nil
+		return nil, nil
 	}
 	if err != nil {
 		return nil, err
@@ -118,7 +130,7 @@ func (p *Provider) Playlists() ([]playlist.PlaylistInfo, error) {
 		// Migrate a physical Favorites.toml to a safe name before the
 		// virtual Favorites playlist reserves it; once migrated the
 		// renamed file is listed like any other playlist.
-		if fileName == "Favorites.toml" {
+		if migrate && fileName == "Favorites.toml" {
 			p.migrateFavoritesToml()
 			fileName = favoritesLegacyName + ".toml"
 		}
