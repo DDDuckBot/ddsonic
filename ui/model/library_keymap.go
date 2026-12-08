@@ -51,9 +51,11 @@ var (
 	// libSkipKey is the library's previous/next track, in every view but
 	// the search input.
 	libSkipKey = libKeyHelp{[]string{"p", "n"}, "p n", "Prev, next"}
-	// libSourceKey steps through search's source tabs, in the query and
-	// the results, where there are tabs (libSearchTabsKey).
-	libSourceKey = libKeyHelp{[]string{"shift+left", "shift+right"}, "Shift ← →", "Source"}
+	// libSourceKey and libTypeKey step through search's sources and the
+	// shown source's result types, in the query and the results, where each
+	// selector shows (libSearchTabsKey).
+	libSourceKey = libKeyHelp{[]string{"shift+up", "shift+down"}, "Shift ↑ ↓", "Source"}
+	libTypeKey   = libKeyHelp{[]string{"shift+left", "shift+right"}, "Shift ← →", "Type"}
 
 	// In search results, the back keys return to the query instead.
 	libResultBackKeys = []libKeyHelp{

@@ -87,6 +87,10 @@ func (m *Model) handleLibrarySearchInput(msg tea.KeyPressMsg, sl library.SearchL
 		m.lib.searchInput = false
 		return m.libraryPop()
 	case "enter", "down", "tab":
+		// A source: or type: ending the query is done now (#325).
+		if query := m.libSearchAdopt(sl.Query(), true); query != sl.Query() {
+			m.libSearchSetQuery(sl, query) // its pause is dropped below
+		}
 		// A query still settling runs now, so the results focused are its
 		// own and no late reload moves the cursor.
 		if m.lib.searchPending {
@@ -104,9 +108,19 @@ func (m *Model) handleLibrarySearchInput(msg tea.KeyPressMsg, sl library.SearchL
 		return nil
 	}
 	query := sl.Query()
-	if !m.editText(librarySearchField, &query, msg) || query == sl.Query() {
+	if !m.editText(librarySearchField, &query, msg) {
 		return nil
 	}
+	if query = m.libSearchAdopt(query, false); query == sl.Query() {
+		return nil
+	}
+	return m.libSearchSetQuery(sl, query)
+}
+
+// libSearchSetQuery makes query the search's, dropping the old query's load,
+// and runs it after a short pause.
+func (m *Model) libSearchSetQuery(sl library.SearchLevel, query string) tea.Cmd {
+	f := m.libTop()
 	m.lib.lastQuery = query
 	f.level = sl.WithQuery(query)
 	f.libSearchNewQuery(query)
@@ -239,13 +253,6 @@ func (m *Model) libSearchPrompt(sl library.SearchLevel) string {
 		return m.promptHeader(librarySearchField, "Search", sl.Query())
 	}
 	return dimStyle.Render(truncate("  Search: "+sl.Query(), ui.PanelWidth))
-}
-
-// libSearchHint is shown under an empty query.
-var libSearchHint = []string{
-	"  Type to search Spotify, Local and your radio stations.",
-	"  artist:  album:  title:  genre:  source:spotify|local|radio",
-	"  type:artist|album|track|playlist|station   \"exact phrase\"",
 }
 
 // spotSearchPlay plays what Enter picked in a provider's own search

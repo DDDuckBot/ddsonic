@@ -66,19 +66,19 @@ func TestLibrarySearchTabsStayPut(t *testing.T) {
 	if got := libRowTitles(m); !slices.Equal(got, []string{"No matches in your library"}) {
 		t.Errorf("after typing on = %v, want Spotify's tab still, without matches", got)
 	}
-	tabs := m.libSearchTabLine()
+	tabs := libSearchTabLine(m)
 	if !strings.Contains(tabs, "Local") || !strings.Contains(tabs, "[Spotify]") || !strings.Contains(tabs, "Radio") {
 		t.Errorf("tab strip = %q, want every source, Spotify shown", tabs)
 	}
-	// Shift+Left shows Local's results, the tab before; digits choose no
+	// Shift+Up shows Local's results, the tab before; digits choose no
 	// tab, and in the query they are text.
 	m = libPress(t, m, "enter")
-	m = libPress(t, m, "shift+left")
+	m = libPress(t, m, "shift+up")
 	if got := libRowTitles(m); !slices.Equal(got, []string{"Beethoven"}) || m.lib.searchInput {
-		t.Errorf("after Shift+Left = %v (input %v), want Local's results", got, m.lib.searchInput)
+		t.Errorf("after Shift+Up = %v (input %v), want Local's results", got, m.lib.searchInput)
 	}
-	if v := m.libraryKeyView(); !v.has("shift+left") || !v.has("shift+right") || v.has("1") {
-		t.Errorf("search results keys = %+v, want Shift ← → to choose a source, no digits", v.own)
+	if v := m.libraryKeyView(); !v.has("shift+up") || !v.has("shift+down") || v.has("1") {
+		t.Errorf("search results keys = %+v, want Shift ↑ ↓ to choose a source, no digits", v.own)
 	}
 	m = libPress(t, m, "3")
 	if got := libRowTitles(m); !slices.Equal(got, []string{"Beethoven"}) || m.lib.searchTab != catalog.Local {
@@ -103,9 +103,9 @@ func TestLibrarySearchTabCursors(t *testing.T) {
 	m = typeText(t, m, "b")
 	m = libPress(t, m, "enter")
 	libSelect(t, &m, "Berg")
-	m = libPress(t, m, "shift+right")
+	m = libPress(t, m, "shift+down")
 	libSelect(t, &m, "Brandenburg")
-	m = libPress(t, m, "shift+left")
+	m = libPress(t, m, "shift+up")
 	if f := m.libTop(); f.entries[f.cursor].Title != "Berg" {
 		t.Errorf("back on Local the cursor is on %q, want Berg", f.entries[f.cursor].Title)
 	}
@@ -118,7 +118,7 @@ func TestLibrarySearchTabCursors(t *testing.T) {
 	if f := m.libTop(); f.entries[f.cursor].Title != "Berg" {
 		t.Errorf("after the refresh the cursor is on %q, want Berg", f.entries[f.cursor].Title)
 	}
-	m = libPress(t, m, "shift+right")
+	m = libPress(t, m, "shift+down")
 	if f := m.libTop(); f.entries[f.cursor].Title != "B Minor Mass" {
 		t.Errorf("Spotify's cursor is on %q, want the album that took the gone one's place", f.entries[f.cursor].Title)
 	}
@@ -127,7 +127,7 @@ func TestLibrarySearchTabCursors(t *testing.T) {
 	m = libPress(t, m, "/")
 	m = typeText(t, m, "a")
 	m = libPress(t, m, "enter")
-	m = libPress(t, m, "shift+left")
+	m = libPress(t, m, "shift+up")
 	if f := m.libTop(); f.cursor != 0 {
 		t.Errorf("after a new query Local's cursor is at %d, want the top", f.cursor)
 	}
@@ -155,19 +155,21 @@ func TestLibrarySearchSourceOperatorShowsItsTab(t *testing.T) {
 // A narrow panel shows the shown tab alone, between the step arrows, and
 // still the shown one after a step.
 func TestLibrarySearchTabsNarrow(t *testing.T) {
-	m := newTabbedSearch(t, func(string) tabRows { return tabRows{catalog.Spotify: {result("Bach", "Artists")}} })
+	m := newTabbedSearch(t, func(string) tabRows {
+		return tabRows{catalog.Spotify: {result("Bach", "Artists")}, catalog.Radio: {result("BBC", "Stations")}}
+	})
 	m = libPress(t, m, "/")
 	m = typeText(t, m, "b")
 	defer ui.WithPanelWidth(20)()
-	if got := m.libSearchTabLine(); !strings.Contains(got, "◂ Spotify ▸") || strings.Contains(got, "Local") {
+	if got := libSearchTabLine(m); !strings.Contains(got, "◂ Spotify ▸") || strings.Contains(got, "Local") {
 		t.Errorf("narrow tab strip = %q", got)
 	}
 	if got := m.renderLibraryBody(); !strings.Contains(got, "◂ Spotify ▸") || !strings.Contains(got, "Bach") {
 		t.Errorf("narrow body = %q", got)
 	}
-	m.libSearchStep(1) // not through Update, whose layout resets the width
-	if got := m.libSearchTabLine(); !strings.Contains(got, "◂ Radio ▸") {
-		t.Errorf("narrow tab strip after Shift+Right = %q, want Radio", got)
+	m.libSearchStepSource(1) // not through Update, whose layout resets the width
+	if got := libSearchTabLine(m); !strings.Contains(got, "◂ Radio ▸") {
+		t.Errorf("narrow tab strip after Shift+Down = %q, want Radio", got)
 	}
 }
 
@@ -177,11 +179,11 @@ func TestLibrarySearchSingleSourceHasNoTabs(t *testing.T) {
 	m = libPress(t, m, "/")
 	m = typeText(t, m, "x")
 	budget := m.libListBudget()
-	if m.libSearchTabLine() != "" || m.libTop().tabs != nil {
-		t.Errorf("single source has tabs: %q", m.libSearchTabLine())
+	if libSearchTabLine(m) != "" || m.libTop().tabs != nil {
+		t.Errorf("single source has tabs: %q", libSearchTabLine(m))
 	}
 	m = libPress(t, m, "enter")
-	if v := m.libraryKeyView(); v.has("1") || v.has("shift+left") || v.has("shift+right") {
+	if v := m.libraryKeyView(); v.has("1") || v.has("shift+up") || v.has("shift+down") {
 		t.Errorf("single source binds a source key: %+v", v.own)
 	}
 	tabbed := newTabbedSearch(t, func(string) tabRows { return nil })
@@ -246,18 +248,18 @@ func TestLibrarySearchEnterBeforeResultsStartsAtTop(t *testing.T) {
 	m = libPress(t, m, "/")
 	updated, _ = m.Update(libKey("s"))
 	updated, load := updated.(Model).Update(libKey("enter"))
-	m = libPress(t, updated.(Model), "shift+left") // wraps from the first to the last
+	m = libPress(t, updated.(Model), "shift+up") // wraps from the first to the last
 	m = libRun(t, m, load)
 	if f := m.libTop(); f.cursor != 0 || m.lib.searchTab != catalog.Radio {
 		t.Errorf("Radio, switched to before the results: cursor %d in %q, want the top of Radio", f.cursor, m.lib.searchTab)
 	}
-	m = libPress(t, m, "shift+right") // wraps from the last to the first
+	m = libPress(t, m, "shift+down") // wraps from the last to the first
 	if f := m.libTop(); f.cursor != 0 {
 		t.Errorf("back on Local the cursor is on %q, want the top", f.entries[f.cursor].Title)
 	}
 }
 
-// Shift+Left and Shift+Right step through the tabs from the query too: the
+// Shift+Up and Shift+Down step through the tabs from the query too: the
 // query, its text cursor and each tab's cursor stay, and the keys neither
 // edit the text nor seek. Plain arrows still edit, and Vim keys still move.
 func TestLibrarySearchTabsStepFromQuery(t *testing.T) {
@@ -275,18 +277,18 @@ func TestLibrarySearchTabsStepFromQuery(t *testing.T) {
 	m = libPress(t, m, "/")
 	m = libPress(t, m, "left") // the text cursor, between b and 1
 	textCursor := m.textInput.cursor
-	for _, key := range []string{"shift+right", "shift+left"} {
+	for _, key := range []string{"shift+down", "shift+up"} {
 		c := libClone(m)
 		if _, handled := c.handleLibraryKey(libKey(key)); !handled {
 			t.Errorf("%s in the query passes on to cliamp's seek", key)
 		}
 	}
-	m = libPress(t, m, "shift+right")
+	m = libPress(t, m, "shift+down")
 	if sl, _ := m.libSearchLevel(); sl.Query() != "b1" || !m.lib.searchInput || m.lib.searchTab != catalog.Spotify || m.textInput.cursor != textCursor {
-		t.Errorf("Shift+Right in the query: %q (input %v, text cursor %d) in %q, want b1 still edited at %d, in Spotify",
+		t.Errorf("Shift+Down in the query: %q (input %v, text cursor %d) in %q, want b1 still edited at %d, in Spotify",
 			sl.Query(), m.lib.searchInput, m.textInput.cursor, m.lib.searchTab, textCursor)
 	}
-	m = libPress(t, m, "shift+left")
+	m = libPress(t, m, "shift+up")
 	if f := m.libTop(); f.entries[f.cursor].Title != "Berg" || m.lib.searchTab != catalog.Local {
 		t.Errorf("back on %q the cursor is on %q, want Berg in Local", m.lib.searchTab, f.entries[f.cursor].Title)
 	}
@@ -294,8 +296,8 @@ func TestLibrarySearchTabsStepFromQuery(t *testing.T) {
 	if sl, _ := m.libSearchLevel(); sl.Query() != "bx1" {
 		t.Errorf("query = %q, want bx1: the text cursor kept its place", sl.Query())
 	}
-	if v := m.libraryKeyView(); !v.has("shift+left") || !strings.Contains(strings.Join(m.libKeyBarLines(200), " "), "Source") {
-		t.Errorf("query keys = %+v, want Shift ← → Source", v.own)
+	if v := m.libraryKeyView(); !v.has("shift+up") || !strings.Contains(strings.Join(m.libKeyBarLines(200), " "), "Source") {
+		t.Errorf("query keys = %+v, want Shift ↑ ↓ Source", v.own)
 	}
 }
 
@@ -308,7 +310,7 @@ func TestLibrarySearchTabsStepManySources(t *testing.T) {
 	search := catalogSearch{fakeSearch{loads: &[]string{}, sources: sources, results: func(string) []library.Entry {
 		var out []library.Entry
 		for _, s := range sources {
-			out = append(out, library.Entry{ID: s, Title: s, Source: s, Open: library.Menu(s)})
+			out = append(out, library.Entry{ID: s, Title: s, Section: "Albums", Source: s, Open: library.Menu(s)})
 		}
 		return out
 	}}}
@@ -316,27 +318,29 @@ func TestLibrarySearchTabsStepManySources(t *testing.T) {
 	m = libPress(t, m, "/")
 	m = typeText(t, m, "q")
 	m = libPress(t, m, "enter")
-	m = libPress(t, m, "shift+left")
+	m = libPress(t, m, "shift+up")
 	if m.lib.searchTab != sources[11] || libRowTitles(m)[0] != sources[11] {
-		t.Fatalf("Shift+Left from the first shows %q, want the last, %q", m.lib.searchTab, sources[11])
+		t.Fatalf("Shift+Up from the first shows %q, want the last, %q", m.lib.searchTab, sources[11])
 	}
 	for i := range sources {
-		m = libPress(t, m, "shift+right")
+		m = libPress(t, m, "shift+down")
 		if want := sources[i]; m.lib.searchTab != want {
-			t.Fatalf("Shift+Right step %d shows %q, want %q", i+1, m.lib.searchTab, want)
+			t.Fatalf("Shift+Down step %d shows %q, want %q", i+1, m.lib.searchTab, want)
 		}
 	}
 	defer ui.WithPanelWidth(30)()
-	if got := m.libSearchTabLine(); !strings.Contains(got, "◂ ") || !strings.Contains(got, library.SourceLabel(sources[11])) {
+	if got := libSearchTabLine(m); !strings.Contains(got, "◂ ") || !strings.Contains(got, library.SourceLabel(sources[11])) {
 		t.Errorf("narrow tab strip = %q, want the shown tab, %q", got, library.SourceLabel(sources[11]))
 	}
 }
 
-// Terminals send Shift+Left and Shift+Right as escape sequences that the
-// pinned Bubble Tea reads as the keys the tabs bind: xterm's CSI 1;2 D and
-// C, and rxvt's CSI d and c.
+// Terminals send the Shift+arrows as escape sequences that the pinned
+// Bubble Tea reads as the keys the selectors bind: xterm's CSI 1;2 A to D,
+// and rxvt's CSI a to d.
 func TestLibrarySearchTabKeysDecodeFromTerminal(t *testing.T) {
 	for seq, want := range map[string]string{
+		"\x1b[1;2A": "shift+up", "\x1b[1;2B": "shift+down",
+		"\x1b[a": "shift+up", "\x1b[b": "shift+down",
 		"\x1b[1;2D": "shift+left", "\x1b[1;2C": "shift+right",
 		"\x1b[d": "shift+left", "\x1b[c": "shift+right",
 	} {
@@ -352,3 +356,6 @@ func TestLibrarySearchTabKeysDecodeFromTerminal(t *testing.T) {
 		}
 	}
 }
+
+// libSearchTabLine is the search's selector lines as one string.
+func libSearchTabLine(m Model) string { return strings.Join(m.libSearchSelectorLines(), "\n") }

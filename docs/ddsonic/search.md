@@ -13,18 +13,25 @@ Press `/` anywhere in the library to search everything the catalog holds: your S
 | `Ctrl+U` | Query | Clear the query |
 | `/` `Esc` `h` | Results | Back to the query |
 | `Enter` | Results | Open or play the highlighted result |
-| `Shift+←` `Shift+→` | Query, results | Show the previous or next source's tab, wrapping around at either end |
+| `Shift+↑` `Shift+↓` | Query, results | Show the previous or next source, wrapping around at either end |
+| `Shift+←` `Shift+→` | Query, results | Show the previous or next result type of the source, wrapping around at either end |
 
 ## Results
 
-Results show one source at a time, each source in its own tab. The tabs sit under the query:
+Results show one source at a time, narrowed to one type of result or All. Two selectors sit under the query, on one line when the window is wide enough and on a line each when it is not:
 
 ```
   Search: beethoven sym
-  [Local]  Spotify  Radio  Sounds
+  Spotify  [Local]  Radio  Sounds  │  [All]  Artists  Albums  Tracks
 ```
 
-Every source you have set up has a tab, in a fixed order: Local first, then your other music sources, such as Spotify, then Radio and Sounds last. This is not the order the Music root lists them in. The tabs stay put while you type: a tab with no matches is dimmed, not hidden. The first time you search, the first tab with matches is shown; after that, search keeps showing the tab you are on, whatever you type, until you choose another with `Shift+←` or `Shift+→`, from the query or the results. Digits are always text in the query and choose no tab. A `source:` query shows that source's tab. Each tab remembers its cursor while you look at another, and keeps it on the same result when the library syncs; a new query starts every tab at the top. On a window too narrow for every tab, the line shows the shown tab alone, such as `◂ Spotify ▸`. With a single source set up there are no tabs, and search looks as it always has.
+The source selector lists every source you have set up, in the order the Music root lists them: Spotify and your other synced music sources, then Local, Radio and Sounds. The sources stay put while you type: a source with no matches is dimmed, not hidden. The first time you search, the first source with matches is shown; after that, search keeps showing the source you are on, whatever you type, until you choose another with `Shift+↑` or `Shift+↓`. Choosing a source starts it at All types.
+
+The type selector lists All, then the types of result the shown source can really have: Artists, Albums and Tracks for Local; those and Playlists for Spotify. Radio has only Stations, and Sounds only sounds, so they show no type selector. `Shift+←` and `Shift+→` choose the type. A type shows only its own results, then the rows that search beyond your library (below); the result under the cursor stays when it is of the new type. A type with no matches is dimmed, and the type you chose stays while you type: when the query has none of it, the tab says so. A type you choose before your first search's results arrive stays when they come, if the source they show has that type.
+
+Both selectors work from the query and the results alike: the query, its text cursor and where the focus is stay as they are, and choosing never loads anything. Stepping wraps around at either end and passes over an option with nothing to show: a source with neither a match nor a row searching beyond your library, or a type with no matches. Digits are always text in the query and choose nothing. Each source remembers its cursor while you look at another, and keeps it on the same result when the library syncs; a new query starts every source at the top. On a window too narrow for a selector's options, its line shows the chosen one alone, such as `◂ Spotify ▸`. With a single source set up there is no source selector, and with a single type no type selector; when there is neither, search looks as it always has. `Shift+←` `Shift+→` and `Shift+↑` `Shift+↓` keep their usual meaning (seek far, reorder) in the queue.
+
+`source:` and `type:` are no longer typed: once you finish such a word (a space, or `Enter`), search chooses that source or type in the selectors, takes the word out of the query and says so on the status line, for example `source:local type:albums`. A source that is not set up, or a type the source does not have, is said on the status line and chooses nothing.
 
 Each source finds its own best matches: a large local library cannot crowd another source's matches out of its tab. Within a tab, results come in sections, best match first:
 
@@ -41,9 +48,9 @@ The tab names the source, so rows do not. A recording held in several sources is
 
 A full section ends in **More…**, which lists up to 200 of that source's matches of that kind, titled with the source (for example, "Spotify tracks").
 
-Opening a result works exactly as it does while browsing: an album opens its tracks, an artist their albums, a playlist its tracks. **Enter on a track plays its album from that track.** A Spotify album whose tracks aren't cached yet is fetched first. Offline, or for a track with no album, only the track plays. A station plays as a live stream. On a starred station, and on a station in the radio directory's results, `f` adds it to Radio → Favorites or takes it out; the results follow. A favorite cliamp radio channel, marked `cliamp radio`, queues its songs, and `f` on it takes it out. Channels match by their saved name only: an `artist:`, `album:` or `genre:` term, a `type:` other than stations, or a `source:` other than radio leaves them out.
+Opening a result works exactly as it does while browsing: an album opens its tracks, an artist their albums, a playlist its tracks. **Enter on a track plays its album from that track.** A Spotify album whose tracks aren't cached yet is fetched first. Offline, or for a track with no album, only the track plays. A station plays as a live stream. On a starred station, and on a station in the radio directory's results, `f` adds it to Radio → Favorites or takes it out; the results follow. A favorite cliamp radio channel, marked `cliamp radio`, queues its songs, and `f` on it takes it out. Channels match by their saved name only: an `artist:`, `album:` or `genre:` term leaves them out, and they show under All and Stations.
 
-A sound plays as it does in Sounds, with the rest of its list queued after it. The Sounds tab lists every recording Sounds offers, whether or not it has been downloaded, and searching downloads nothing: a recording is downloaded only when it first plays ([sounds.md](sounds.md)). Its descriptions are the ones track info shows. A sound is a track with a name and a description: `title:` matches the name, `album:` the list, and an `artist:` or `genre:` term, a `type:` other than tracks, or a `source:` other than sounds finds none.
+A sound plays as it does in Sounds, with the rest of its list queued after it. The Sounds tab lists every recording Sounds offers, whether or not it has been downloaded, and searching downloads nothing: a recording is downloaded only when it first plays ([sounds.md](sounds.md)). Its descriptions are the ones track info shows. A sound is a track with a name and a description: `title:` matches the name, `album:` the list, and an `artist:` or `genre:` term finds none.
 
 Album track lists keep the album order and show track numbers and known durations. For local albums, ddsonic uses `ffprobe` when available to read missing durations for the album you open.
 
@@ -75,10 +82,8 @@ In Spotify's own search (`Ctrl+F`, or **Search Spotify for "…"** above), selec
 | `"new world"` | The words in order |
 | `artist:ozawa` | Only in the artist field (also `album:`, `title:`, `genre:`) |
 | `album:"the planets"` | A phrase in one field |
-| `source:local` | Only one source, and its tab: `spotify`, `local`, `radio` or `sounds` (also `provider:`) |
-| `type:album` | Only one kind: `artist`, `album`, `track`, `playlist` or `station` |
 
-Everything must match. A single letter on its own matches only a whole word: prefix matching starts at the second letter, where the results become useful. Beside a longer word, a single letter is a prefix too, so `ozzy o` finds Ozzy Osbourne as `ozzy` and `ozzy os` do. An operator you type half-way (`artist:`) is ignored until it has a value, and anything that isn't an operator is searched as text.
+Everything must match. A single letter on its own matches only a whole word: prefix matching starts at the second letter, where the results become useful. Beside a longer word, a single letter is a prefix too, so `ozzy o` finds Ozzy Osbourne as `ozzy` and `ozzy os` do. An operator you type half-way (`artist:`) is ignored until it has a value, and anything that isn't an operator is searched as text. The empty search screen names the sources searched and nothing more: it lists neither this syntax nor keys. The selector keys are in the key bar, as hint mode allows, and in the keymap (`Ctrl+K`). To narrow to a source or a type, use the selectors ([above](#results)); `source:` and `type:` typed in the query are taken into them.
 
 ## Ranking
 
