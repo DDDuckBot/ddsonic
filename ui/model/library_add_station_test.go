@@ -27,7 +27,7 @@ func addKeyHint(m Model) string {
 
 func radiosToml(t *testing.T) string {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join(os.Getenv("CLIAMP_CONFIG_DIR"), "radios.toml"))
+	data, err := os.ReadFile(filepath.Join(os.Getenv("DDSONIC_CONFIG_DIR"), "radios.toml"))
 	if err != nil && !os.IsNotExist(err) {
 		t.Fatal(err)
 	}

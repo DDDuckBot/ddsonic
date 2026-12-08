@@ -29,7 +29,7 @@ func TestCustomStationsReachFavoritesAndSearch(t *testing.T) {
 	configDir := filepath.Join(home, "config")
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_MUSIC_DIR", filepath.Join(home, "none"))
-	t.Setenv("CLIAMP_CONFIG_DIR", configDir)
+	t.Setenv("DDSONIC_CONFIG_DIR", configDir)
 	if err := os.MkdirAll(configDir, 0o700); err != nil {
 		t.Fatal(err)
 	}

@@ -1,8 +1,7 @@
 package main
 
-// ddsonic: the socket path's limit, checked on the built executable. Under go
-// test DDSONIC_CONFIG_DIR is ignored (appdir.configDirOverride), so only a
-// real build exercises the variable a user sets.
+// ddsonic: the socket path's limit, checked on the built executable with the
+// variable a user sets, DDSONIC_CONFIG_DIR, and nothing inherited.
 
 import (
 	"bytes"

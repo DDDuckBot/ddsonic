@@ -724,7 +724,7 @@ func TestSignInFailsClosedWithoutAStandIn(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
-	t.Setenv("CLIAMP_CONFIG_DIR", t.TempDir())
+	t.Setenv("DDSONIC_CONFIG_DIR", t.TempDir())
 	real := spotify.New(nil, "0123456789abcdef0123456789abcdef", 320)
 	t.Cleanup(real.Close)
 

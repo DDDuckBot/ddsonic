@@ -10,12 +10,14 @@ The wizard writes the required TOML block and leaves the rest of your config unc
 
 ## Config directory
 
-cliamp searches for its config directory in this order:
+ddsonic searches for its config directory in this order ([ddsonic/files.md](ddsonic/files.md)):
 
-- `CLIAMP_CONFIG_DIR`
-- `XDG_CONFIG_HOME/cliamp`
-- `HOME/.config/cliamp`
-- on Windows, `%APPDATA%\cliamp` when `HOME` is not set
+- `DDSONIC_CONFIG_DIR`
+- `XDG_CONFIG_HOME/ddsonic`
+- `HOME/.config/ddsonic`
+- on Windows, `%APPDATA%\ddsonic` when `HOME` is not set
+
+ddsonic does not read cliamp's `CLIAMP_CONFIG_DIR`.
 
 The examples below use `~/.config/cliamp`. On Windows without `HOME`, use `%APPDATA%\cliamp` instead.
 

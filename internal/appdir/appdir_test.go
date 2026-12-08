@@ -16,18 +16,18 @@ func TestDir(t *testing.T) {
 	}{
 		{
 			name: "home config",
-			env:  map[string]string{"CLIAMP_CONFIG_DIR": "", ConfigDirEnv: "", "XDG_CONFIG_HOME": "", "APPDATA": "", "HOME": "TEMPDIR"},
+			env:  map[string]string{ConfigDirEnv: "", "XDG_CONFIG_HOME": "", "APPDATA": "", "HOME": "TEMPDIR"},
 			want: func(tmp string) string { return filepath.Join(tmp, ".config", Name) },
 		},
 		{
 			name: "xdg config",
-			env:  map[string]string{"CLIAMP_CONFIG_DIR": "", ConfigDirEnv: "", "HOME": "", "APPDATA": "", "XDG_CONFIG_HOME": "TEMPDIR"},
+			env:  map[string]string{ConfigDirEnv: "", "HOME": "", "APPDATA": "", "XDG_CONFIG_HOME": "TEMPDIR"},
 			want: func(tmp string) string { return filepath.Join(tmp, Name) },
 		},
 		{
 			name:        "appdata on windows when home missing",
 			windowsOnly: true,
-			env:         map[string]string{"CLIAMP_CONFIG_DIR": "", ConfigDirEnv: "", "XDG_CONFIG_HOME": "", "HOME": "", "APPDATA": "TEMPDIR"},
+			env:         map[string]string{ConfigDirEnv: "", "XDG_CONFIG_HOME": "", "HOME": "", "APPDATA": "TEMPDIR"},
 			want:        func(tmp string) string { return filepath.Join(tmp, Name) },
 		},
 	}
@@ -59,7 +59,6 @@ func TestDir(t *testing.T) {
 }
 
 func TestPluginDir(t *testing.T) {
-	t.Setenv("CLIAMP_CONFIG_DIR", "")
 	t.Setenv(ConfigDirEnv, "")
 	t.Setenv("XDG_CONFIG_HOME", "")
 	t.Setenv("APPDATA", "")
@@ -76,7 +75,6 @@ func TestPluginDir(t *testing.T) {
 }
 
 func TestPluginDirIsSubdirOfDir(t *testing.T) {
-	t.Setenv("CLIAMP_CONFIG_DIR", "")
 	t.Setenv(ConfigDirEnv, "")
 	t.Setenv("XDG_CONFIG_HOME", "")
 	t.Setenv("APPDATA", "")
@@ -90,21 +88,35 @@ func TestPluginDirIsSubdirOfDir(t *testing.T) {
 	}
 }
 
-// ddsonic: under go test DDSONIC_CONFIG_DIR is ignored, so upstream tests
-// that isolate themselves with CLIAMP_CONFIG_DIR or a temporary HOME stay
-// isolated even when a developer exports it.
-func TestDdsonicOverrideIgnoredInTests(t *testing.T) {
-	t.Setenv(ConfigDirEnv, "/ddsonic-cfg")
-	t.Setenv("CLIAMP_CONFIG_DIR", "")
-	t.Setenv("XDG_CONFIG_HOME", "")
-	home := t.TempDir()
+// ddsonic: the config directory comes from DDSONIC_CONFIG_DIR, then
+// XDG_CONFIG_HOME, then HOME, under go test as in the shipped binary.
+// cliamp's CLIAMP_CONFIG_DIR is not read at all: exporting it for cliamp
+// never moves ddsonic's config, credentials, socket or playlists.
+func TestConfigDirOrder(t *testing.T) {
+	home, xdg, own := t.TempDir(), t.TempDir(), t.TempDir()
 	t.Setenv("HOME", home)
-	if got, _ := Dir(); got != filepath.Join(home, ".config", Name) {
-		t.Fatalf("Dir() = %q, want the temporary HOME, not DDSONIC_CONFIG_DIR", got)
-	}
-	t.Setenv("CLIAMP_CONFIG_DIR", "/cliamp-cfg")
-	if got, _ := Dir(); got != "/cliamp-cfg" {
-		t.Fatalf("Dir() = %q, want CLIAMP_CONFIG_DIR", got)
+	t.Setenv("APPDATA", "")
+	for _, tt := range []struct {
+		name, cliamp, ddsonic, xdg, want string
+	}{
+		{"DDSONIC_CONFIG_DIR first", "", own, xdg, own},
+		{"then XDG_CONFIG_HOME", "", "", xdg, filepath.Join(xdg, Name)},
+		{"then HOME", "", "", "", filepath.Join(home, ".config", Name)},
+		{"CLIAMP_CONFIG_DIR is not read, with HOME", "/cliamp-cfg", "", "", filepath.Join(home, ".config", Name)},
+		{"CLIAMP_CONFIG_DIR is not read, with XDG_CONFIG_HOME", "/cliamp-cfg", "", xdg, filepath.Join(xdg, Name)},
+		{"CLIAMP_CONFIG_DIR is not read, with DDSONIC_CONFIG_DIR", "/cliamp-cfg", own, xdg, own},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("CLIAMP_CONFIG_DIR", tt.cliamp)
+			t.Setenv(ConfigDirEnv, tt.ddsonic)
+			t.Setenv("XDG_CONFIG_HOME", tt.xdg)
+			if got, err := Dir(); err != nil || got != tt.want {
+				t.Errorf("Dir() = %q, %v; want %q", got, err, tt.want)
+			}
+			if got, _ := PluginDir(); got != filepath.Join(tt.want, "plugins") {
+				t.Errorf("PluginDir() = %q, want it under %q", got, tt.want)
+			}
+		})
 	}
 }
 

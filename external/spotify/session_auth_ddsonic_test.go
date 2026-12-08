@@ -31,7 +31,7 @@ func goodToken() (*oauth2.Token, error) {
 // sign-in, and returns the credential file's path.
 func storeCreds(t *testing.T) string {
 	t.Helper()
-	t.Setenv("CLIAMP_CONFIG_DIR", t.TempDir())
+	t.Setenv("DDSONIC_CONFIG_DIR", t.TempDir())
 	if err := saveCreds(&storedCreds{Username: "u", Data: []byte("d"), DeviceID: "dev", RefreshToken: "old"}); err != nil {
 		t.Fatal(err)
 	}
@@ -156,7 +156,7 @@ func TestEnsureWebAPIReportsDeadSession(t *testing.T) {
 // A session with no Web API token and no stored credential (deleted, or
 // reset from another terminal) needs sign-in.
 func TestMissingWebAPITokenAndCredentialNeedsAuth(t *testing.T) {
-	t.Setenv("CLIAMP_CONFIG_DIR", t.TempDir())
+	t.Setenv("DDSONIC_CONFIG_DIR", t.TempDir())
 	p := New(tokenSession(nil), "client", 320)
 
 	if _, err := p.SearchTracks(context.Background(), "q", 5); !errors.Is(err, playlist.ErrNeedsAuth) {

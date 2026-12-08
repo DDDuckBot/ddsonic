@@ -55,7 +55,7 @@ func (e socketPathAdviceError) Error() string {
 	if over == 1 {
 		unit = "byte"
 	}
-	where := fmt.Sprintf("The socket is kept in the config directory, which is the first of CLIAMP_CONFIG_DIR, %s, XDG_CONFIG_HOME and HOME that is set. "+
+	where := fmt.Sprintf("The socket is kept in the config directory, which is the first of %s, XDG_CONFIG_HOME and HOME that is set. "+
 		"Use a directory whose path is at least %d %s shorter.", appdir.ConfigDirEnv, over, unit)
 	if e.inTempDir {
 		where = fmt.Sprintf("The socket is in the temporary directory (TMPDIR), because no config directory was found: there is no home directory. "+

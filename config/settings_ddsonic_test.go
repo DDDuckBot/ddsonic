@@ -54,7 +54,7 @@ func TestSaveArtworkOnAgain(t *testing.T) {
 func TestSaveArtworkWithoutAFile(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	dir := filepath.Join(t.TempDir(), "config")
-	t.Setenv("CLIAMP_CONFIG_DIR", dir)
+	t.Setenv("DDSONIC_CONFIG_DIR", dir)
 	if err := SaveArtwork(false); err != nil {
 		t.Fatal(err)
 	}

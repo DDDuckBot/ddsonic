@@ -79,7 +79,7 @@ If `radio.m3u` is in `~/playlists/`, cliamp resolves `../Music/song.mp3` to `~/M
 
 ## Local TOML Playlists
 
-Create and manage playlists as `.toml` files in `~/.config/cliamp/playlists/`. The folder follows cliamp config directory resolution: `CLIAMP_CONFIG_DIR`, then `XDG_CONFIG_HOME/cliamp`, then `HOME/.config/cliamp`.
+Create and manage playlists as `.toml` files in `~/.config/cliamp/playlists/`. In ddsonic the folder is `playlists/` in the config directory: `DDSONIC_CONFIG_DIR`, then `XDG_CONFIG_HOME/ddsonic`, then `HOME/.config/ddsonic` ([ddsonic/files.md](ddsonic/files.md)).
 
 ### File Format
 

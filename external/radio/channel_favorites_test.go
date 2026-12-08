@@ -10,7 +10,7 @@ import (
 func newChannelFavoritesAt(t *testing.T) (*ChannelFavorites, string) {
 	t.Helper()
 	dir := t.TempDir()
-	t.Setenv("CLIAMP_CONFIG_DIR", dir)
+	t.Setenv("DDSONIC_CONFIG_DIR", dir)
 	return LoadChannelFavorites(), dir
 }
 

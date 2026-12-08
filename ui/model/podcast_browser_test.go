@@ -11,7 +11,7 @@ import (
 )
 
 func TestPodcastBrowserOnlyOpensCategoryShows(t *testing.T) {
-	t.Setenv("CLIAMP_CONFIG_DIR", t.TempDir())
+	t.Setenv("DDSONIC_CONFIG_DIR", t.TempDir())
 	p := podcast.New("")
 	m := Model{provider: p, playlist: playlist.New(), player: &playbackFakeEngine{}, focus: focusProvider}
 	m.handleKey(tea.KeyPressMsg{Text: "N"})
@@ -50,7 +50,7 @@ func TestPodcastBrowserOnlyOpensCategoryShows(t *testing.T) {
 }
 
 func TestProviderRefreshRestartsCatalogPagination(t *testing.T) {
-	t.Setenv("CLIAMP_CONFIG_DIR", t.TempDir())
+	t.Setenv("DDSONIC_CONFIG_DIR", t.TempDir())
 	p := podcast.New("")
 	m := Model{
 		provider: p, playlist: playlist.New(), player: &playbackFakeEngine{}, focus: focusProvider,
@@ -69,7 +69,7 @@ func TestProviderRefreshRestartsCatalogPagination(t *testing.T) {
 }
 
 func TestPodcastCategoryRouteDuringSearch(t *testing.T) {
-	t.Setenv("CLIAMP_CONFIG_DIR", t.TempDir())
+	t.Setenv("DDSONIC_CONFIG_DIR", t.TempDir())
 	p := podcast.New("")
 	if _, err := p.SearchCatalog(" "); err != nil {
 		t.Fatal(err)
@@ -84,7 +84,7 @@ func TestPodcastCategoryRouteDuringSearch(t *testing.T) {
 }
 
 func TestPodcastShortcut(t *testing.T) {
-	t.Setenv("CLIAMP_CONFIG_DIR", t.TempDir())
+	t.Setenv("DDSONIC_CONFIG_DIR", t.TempDir())
 	for _, view := range []string{"playlist", "provider", "browser"} {
 		t.Run(view, func(t *testing.T) {
 			p := podcast.New("")

@@ -83,7 +83,7 @@ func useFakeExport(t *testing.T, f *fakeExport) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_MUSIC_DIR", filepath.Join(home, "none"))
-	t.Setenv("CLIAMP_CONFIG_DIR", filepath.Join(home, "config"))
+	t.Setenv("DDSONIC_CONFIG_DIR", filepath.Join(home, "config"))
 	oldFetcher, oldOpts := radioDirectoryFetcher, radioDirectoryOptions
 	radioDirectoryFetcher = &directory.Fetcher{Client: &http.Client{Transport: f}}
 	radioDirectoryOptions = directory.Options{MinStations: 1}
@@ -356,7 +356,7 @@ func searchRowsOf(es []library.Entry) []searchRow {
 func TestRadioDirectoryManualImportThroughSearch(t *testing.T) {
 	export := &fakeExport{t: t}
 	useFakeExport(t, export)
-	cfgDir := os.Getenv("CLIAMP_CONFIG_DIR")
+	cfgDir := os.Getenv("DDSONIC_CONFIG_DIR")
 	if err := os.MkdirAll(cfgDir, 0o755); err != nil {
 		t.Fatal(err)
 	}

@@ -91,7 +91,7 @@ func TestEnsureWebAPIRestoresToken(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			t.Setenv("CLIAMP_CONFIG_DIR", t.TempDir())
+			t.Setenv("DDSONIC_CONFIG_DIR", t.TempDir())
 			if err := saveCreds(&storedCreds{Username: "u", Data: []byte("d"), DeviceID: "dev", RefreshToken: "old"}); err != nil {
 				t.Fatal(err)
 			}

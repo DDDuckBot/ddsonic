@@ -24,7 +24,7 @@ import (
 //	Mixed   a list of no source holding a live stream
 func newRecentModel(t *testing.T) (Model, *radio.RecentStations) {
 	t.Helper()
-	t.Setenv("CLIAMP_CONFIG_DIR", t.TempDir())
+	t.Setenv("DDSONIC_CONFIG_DIR", t.TempDir())
 	favs := radio.LoadFavorites()
 	prov := radio.New(radio.Options{Favorites: favs, Country: radio.CountryDeclined})
 	prov.AppendCatalog([]radio.CatalogStation{

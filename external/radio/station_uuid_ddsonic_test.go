@@ -27,7 +27,7 @@ func TestCatalogStationCarriesStationUUID(t *testing.T) {
 
 func TestFavoriteFromCatalogKeepsStationUUIDAcrossRestart(t *testing.T) {
 	installMirrorFixture(t, map[string]http.HandlerFunc{preferredHost: jsonBody(uuidStationJSON)})
-	t.Setenv("CLIAMP_CONFIG_DIR", t.TempDir())
+	t.Setenv("DDSONIC_CONFIG_DIR", t.TempDir())
 
 	p := New(Options{})
 	if _, err := p.LoadCatalogPage(0, 10); err != nil {
@@ -75,7 +75,7 @@ url = "https://plain.example/"
 
 func TestLegacyFavoritesReadAndRewriteUnchanged(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("CLIAMP_CONFIG_DIR", dir)
+	t.Setenv("DDSONIC_CONFIG_DIR", dir)
 	path := filepath.Join(dir, favoritesFile)
 	writeFile(t, path, legacyFavorites)
 
@@ -103,7 +103,7 @@ func TestLegacyFavoritesReadAndRewriteUnchanged(t *testing.T) {
 
 func TestFavoriteStationUUIDIsSavedBesideLegacyEntries(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("CLIAMP_CONFIG_DIR", dir)
+	t.Setenv("DDSONIC_CONFIG_DIR", dir)
 	path := filepath.Join(dir, favoritesFile)
 	writeFile(t, path, legacyFavorites)
 

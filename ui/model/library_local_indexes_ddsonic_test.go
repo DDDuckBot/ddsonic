@@ -64,7 +64,7 @@ func (o *offlineTransport) RoundTrip(*http.Request) (*http.Response, error) {
 func openIndexedBrowse(t *testing.T, dir *indexedPagedDirectory) (Model, *offlineTransport) {
 	t.Helper()
 	t.Setenv("HOME", t.TempDir())
-	t.Setenv("CLIAMP_CONFIG_DIR", t.TempDir())
+	t.Setenv("DDSONIC_CONFIG_DIR", t.TempDir())
 	offline := &offlineTransport{}
 	old := http.DefaultTransport
 	http.DefaultTransport = offline

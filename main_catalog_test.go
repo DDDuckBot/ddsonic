@@ -269,7 +269,7 @@ func TestStarredStationReachesSearchAndTheUI(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_MUSIC_DIR", filepath.Join(home, "none"))
-	t.Setenv("CLIAMP_CONFIG_DIR", filepath.Join(home, "config"))
+	t.Setenv("DDSONIC_CONFIG_DIR", filepath.Join(home, "config"))
 	favs := radio.LoadFavorites()
 	rp := radio.New(radio.Options{Favorites: favs, Country: radio.CountryDeclined})
 	rt := openCatalog(nil, rp, config.Config{})

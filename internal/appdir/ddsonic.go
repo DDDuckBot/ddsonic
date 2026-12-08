@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"testing"
 )
 
 // Name is the short name of DaphnisDuck's Music Player, and the one place it
@@ -17,20 +16,12 @@ import (
 const Name = "ddsonic"
 
 // ConfigDirEnv is the variable that overrides the config directory for
-// ddsonic alone: DDSONIC_CONFIG_DIR, the name in upper case.
+// ddsonic alone: DDSONIC_CONFIG_DIR, the name in upper case. It is the only
+// override; cliamp's CLIAMP_CONFIG_DIR is not read, so a cliamp setting never
+// moves ddsonic's files. Tests isolate themselves by setting it to a
+// temporary directory, or by unsetting it in TestMain where they rely on a
+// temporary HOME.
 var ConfigDirEnv = strings.ToUpper(Name) + "_CONFIG_DIR"
-
-// configDirOverride returns DDSONIC_CONFIG_DIR, or "" under go test.
-// Upstream's tests isolate themselves with CLIAMP_CONFIG_DIR or a temporary
-// HOME and know nothing of this variable, so a developer who exports it must
-// not send those tests to the real config. Dir checks CLIAMP_CONFIG_DIR first
-// for the same reason.
-func configDirOverride() string {
-	if testing.Testing() {
-		return ""
-	}
-	return os.Getenv(ConfigDirEnv)
-}
 
 // LibraryDBPath is the catalog database, library.db in DataDir
 // (~/.local/share/ddsonic).

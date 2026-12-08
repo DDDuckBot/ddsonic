@@ -12,13 +12,13 @@ import (
 )
 
 // writeConfigFile writes body as the config file in a scratch config
-// folder (CLIAMP_CONFIG_DIR, which wins over XDG_CONFIG_HOME and HOME), under
+// folder (DDSONIC_CONFIG_DIR, which wins over XDG_CONFIG_HOME and HOME), under
 // a scratch HOME, and returns its path.
 func writeConfigFile(t *testing.T, body string) string {
 	t.Helper()
 	t.Setenv("HOME", t.TempDir())
 	dir := filepath.Join(t.TempDir(), "config")
-	t.Setenv("CLIAMP_CONFIG_DIR", dir)
+	t.Setenv("DDSONIC_CONFIG_DIR", dir)
 	path := filepath.Join(dir, "config.toml")
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		t.Fatal(err)

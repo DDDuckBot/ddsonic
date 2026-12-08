@@ -62,7 +62,7 @@ func TestProgressStoreRecordAndResume(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			t.Setenv("CLIAMP_CONFIG_DIR", t.TempDir())
+			t.Setenv("DDSONIC_CONFIG_DIR", t.TempDir())
 			s := newProgressStore()
 			track := episodeTrack("guid-1", "https://cdn.example.com/a.mp3")
 			s.record(track, tt.position, tt.duration)
@@ -85,7 +85,7 @@ func TestProgressStoreRecordAndResume(t *testing.T) {
 }
 
 func TestProgressStoreUsesTrackDurationWhenUnreported(t *testing.T) {
-	t.Setenv("CLIAMP_CONFIG_DIR", t.TempDir())
+	t.Setenv("DDSONIC_CONFIG_DIR", t.TempDir())
 	s := newProgressStore()
 	track := episodeTrack("guid-1", "https://cdn.example.com/a.mp3")
 	track.DurationSecs = 3600
@@ -102,7 +102,7 @@ func TestProgressStoreUsesTrackDurationWhenUnreported(t *testing.T) {
 }
 
 func TestProgressStoreReplayClearsPlayed(t *testing.T) {
-	t.Setenv("CLIAMP_CONFIG_DIR", t.TempDir())
+	t.Setenv("DDSONIC_CONFIG_DIR", t.TempDir())
 	s := newProgressStore()
 	track := episodeTrack("guid-1", "https://cdn.example.com/a.mp3")
 
@@ -122,7 +122,7 @@ func TestProgressStoreReplayClearsPlayed(t *testing.T) {
 }
 
 func TestProgressStoreIgnoresNonEpisodes(t *testing.T) {
-	t.Setenv("CLIAMP_CONFIG_DIR", t.TempDir())
+	t.Setenv("DDSONIC_CONFIG_DIR", t.TempDir())
 	s := newProgressStore()
 	radio := playlist.Track{Path: "https://stream.example.com/live.mp3", Stream: true}
 
@@ -138,7 +138,7 @@ func TestProgressStoreIgnoresNonEpisodes(t *testing.T) {
 
 func TestProgressStorePersistsAcrossLoads(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("CLIAMP_CONFIG_DIR", dir)
+	t.Setenv("DDSONIC_CONFIG_DIR", dir)
 	track := episodeTrack("guid-1", "https://cdn.example.com/a.mp3")
 
 	s := newProgressStore()
@@ -164,7 +164,7 @@ func TestProgressStorePersistsAcrossLoads(t *testing.T) {
 
 func TestProgressStoreCorruptFileStartsEmpty(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("CLIAMP_CONFIG_DIR", dir)
+	t.Setenv("DDSONIC_CONFIG_DIR", dir)
 	if err := os.WriteFile(filepath.Join(dir, "podcast_progress.json"), []byte("{not json"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -183,7 +183,7 @@ func TestProgressStoreCorruptFileStartsEmpty(t *testing.T) {
 // per request. The position recorded under the first URL must be found again
 // under the second, through the title alias, and must not be duplicated.
 func TestProgressStoreFollowsRewrittenPathKeys(t *testing.T) {
-	t.Setenv("CLIAMP_CONFIG_DIR", t.TempDir())
+	t.Setenv("DDSONIC_CONFIG_DIR", t.TempDir())
 	s := newProgressStore()
 	before := episodeTrack("", "https://cdn.example.com/a.mp3?token=1")
 	before.Album = "Some Show"
@@ -219,7 +219,7 @@ func TestProgressStoreFollowsRewrittenPathKeys(t *testing.T) {
 // episodes: their publication dates differ, so the second must not inherit
 // the first's record through the title alias, and the title goes ambiguous.
 func TestProgressStoreKeepsSameTitledNoGUIDEpisodesApart(t *testing.T) {
-	t.Setenv("CLIAMP_CONFIG_DIR", t.TempDir())
+	t.Setenv("DDSONIC_CONFIG_DIR", t.TempDir())
 	s := newProgressStore()
 	first := episodeTrack("", "https://cdn.example.com/1.mp3?token=1")
 	first.Album, first.Title = "Some Show", "Weekly Roundup"
@@ -256,7 +256,7 @@ func TestProgressStoreKeepsSameTitledNoGUIDEpisodesApart(t *testing.T) {
 // A feed can publish a later episode under an enclosure URL it used before.
 // The new episode must not overwrite the first one's record.
 func TestProgressStoreKeepsReusedURLApart(t *testing.T) {
-	t.Setenv("CLIAMP_CONFIG_DIR", t.TempDir())
+	t.Setenv("DDSONIC_CONFIG_DIR", t.TempDir())
 	s := newProgressStore()
 	first := episodeTrack("", "https://cdn.example.com/1.mp3")
 	first.Album, first.Title = "Some Show", "Episode One"
@@ -279,7 +279,7 @@ func TestProgressStoreKeepsReusedURLApart(t *testing.T) {
 // The title alias is scoped to a feed: a second show with the same show and
 // episode titles must not read the first show's record.
 func TestProgressStoreKeepsFeedsApart(t *testing.T) {
-	t.Setenv("CLIAMP_CONFIG_DIR", t.TempDir())
+	t.Setenv("DDSONIC_CONFIG_DIR", t.TempDir())
 	s := newProgressStore()
 	first := episodeTrack("", "https://cdn.example.com/a.mp3")
 	first.Album, first.Title = "Some Show", "Weekly Roundup"
@@ -298,7 +298,7 @@ func TestProgressStoreKeepsFeedsApart(t *testing.T) {
 
 func TestProgressStoreLeavesNewerVersionUntouched(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("CLIAMP_CONFIG_DIR", dir)
+	t.Setenv("DDSONIC_CONFIG_DIR", dir)
 	path := filepath.Join(dir, "podcast_progress.json")
 	future := []byte(`{"version": 3, "episodes": {}, "aliases": {}, "chapters": {"x": 1}}` + "\n")
 	if err := os.WriteFile(path, future, 0o600); err != nil {
@@ -324,7 +324,7 @@ func TestProgressStoreLeavesNewerVersionUntouched(t *testing.T) {
 }
 
 func TestProgressStorePrunesOldestFirst(t *testing.T) {
-	t.Setenv("CLIAMP_CONFIG_DIR", t.TempDir())
+	t.Setenv("DDSONIC_CONFIG_DIR", t.TempDir())
 	s := newProgressStore()
 	now := time.Now().Unix()
 	for i := range maxStoredEpisodes + 10 {
@@ -358,7 +358,7 @@ func TestProgressStorePrunesOldestFirst(t *testing.T) {
 }
 
 func TestProviderProgressRoundTrip(t *testing.T) {
-	t.Setenv("CLIAMP_CONFIG_DIR", t.TempDir())
+	t.Setenv("DDSONIC_CONFIG_DIR", t.TempDir())
 	p := New("us")
 	track := episodeTrack("guid-1", "https://cdn.example.com/a.mp3")
 
@@ -386,7 +386,7 @@ func TestProviderProgressRoundTrip(t *testing.T) {
 // ReportNowPlaying fires with the offset TrackPosition just returned, so it
 // must not write that back and shorten the stored position.
 func TestProviderNowPlayingKeepsStoredPosition(t *testing.T) {
-	t.Setenv("CLIAMP_CONFIG_DIR", t.TempDir())
+	t.Setenv("DDSONIC_CONFIG_DIR", t.TempDir())
 	p := New("us")
 	track := episodeTrack("guid-1", "https://cdn.example.com/a.mp3")
 
@@ -407,7 +407,7 @@ func TestProviderNowPlayingKeepsStoredPosition(t *testing.T) {
 }
 
 func TestProviderNowPlayingClearsPlayedMark(t *testing.T) {
-	t.Setenv("CLIAMP_CONFIG_DIR", t.TempDir())
+	t.Setenv("DDSONIC_CONFIG_DIR", t.TempDir())
 	p := New("us")
 	track := episodeTrack("guid-1", "https://cdn.example.com/a.mp3")
 
@@ -430,7 +430,7 @@ func TestProviderNowPlayingClearsPlayedMark(t *testing.T) {
 }
 
 func TestProviderScrobbleMarksPlayed(t *testing.T) {
-	t.Setenv("CLIAMP_CONFIG_DIR", t.TempDir())
+	t.Setenv("DDSONIC_CONFIG_DIR", t.TempDir())
 	p := New("us")
 	track := episodeTrack("guid-1", "https://cdn.example.com/a.mp3")
 
@@ -448,7 +448,7 @@ func TestProviderScrobbleMarksPlayed(t *testing.T) {
 }
 
 func TestProviderIgnoresForeignTracks(t *testing.T) {
-	t.Setenv("CLIAMP_CONFIG_DIR", t.TempDir())
+	t.Setenv("DDSONIC_CONFIG_DIR", t.TempDir())
 	p := New("us")
 	radio := playlist.Track{Path: "https://stream.example.com/live.mp3", Stream: true}
 
@@ -502,7 +502,7 @@ func TestTitleKeyIgnoresCaseAndPadding(t *testing.T) {
 // The whole point: an episode played from a feed must be found again after a
 // saved playlist strips its metadata and its URL has been rewritten.
 func TestPositionSurvivesLosingTheMetadata(t *testing.T) {
-	t.Setenv("CLIAMP_CONFIG_DIR", t.TempDir())
+	t.Setenv("DDSONIC_CONFIG_DIR", t.TempDir())
 	p := New("us")
 
 	fromFeed := episodeTrack("guid-1", "https://cdn.example.com/original.mp3")
@@ -529,7 +529,7 @@ func TestPositionSurvivesLosingTheMetadata(t *testing.T) {
 // A track the store has never seen must not be claimed, so radio streams and
 // library tracks are never mistaken for episodes.
 func TestUnknownTracksAreNotClaimed(t *testing.T) {
-	t.Setenv("CLIAMP_CONFIG_DIR", t.TempDir())
+	t.Setenv("DDSONIC_CONFIG_DIR", t.TempDir())
 	p := New("us")
 
 	tests := []struct {
@@ -557,7 +557,7 @@ func TestUnknownTracksAreNotClaimed(t *testing.T) {
 
 // Once known by title, a restored episode keeps recording where it stopped.
 func TestRestoredEpisodeKeepsRecording(t *testing.T) {
-	t.Setenv("CLIAMP_CONFIG_DIR", t.TempDir())
+	t.Setenv("DDSONIC_CONFIG_DIR", t.TempDir())
 	p := New("us")
 	fromFeed := episodeTrack("guid-1", "https://cdn.example.com/original.mp3")
 	fromFeed.Album = "Part Of The Problem"
@@ -585,7 +585,7 @@ func TestRestoredEpisodeKeepsRecording(t *testing.T) {
 // neither: a restored track with that title is not recognized, and neither
 // episode's position leaks onto the other.
 func TestTitleSharedByTwoEpisodesIsAmbiguous(t *testing.T) {
-	t.Setenv("CLIAMP_CONFIG_DIR", t.TempDir())
+	t.Setenv("DDSONIC_CONFIG_DIR", t.TempDir())
 	p := New("us")
 	first := episodeTrack("guid-1", "https://cdn.example.com/1.mp3")
 	first.Album, first.Title = "Some Show", "Bonus Episode"
@@ -616,7 +616,7 @@ func TestTitleSharedByTwoEpisodesIsAmbiguous(t *testing.T) {
 // keys; its title keys named no episode and are dropped.
 func TestProgressStoreMigratesVersionOne(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("CLIAMP_CONFIG_DIR", dir)
+	t.Setenv("DDSONIC_CONFIG_DIR", dir)
 	v1 := `{
 	  "guid-1": {"feed": "https://example.com/feed", "position_sec": 1200, "updated_unix": 1},
 	  "title:some show\u0000old title": {"position_sec": 300, "updated_unix": 1}
@@ -651,7 +651,7 @@ func TestProgressStoreMigratesVersionOne(t *testing.T) {
 // empty state that the failure left in memory.
 func TestProgressStoreNeverOverwritesAnUnreadableFile(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("CLIAMP_CONFIG_DIR", dir)
+	t.Setenv("DDSONIC_CONFIG_DIR", dir)
 	path := filepath.Join(dir, "podcast_progress.json")
 	if err := os.WriteFile(path, []byte("{not json"), 0o600); err != nil {
 		t.Fatal(err)
@@ -675,7 +675,7 @@ func TestProgressStoreNeverOverwritesAnUnreadableFile(t *testing.T) {
 // A failed write is reported, not swallowed, so the listener can act on it.
 func TestScrobbleReportsAFailedWrite(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("CLIAMP_CONFIG_DIR", dir)
+	t.Setenv("DDSONIC_CONFIG_DIR", dir)
 	p := New("us")
 	// Make the target path a directory so the atomic write cannot replace it.
 	if err := os.Mkdir(filepath.Join(dir, "podcast_progress.json"), 0o755); err != nil {
@@ -695,7 +695,7 @@ func TestScrobbleReportsAFailedWrite(t *testing.T) {
 // A short episode must not count as played from its first report: with a
 // 45-second duration the tail rule alone would fire at zero seconds.
 func TestShortEpisodeNeedsHalfToCountAsPlayed(t *testing.T) {
-	t.Setenv("CLIAMP_CONFIG_DIR", t.TempDir())
+	t.Setenv("DDSONIC_CONFIG_DIR", t.TempDir())
 	s := newProgressStore()
 	track := episodeTrack("guid-1", "https://cdn.example.com/short.mp3")
 
@@ -714,7 +714,7 @@ func TestShortEpisodeNeedsHalfToCountAsPlayed(t *testing.T) {
 // next record would panic on.
 func TestProgressStoreTreatsNullAsEmpty(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("CLIAMP_CONFIG_DIR", dir)
+	t.Setenv("DDSONIC_CONFIG_DIR", dir)
 	if err := os.WriteFile(filepath.Join(dir, "podcast_progress.json"), []byte("null\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -731,7 +731,7 @@ func TestProgressStoreTreatsNullAsEmpty(t *testing.T) {
 }
 
 func TestProviderSubscriptions(t *testing.T) {
-	t.Setenv("CLIAMP_CONFIG_DIR", t.TempDir())
+	t.Setenv("DDSONIC_CONFIG_DIR", t.TempDir())
 	p := New("us")
 
 	if got := p.Subscriptions(); len(got) != 0 {
