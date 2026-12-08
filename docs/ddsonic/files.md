@@ -51,7 +51,7 @@ Until you move them, these settings are at their defaults, with these consequenc
 - **Privacy:** NetEase lyrics and metadata enrichment are off until set again at the root, so nothing goes to NetEase or MusicBrainz. Artwork in Track Info is on again if you had turned it off, so album artwork is loaded and shown again in terminals that can draw images.
 - **Look and the sleep timer:** the border, the fade and the presets are back to their defaults.
 
-The sections of cliamp's providers that ddsonic does not offer are no longer read at all: `[navidrome]`, `[lyrion]`, `[plex]`, `[jellyfin]`, `[emby]`, `[audiobookshelf]`, `[qobuz]`, `[tidal]`, `[yandex]` and `[podcast]`. ddsonic built none of those providers from the file before either, so nothing you use changes; the sections stay in the file, untouched. Providers set by environment variables are dropped as before.
+The sections of cliamp's providers that ddsonic does not offer are no longer read at all: `[navidrome]`, `[lyrion]`, `[plex]`, `[jellyfin]`, `[emby]`, `[audiobookshelf]`, `[qobuz]`, `[tidal]`, `[yandex]` and `[podcast]`. ddsonic built none of those providers from the file before either, so nothing you use changes; the sections stay in the file, untouched. Servers named by environment variables (`NAVIDROME_*`, `LYRION_*`) are not built either: since #302 ddsonic builds no client from them.
 
 ## Saved tracks (Track Save, retired)
 

@@ -145,10 +145,11 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 	defer podcastProv.Close()
 	providers = append(providers, model.ProviderEntry{Key: "podcast", Name: "Podcasts", Provider: podcastProv})
 
+	// ddsonic: config.toml only, which hideProviders blanks. NAVIDROME_* and
+	// LYRION_* no longer build a client (#302): the Lyrion one kept its
+	// lyrion:// resolver registered below (retiredenv_ddsonic_test.go).
 	var navClient *navidrome.NavidromeClient
 	if c := navidrome.NewFromConfig(cfg.Navidrome); c != nil {
-		navClient = c
-	} else if c := navidrome.NewFromEnv(cfg.Navidrome); c != nil {
 		navClient = c
 	}
 	if navClient != nil {
@@ -157,8 +158,6 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 
 	var lyrionClient *lyrion.Client
 	if c := lyrion.NewFromConfig(cfg.Lyrion); c != nil {
-		lyrionClient = c
-	} else if c := lyrion.NewFromEnv(); c != nil {
 		lyrionClient = c
 	}
 	if lyrionClient != nil {

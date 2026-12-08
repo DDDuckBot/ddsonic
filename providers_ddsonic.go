@@ -60,8 +60,7 @@ func retiredProvider(v string) bool {
 }
 
 // supportedOnly drops the providers main builds whatever the config says:
-// the podcast directory, and servers named by environment variables
-// (NAVIDROME_*, LYRION_*).
+// the podcast directory. NAVIDROME_* and LYRION_* build nothing (#302).
 func supportedOnly(providers []model.ProviderEntry) []model.ProviderEntry {
 	return slices.DeleteFunc(providers, func(p model.ProviderEntry) bool {
 		return !slices.Contains(supportedProviders, p.Key)
