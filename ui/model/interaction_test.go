@@ -822,23 +822,19 @@ func TestHandleKeyPreservesUnrelatedModifiedKeys(t *testing.T) {
 	}
 }
 
-func TestGlobalHelpOpensOverActiveTextInput(t *testing.T) {
-	m := Model{search: searchState{active: true, query: "jazz"}}
+// ddsonic (#325): in an active text input ? and H are text and Ctrl+K is
+// nothing; the help is ?, from where the keyboard navigates.
+func TestHelpKeysAreTextInActiveTextInput(t *testing.T) {
+	m := Model{search: searchState{active: true, query: "jazz"}, playlist: playlist.New()}
 
 	m.handleKey(tea.KeyPressMsg{Code: 'k', Mod: tea.ModCtrl})
-	if !m.keymap.visible {
-		t.Fatal("keymap.visible = false after Ctrl+K, want true")
+	m.handleKey(tea.KeyPressMsg{Code: '?', Text: "?"})
+	m.handleKey(tea.KeyPressMsg{Code: 'H', Text: "H"})
+	if m.keymap.visible || m.keyHints != keyHintsFull {
+		t.Fatalf("keymap %v, hints %v, want neither in the input", m.keymap.visible, m.keyHints)
 	}
-	if !m.search.active || m.search.query != "jazz" {
-		t.Fatalf("search state = %+v, want active input preserved", m.search)
-	}
-
-	m.handleKey(tea.KeyPressMsg{Code: 'k', Mod: tea.ModCtrl})
-	if m.keymap.visible {
-		t.Fatal("keymap.visible = true after second Ctrl+K, want false")
-	}
-	if !m.search.active || m.search.query != "jazz" {
-		t.Fatalf("search state = %+v after closing help, want active input preserved", m.search)
+	if !m.search.active || m.search.query != "jazz?H" {
+		t.Fatalf("search state = %+v, want ? and H typed", m.search)
 	}
 }
 

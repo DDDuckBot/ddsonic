@@ -129,8 +129,6 @@ func (m *Model) handleSubsKey(msg tea.KeyPressMsg) tea.Cmd {
 	case "ctrl+c":
 		m.subs.visible = false
 		return m.quit()
-	case "ctrl+k", "?":
-		m.openKeymap()
 	case "ctrl+x":
 		m.toggleExpandedView()
 		m.subsMaybeAdjustScroll()

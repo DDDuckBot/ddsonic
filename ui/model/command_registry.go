@@ -52,6 +52,13 @@ const (
 
 const commandModeAny = ^commandMode(0)
 
+// commandModeTextEntry is the modes that are a text input alone, where every
+// printable key is text. The provider search's mode is one only on its query
+// (Model.textEntry).
+const commandModeTextEntry = commandModeKeymapSearch | commandModeFileBrowserSearch | commandModeNavSearch |
+	commandModePlaylistManagerInput | commandModePlaylistPickerInput | commandModeSearch | commandModeJump |
+	commandModeURL | commandModeThemePickerFilter | commandModeVisPickerFilter | commandModeProviderSearch | commandModeSubsFilter
+
 // commandSpec is the single source of metadata for in-app commands. Dispatch
 // remains in the focused handlers, while the keymap and help both consume this
 // description.
@@ -161,7 +168,7 @@ var commandRegistry = []commandSpec{
 		return m.isActiveProvider("Local") && m.localProvider != nil
 	}},
 	{Mode: commandModeMain, Keys: []string{"ctrl+h"}, KeyLabel: "Ctrl+H", Label: "Toggle album headers", Keymap: true},
-	{Mode: commandModeMain, Keys: []string{"ctrl+g"}, KeyLabel: "Ctrl+G", Label: "Key hints: Full, Minimal, Off", Keymap: true},
+	{Mode: commandModeMain, Keys: []string{"H"}, KeyLabel: "H", Label: "Key hints: Full, Minimal, Off", Keymap: true}, // ddsonic: #325
 	{Mode: commandModeMain, Keys: []string{"ctrl+b"}, KeyLabel: "Ctrl+B", Label: "Open/close the settings pane", Enabled: func(m Model) bool {
 		return !m.simplified && m.layout.tier == layoutFull
 	}, Keymap: true},
@@ -180,8 +187,8 @@ var commandRegistry = []commandSpec{
 	{Mode: commandModeMain, Keys: []string{"y"}, KeyLabel: "y", Label: "Show lyrics", Keymap: true},
 	{Mode: commandModeMain | commandModeProvider | commandModeProviderPill | commandModeVolume | commandModeEQ | commandModeShuffle | commandModeRepeat | commandModeSpeed, Keys: []string{"tab", "shift+tab"}, KeyLabel: "Tab/Shift+Tab", Label: "Focus", Keymap: true, ContextHelp: true},
 	{Mode: commandModeMain, Keys: []string{"esc", "backspace", "b"}, KeyLabel: "Esc", Label: "Back to provider", Keymap: true, ContextHelp: true, Cancel: true},
-	{Mode: commandModeAny, Keys: []string{"ctrl+k"}, KeyLabel: "Ctrl+K", Label: "Help", Keymap: true, ContextHelp: true, Help: true},
-	{Mode: commandModeMain, Keys: []string{"?"}, KeyLabel: "?", Label: "Help", Keymap: true},
+	// ddsonic (#325): ? is help wherever it is not text (keys_text_ddsonic.go).
+	{Mode: commandModeAny &^ commandModeTextEntry, Keys: []string{"?"}, KeyLabel: "?", Label: "Help", Keymap: true, ContextHelp: true, Help: true, Enabled: func(m Model) bool { return !m.textEntry() }},
 	{Mode: commandModeAny, Keys: []string{"ctrl+c"}, KeyLabel: "Ctrl+C", Label: "Quit", Keymap: true},
 	// q queues inside the subscriptions overlay, so the keymap must not list
 	// it as quit there.
@@ -191,7 +198,7 @@ var commandRegistry = []commandSpec{
 
 	// Shared text editing is reserved even though these are intentionally absent
 	// from the global keymap, where they would be misleading outside a field.
-	{Mode: commandModeKeymapSearch | commandModeFileBrowserSearch | commandModeNavSearch | commandModePlaylistManagerInput | commandModePlaylistPickerInput | commandModeSearch | commandModeSpotSearch | commandModeJump | commandModeURL | commandModeThemePickerFilter | commandModeVisPickerFilter | commandModeProviderSearch, Keys: []string{"left", "right", "home", "end", "ctrl+a", "ctrl+e", "backspace", "delete", "ctrl+w", "ctrl+u"}, KeyLabel: "Text editor", Label: "Move cursor and delete text"},
+	{Mode: commandModeTextEntry | commandModeSpotSearch, Keys: []string{"left", "right", "home", "end", "ctrl+a", "ctrl+e", "backspace", "delete", "ctrl+w", "ctrl+u"}, KeyLabel: "Text editor", Label: "Move cursor and delete text"},
 
 	{Mode: commandModeProvider, Keys: []string{"enter"}, KeyLabel: "Enter", Label: "Load", LabelFor: func(m Model) string {
 		if m.selectedProviderListIsBrowseEntry() {

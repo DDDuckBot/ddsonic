@@ -7,14 +7,16 @@ Press `/` anywhere in the library to search everything the catalog holds: your S
 | Key | Where | Action |
 |---|---|---|
 | `/` | Anywhere in the library | Open search, or return to it, with your last query |
-| Typing | Query | Search as you type; every key is text, including `j`, `q` and space |
-| `Enter` `↓` `Tab` | Query | Move into the results |
+| Typing | Query | Search as you type; every key is text, including `j`, `q`, `s`, `?`, `H` and space |
+| `Backspace` `Shift+Backspace` | Query | Delete the character before the cursor |
+| `Enter` `↓` `Tab` | Query | Move into the results (or to the query's error) |
 | `Esc` | Query | Close search |
 | `Ctrl+U` | Query | Clear the query |
 | `/` `Esc` `h` | Results | Back to the query |
 | `Enter` | Results | Open or play the highlighted result |
 | `Shift+↑` `Shift+↓` | Query, results | Show the previous or next source, wrapping around at either end |
 | `Shift+←` `Shift+→` | Query, results | Show the previous or next result type of the source, wrapping around at either end |
+| `?` | Results | Search's help: these keys and the query language; `Esc` or `?` closes it, leaving search as it was |
 
 ## Results
 
@@ -86,11 +88,18 @@ In Spotify's own search (`Ctrl+F`, or **Search Spotify for "…"** above), selec
 | `/Mahler.*Symphony No\. [1-9]\b/` | A regular expression, in any case: "Mahler: Symphony No. 5" |
 | `artist:/Mozart\|Haydn/` | A regular expression in one field |
 
-Everything must match. A single letter on its own matches only a whole word: prefix matching starts at the second letter, where the results become useful. Beside a longer word, a single letter is a prefix too, so `ozzy o` finds Ozzy Osbourne as `ozzy` and `ozzy os` do. An operator you type half-way (`artist:`) is ignored until it has a value, and anything that isn't an operator is searched as text. The empty search screen shows the selectors and the query and nothing more: no sentence about what is searched (the chosen source says where), no syntax and no keys. The selector keys are in the key bar, as hint mode allows, and in the keymap (`Ctrl+K`), which in search also lists this syntax. To narrow to a source or a type, use the selectors ([above](#results)); `source:` and `type:` typed in the query are ignored.
+Everything must match. A single letter on its own matches only a whole word: prefix matching starts at the second letter, where the results become useful. Beside a longer word, a single letter is a prefix too, so `ozzy o` finds Ozzy Osbourne as `ozzy` and `ozzy os` do. An operator you type half-way (`artist:`) is ignored until it has a value, and anything that isn't an operator is searched as text. The empty search screen shows the selectors and the query and nothing more: no sentence about what is searched (the chosen source says where), no syntax and no keys. The selector keys are in the key bar, as hint mode allows, and in Search's help (`?` in the results), which starts with the selector keys and this syntax. To narrow to a source or a type, use the selectors ([above](#results)); `source:` and `type:` typed in the query are ignored.
 
 ### Regular expressions
 
 A query word that starts with `/` is a regular expression up to the next `/`: `/^(Mahler|Bruckner)/`, `/Symphony No\. (5|6|7)\b/`. It may hold spaces; write `\/` for a slash inside it. A slash inside a word (`AC/DC`) is ordinary text, and so is a pattern in quotes. The syntax is Go's [regexp](https://pkg.go.dev/regexp/syntax) (RE2): no backreferences or lookaround, and no pattern can take exponential time. Matching ignores case unless the pattern starts with `(?-i)`; accents count (`/dvorak/` does not find "Dvořák", while the word `dvorak` does).
+
+Alternation is a plain `|`, typed as it is; the table above escapes it only for Markdown. These work as typed:
+
+```
+/Symphony No\. (5|6|7)\b/
+artist:/Mozart|Haydn/
+```
 
 - **What it matches.** Without a field, any field a result has: an artist's name; an album's title or artist; a track's title, artist, album or genre; a playlist's name; a station's name or tags. With `title:`, `artist:`, `album:` or `genre:` before it, that field alone, as for words. Each pattern and word must match, not necessarily in the same field; ordinary words beside a pattern keep their usual meaning.
 - **While you type.** Nothing is searched for a pattern until its closing `/`. A malformed pattern says why in place of the results, for example `invalid pattern /(5|6/: missing closing )`; the rest of the query waits for it too.
