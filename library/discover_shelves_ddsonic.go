@@ -1,5 +1,5 @@
 // ddsonic: Radio → Discover's shelves from the persistent station
-// directory (#297): High-Fidelity and Genres & Moods. Each is the stations
+// directory (#297): Genres & Moods. Each is the stations
 // carrying any of a fixed, visible set of the directory's own tags, read
 // locally a page at a time; nothing is asked of the network. Kept in its
 // own file so upstream merges stay conflict-free.
@@ -10,12 +10,6 @@ import (
 	"context"
 	"strings"
 )
-
-// highFidelityTags are the directory tags naming a lossless format. The
-// directory accepts tags from anyone and the local copy keeps no codec, so
-// High-Fidelity says the stream is not verified. A bitrate is never a
-// quality claim here.
-var highFidelityTags = []string{"alac", "flac", "lossless"}
 
 // curatedShelf is one Genres & Moods shelf: its title and the raw
 // directory tags it lists, exactly as stored.
@@ -63,19 +57,14 @@ func shelfMenu(title string, dir StationDirectory, curated []curatedShelf) Level
 	return Menu(title, shelves...)
 }
 
-// withDiscoverShelves is Discover, entries, followed by High-Fidelity and
-// Genres & Moods (Genres, then Moods) once dir has a directory imported. Until then, and when
+// withDiscoverShelves is Discover, entries, followed by Genres & Moods
+// (Genres, then Moods) once dir has a directory imported. Until then, and when
 // dir cannot say, it is entries alone.
 func withDiscoverShelves(entries []Entry, dir StationDirectory) Level {
 	if dir == nil {
 		return Menu("Discover", entries...)
 	}
-	hifi := Entry{Title: "High-Fidelity", Open: &tagShelfLevel{dir: dir, title: "High-Fidelity", tags: highFidelityTags,
-		note: []string{
-			"Stations tagged " + strings.Join(highFidelityTags, ", ") + " in the station directory.",
-			"Not verified: the stream's codec has not been checked.",
-		}}}
-	more := []Entry{hifi, {Title: "Genres & Moods", Open: Menu("Genres & Moods",
+	more := []Entry{{Title: "Genres & Moods", Open: Menu("Genres & Moods",
 		Entry{Title: "Genres", Open: shelfMenu("Genres", dir, curatedGenres)},
 		Entry{Title: "Moods", Open: shelfMenu("Moods", dir, curatedMoods)},
 	)}}

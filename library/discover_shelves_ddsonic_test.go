@@ -33,7 +33,7 @@ func TestDiscoverShelvesAppearOnceTheDirectoryIsImported(t *testing.T) {
 		t.Errorf("with the directory failing Discover = %q, want %q", got, online)
 	}
 	dir.err = nil
-	if got, want := titles(load(t, d)), append(slices.Clone(online), "High-Fidelity", "Genres & Moods"); !slices.Equal(got, want) {
+	if got, want := titles(load(t, d)), append(slices.Clone(online), "Genres & Moods"); !slices.Equal(got, want) {
 		t.Errorf("after an import Discover = %q, want %q", got, want)
 	}
 	if len(dir.calls) != 0 {
@@ -41,44 +41,30 @@ func TestDiscoverShelvesAppearOnceTheDirectoryIsImported(t *testing.T) {
 	}
 }
 
-// High-Fidelity lists the stations tagged with a lossless format in the
-// station directory, which anyone may edit, and says so: the tags are the
-// directory's, not the station's own report, and not the stream's codec
-// checked, not verified playback, not bit-perfect. Its tags are a fixed,
-// visible set; no bitrate tag ranks or admits a station.
-func TestHighFidelityIsTheDirectorysLosslessTags(t *testing.T) {
+// A Genres & Moods shelf is read locally a page at a time, A–Z, and S
+// turns it Z–A: it decides no popularity. (The tag-only High-Fidelity
+// shelf is gone: Lossless and High Quality ask what the directory reports
+// for each station's codec.)
+func TestGenresAndMoodsShelvesPageLocally(t *testing.T) {
 	dir := &fakeDirectory{names: []string{"Alpha", "Beta", "Gamma"}, size: 2, imported: true}
-	hifi := child(t, discoverWithDirectory(t, dir), "High-Fidelity")
+	jazz := child(t, child(t, child(t, discoverWithDirectory(t, dir), "Genres & Moods"), "Genres"), "Jazz")
 
-	pl, ok := hifi.(PagedLevel)
+	pl, ok := jazz.(PagedLevel)
 	if !ok {
-		t.Fatal("High-Fidelity is not a PagedLevel")
+		t.Fatal("Jazz is not a PagedLevel")
 	}
 	first, next, err := pl.LoadPage(context.Background(), SortAZ, "")
 	if err != nil || !slices.Equal(titles(first), []string{"Alpha", "Beta"}) || next == "" {
 		t.Fatalf("first page = %q, %q, %v", titles(first), next, err)
 	}
-	if want := "az{alac,flac,lossless}:"; !slices.Equal(dir.calls, []string{want}) {
-		t.Errorf("High-Fidelity read %q, want %q: the lossless tags alone", dir.calls, want)
+	if want := "az{jazz}:"; !slices.Equal(dir.calls, []string{want}) {
+		t.Errorf("Jazz read %q, want %q", dir.calls, want)
 	}
-	if sl, ok := hifi.(SortableLevel); !ok || !slices.Equal(sl.Sorts(), []Sort{SortAZ, SortZA}) {
-		t.Errorf("High-Fidelity sorts = %v, want A–Z and Z–A; it decides no popularity", sl)
+	if sl, ok := jazz.(SortableLevel); !ok || !slices.Equal(sl.Sorts(), []Sort{SortAZ, SortZA}) {
+		t.Errorf("Jazz sorts = %v, want A–Z and Z–A", sl)
 	}
-
-	nl, ok := hifi.(NotedLevel)
-	if !ok {
-		t.Fatal("High-Fidelity has no note")
-	}
-	note := strings.Join(nl.Note(false), " ")
-	for _, want := range []string{"tagged alac, flac, lossless in the station directory", "not verified"} {
-		if !strings.Contains(strings.ToLower(note), want) {
-			t.Errorf("note %q does not say %q", note, want)
-		}
-	}
-	for _, claim := range []string{"bit-perfect", "kbps", "bitrate", "report", "station's", "own"} {
-		if strings.Contains(strings.ToLower(note), claim) {
-			t.Errorf("note %q mentions %q", note, claim)
-		}
+	if _, ok := child(t, discoverWithDirectory(t, dir), "Genres & Moods").(PagedLevel); ok {
+		t.Error("the Genres & Moods menu pages")
 	}
 }
 
