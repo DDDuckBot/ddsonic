@@ -67,6 +67,9 @@ func (m Model) libFavoriteKeys() []libKeyHelp {
 	if keys, ok := m.libChannelFavoriteKeys(); ok { // ddsonic: #135
 		return keys
 	}
+	if keys, ok := m.libLocalFavoriteKeys(); ok { // ddsonic: #324
+		return keys
+	}
 	station, ok := m.libSelectedStation()
 	switch {
 	case !ok || m.lib.favSaving[station.URL]:
@@ -93,6 +96,9 @@ type libFavoriteSavedMsg struct {
 // store takes them one at a time.
 func (m *Model) libToggleFavorite() tea.Cmd {
 	if cmd, ok := m.libToggleChannelFavorite(); ok { // ddsonic: #135
+		return cmd
+	}
+	if cmd, ok := m.libToggleLocalFavorite(); ok { // ddsonic: #324
 		return cmd
 	}
 	station, ok := m.libSelectedStation()

@@ -477,6 +477,7 @@ func catalogTrackEntries(tracks []catalog.Track) []Entry {
 	entries := trackEntries(out)
 	for i, t := range tracks {
 		entries[i].ID = catalogID(t.ID)
+		entries[i].LocalFavorite = localTrackFavorite(t)
 	}
 	return entries
 }

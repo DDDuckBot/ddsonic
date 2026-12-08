@@ -48,7 +48,7 @@ func libRun(t testing.TB, m Model, cmd tea.Cmd) Model {
 		return m
 	}
 	switch msg := cmd().(type) {
-	case libraryLoadedMsg, libraryMoreMsg, libraryPlayMsg, libraryAuthDoneMsg, librarySearchTickMsg, libFavoriteSavedMsg, libChannelFavoriteSavedMsg, libStationAddedMsg, libStationRemovedMsg, libStationsTransferredMsg:
+	case libraryLoadedMsg, libraryMoreMsg, libraryPlayMsg, libraryAuthDoneMsg, librarySearchTickMsg, libFavoriteSavedMsg, libChannelFavoriteSavedMsg, libLocalFavoriteSavedMsg, libStationAddedMsg, libStationRemovedMsg, libStationsTransferredMsg:
 		updated, next := m.Update(msg)
 		return libRun(t, updated.(Model), next)
 	}

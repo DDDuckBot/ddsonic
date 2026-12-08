@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/bjarneo/cliamp/external/radio"
+	"github.com/bjarneo/cliamp/favorites"
 	"github.com/bjarneo/cliamp/history"
 	"github.com/bjarneo/cliamp/internal/playback"
 	"github.com/bjarneo/cliamp/player"
@@ -459,6 +460,9 @@ type Model struct {
 	// ddsonic: #135. Favorite cliamp radio channels; on Model, not in the
 	// library state, which SetLibrary replaces.
 	channelFavs *radio.ChannelFavorites
+	// ddsonic: #324. Local Music's favorite tracks and albums
+	// (library_local_favorite.go); on Model, as channelFavs is.
+	localFavs *favorites.Local
 	// ddsonic: Radio → Recently Played's history (library_recent.go).
 	recentStations *radio.RecentStations
 	// Shared across Model value copies; keyed by input revisions, not handlers.

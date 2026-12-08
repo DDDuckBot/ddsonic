@@ -31,7 +31,7 @@ func indexedLocalModel(t *testing.T, dir string, src func(string, localsrc.Index
 	if err != nil || len(stored) != 1 {
 		t.Fatalf("status = %+v, %v", stored, err)
 	}
-	m := newLibraryModel(library.LocalCatalog(store, nil, dir))
+	m := newLibraryModel(library.LocalCatalog(store, nil, dir, nil))
 	m.SetCatalogSync(map[string]CatalogStatus{catalog.Local: {
 		LastSuccess: stored[0].LastSuccess, LastError: stored[0].LastError}}, func(string) {})
 	return sized(m, 100, 30)

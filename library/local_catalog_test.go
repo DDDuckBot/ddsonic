@@ -29,7 +29,7 @@ func newLocalFixture() (*fakeCatalog, Level) {
 		genres:     []catalog.Genre{{Name: "Classical", AlbumCount: 2}},
 		genreAlbs:  map[string][]catalog.Album{"Classical": {mahler, mix}},
 	}
-	return cat, LocalCatalog(cat, &fakeProvider{name: "Local"}, "/m")
+	return cat, LocalCatalog(cat, &fakeProvider{name: "Local"}, "/m", nil)
 }
 
 func TestLocalCatalogMenu(t *testing.T) {
@@ -79,7 +79,7 @@ func TestLocalCatalogBrowse(t *testing.T) {
 func TestLocalCatalogPlaceholders(t *testing.T) {
 	cat, _ := newLocalFixture()
 	cat.albums, cat.artists, cat.genres, cat.synced = nil, nil, nil, false
-	root := LocalCatalog(cat, nil, "/m")
+	root := LocalCatalog(cat, nil, "/m", nil)
 	for _, name := range []string{"Albums", "Artists", "Genres"} {
 		if got := titles(load(t, child(t, root, name))); len(got) != 1 || got[0] != "Indexing your music… (press r to retry if this persists)" {
 			t.Errorf("%s before the first index = %v", name, got)

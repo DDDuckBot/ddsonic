@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/bjarneo/cliamp/catalog"
+	"github.com/bjarneo/cliamp/favorites"
 	"github.com/bjarneo/cliamp/playlist"
 	"github.com/bjarneo/cliamp/provider"
 )
@@ -13,9 +14,16 @@ import (
 // the catalog's index of dir, so they open instantly; Folders opens the file
 // browser; Playlists are the local provider's saved playlists. Every catalog
 // level reloads when an index of the folder lands.
-func LocalCatalog(cat catalog.Catalog, prov playlist.Provider, dir string) Level {
+//
+// With favs, Local opens on Favorites (ddsonic #324): the favorite tracks
+// and albums, read through the same catalog. Without, it has none.
+func LocalCatalog(cat catalog.Catalog, prov playlist.Provider, dir string, favs *favorites.Local) Level {
 	b := localBrowser(cat, prov, dir)
-	return local(prov,
+	var favorite *Entry
+	if favs != nil {
+		favorite = &Entry{Title: FavoritesTitle, Open: b.localFavoritesMenu(favs)}
+	}
+	return localWith(prov, favorite,
 		Entry{Title: "Albums", Open: b.albumsList("Albums", b.localAlbums)},
 		Entry{Title: "Artists", Open: b.sortedList("Artists", sortsAlphabetical, b.localArtists)},
 		Entry{Title: "Genres", Open: b.sortedList("Genres", sortsByName, b.localGenres)},
@@ -53,7 +61,7 @@ func (b *catalogBrowser) localAlbumEntry(a catalog.Album) Entry {
 	if a.Year > 0 {
 		detail = fmt.Sprintf("%s · %d", detail, a.Year)
 	}
-	return Entry{ID: catalogID(a.ID), Title: a.Title, Detail: detail, Open: b.list(a.Title, func(ctx context.Context) ([]Entry, error) {
+	return Entry{ID: catalogID(a.ID), Title: a.Title, Detail: detail, LocalFavorite: localAlbumFavorite(a), Open: b.list(a.Title, func(ctx context.Context) ([]Entry, error) {
 		tracks, _, err := b.cat.AlbumTracksByRef(ctx, a.Ref)
 		if err != nil {
 			return nil, notInLibrary(err)

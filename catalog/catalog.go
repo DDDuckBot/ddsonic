@@ -206,6 +206,14 @@ type Catalog interface {
 	PlaylistTracksByRef(ctx context.Context, ref Ref) ([]Track, error)
 }
 
+// TrackFinder is an optional capability of a Catalog: reading library
+// tracks by their provider's identity, for lists the catalog does not keep
+// itself (Local's favorite tracks, ddsonic #324). It returns those found,
+// in no particular order; a ref the library no longer has is left out.
+type TrackFinder interface {
+	TracksByRef(ctx context.Context, refs []Ref) ([]Track, error)
+}
+
 // AlbumTrackFetcher is an optional capability of a Catalog: fetching an
 // album's tracks from its provider when the catalog has not cached them, and
 // caching them so the album opens offline from then on.
