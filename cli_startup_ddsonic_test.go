@@ -323,9 +323,9 @@ func TestNothingToPlay(t *testing.T) {
 	}
 }
 
-// A start queue that already holds tracks, as --playlist or config.toml's
-// playlist gives, plays: arguments that give nothing beside it are skipped,
-// as before #274. An empty start queue still gets the reasons (R1).
+// A start queue that already holds tracks, as --playlist gives, plays:
+// arguments that give nothing beside it are skipped, as before #274. An
+// empty start queue still gets the reasons (R1).
 func TestNothingToPlayBesideAStartPlaylist(t *testing.T) {
 	t.Chdir(t.TempDir())
 	if err := os.WriteFile("notes.txt", nil, 0o600); err != nil {
