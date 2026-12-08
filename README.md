@@ -209,7 +209,7 @@ The other files in [docs/](docs/) are cliamp's own documentation, not yet adapte
 
 - [Audio settings](docs/audio-quality.md).
 - [Themes](docs/themes.md): the theme files and settings apply. Choose a theme with `--start-theme` or `ddsonic theme`; the `t` picker described there is not in ddsonic.
-- [Local playlists](docs/playlists.md): the file format and the `ddsonic playlist` commands apply. The playlist-manager keys described there do not.
+- [Local playlists](docs/playlists.md): the file format and the `ddsonic playlist` commands apply, and `ddsonic playlist play NAME` plays one in the running player (cliamp's `load`). The playlist-manager keys described there do not.
 - [Remote control](docs/remote-control.md): applies, except the `mono` and `save` operations and the plugin operations, which ddsonic does not have.
 
 Their pages on other providers, plugins, headless mode and keybindings describe cliamp, not ddsonic.
