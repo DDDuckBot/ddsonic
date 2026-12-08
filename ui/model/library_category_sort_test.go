@@ -69,7 +69,7 @@ func categoryModel(t *testing.T, source, list string, albums []categoryAlbum) (M
 	var store *sqlite.Store
 	if source == "Local" {
 		store = categoryStore(t, catalog.Local, albums)
-		menu = library.LocalCatalog(store, nil, "/music")
+		menu = library.LocalCatalog(store, nil, "/music", nil)
 	} else {
 		store = categoryStore(t, catalog.Spotify, albums)
 		menu = library.SyncedMenu(store, library.SyncedSource{Provider: catalog.Spotify, Title: "Spotify",

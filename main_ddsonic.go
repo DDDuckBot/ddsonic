@@ -16,6 +16,7 @@ import (
 	"github.com/bjarneo/cliamp/catalogsync/spotifysrc"
 	"github.com/bjarneo/cliamp/external/local"
 	"github.com/bjarneo/cliamp/external/radio"
+	"github.com/bjarneo/cliamp/favorites"
 	"github.com/bjarneo/cliamp/internal/ambient"
 	"github.com/bjarneo/cliamp/internal/appdir"
 	"github.com/bjarneo/cliamp/internal/httpclient"
@@ -105,6 +106,15 @@ func offeredAmbientSounds(endpoint string) []ambient.Recording {
 
 // artworkFetchTimeout bounds one artwork download.
 const artworkFetchTimeout = 20 * time.Second
+
+// localFavorites loads Local Music's favorite tracks and albums (#324),
+// shares the store with the library's f, and lists them in Local →
+// Favorites.
+func localFavorites(m *model.Model) *favorites.Local {
+	favs := favorites.LoadLocal()
+	m.SetLocalFavorites(favs)
+	return favs
+}
 
 // channelFavorites loads the favorite cliamp radio channels (issue #135),
 // shares the store with the library's f, and lists them for its Favorites

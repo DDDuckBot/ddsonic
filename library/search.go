@@ -434,7 +434,8 @@ func (s *catalogView) entry(r catalog.SearchResult) (e Entry, ok bool) {
 // plays a station alone as a live stream.
 func (s *catalogView) trackRow(t catalog.Track, station bool) Entry {
 	track := PlayableTrack(t)
-	e := Entry{ID: catalogID(t.ID), Title: t.Title, Track: &track, PlayFrom: s.albumFrom(t), Source: t.Ref.Provider}
+	e := Entry{ID: catalogID(t.ID), Title: t.Title, Track: &track, PlayFrom: s.albumFrom(t), Source: t.Ref.Provider,
+		LocalFavorite: localTrackFavorite(t)}
 	if station {
 		track.Stream, track.Realtime = true, true
 		track.ProviderMeta = s.starredStationMeta(track.Path)

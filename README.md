@@ -13,7 +13,7 @@ ddsonic is a fork of [cliamp](https://github.com/bjarneo/cliamp), the Winamp-ins
 ```
 Music
 ├── Spotify        Favorites · Playlists · Albums · Artists
-├── Local          Playlists · Albums · Artists · Genres · Folders
+├── Local          Favorites · Playlists · Albums · Artists · Genres · Folders
 ├── Radio          Favorites · Recently Played · Discover · Browse Stations (Countries · Genres & Tags · CLIAMP Radio)
 └── Search
 ```

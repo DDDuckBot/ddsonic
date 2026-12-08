@@ -6,7 +6,7 @@ Now playing, progress, volume, EQ and the visualizer stay where they were.
 ```
 Music
 ├── Spotify        Favorites · Playlists · Albums · Artists
-├── Local          Playlists · Albums · Artists · Genres · Folders
+├── Local          Favorites (Tracks · Albums) · Playlists · Albums · Artists · Genres · Folders
 ├── Radio          Favorites · Recently Played · Discover (Trending Stations · Popular Stations · Genres & Moods · Lossless · High Quality · Surprise Me) · Browse Stations (All Stations · Countries · Genres & Tags · CLIAMP Radio)
 ├── Sounds         Ambient Sounds · Generated Noise
 ├── Search
@@ -18,6 +18,7 @@ Music
   - **Albums** are your saved albums.
   - **Artists** are the artists you follow. Each one opens the albums of theirs the catalog knows, with no wait, and a **Full discography…** row that loads all their albums and singles from Spotify. An artist with no albums in the catalog opens the full discography directly.
 - **Local:**
+  - **Favorites** holds the tracks and albums of your music you favorited: `f` on a track or an album in Local's lists (an album, an artist's or a genre's albums, Favorites) or among search's Local results adds it, and `f` again removes it. **Tracks** lists the most recently favorited first; Enter plays the track with Tracks as the queue, as an album's tracks play. **Albums** opens Album A–Z, and `S` sorts it as it sorts Albums. Each row is the library's own, so a favorite plays and opens as it does elsewhere in Local. The favorites are ddsonic's own, kept in `local_favorites.toml` in the config folder; ddsonic never changes your music files, their tags or their folders for them, and asks nothing online. A favorite is the file's path, or the album's folder and album title, so it lasts through every re-index; a file you move or rename, or an album you retitle, is a new track or album. A favorite whose file or album the index no longer has is kept, marked `not in library`, and comes back as it was when the file does; Enter on it says it is not in the library, and `f` removes it. While the music folder is missing (an unmounted drive), the index, and Favorites with it, stay as they were. If `local_favorites.toml` cannot be read, Favorites shows the error and `f` saves nothing, so nothing in it is lost. Favorites is shown only with the index of your music; artists, genres, folders and playlists have no favorites.
   - **Playlists** are your saved local playlists.
   - **Albums**, **Artists** and **Genres** come from an index of your music directory: `initial_directory` from config, else `$XDG_MUSIC_DIR`, else `~/Music`. Files are grouped into albums by album tag within a folder (per-disc folders like `CD1` stay one album);
     an album with several track artists is credited to Various Artists and listed under each of them.
@@ -96,7 +97,7 @@ Each view's keys are in one table: `Ctrl+K` opens it as the keymap, which lists 
 | `g` `G` / `Home` `End` | Top / bottom |
 | `Ctrl+D` `Ctrl+U` / `PgDn` `PgUp` | Page down / up |
 | `l` `Enter` `→` | Open, or play |
-| `f` | On a station from the radio directory, or a cliamp radio channel with songs: add it to Radio → Favorites, or take it out |
+| `f` | On a station from the radio directory, or a cliamp radio channel with songs: add it to Radio → Favorites, or take it out. On a Local track or album: add it to Local → Favorites, or take it out |
 | `a` | In Radio → Favorites: add a station of your own |
 | `e` `x` | In Radio → Favorites, on a station of your own: edit it, remove it (`y` confirms) |
 | `I` `E` | In Radio → Favorites: import stations from a file, export Favorites' stations to a new file |
@@ -116,7 +117,7 @@ Each view's keys are in one table: `Ctrl+K` opens it as the keymap, which lists 
 | `Ctrl+G` | Key bar: Full, Minimal, Off |
 | `Ctrl+K` | Keymap: every key of this view |
 
-`f` works on the highlighted station, whether or not anything is playing: in All Stations, in a country's or a tag's list, in the results of "Search the radio directory", in Favorites, and on a starred station among search results. The key bar shows `f Favorite`, or `f Unfavorite` when the station is already a favorite, and shows neither on a row that is neither a directory station nor a channel: a menu, a station from radios.toml, a track. A station is saved under the directory's name for it and its stream address. `f` also works on a cliamp radio channel that has songs: on its row in Browse Stations → CLIAMP Radio, on a channel in Favorites, and on a favorite channel among search results. A channel is saved by its ID, under the name it had when you starred it, in `radio_channel_favorites.toml`, apart from the station favorites; a channel renamed later stays one favorite under its saved name. Channel favorites are kept in the library only: `f` on a queued channel does nothing. Favorites and search follow as soon as the change is saved: unstarred in Favorites, a station leaves the list. Saving happens in the background, so ddsonic stays responsive even while another ddsonic is writing the favorites file; until a station's change is saved the key bar (in Full) and the keymap show no `f` for it, and a second `f` on it does nothing. Minimal never shows `f`.
+`f` works on the highlighted station, whether or not anything is playing: in All Stations, in a country's or a tag's list, in the results of "Search the radio directory", in Favorites, and on a starred station among search results. The key bar shows `f Favorite`, or `f Unfavorite` when the station is already a favorite, and shows neither on a row that is neither a directory station nor a channel: a menu, a station from radios.toml, a track. On a Local track or album, `f` works the same way for Local → Favorites (*Local* above): the key bar shows `f Favorite` or `f Unfavorite`, and the status line says `Favorited track: …`, `Removed album: …`, or why the save failed. It works in the library only, not on a queued track. A station is saved under the directory's name for it and its stream address. `f` also works on a cliamp radio channel that has songs: on its row in Browse Stations → CLIAMP Radio, on a channel in Favorites, and on a favorite channel among search results. A channel is saved by its ID, under the name it had when you starred it, in `radio_channel_favorites.toml`, apart from the station favorites; a channel renamed later stays one favorite under its saved name. Channel favorites are kept in the library only: `f` on a queued channel does nothing. Favorites and search follow as soon as the change is saved: unstarred in Favorites, a station leaves the list. Saving happens in the background, so ddsonic stays responsive even while another ddsonic is writing the favorites file; until a station's change is saved the key bar (in Full) and the keymap show no `f` for it, and a second `f` on it does nothing. Minimal never shows `f`.
 
 On an error screen, Enter retries.
 

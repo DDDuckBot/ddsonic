@@ -15,6 +15,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/bjarneo/cliamp/catalog"
+	"github.com/bjarneo/cliamp/favorites"
 	"github.com/bjarneo/cliamp/library"
 	"github.com/bjarneo/cliamp/playlist"
 )
@@ -99,6 +100,10 @@ type libraryState struct {
 	// ddsonic: #135. The IDs of the channels whose f is still being saved
 	// (library_channel_favorite.go).
 	chanSaving map[string]bool
+
+	// ddsonic: #324. The Local favorites whose f is still being saved
+	// (library_local_favorite.go).
+	localSaving map[favorites.LocalItem]bool
 
 	// clearArmed is set by a first X in Recently Played: a second X
 	// clears it, any other key cancels (library_recent.go).
@@ -582,6 +587,8 @@ func (m *Model) handleLibraryMsg(msg tea.Msg) (tea.Cmd, bool) {
 
 	case libChannelFavoriteSavedMsg: // ddsonic: #135
 		return m.libChannelFavoriteSaved(msg), true
+	case libLocalFavoriteSavedMsg: // ddsonic: #324
+		return m.libLocalFavoriteSaved(msg), true
 
 	case libraryPlayMsg:
 		if msg.gen != m.lib.playGen {

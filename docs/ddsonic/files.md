@@ -4,7 +4,7 @@ DaphnisDuck's Music Player (`ddsonic`) keeps its own files and runtime names, so
 
 | What | ddsonic | cliamp |
 |---|---|---|
-| Config (config.toml, playlists, history, resume, radio favorites (`radio_favorites.toml`) and channel favorites (`radio_channel_favorites.toml`), Recently Played (`radio_recent.toml`), credentials, log, IPC socket) | `~/.config/ddsonic` | `~/.config/cliamp` |
+| Config (config.toml, playlists, history, resume, radio favorites (`radio_favorites.toml`), channel favorites (`radio_channel_favorites.toml`) and Local favorites (`local_favorites.toml`), Recently Played (`radio_recent.toml`), credentials, log, IPC socket) | `~/.config/ddsonic` | `~/.config/cliamp` |
 | Data (music catalog `library.db`, Radio Browser directory `radio-directory.db`, embedded album art extracted for MPRIS) | `~/.local/share/ddsonic` | `~/.local/share/cliamp` |
 | Downloaded album artwork for the info view (`artwork/`, trimmed past 100 MB) and ambient recordings for Sounds (`sounds/`, about 20 MB for all fourteen; downloaded again when played next); safe to delete | `$XDG_CACHE_HOME/ddsonic`, else `~/.cache/ddsonic` | — |
 | Tracks saved with `Ctrl+S` until Track Save was retired (ddsonic no longer writes here; see below) | `~/Music/ddsonic` | `~/Music/cliamp` |
@@ -73,7 +73,7 @@ mv -T ~/.local/share/ddmus ~/.local/share/ddsonic
 - **Quit ddmus first.** `library.db` is an SQLite database with a write-ahead log (`library.db-wal`, `library.db-shm`); moving it while ddmus runs can lose its latest changes. `ddmus status` says whether one is running.
 - **If you already started ddsonic once**, it created `~/.config/ddsonic` and `~/.local/share/ddsonic`. Remove them first: `mv -T` refuses to move onto a folder that holds anything.
 - **The `[ddmus]` section is not read**, and neither is `[ddsonic]`: move its settings to the keys in [The `config.toml` layout](#the-configtoml-layout) by hand. Until then `border`, `artwork` and the Spotify refresh are at their defaults.
-- **What comes along:** `config.toml`, the Spotify sign-in, radio and channel favorites, playlists, history, the resume position, themes, and the catalog with everything it has synced. Nothing inside these files names the config, data or cache folders, so no file needs editing but `config.toml`.
+- **What comes along:** `config.toml`, the Spotify sign-in, radio, channel and Local favorites, playlists, history, the resume position, themes, and the catalog with everything it has synced. Nothing inside these files names the config, data or cache folders, so no file needs editing but `config.toml`.
 - **Leave `~/Music/ddmus` where it is.** Tracks saved with `Ctrl+S` went there, and the history, the resume position, playlists and the catalog remember each of them by its full path; moving or renaming the folder breaks every one of those. If you do rename the folder, expect to fix those paths by hand or let them go: press `r` in Local to index the files again, and remove the stale entries from your playlists and history.
 - **Leftovers to delete:** `~/.config/ddsonic/ddmus.log`, and `ddmus.sock` and `ddmus.sock.pid` if ddmus did not exit cleanly. ddsonic writes `ddsonic.log` and `ddsonic.sock`.
 - **The variable** `DDMUS_CONFIG_DIR` is now `DDSONIC_CONFIG_DIR`. A script that opens the socket by path, or addresses the player over MPRIS as `org.mpris.MediaPlayer2.ddmus`, needs the new name.

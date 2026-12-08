@@ -46,7 +46,7 @@ func TestRetainedEntriesSurviveIDReuse(t *testing.T) {
 	}
 	retain := func(menu string) Entry {
 		t.Helper()
-		root, err := LocalCatalog(store, nil, "/m").Load(ctx)
+		root, err := LocalCatalog(store, nil, "/m", nil).Load(ctx)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -307,7 +307,7 @@ func TestLocalGenresGroupSpellings(t *testing.T) {
 	if err := store.ApplySnapshot(ctx, snap); err != nil {
 		t.Fatal(err)
 	}
-	genres := load(t, child(t, LocalCatalog(store, nil, "/m"), "Genres"))
+	genres := load(t, child(t, LocalCatalog(store, nil, "/m", nil), "Genres"))
 	var got []string
 	for _, g := range genres {
 		got = append(got, g.Title+" · "+g.Detail)
