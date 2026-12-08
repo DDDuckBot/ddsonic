@@ -44,6 +44,19 @@ type Client interface {
 // so changed titles or artwork of stored items still land.
 const fullReadEvery = 24 * time.Hour
 
+// albumsVersion is the version of the saved-albums rules. Version 1 stores
+// Spotify's own added date of each saved album, or unknown when Spotify
+// gives none, never the sync time (catalog.Snapshot.ProviderAddedAt).
+const albumsVersion = 1
+
+// GenuineAlbumDates reports whether the stored saved albums, as st
+// describes them, were last written under albumsVersion: each added date is
+// then Spotify's own or unknown. A catalog written by an earlier build may
+// hold the sync time for an album Spotify gave no date, with nothing to tell
+// it apart, so its dates must not be ranked until the next ordinary full
+// read rewrites them.
+func GenuineAlbumDates(st catalog.CollectionState) bool { return st.Version >= albumsVersion }
+
 // Source syncs one Spotify account.
 type Source struct {
 	client Client
@@ -75,6 +88,7 @@ func (s *Source) Fetch(ctx context.Context, collection string, known catalogsync
 			return catalog.Snapshot{}, catalogsync.ErrUnchanged
 		}
 		snap.Albums, err = s.client.SavedAlbumRecords(ctx)
+		snap.ProviderAddedAt, snap.Version = true, albumsVersion
 	case Artists:
 		snap.Artists, err = s.client.FollowedArtistRecords(ctx)
 	case Liked:

@@ -21,6 +21,11 @@ type Snapshot struct {
 	// Files marks a local index: Tracks are every indexed file, so the
 	// stored file index is reconciled to their File records.
 	Files bool
+	// ProviderAddedAt marks every member's AddedAt as the provider's own
+	// date: a zero AddedAt is stored as unknown, replacing whatever time is
+	// stored, and the sync time never stands in for it. Without it, a zero
+	// AddedAt keeps the stored time, or takes the sync time when new.
+	ProviderAddedAt bool
 	// Version is the version of the source's own rules that built the
 	// snapshot, stored with the collection (see CollectionState.Version).
 	Version int

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 	"time"
@@ -146,7 +147,10 @@ func (s *Store) CollectionStates(ctx context.Context, provider string) (map[stri
 			return nil, fmt.Errorf("collection states %s: %w", provider, err)
 		}
 		st := out[collection]
-		st.Count, st.NewestAt = n, time.UnixMilli(newest)
+		st.Count = n
+		if newest != unknownAddedAt {
+			st.NewestAt = time.UnixMilli(newest)
+		}
 		// Members added in one go (a local index) all tie for newest; only
 		// the first maxNewest of them (in no set order) are kept. A head
 		// check that misses the rest only reads the list in full.
@@ -368,10 +372,22 @@ func (w *snapWriter) apply() error {
 	return nil
 }
 
+// unknownAddedAt is the stored added_at of a member whose provider gave no
+// date, in a snapshot of provider dates (catalog.Snapshot.ProviderAddedAt).
+// It sorts below every real time, so a newest-first order lists such members
+// last, and CollectionStates reads it back as the zero time. A query ordering
+// oldest first must place it explicitly.
+const unknownAddedAt = math.MinInt64
+
 func (w *snapWriter) member(kind catalog.Kind, itemID int64, addedAt time.Time) error {
 	added, explicit := w.now, !addedAt.IsZero()
-	if explicit {
+	switch {
+	case explicit:
 		added = addedAt.UnixMilli()
+	case w.snap.ProviderAddedAt:
+		// Unknown replaces any stored time: a catalog written before
+		// provider dates were kept apart may hold the sync time here.
+		added, explicit = unknownAddedAt, true
 	}
 	return w.exec(`INSERT INTO library_items (provider, collection, kind, item_id, added_at, last_seen_gen)
 		VALUES (?, ?, ?, ?, ?, ?)
