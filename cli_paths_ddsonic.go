@@ -82,9 +82,9 @@ func takesValue(app *cli.Command, name string) bool {
 }
 
 // nothingToPlay is nil when the start has something to play: queued
-// tracks in its start queue (the arguments' own, and those of --playlist or
-// config.toml's playlist, beside which arguments that give nothing are
-// skipped) or URLs still to fetch, or when there were no arguments.
+// tracks in its start queue (the arguments' own, and those of --playlist,
+// beside which arguments that give nothing are skipped) or URLs still to
+// fetch, or when there were no arguments.
 // Otherwise it says, for each argument, why it gave nothing: an argument
 // that is missing never gets here (resolve.Args refuses it), and a URL
 // always gives a stream or a list to fetch.

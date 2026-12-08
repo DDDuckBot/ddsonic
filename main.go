@@ -245,8 +245,9 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 
 	pl := playlist.New()
 	if sound.chosen() {
-		// ddsonic: --sound (#274) plays in place of config.toml's playlist,
-		// as its list, from the sound chosen.
+		// ddsonic: --sound (#274) is the start queue, as its list, from the
+		// sound chosen. --sound beside --playlist is refused before this
+		// (chosenSound, sounds_ddsonic.go).
 		cfg.Playlist = ""
 		pl.Add(sound.tracks...)
 		pl.SetIndex(sound.index)
@@ -267,8 +268,8 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 	}
 	pl.Add(resolved.Tracks...)
 	// ddsonic: arguments that give nothing to play, with nothing else in
-	// the start queue (--playlist or config.toml's playlist), say so in
-	// place of an empty player (cli_paths_ddsonic.go, #274).
+	// the start queue (--playlist's tracks), say so in place of an empty
+	// player (cli_paths_ddsonic.go, #274).
 	if err := nothingToPlay(positional, resolved, pl.Len()); err != nil {
 		return err
 	}
