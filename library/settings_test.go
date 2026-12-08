@@ -45,8 +45,8 @@ func TestRootListsSettingsLast(t *testing.T) {
 // and Refresh Now, A–Z; Radio says when Automatic Refresh applies.
 func TestSettingsMusicSourcesRadio(t *testing.T) {
 	sources := child(t, Settings(), "Music Sources")
-	if got := titles(load(t, sources)); !slices.Equal(got, []string{"Radio"}) {
-		t.Fatalf("Music Sources = %v, want [Radio]", got)
+	if got := titles(load(t, sources)); !slices.Equal(got, []string{"Radio", "Spotify"}) {
+		t.Fatalf("Music Sources = %v, want [Radio Spotify]", got)
 	}
 	radio := child(t, sources, "Radio")
 	rows := load(t, radio)

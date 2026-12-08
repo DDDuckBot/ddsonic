@@ -64,6 +64,7 @@ func Settings() Level {
 				),
 				note: radioNote,
 			}},
+			spotifySettings(), // ddsonic: settings_spotify_ddsonic.go
 		)},
 	)
 }

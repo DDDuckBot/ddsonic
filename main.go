@@ -478,6 +478,12 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 	}
 	defer m.CloseMetadataLookup() // ddsonic: after the program ends: cancels and waits, bounded
 	cat.configure(&m)
+	// ddsonic: Settings → Music Sources → Spotify → Automatic Refresh saves
+	// [spotify] refresh, only into a [spotify] already there; Manual only
+	// applies at once, an interval at the next launch, and neither sends
+	// anything (main_settings_spotify_ddsonic.go). Its Refresh Now is the
+	// catalog runtime's refresh, as r is.
+	m.SetSpotifyRefreshSetting(cfg.Ddsonic.SpotifyRefresh, cat.spotifyRefreshSaver(config.SaveSpotifyRefresh))
 	if spotifyProv != nil {
 		librarySignIn(&m, spotifyProv) // ddsonic: main_ddsonic.go
 	}
