@@ -17,6 +17,7 @@ ddsonic flag audio-device string default=
 ddsonic flag playlist string default=
 ddsonic flag log-level string default=
 ddsonic flag low-power,no-low-power bool+no default=false
+ddsonic flag sleep int default=0
 ddsonic flag sound string default=
 command ddsonic playlist
 command ddsonic playlist list
@@ -76,6 +77,7 @@ command ddsonic speed
 command ddsonic eq
 ddsonic eq flag band int default=-1
 command ddsonic device
+command ddsonic sleep
 command ddsonic remote
 command ddsonic remote state
 command ddsonic remote capabilities

@@ -48,6 +48,7 @@ func buildApp() *cli.Command {
 		&cli.StringFlag{Name: "log-level", Usage: "log level: debug, info, warn, error"},
 		&cli.BoolWithInverseFlag{Name: "low-power", Usage: "low-power mode: reduce CPU by lowering UI cadence and disabling visualization"},
 		&cli.BoolFlag{Name: "daemon", Aliases: []string{"d"}, Usage: "run headless (no TUI), serving IPC for scripts/Waybar"},
+		sleepFlag(), // ddsonic: the sleep timer at startup (sleep_cli_ddsonic.go)
 	}
 
 	return &cli.Command{
@@ -101,6 +102,7 @@ func buildApp() *cli.Command {
 			speedCommand(),
 			eqCommand(),
 			deviceCommand(),
+			sleepCommand(), // ddsonic: the sleep timer (sleep_cli_ddsonic.go)
 			remoteCommand(),
 			removedCommand("open"),     // ddsonic: cliamp:// links were retired (cli_ddsonic.go)
 			removedCommand("protocol"), // ddsonic: and their desktop registration
@@ -221,6 +223,7 @@ func overridesFromFlags(c *cli.Command) (config.Overrides, error) {
 		v := c.Bool("low-power")
 		ov.LowPower = &v
 	}
+	ov.Sleep = sleepOverride(c) // ddsonic (sleep_cli_ddsonic.go)
 	return ov, nil
 }
 

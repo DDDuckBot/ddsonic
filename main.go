@@ -413,6 +413,9 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 	m.SetVisVolumeLinked(cfg.VisVolumeLinked)
 	m.SetSleepFade(cfg.Ddsonic.SleepFade)       // ddsonic: the sleep timer
 	m.SetSleepPresets(cfg.Ddsonic.SleepPresets) // ddsonic: its presets (#204)
+	if overrides.Sleep != nil {
+		m.StartSleepTimer(*overrides.Sleep) // ddsonic: --sleep (sleep_cli_ddsonic.go)
+	}
 	m.SetVisRows(cfg.VisRows)
 	m.SetVisualizer60FPS(visualizer60FPS)
 
