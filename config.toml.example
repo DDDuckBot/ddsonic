@@ -28,6 +28,12 @@ repeat = "off"
 # Start with shuffle enabled
 shuffle = false
 
+# Start playing at launch without a keypress, as --auto-play does
+# (default: false). --auto-play and --no-auto-play decide over it for one
+# launch. Library → Settings → General → Auto Play changes it and saves it
+# here, for the next launch; it plays nothing when changed.
+# auto_play = false
+
 # Start with mono output (L+R downmix)
 # mono = false
 
@@ -99,10 +105,11 @@ eq = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 # --- ddsonic ---
 
 # A border around the screen (default: true)
+# Library → Settings → Appearance → Border changes it at once and saves it here.
 # border = true
 
 # Album artwork in the track info view, in Kitty and Ghostty (default: true).
-# Library → Settings → Artwork in Track Info changes it and saves it here.
+# Library → Settings → Appearance → Artwork in Track Info changes it and saves it here.
 # artwork = true
 
 # When LRCLIB has no lyrics, also look on NetEase Cloud Music (default: false).
@@ -116,8 +123,8 @@ eq = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 # station's "Artist - Title"); a local file's album is used locally and not
 # sent. Only a verified release ID is sent to the Cover Art Archive, and the
 # front cover it returns is kept in memory only. Spotify tracks are never
-# sent. Library → Settings → Metadata Enrichment changes it, asking before
-# it turns it on, and saves it here. See docs/ddsonic/musicbrainz.md.
+# sent. Library → Settings → Metadata & Lyrics → Metadata Enrichment
+# changes it, asking before it turns it on, and saves it here. See docs/ddsonic/musicbrainz.md.
 # metadata_enrichment = false
 
 # The sleep timer (Z) fades out over this many seconds before it pauses

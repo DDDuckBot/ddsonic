@@ -31,7 +31,7 @@ func (s *fakeArtworkSaver) save(on bool) error {
 
 // settingsModel is the library with an album to play and Settings last,
 // artwork configured on, loaded by f and saved by s, at 120×40, with
-// Settings open.
+// Settings → Appearance open.
 func settingsModel(t *testing.T, f *fakeArt, s *fakeArtworkSaver) Model {
 	t.Helper()
 	_, m := settingsModelFrom(t, f, s, true)
@@ -59,8 +59,9 @@ func settingsModelFrom(t *testing.T, f *fakeArt, s *fakeArtworkSaver, on bool) (
 	m = resized(t, m, 120, 40)
 	m = libPress(t, m, "G")
 	m = libPress(t, m, "l")
-	if libCrumb(m) != "Music / Settings" {
-		t.Fatalf("setup: at %q, want Settings", libCrumb(m))
+	m = libPress(t, m, "l")
+	if libCrumb(m) != "Music / Settings / Appearance" {
+		t.Fatalf("setup: at %q, want Settings → Appearance", libCrumb(m))
 	}
 	return pre, m
 }
@@ -77,11 +78,11 @@ func artworkRow(t *testing.T, m Model) string {
 	return ""
 }
 
-// playAndOpenInfo goes back to Local, plays the album and opens the queue's
+// playAndOpenInfo goes back from Settings → Appearance to Local, plays the album and opens the queue's
 // track info.
 func playAndOpenInfo(t *testing.T, m Model) (Model, string) {
 	t.Helper()
-	for _, k := range []string{"esc", "g", "l", "l", "enter", "tab"} {
+	for _, k := range []string{"esc", "esc", "g", "l", "l", "enter", "tab"} {
 		m = libPress(t, m, k)
 	}
 	if m.activeScreen() != screenMain || m.playlist.Len() != 3 {
@@ -111,15 +112,15 @@ func TestArtworkSettingFailedSaveKeepsArtwork(t *testing.T) {
 }
 
 // backToSettings closes the info view and returns from the queue to
-// Settings.
+// Settings → Appearance.
 func backToSettings(t *testing.T, m Model) Model {
 	t.Helper()
 	m, _ = press(t, m, "i")
-	for _, k := range []string{"tab", "esc", "esc", "G", "l"} {
+	for _, k := range []string{"tab", "esc", "esc", "G", "l", "l"} {
 		m = libPress(t, m, k)
 	}
-	if libCrumb(m) != "Music / Settings" {
-		t.Fatalf("setup: at %q, want Settings", libCrumb(m))
+	if libCrumb(m) != "Music / Settings / Appearance" {
+		t.Fatalf("setup: at %q, want Settings → Appearance", libCrumb(m))
 	}
 	return m
 }
@@ -248,7 +249,7 @@ func TestArtworkSettingQuitFreesTheImage(t *testing.T) {
 // back the messages of kinds hold: a load or a write still on its way.
 func openInfoHolding(t *testing.T, m Model, hold func(tea.Msg) bool) (Model, []tea.Msg) {
 	t.Helper()
-	for _, k := range []string{"esc", "g", "l", "l", "enter", "tab"} {
+	for _, k := range []string{"esc", "esc", "g", "l", "l", "enter", "tab"} {
 		m = libPress(t, m, k)
 	}
 	updated, cmd := m.Update(queueKey("i"))

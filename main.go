@@ -108,6 +108,7 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 	if err != nil {
 		return fmt.Errorf("config: %w", err)
 	}
+	savedAutoPlay := cfg.AutoPlay // ddsonic: Settings → Auto Play shows config.toml's, not a flag's
 	overrides.Apply(&cfg)
 	retiredStart := hideProviders(&cfg) // ddsonic: only 1.0's providers (providers_ddsonic.go)
 	// ddsonic: the plain-HTTP NetEase lyrics only when asked for (#136).
@@ -438,6 +439,11 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 	src.RecentlyPlayed = m.SetRecentStations(radio.LoadRecentStations())
 	m.SetLibrary(library.Root(src))
 	m.SetFrameBorder(cfg.Ddsonic.Border)
+	// ddsonic: Settings → Border applies at once and saves the root border;
+	// Settings → Auto Play saves the root auto_play for the next launch
+	// only (ui/model/library_settings.go).
+	m.SetBorderSetting(config.SaveBorder)
+	m.SetAutoPlaySetting(savedAutoPlay, config.SaveAutoPlay)
 	// ddsonic: artwork as configured, changed in Settings and saved to
 	// the root artwork alone (main_ddsonic.go, ui/model/library_settings.go)
 	m.SetArtworkSetting(cfg.Ddsonic.Artwork, artworkLoader(true), config.SaveArtwork)
