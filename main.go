@@ -99,7 +99,7 @@ func restoreJellyfinContext(state resume.State, prov *jellyfin.Provider) ([]play
 	return tracks, index, tracks[index].Path, true
 }
 
-func run(overrides config.Overrides, positional []string, daemon, visualizer60FPS bool) error {
+func run(overrides config.Overrides, positional []string, daemon, visualizer60FPS bool, sound soundStart) error {
 	// ddsonic: no player without a usable IPC socket or with a config.toml
 	// that cannot be read as written (configcheck_ddsonic.go).
 	if err := startupChecks(); err != nil {
@@ -235,18 +235,24 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 	if defaultProvider == "" {
 		defaultProvider = "cliamp"
 	}
-	defaultRadio := len(positional) == 0 && defaultProvider == "radio"
+	defaultRadio := len(positional) == 0 && !sound.chosen() && defaultProvider == "radio" // ddsonic: a --sound is chosen too (#274)
 	// The cliamp radio view waits for the listener to pick a channel. The
 	// daemon has no view, and auto-play expects sound without a keypress, so
 	// both start with the live channel streams instead.
 	// ddsonic: not when config.toml's start provider was YouTube's, retired:
 	// the channels would play in its place.
 	liveChannels := defaultRadio ||
-		(len(positional) == 0 && defaultProvider == "cliamp" && (daemon || cfg.AutoPlay) && !retiredStart)
+		(len(positional) == 0 && !sound.chosen() && defaultProvider == "cliamp" && (daemon || cfg.AutoPlay) && !retiredStart) // ddsonic: #274
 	resumeState := resume.Load()
 
 	pl := playlist.New()
-	if cfg.Playlist != "" && localProv != nil {
+	if sound.chosen() {
+		// ddsonic: --sound (#274) plays in place of config.toml's playlist,
+		// as its list, from the sound chosen.
+		cfg.Playlist = ""
+		pl.Add(sound.tracks...)
+		pl.SetIndex(sound.index)
+	} else if cfg.Playlist != "" && localProv != nil {
 		tracks, err := localProv.Tracks(cfg.Playlist)
 		if err != nil {
 			return fmt.Errorf("playlist %q: %w", cfg.Playlist, err)
@@ -399,11 +405,17 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 	if restoredJellyfinChoice {
 		m.SetInitialTrack(restoredJellyfinIndex)
 	}
+	if sound.chosen() {
+		m.SetInitialTrack(sound.index) // ddsonic: --sound (#274)
+	}
 	m.SetIPCBroker(pluginBroker)
 	m.SetCustomEQBands(cfg.EQ)
 	m.SetVisVolumeLinked(cfg.VisVolumeLinked)
 	m.SetSleepFade(cfg.Ddsonic.SleepFade)       // ddsonic: the sleep timer
 	m.SetSleepPresets(cfg.Ddsonic.SleepPresets) // ddsonic: its presets (#204)
+	if overrides.Sleep != nil {
+		m.StartSleepTimer(*overrides.Sleep) // ddsonic: --sleep (sleep_cli_ddsonic.go)
+	}
 	m.SetVisRows(cfg.VisRows)
 	m.SetVisualizer60FPS(visualizer60FPS)
 

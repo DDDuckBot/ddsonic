@@ -154,7 +154,7 @@ func TestCheckSocketPathFollowsTheConfigDirectory(t *testing.T) {
 func TestRunRefusesAnOverlongSocketPath(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), strings.Repeat("x", ipc.MaxSocketPathBytes))
 	setConfigDirEnv(t, map[string]string{"CLIAMP_CONFIG_DIR": dir})
-	err := run(config.Overrides{}, nil, false, false)
+	err := run(config.Overrides{}, nil, false, false, soundStart{})
 	if !socketPathTooLong(err) {
 		t.Fatalf("run = %v, want the socket path refused", err)
 	}
@@ -173,7 +173,6 @@ func TestCommandsReportAnOverlongSocketPath(t *testing.T) {
 		{"vis", "next"},
 		{"status"},
 		{"toggle"},
-		{"visstream"},
 		{"remote", "state"},
 		{"remote", "events", "runtime.state"},
 	} {

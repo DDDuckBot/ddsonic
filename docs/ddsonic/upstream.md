@@ -75,7 +75,9 @@ These build, install or present cliamp, so ddsonic deleted them rather than carr
 
 A port never brings one of them back, and a file upstream adds under these paths is not ported. ddsonic's own icon and launcher are new files under ddsonic's names: the artwork in `assets/branding`, the entry in `packaging/linux/ddsonic.desktop`, installed by `packaging/desktop.sh`. A website, when it exists, is added the same way. ddsonic has no Nix package.
 
-The code behind the `open`, `protocol`, `radio` and `mono` commands was removed too (2026-12): `open.go`, `internal/deeplink`, `cmd/protocol*.go` (with its `cliamp-url-handler.desktop` template), `cmd/radio*.go`, `internal/globe`, `internal/worldmap`, `external/radio/stats.go`, the `--mono` flag and the TUI's mono socket handling. The commands stay refusal stubs (`removedCommand` in `buildApp`, `cli_ddsonic.go`). An upstream change to these paths is not ported. The player's mono, the `mono` config key and the headless daemon's mono handling stay.
+The code behind the `open`, `protocol`, `radio` and `mono` commands was removed too (2026-12): `open.go`, `internal/deeplink`, `cmd/protocol*.go` (with its `cliamp-url-handler.desktop` template), `cmd/radio*.go`, `internal/globe`, `internal/worldmap`, `external/radio/stats.go`, the `--mono` flag and the TUI's mono socket handling. Their refusal stubs went too (#274): `buildApp` no longer lists them, so each word is a FILE argument like any other. An upstream change to these paths is not ported. The player's mono, the `mono` config key and the headless daemon's mono handling stay.
+
+The `visstream` command and its only client, `ipc/stream.go` (`StreamBands`), were removed too (#302), with `eq --band`: `eqCommand` in `commands.go` sets presets only. An upstream change to `visstream`, `StreamBands` or the band flag is not ported. The IPC `spectrum.get` method and the `eq` operation's band parameters stay.
 
 ## Upstream Spotify code ddsonic replaced
 

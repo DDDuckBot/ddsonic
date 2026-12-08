@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -106,13 +105,8 @@ func TestDdsonicAppRemovesUnsupported(t *testing.T) {
 		if upstream.Command(name) == nil {
 			t.Errorf("upstream has no %q command: the removal list is stale", name)
 		}
-		stub := shipped.Command(name)
-		if stub == nil || !stub.Hidden {
-			t.Errorf("ddsonic still lists the %q command", name)
-			continue
-		}
-		if err := stub.Action(context.Background(), stub); err == nil || !strings.Contains(err.Error(), "not part of ddsonic 1.0") {
-			t.Errorf("%s stub: %v", name, err)
+		if shipped.Command(name) != nil {
+			t.Errorf("ddsonic still has the %q command", name)
 		}
 	}
 	for _, name := range removedFlags {
