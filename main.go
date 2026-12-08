@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"time"
@@ -460,8 +459,11 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 	if cfg.EQPreset != "" && cfg.EQPreset != "Custom" {
 		m.SetEQPreset(cfg.EQPreset, nil)
 	}
-	if cfg.Theme != "" {
-		m.SetTheme(cfg.Theme)
+	// ddsonic: applied, not saved (quitting does not save it either), so a
+	// --start-theme override or a theme = "$NAME" stays what config.toml
+	// holds, and so does a configured theme that cannot be found.
+	if cfg.Theme != "" && !m.SetTheme(cfg.Theme) {
+		applog.Info("theme %q is not available; using the default", cfg.Theme)
 	}
 	if cfg.Visualizer != "" && !m.SetVisualizer(cfg.Visualizer) {
 		// ddsonic: say so. A config may name a mode ddsonic does not offer (Logo).
@@ -554,7 +556,7 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 	}
 
 	if fm, ok := finalModel.(model.Model); ok {
-		saveOnQuit(fm, defaultProvider, os.Stderr)
+		saveOnQuit(fm, defaultProvider)
 	}
 
 	return nil
@@ -562,24 +564,17 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 
 // quitState is what the player quit with that is kept for the next start.
 type quitState interface {
-	ThemeName() string
 	ResumeState() (path string, secs int, playlist string)
 	ResumeContext() ([]playlist.Track, int)
 }
 
-// saveOnQuit keeps the theme and the resume point once the player has quit.
-// ddsonic: a theme that could not be saved, config.toml holding theme as a
-// table for one, is reported on stderr and in the log, and quitting goes on.
-func saveOnQuit(fm quitState, defaultProvider string, stderr io.Writer) {
-	themeName := fm.ThemeName()
-	if themeName == theme.DefaultName {
-		themeName = ""
-	}
-	if err := config.Save("theme", fmt.Sprintf("%q", themeName)); err != nil {
-		fmt.Fprintf(stderr, "theme not saved: %v\n", err)
-		applog.Warn("theme not saved: %v", err)
-	}
-
+// saveOnQuit keeps the resume point once the player has quit.
+// ddsonic: it does not save the theme. A theme is saved when it is chosen
+// (the picker, or the theme operation over IPC). The theme showing at quit
+// may be a --start-theme override, an expanded theme = "$NAME", a preview,
+// or Default standing in for a configured theme that could not be found;
+// writing it would replace what config.toml holds.
+func saveOnQuit(fm quitState, defaultProvider string) {
 	if path, secs, playlistName := fm.ResumeState(); path != "" && secs > 0 {
 		if defaultProvider == "jellyfin" && jellyfin.IsStreamURL(path) {
 			context, index := fm.ResumeContext()

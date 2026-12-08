@@ -22,6 +22,13 @@ var builtinThemes embed.FS
 // DefaultName is the display name for the built-in ANSI fallback theme.
 const DefaultName = "Default - Terminal colors"
 
+// IsDefaultName reports whether name is one the ANSI default goes by: empty
+// (no theme configured), "default", or DefaultName as theme lists show it,
+// in any case.
+func IsDefaultName(name string) bool {
+	return name == "" || strings.EqualFold(name, "default") || strings.EqualFold(name, DefaultName)
+}
+
 // Theme holds a named color scheme with hex color values.
 type Theme struct {
 	Name     string
@@ -119,7 +126,7 @@ func Parse(name string, r io.Reader) (Theme, error) {
 // built-in and user themes. An empty name, "default", or DefaultName give the
 // ANSI default. ok is false when no theme has that name.
 func Find(name string) (Theme, bool) {
-	if name == "" || strings.EqualFold(name, "default") || strings.EqualFold(name, DefaultName) {
+	if IsDefaultName(name) {
 		return Default(), true
 	}
 	for _, t := range LoadAll() {
