@@ -185,7 +185,7 @@ func TestRefreshAppliesEachOutcome(t *testing.T) {
 		w.Header().Set("ETag", `"v1"`)
 		w.Write(gz(t, stations(4)))
 	}
-	out, err := Refresh(ctx, s, f, t.TempDir())
+	out, err := Refresh(ctx, s, f, t.TempDir(), false)
 	if err != nil || out.NotModified || out.Result.Stations != 4 {
 		t.Fatalf("Refresh(new export) = %+v, %v", out, err)
 	}
@@ -197,13 +197,13 @@ func TestRefreshAppliesEachOutcome(t *testing.T) {
 		}
 		w.WriteHeader(http.StatusNotModified)
 	}
-	if out, err = Refresh(ctx, s, f, t.TempDir()); err != nil || !out.NotModified {
+	if out, err = Refresh(ctx, s, f, t.TempDir(), false); err != nil || !out.NotModified {
 		t.Fatalf("Refresh(not modified) = %+v, %v", out, err)
 	}
 
 	// A server failure keeps the generation and records when to retry.
 	respond = status(503, "3600")
-	if _, err = Refresh(ctx, s, f, t.TempDir()); err == nil {
+	if _, err = Refresh(ctx, s, f, t.TempDir(), false); err == nil {
 		t.Fatal("Refresh(503) succeeded")
 	}
 	st, _ := s.Status(ctx)
@@ -213,7 +213,7 @@ func TestRefreshAppliesEachOutcome(t *testing.T) {
 
 	// A rejected download keeps the generation too.
 	respond = func(w http.ResponseWriter, r *http.Request) { w.Write(gz(t, stations(1))) }
-	if _, err = Refresh(ctx, s, f, t.TempDir()); !errors.Is(err, ErrRejected) {
+	if _, err = Refresh(ctx, s, f, t.TempDir(), false); !errors.Is(err, ErrRejected) {
 		t.Fatalf("Refresh(tiny export) error = %v, want ErrRejected", err)
 	}
 	if p := query(t, s, Query{}); len(p.Stations) != 4 || p.Generation != 1 {

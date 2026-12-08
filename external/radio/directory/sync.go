@@ -44,13 +44,14 @@ func Jitter(seed int64, period time.Duration) time.Duration {
 
 // NextAttempt is when the automatic schedule next refreshes, for a period
 // greater than zero: the zero time (now) before the first import; else a
-// period and the install's jitter after the last check. A failure defers it
+// period and the install's jitter after the last check, whether it
+// confirmed the directory or held a contraction (Status.HeldAt). A failure defers it
 // to its backoff after the failure, and the server's Retry-After further
 // still.
 func NextAttempt(st Status, period time.Duration) time.Time {
 	var due time.Time
 	if st.Generation > 0 {
-		due = st.CheckedAt.Add(period + Jitter(st.Seed, period))
+		due = later(st.CheckedAt, st.HeldAt).Add(period + Jitter(st.Seed, period))
 	}
 	if st.Failures > 0 {
 		due = later(due, st.FailedAt.Add(Backoff(st.Failures)))
@@ -227,7 +228,7 @@ func (y *Syncer) attempt(manual bool) (bool, error) {
 		}
 		y.opts.Notify(SyncEvent{Started: true})
 	}
-	_, err = Refresh(y.ctx, y.store, y.opts.Fetcher, y.opts.TempDir)
+	_, err = Refresh(y.ctx, y.store, y.opts.Fetcher, y.opts.TempDir, !manual)
 	return true, err
 }
 
