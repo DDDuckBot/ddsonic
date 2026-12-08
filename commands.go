@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"os"
 	"strconv"
 	"strings"
@@ -26,7 +27,7 @@ import (
 
 func buildApp() *cli.Command {
 	rootFlags := []cli.Flag{
-		&cli.Float64Flag{Name: "volume", Usage: "startup volume in dB [-30, +6]"}, // ddsonic: was --vol (#274)
+		&cli.Float64Flag{Name: "volume", Usage: fmt.Sprintf("startup volume in dB, from volume_min (-50 by default) to +%s", decimal(player.MaxVolume))}, // ddsonic: was --vol; the range as enforced (#274)
 		&cli.BoolWithInverseFlag{Name: "shuffle", Usage: "shuffle playback"},
 		&cli.StringFlag{Name: "repeat", Usage: "repeat mode: off, all, one"},
 		&cli.BoolWithInverseFlag{Name: "auto-play", Usage: "start playback immediately"},
@@ -123,6 +124,11 @@ func overridesFromFlags(c *cli.Command) (config.Overrides, error) {
 	var ov config.Overrides
 	if c.IsSet("volume") {
 		v := c.Float64("volume")
+		// ddsonic (#274 §10.7): refused above the fixed ceiling, not clamped.
+		// The floor is volume_min, checked once the config is loaded (run).
+		if math.IsNaN(v) || math.IsInf(v, 0) || v > player.MaxVolume {
+			return ov, fmt.Errorf("--volume takes a number of dB up to +%s (got %v)", decimal(player.MaxVolume), v)
+		}
 		ov.Volume = &v
 	}
 	if c.IsSet("shuffle") {

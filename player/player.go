@@ -722,9 +722,14 @@ func (p *Player) VolumeMin() float64 {
 	return math.Float64frombits(p.volMin.Load())
 }
 
-// SetVolume sets the volume in dB, clamped to [VolumeMin, +6].
+// MaxVolume is the fixed volume ceiling in dB. Unlike the floor
+// (SetVolumeMin), it is not configurable. ddsonic (#274): the command
+// line refuses values above it rather than relying on this clamp.
+const MaxVolume = 6.0
+
+// SetVolume sets the volume in dB, clamped to [VolumeMin, MaxVolume].
 func (p *Player) SetVolume(db float64) {
-	p.volume.Store(math.Float64bits(max(min(db, 6), p.VolumeMin())))
+	p.volume.Store(math.Float64bits(max(min(db, MaxVolume), p.VolumeMin())))
 }
 
 // Volume returns the current volume in dB.

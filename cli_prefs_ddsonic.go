@@ -28,6 +28,7 @@ import (
 	"github.com/bjarneo/cliamp/ipc"
 	"github.com/bjarneo/cliamp/library"
 	"github.com/bjarneo/cliamp/player"
+	"github.com/bjarneo/cliamp/ui"
 	"github.com/bjarneo/cliamp/ui/model"
 )
 
@@ -158,7 +159,7 @@ func volumeLine(db float64) string { return "Volume: " + decimal(db) + " dB" }
 func volumeCmd() *cli.Command {
 	return &cli.Command{
 		Name:      "volume",
-		Usage:     "show the volume, or set it in dB (the player keeps it within its range)",
+		Usage:     fmt.Sprintf("show the volume, or set it in dB, up to +%s (the player holds it at volume_min or above)", decimal(player.MaxVolume)),
 		ArgsUsage: "[dB]",
 		Action: func(ctx context.Context, c *cli.Command) error {
 			switch c.Args().Len() {
@@ -169,8 +170,8 @@ func volumeCmd() *cli.Command {
 				return usageError("volume [dB]")
 			}
 			db, ok := number(c.Args().First())
-			if !ok {
-				return fmt.Errorf("volume takes a number of dB, such as -6 or 3 (got %q)", c.Args().First())
+			if !ok || db > player.MaxVolume {
+				return fmt.Errorf("volume takes a number of dB up to +%s, such as -6 or 3 (got %q)", decimal(player.MaxVolume), c.Args().First())
 			}
 			resp, err := ipcSendWithContext(ctx, "volume", ipc.Request{Value: db})
 			if err != nil {
@@ -300,8 +301,23 @@ func themeCmd() *cli.Command {
 	return cmd
 }
 
+// visCmd refuses a name the player would not find before sending it: the
+// player matches names with ui.StringToVisModeExact, built in, so the same
+// match here accepts exactly what it does.
 func visCmd() *cli.Command {
-	cmd := withQueryAndBlankCheck(visCommand(), func(s ipc.RuntimeSnapshot) string { return "Visualizer: " + s.Visualizer })
+	upstream := visCommand()
+	set := upstream.Action
+	upstream.Action = func(ctx context.Context, c *cli.Command) error {
+		name := c.Args().First()
+		if !strings.EqualFold(name, "list") && !strings.EqualFold(name, "next") {
+			if _, ok := ui.StringToVisModeExact(name); !ok {
+				return fmt.Errorf("vis must be next or one of %s (got %q); \"%s vis list\" shows them",
+					strings.Join(ui.PublicVisModeNames(), ", "), name, appmeta.ClientName())
+			}
+		}
+		return set(ctx, c)
+	}
+	cmd := withQueryAndBlankCheck(upstream, func(s ipc.RuntimeSnapshot) string { return "Visualizer: " + s.Visualizer })
 	cmd.Usage = "show the visualizer, set one (or the next), or list them"
 	return cmd
 }
