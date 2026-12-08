@@ -1,5 +1,5 @@
 command ddsonic
-ddsonic flag vol float64 default=0
+ddsonic flag volume float64 default=0
 ddsonic flag shuffle,no-shuffle bool+no default=false
 ddsonic flag repeat string default=
 ddsonic flag auto-play,no-auto-play bool+no default=false
@@ -8,12 +8,12 @@ ddsonic flag provider string default=
 ddsonic flag start-theme string default=
 ddsonic flag visualizer string default=
 ddsonic flag visualizer-60fps bool default=false
-ddsonic flag eq-preset string default=
+ddsonic flag eq string default=
 ddsonic flag sample-rate int default=0
 ddsonic flag buffer-ms int default=0
 ddsonic flag resample-quality int default=0
 ddsonic flag bit-depth int default=0
-ddsonic flag audio-device string default=
+ddsonic flag device string default=
 ddsonic flag playlist string default=
 ddsonic flag log-level string default=
 ddsonic flag low-power,no-low-power bool+no default=false
@@ -48,6 +48,7 @@ ddsonic playlist bookmark flag index int default=0
 command ddsonic playlist bookmarks
 command ddsonic playlist enrich
 ddsonic playlist enrich flag source string default="path"
+command ddsonic playlist play
 command ddsonic history
 ddsonic history flag limit int default=50 local
 ddsonic history flag json bool default=false local
@@ -65,7 +66,6 @@ command ddsonic status
 ddsonic status flag json bool default=false
 command ddsonic volume
 command ddsonic seek
-command ddsonic load
 command ddsonic queue
 command ddsonic theme
 command ddsonic vis

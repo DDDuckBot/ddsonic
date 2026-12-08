@@ -228,6 +228,11 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 	if err != nil {
 		return err
 	}
+	// ddsonic: files, folders or playlists with nothing to play say so, in
+	// place of an empty player (cli_paths_ddsonic.go, #274).
+	if err := nothingToPlay(positional, resolved); err != nil {
+		return err
+	}
 
 	defaultProvider := cfg.Provider
 	if defaultProvider == "" {
@@ -751,8 +756,9 @@ func stateResult(snapshot ipc.RuntimeSnapshot) ipc.Response {
 
 func main() {
 	appmeta.SetVersion(version)
-	app := ddsonicApp() // ddsonic: the 1.0 surface (cli_ddsonic.go)
-	if err := app.Run(context.Background(), os.Args); err != nil {
+	// ddsonic: the 1.0 surface (cli_ddsonic.go), with "--" before paths
+	// (cli_paths_ddsonic.go)
+	if err := runCLI(context.Background(), os.Args); err != nil {
 		fmt.Fprintln(os.Stderr, cliError(err)) // ddsonic
 		os.Exit(1)
 	}
