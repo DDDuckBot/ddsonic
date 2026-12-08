@@ -26,7 +26,7 @@ The artwork sits left of the metadata and keeps its shape: its size in cells com
 
 ## Settings
 
-**Settings → Artwork in Track Info** in the Library turns artwork on and off. The change applies at once: turned off, the info view shows no artwork and the terminal's copy of the image is freed; turned on, artwork loads at the next `i`. It is saved to `config.toml` as below, and only that line changes. A save that fails changes nothing and says why on the status line. In a terminal that cannot draw images, the setting is still saved, for a terminal that can.
+**Settings → Appearance → Artwork in Track Info** in the Library turns artwork on and off. The change applies at once: turned off, the info view shows no artwork and the terminal's copy of the image is freed; turned on, artwork loads at the next `i`. It is saved to `config.toml` as below, and only that line changes. A save that fails changes nothing and says why on the status line. In a terminal that cannot draw images, the setting is still saved, for a terminal that can.
 
 ```toml
 # at the top of the file, before any [section]

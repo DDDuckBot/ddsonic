@@ -46,6 +46,11 @@ type libraryState struct {
 	// turned on (ddsonic: library_settings_metadata_ddsonic.go).
 	enrichSave   func(on bool) error
 	enrichAsking bool
+	// borderSave persists Border changed in Settings, nil persists
+	// nothing (ddsonic: library_settings.go).
+	borderSave func(on bool) error
+	// autoPlay is the Auto Play setting (ddsonic: library_settings.go).
+	autoPlay libAutoPlaySetting
 
 	// ctx is the library's lifetime: foreground work (loads, plays,
 	// artwork) derives its timeouts from it, and quitting cancels it, so
