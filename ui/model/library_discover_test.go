@@ -49,11 +49,11 @@ func openDiscover(t *testing.T, r *discoverRadio) Model {
 	m.SetRadioFavorites(radio.LoadFavorites()) // f stars a drawn station
 	m.SetLibrary(library.Root(library.Sources{Radio: r}))
 	m = libEnter(t, m, "Radio")
-	if got := libRowTitles(m); !slices.Equal(got, []string{"Browse Stations", "Discover"}) {
-		t.Fatalf("Radio = %q, want Browse Stations then Discover", got)
+	if got := libRowTitles(m); !slices.Equal(got, []string{"Discover", "Browse Stations"}) {
+		t.Fatalf("Radio = %q, want Discover then Browse Stations", got)
 	}
 	if m.libTop().cursor != 0 {
-		t.Errorf("Radio opens on row %d, want Browse Stations", m.libTop().cursor)
+		t.Errorf("Radio opens on row %d, want Discover", m.libTop().cursor)
 	}
 	m = libEnter(t, m, "Discover")
 	if got := libRowTitles(m); !slices.Equal(got, []string{"Trending Stations", "Surprise Me"}) {

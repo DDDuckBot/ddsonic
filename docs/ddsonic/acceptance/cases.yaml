@@ -41,7 +41,7 @@ semantics:
     statement: Authoritative for the tagged files under the music folder. A file added or removed shows after a refresh.
   - id: spotify/liked-songs
     provider: Spotify
-    list: Liked Songs
+    list: Favorites (Liked Songs)
     kind: authoritative
     statement: The account's saved tracks.
   - id: spotify/albums
@@ -351,7 +351,7 @@ cases:
     since: v1.0.0-rc.4
   - id: LIVE-SPOT-002
     area: Spotify
-    title: Liked Songs, Albums, Artists and Playlists hold what the account holds
+    title: Favorites (Liked Songs), Playlists, Albums and Artists hold what the account holds
     semantics: spotify/liked-songs
     tier: live
     driver: manual

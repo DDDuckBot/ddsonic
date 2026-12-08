@@ -12,9 +12,9 @@ ddsonic is a fork of [cliamp](https://github.com/bjarneo/cliamp), the Winamp-ins
 
 ```
 Music
-├── Spotify        Albums · Artists · Playlists · Liked Songs
-├── Local          Albums · Artists · Genres · Folders · Playlists
-├── Radio          Browse Stations (cliamp radio · Countries · Genres & Tags) · Favorites
+├── Spotify        Favorites · Playlists · Albums · Artists
+├── Local          Playlists · Albums · Artists · Genres · Folders
+├── Radio          Favorites · Recently Played · Discover · Browse Stations (Countries · Genres & Tags · cliamp radio)
 └── Search
 ```
 
@@ -35,7 +35,7 @@ Each source has its own entry. Search (`/`) finds music across all of them, each
 
 | Source | What you get | What it needs |
 | --- | --- | --- |
-| **Spotify** | Saved albums, followed artists, playlists, Liked Songs, and Spotify's own search | A Spotify Premium account |
+| **Spotify** | Liked Songs (as Favorites), playlists, saved albums, followed artists, and Spotify's own search | A Spotify Premium account |
 | **YouTube Music** | Retired: nothing is synced or played, and YouTube addresses are refused ([why, and your files](docs/ddsonic/youtube.md)) | — |
 | **Local files** | Albums, artists and genres from the tags in your music folder, a folder browser that lists playable audio files (`f` shows every file), and saved playlists | Nothing; [ffmpeg](https://ffmpeg.org/) for AAC, ALAC, Opus, WMA and AIFF files |
 | **Internet radio** | Your favorite stations, the [Radio Browser](https://www.radio-browser.info/) directory by country or tag (its 200 most-voted stations), cliamp's radio channels, and stations you add yourself; Favorites, the channels and the directory's lists sort A–Z | Nothing |

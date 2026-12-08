@@ -146,7 +146,7 @@ func TestSpotifyLevels(t *testing.T) {
 		},
 	}}
 	root := Spotify(spot)
-	if got, want := titles(load(t, root)), []string{"Albums", "Artists", "Playlists", "Liked Songs"}; !slices.Equal(got, want) {
+	if got, want := titles(load(t, root)), []string{"Favorites", "Playlists", "Albums", "Artists"}; !slices.Equal(got, want) {
 		t.Fatalf("spotify menu = %v, want %v", got, want)
 	}
 
@@ -172,7 +172,8 @@ func TestSpotifyLevels(t *testing.T) {
 		t.Errorf("playlist row = %+v", playlists[0])
 	}
 
-	liked := load(t, child(t, root, "Liked Songs"))
+	// Favorites is Spotify's Liked Songs (ddsonic, Omakase III).
+	liked := load(t, child(t, root, "Favorites"))
 	if len(liked) != 1 || spot.asked[len(spot.asked)-1] != SpotifyLikedSongsID {
 		t.Errorf("liked songs = %+v (asked %v)", liked, spot.asked)
 	}
@@ -188,7 +189,7 @@ func TestSpotifyLevels(t *testing.T) {
 
 func TestSpotifyShowsOnlyAdvertisedCapabilities(t *testing.T) {
 	got := titles(load(t, Spotify(&fakeProvider{name: "Spotify"})))
-	if want := []string{"Playlists", "Liked Songs"}; !slices.Equal(got, want) {
+	if want := []string{"Favorites", "Playlists"}; !slices.Equal(got, want) {
 		t.Errorf("menu = %v, want %v without album/artist browsing", got, want)
 	}
 }
@@ -253,7 +254,7 @@ func TestRadioLevels(t *testing.T) {
 	r := &fakeRadio{fakeProvider{name: "Radio"}}
 	channels := &fakeProvider{name: "cliamp radio", lists: []playlist.PlaylistInfo{{ID: "ch1", Name: "Chill"}}}
 	root := radio(r, channels, nil, nil)
-	if got := titles(load(t, root)); !slices.Equal(got, []string{"Browse Stations", "Favorites"}) {
+	if got := titles(load(t, root)); !slices.Equal(got, []string{"Favorites", "Browse Stations"}) {
 		t.Fatalf("radio menu = %v", got)
 	}
 	// Without favorites to keep, Browse Stations is the one row.
@@ -267,7 +268,7 @@ func TestRadioLevels(t *testing.T) {
 	}
 
 	browse := child(t, root, "Browse Stations")
-	if got := titles(load(t, browse)); !slices.Equal(got, []string{"cliamp radio", "Countries"}) {
+	if got := titles(load(t, browse)); !slices.Equal(got, []string{"Countries", "cliamp radio"}) {
 		t.Fatalf("browse = %v", got)
 	}
 	chans := load(t, child(t, browse, "cliamp radio"))

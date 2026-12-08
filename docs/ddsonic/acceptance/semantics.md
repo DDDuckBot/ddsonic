@@ -15,7 +15,7 @@ This describes what ddsonic shows today. It is not a contract for future provide
 | Provider | List | Kind | It holds | Known limits |
 |---|---|---|---|---|
 | Local | Albums, Artists, Genres | Authoritative | The tagged files under the music folder | A missing folder, or an empty one while the catalog still holds files, fails the sync and keeps the catalog |
-| Spotify | Liked Songs | Authoritative | The account's saved tracks | — |
+| Spotify | Favorites (Liked Songs) | Authoritative | The account's saved tracks | — |
 | Spotify | Albums | Authoritative | The account's saved albums | — |
 | Spotify | Artists | Authoritative | The artists the account follows | — |
 | Spotify | Playlists | Authoritative | The playlists the account owns or follows | — |

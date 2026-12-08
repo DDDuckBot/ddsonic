@@ -31,15 +31,15 @@ type popularStations interface {
 	PopularStationsContext(ctx context.Context) ([]provider.RankedTrack, bool, error)
 }
 
-// discover returns Radio → Discover: the trending stations, opening in the
-// directory's order (S sorts them as any station list), the popular
-// stations where the directory offers them (popularStations), and Surprise Me, a
-// station drawn at random each time it opens. Each is an ordinary station
-// list: nothing plays until Enter, and nothing is asked of the directory
-// until the list opens. A provider that can say what its directory reports
-// for each station's codec adds Lossless and High Quality
-// (fidelityEntries); dir, once imported, adds Genres & Moods
-// (withDiscoverShelves).
+// discover returns Radio → Discover, curated (ddsonic, Omakase III): the
+// trending stations, opening in the directory's order (S sorts them as any
+// station list), the popular stations where the directory offers them
+// (popularStations), Genres & Moods once dir is imported
+// (withDiscoverShelves), Lossless and High Quality where the provider can
+// say what its directory reports for each station's codec
+// (fidelityEntries), and Surprise Me, a station drawn at random each time
+// it opens. Each is an ordinary station list: nothing plays until Enter,
+// and nothing is asked of the directory until the list opens.
 func discover(prov playlist.Provider, d stationDiscovery, dir StationDirectory) Level {
 	entries := []Entry{
 		{Title: "Trending Stations", Open: &stationsLevel{Level: providerLevel("Trending Stations", prov, func(context.Context) ([]Entry, error) {
@@ -56,11 +56,12 @@ func discover(prov playlist.Provider, d stationDiscovery, dir StationDirectory) 
 	if p, ok := d.(popularStations); ok {
 		entries = append(entries, Entry{Title: "Popular Stations", Open: limitedStationsLevel("Popular Stations", prov, p.PopularLimit(), p.PopularStationsContext)})
 	}
-	entries = append(entries, Entry{Title: "Surprise Me", Open: TrackLevel("Surprise Me", prov, func(context.Context) ([]playlist.Track, error) {
+	var after []Entry
+	if f, ok := prov.(fidelityDiscovery); ok { // ddsonic: Lossless and High Quality
+		after = append(after, fidelityEntries(prov, f)...)
+	}
+	after = append(after, Entry{Title: "Surprise Me", Open: TrackLevel("Surprise Me", prov, func(context.Context) ([]playlist.Track, error) {
 		return d.SurpriseStation()
 	})})
-	if f, ok := prov.(fidelityDiscovery); ok { // ddsonic: Lossless and High Quality
-		entries = append(entries, fidelityEntries(prov, f)...)
-	}
-	return withDiscoverShelves(entries, dir)
+	return withDiscoverShelves(entries, after, dir)
 }
