@@ -99,7 +99,7 @@ Each view's keys are in one table: `Ctrl+K` opens it as the keymap, which lists 
 | `i` | On a station: Station Details |
 | `z` | In a list with more than one station: Surprise me, select another of its stations at random |
 | `X` | In Recently Played: clear it (press twice) |
-| `S` | In Albums (Local, Spotify): next order, see *Sorting Albums* above. In a radio list that sorts (All Stations, a country's or a tag's stations, a directory search, Trending, Popular, Favorites, Countries, Genres & Tags): next order, see *Sorting radio lists* above |
+| `S` | In Albums (Local, Spotify): next order, see *Sorting Albums* above. In a radio list that sorts (All Stations, a country's or a tag's stations, a directory search, Trending, Popular, Lossless, High Quality, Favorites, Countries, Genres & Tags): next order, see *Sorting radio lists* above |
 | `h` `Esc` `Backspace` `←` | Back; at Music, nothing |
 | `q` | Quit |
 | `/` | Search |
