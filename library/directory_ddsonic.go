@@ -9,6 +9,7 @@ import (
 	"errors"
 
 	"github.com/bjarneo/cliamp/playlist"
+	"github.com/bjarneo/cliamp/provider"
 )
 
 // StationDirectory is the persistent copy of the radio station directory:
@@ -35,6 +36,11 @@ type DirectoryQuery struct {
 	// these tags, each matched exactly as the directory stores it: a
 	// Discover shelf's (#297).
 	AnyTags []string
+	// Country, when set, keeps the stations of one country, by the ID
+	// its DirectoryIndexes facet gives it; Tag the stations carrying one
+	// tag, likewise.
+	Country string
+	Tag     string
 	Order   DirectoryOrder
 	// After is the page token of the page before ("" for the first), read
 	// for the same query.
@@ -224,3 +230,83 @@ func (*directorySearchLevel) Sorts() []Sort { return sortsBestMatchFirst }
 // sortsBestMatchFirst opens a search best match first, then cycles A–Z and
 // Z–A: the persistent directory's search, which has no votes.
 var sortsBestMatchFirst = []Sort{SortNatural, SortAZ, SortZA}
+
+// DirectoryIndexes is implemented by a StationDirectory that indexes its
+// stations by category: every category of an index, with how many of its
+// stations each holds, read from the imported directory. A facet's Value
+// selects its stations, as DirectoryQuery's Country or Tag.
+type DirectoryIndexes interface {
+	Facets(ctx context.Context, index provider.DirectoryIndex) ([]provider.DirectoryFacet, error)
+}
+
+// withDirectoryIndex is a category route, online, that lists index of dir
+// instead once dir has a directory imported: every category the directory
+// holds, named by idx as online, in the same orders (S), and each
+// category's stations from the directory a page at a time. Until then,
+// and when dir cannot say, it is online as it was. Once dir has one, a
+// failing index fails the list: it does not fall back online. A route dir
+// keeps no index of stays online.
+func withDirectoryIndex(online categoriesLevel, prov playlist.Provider, idx provider.DirectoryIndexer, index provider.DirectoryIndex, dir StationDirectory) Level {
+	facets, ok := dir.(DirectoryIndexes)
+	if !ok || index == provider.NoDirectoryIndex {
+		return online
+	}
+	return categoriesLevel{sorts: online.sorts, Level: providerLevel(online.Title(), prov, func(ctx context.Context) ([]Entry, error) {
+		if ok, err := dir.Imported(ctx); err != nil || !ok {
+			return online.Load(ctx)
+		}
+		fs, err := facets.Facets(ctx, index)
+		if err != nil {
+			return nil, err
+		}
+		genres := idx.DirectoryGenres(index, fs)
+		entries := make([]Entry, len(genres))
+		for i, g := range genres {
+			q := DirectoryQuery{Country: g.ID}
+			if index == provider.DirectoryTags {
+				q = DirectoryQuery{Tag: g.ID}
+			}
+			entries[i] = Entry{Title: g.Name, Section: g.Group, Favorite: g.Favorite, Rank: g.Stations,
+				Subdivision: g.Subdivision, Open: &categoryStationsLevel{dir: dir, title: g.Name, q: q}}
+		}
+		return groupBySection(entries), nil
+	})}
+}
+
+// categoryStationsLevel is a category's stations in the persistent
+// directory: every one, A–Z or Z–A by name (S), a page at a time, as All
+// Stations lists them. It says nothing of a limit (no NotedLevel): it
+// lists the whole category.
+type categoryStationsLevel struct {
+	dir   StationDirectory
+	title string
+	q     DirectoryQuery // the category: Country or Tag
+}
+
+func (l *categoryStationsLevel) Title() string { return l.title }
+
+// Load implements Level: the first page, A–Z.
+func (l *categoryStationsLevel) Load(ctx context.Context) ([]Entry, error) {
+	entries, _, err := l.LoadPage(ctx, SortAZ, "")
+	return entries, err
+}
+
+// LoadPage implements PagedLevel.
+func (l *categoryStationsLevel) LoadPage(ctx context.Context, s Sort, after string) ([]Entry, string, error) {
+	q := l.q
+	q.Order, q.After = DirectoryByName, after
+	if s == SortZA {
+		q.Order = DirectoryByNameDesc
+	}
+	return directoryPage(ctx, l.dir, q)
+}
+
+// Ranking implements SortableLevel.
+func (*categoryStationsLevel) Ranking() Ranking { return RankVotes }
+
+// NaturalSort implements SortableLevel.
+func (*categoryStationsLevel) NaturalSort() string { return "" }
+
+// Sorts implements SortableLevel: A–Z, and S turns it Z–A and back. The
+// directory keeps no votes to rank by.
+func (*categoryStationsLevel) Sorts() []Sort { return sortsAlphabetical }
