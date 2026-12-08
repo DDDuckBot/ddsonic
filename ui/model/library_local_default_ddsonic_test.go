@@ -43,12 +43,12 @@ func TestLocalWithoutDefaultMusicFolder(t *testing.T) {
 	// A long home, as macOS's temporary folders are, must pass too.
 	long := filepath.Join(t.TempDir(), strings.Repeat("h", 100))
 	for _, dir := range []string{filepath.Join(t.TempDir(), "Music"), filepath.Join(long, "Music")} {
-		wantView(t, "Local's menu", indexedLocalModel(t, dir, localsrc.NewDefault), []string{"Albums", "✓ synced"}, "sync failed", "cached")
+		wantView(t, "Local's menu", indexedLocalModel(t, dir, localsrc.NewDefault), []string{"Albums"}, "Sync failed", "cached")
 		for _, list := range []string{"Albums", "Artists", "Genres"} {
 			in := openRow(t, indexedLocalModel(t, dir, localsrc.NewDefault), list)
 			// The screen cuts a long row to its width, so it is checked by
 			// its start; the row itself must name the folder in full.
-			wantView(t, list, in, []string{"No music found in", "✓ synced"}, "sync failed", indexingRow, "cached")
+			wantView(t, list, in, []string{"No music found in"}, "Sync failed", indexingRow, "cached")
 			if rows := in.libTop().entries; len(rows) != 1 || rows[0].Title != "No music found in "+dir {
 				t.Errorf("%s (%d-character folder): rows = %+v, want one row naming the folder", list, len(dir), rows)
 			}
@@ -60,5 +60,5 @@ func TestLocalWithoutDefaultMusicFolder(t *testing.T) {
 func TestLocalConfiguredMusicFolderMissing(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "Music")
 	m := openRow(t, indexedLocalModel(t, dir, localsrc.New), "Albums")
-	wantView(t, "Albums", m, []string{"sync failed"}, "No music found", "✓ synced")
+	wantView(t, "Albums", m, []string{"Local ✗ Sync failed"}, "No music found", "✓ Synced")
 }

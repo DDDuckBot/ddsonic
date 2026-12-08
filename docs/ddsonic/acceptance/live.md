@@ -34,7 +34,7 @@ These are owner decisions that have not been made. Until they are, the tooling a
 *Case LIVE-SPOT-001.*
 
 1. In a home where Spotify is configured but not signed in, open **Spotify** in the library and sign in as the screen says.
-2. The sync runs: the heading shows `↻ syncing`, then `✓ synced`.
+2. The sync runs: the line under the heading shows `Spotify ↻ Syncing…`, then `Spotify ✓ Synced`, and goes 30 seconds later.
 3. Quit and start again. Spotify's lists are there at once, and no sign-in is asked for.
 
 Pass when the sync completes without an error line and the restart needs no sign-in.

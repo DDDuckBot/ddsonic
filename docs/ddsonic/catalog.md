@@ -43,17 +43,22 @@ ddsonic keeps its own copy of the [Radio Browser](https://www.radio-browser.info
 - **After a failure:** a retry after 15 minutes, doubling up to once a day, and never sooner than Radio Browser's `Retry-After`. Restarting does not reset the wait. `r` skips the 15-minute-to-a-day wait, but not a `Retry-After`.
 - **Quitting** cancels a check or import under way; the last good copy stays, and the cancelled check is not counted as a failure.
 
-Its status shows with the others as `Radio directory`. Until the first copy has been imported, a failed check reads `sync failed` alone, not `· cached`: Radio is still browsing online. To start over, quit ddsonic and delete `radio-directory.db` with its `-wal` and `-shm` files.
+Its status shows with the others as `Radio`. Until the first copy has been imported, a failed check reads `✗ Sync failed` alone, not `· cached`: Radio is still browsing online. To start over, quit ddsonic and delete `radio-directory.db` with its `-wal` and `-shm` files.
 
 ## Status
 
-The top of the library shows each source's state:
+While a source syncs, a line under the library's heading shows each source that has synced since the line appeared:
 
-- `↻ syncing`
-- `✓ synced 2m ago`
-- `sync failed · cached`: the last attempt failed, and you're browsing what the catalog already holds.
+```text
+Local ✓ Synced · Radio ↻ Syncing… · Spotify ✓ Synced
+```
 
-With both Spotify and Local, each status is prefixed with its source. Details of a failure are in `~/.config/ddsonic/ddsonic.log`.
+- `↻ Syncing…`
+- `✓ Synced`
+- `✗ Sync failed · cached`: the last attempt failed, and you're browsing what the catalog already holds.
+- `Sign-in required`: the source needs you to sign in again.
+
+The line goes 30 seconds after the last sync finishes. A failure or a needed sign-in then stays on that line while you browse that source. The radio directory's status is also in Settings → Music Sources → Radio → Refresh Now. Details of a failure are in `~/.config/ddsonic/ddsonic.log`.
 
 ## Failure safety
 

@@ -502,20 +502,20 @@ func TestFavoriteKeyReportsAFailedSave(t *testing.T) {
 }
 
 // A sync of a source that shows no status (radio's, after a toggle) rereads
-// the search results and leaves the header's badges alone.
+// the search results and leaves the sync line alone.
 func TestCatalogChangeRereadsSearchWithoutStatus(t *testing.T) {
 	m, fx := newFavModel(t)
 	m = libEnter(t, m, "Search")
 	m = libPress(t, typeText(t, m, "uno"), "enter")
-	loads, badge := len(*fx.loads), m.libSyncBadge()
+	loads, line := len(*fx.loads), strings.Join(m.libSyncLine(), "")
 
 	updated, cmd := m.Update(CatalogChangedMsg{Provider: catalog.Radio})
 	m = libRun(t, updated.(Model), cmd)
 	if got := len(*fx.loads); got != loads+1 {
 		t.Errorf("search loads = %d, want %d: one reread", got, loads+1)
 	}
-	if got := m.libSyncBadge(); got != badge || len(m.lib.sync) != 0 {
-		t.Errorf("sync badge = %q with %d sources, want %q and none", got, len(m.lib.sync), badge)
+	if got := strings.Join(m.libSyncLine(), ""); got != line || len(m.lib.sync) != 0 {
+		t.Errorf("sync line = %q with %d sources, want %q and none", got, len(m.lib.sync), line)
 	}
 }
 

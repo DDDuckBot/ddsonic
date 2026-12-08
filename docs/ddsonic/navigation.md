@@ -83,7 +83,7 @@ Enter on a track replaces the queue with the list it's in and starts at that tra
 
 ## The catalog and sync
 
-Spotify and Local browsing read from a local catalog (`~/.local/share/ddsonic/library.db`), so lists open instantly and work offline; your radio stations are in it too, for search. Spotify syncs at startup when its last sync is older than its refresh setting, Local re-indexes changed files at every startup, and `r` syncs the source you're browsing. The header shows each source's status (`↻ syncing`, `✓ synced 2m ago`, `sync failed · cached`). See [catalog.md](catalog.md) for what's cached, failure safety, and the `[spotify] refresh` and `[radio] directory_refresh` settings.
+Spotify and Local browsing read from a local catalog (`~/.local/share/ddsonic/library.db`), so lists open instantly and work offline; your radio stations are in it too, for search. Spotify syncs at startup when its last sync is older than its refresh setting, Local re-indexes changed files at every startup, and `r` syncs the source you're browsing. While a sync runs, a line under the header shows each source's status (`↻ Syncing…`, `✓ Synced`, `✗ Sync failed · cached`) and goes 30 seconds after the last sync ends. See [catalog.md](catalog.md) for what's cached, failure safety, and the `[spotify] refresh` and `[radio] directory_refresh` settings.
 
 ## Keys
 
@@ -125,7 +125,7 @@ On an error screen, Enter retries.
 
 Three things about timing. If you ask to sign in while ddsonic is still setting Spotify up from the stored sign-in, the browser opens only once that attempt has ended, and not at all if it worked; Esc is not needed, and nothing is lost by waiting. While the browser sign-in is open, Spotify's sync says a sign-in is in progress instead of trying the stored sign-in beside it; the sync runs by itself as soon as you have signed in, also when an older sync was still running. And a track that was being opened at the moment its session was replaced by the sign-in fails with "the session changed while the track was opening": play it again. A track that was already playing keeps playing.
 
-An empty Spotify list says which of four things it is: "Sign-in required. Press Enter to sign in."; "Syncing your library…" while the first sync runs; "Couldn't sync Spotify. Press r to retry." when the sync failed for another reason (the heading then reads `sync failed`, or `sync failed · cached` when there is a cache to browse); and "Nothing here." when the account has nothing in that list.
+An empty Spotify list says which of four things it is: "Sign-in required. Press Enter to sign in."; "Syncing your library…" while the first sync runs; "Couldn't sync Spotify. Press r to retry." when the sync failed for another reason (the line under the heading then reads `✗ Sync failed`, or `✗ Sync failed · cached` when there is a cache to browse); and "Nothing here." when the account has nothing in that list.
 
 In search results, `/`, `Esc` and `h` return to the query, and `Shift+↑` `Shift+↓` choose the source and `Shift+←` `Shift+→` the type of result (also while typing); while typing, Enter or Tab moves to the results, `Esc` closes search and `Ctrl+U` clears the query. See [search.md](search.md).
 

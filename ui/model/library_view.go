@@ -5,8 +5,6 @@ package model
 import (
 	"errors"
 	"fmt"
-	"maps"
-	"slices"
 	"strings"
 	"time"
 
@@ -109,6 +107,7 @@ func (m *Model) libListBudget() int {
 	if _, ok := m.libSearchLevel(); ok {
 		budget -= 1 + len(m.libSearchSelectorLines()) // the input and the selectors
 	}
+	budget -= len(m.libSyncLine()) // ddsonic: #297
 	budget -= len(m.libNote())
 	budget -= len(m.libAddStationLines())
 	return max(budget, 1)
@@ -164,44 +163,10 @@ func (m *Model) libHeaderLine() string {
 	if name := m.libSortName(); name != "" { // ddsonic: #297, #301
 		label += " · " + name
 	}
-	if badge := m.libSyncBadge(); badge != "" {
-		label += "  " + badge
-	}
 	if _, pending := m.libPending(f); (f.loading() && len(f.entries) == 0) || f.err != nil || pending {
 		return m.sleepSepHeader(label) // with the sleep timer's countdown kept whole (sleep_ddsonic.go)
 	}
 	return m.sleepSepHeader(sepLabelN(label, f.cursor+1, len(f.entries)))
-}
-
-// libSyncBadge is the small catalog sync indicator: ↻ while syncing, the
-// age of the last success, or a note that the cached library is showing.
-// With several providers, each badge names its provider.
-func (m *Model) libSyncBadge() string {
-	var badges []string
-	for _, provider := range slices.Sorted(maps.Keys(m.lib.sync)) {
-		st := m.lib.sync[provider]
-		var badge string
-		switch {
-		case st.needsAuth:
-			// Always named: it is the one badge that asks for something.
-			badge = library.SourceLabel(provider) + " sign-in required" + m.libCachedSuffix(provider)
-			badges = append(badges, badge)
-			continue
-		case st.running:
-			badge = "↻ syncing"
-		case st.lastErr != "":
-			badge = "sync failed" + m.libCachedSuffix(provider)
-		case !st.lastSuccess.IsZero():
-			badge = "✓ synced " + syncAge(time.Since(st.lastSuccess))
-		default:
-			continue
-		}
-		if len(m.lib.sync) > 1 {
-			badge = library.SourceLabel(provider) + " " + badge
-		}
-		badges = append(badges, badge)
-	}
-	return strings.Join(badges, " · ")
 }
 
 func syncAge(d time.Duration) string {
@@ -239,9 +204,10 @@ func (m *Model) renderLibraryBody() string {
 		if selectors := m.libSearchSelectorLines(); len(selectors) > 0 {
 			body = strings.Join(selectors, "\n") + "\n" + body
 		}
-		return m.libSearchPrompt(sl) + "\n" + body
+		return libSyncLinePrefix(m.libSyncLine()) + m.libSearchPrompt(sl) + "\n" + body
 	}
 	var b strings.Builder
+	b.WriteString(libSyncLinePrefix(m.libSyncLine())) // ddsonic: #297
 	for _, line := range m.libAddStationLines() {
 		b.WriteString(line + "\n")
 	}

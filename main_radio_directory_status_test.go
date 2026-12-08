@@ -82,9 +82,10 @@ func (h *signInHome) refreshDirectory() error {
 	}
 }
 
-// A first import that fails leaves Radio browsing online: the library says
-// the sync failed and does not call the directory cached, now or after a
-// restart.
+// A first import that fails leaves Radio browsing online: the sync line
+// says the sync failed, as Radio, and does not call the directory cached;
+// after a restart, with no sync running, there is no sync line (Settings
+// keeps the status) and still nothing cached to browse.
 func TestRadioDirectoryFailureBeforeAnImportIsNotCached(t *testing.T) {
 	export := useFailingExport(t)
 	export.fail.Store(true)
@@ -93,16 +94,17 @@ func TestRadioDirectoryFailureBeforeAnImportIsNotCached(t *testing.T) {
 	if err := h.refreshDirectory(); err == nil {
 		t.Fatal("the first import did not fail")
 	}
-	h.want("after a failed first import", []string{"Radio directory sync failed"}, "Radio directory sync failed · cached", "All Stations")
+	h.want("after a failed first import", []string{"Radio ✗ Sync failed"}, "Radio ✗ Sync failed · cached", "Radio directory", "All Stations")
 	h.rt.close()
 
 	h = startDirectoryHome(t)
 	t.Cleanup(h.rt.close)
-	h.want("restarted after a failed first import", []string{"Radio directory sync failed"}, "Radio directory sync failed · cached", "All Stations")
+	h.want("restarted after a failed first import", []string{"Browse Stations"}, "Radio ✗ Sync failed", "All Stations")
 }
 
 // Once imported, a failed refresh keeps the last import to browse, and the
-// library says so: sync failed · cached, now and after a restart.
+// sync line says so: Sync failed · cached. After a restart the import is
+// still there to browse.
 func TestRadioDirectoryFailureAfterAnImportIsCached(t *testing.T) {
 	export := useFailingExport(t)
 
@@ -110,16 +112,16 @@ func TestRadioDirectoryFailureAfterAnImportIsCached(t *testing.T) {
 	if err := h.refreshDirectory(); err != nil {
 		t.Fatalf("the first import failed: %v", err)
 	}
-	h.want("after the first import", []string{"Radio directory ✓ synced just now"})
+	h.want("after the first import", []string{"Radio ✓ Synced"}, "Radio directory")
 
 	export.fail.Store(true)
 	if err := h.refreshDirectory(); err == nil {
 		t.Fatal("the refresh did not fail")
 	}
-	h.want("after a failed refresh", []string{"Radio directory sync failed · cached"})
+	h.want("after a failed refresh", []string{"Radio ✗ Sync failed · cached"})
 	h.rt.close()
 
 	h = startDirectoryHome(t)
 	t.Cleanup(h.rt.close)
-	h.want("restarted after a failed refresh", []string{"Radio directory sync failed · cached", "All Stations"})
+	h.want("restarted after a failed refresh", []string{"All Stations"}, "Radio ✗ Sync failed")
 }
