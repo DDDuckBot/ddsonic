@@ -95,7 +95,7 @@ Spotify and Local browsing read from a local catalog (`~/.local/share/ddsonic/li
 
 ## Keys
 
-Each view's keys are in one table: `?` opens it as the keymap, which lists every key that works there, and only those. The bar at the bottom shows the same table at one of three levels, cycled with `H`: Full, the whole table, wrapping onto more lines when the keys don't fit on one; Minimal, the essentials (moving, open or play, back, search or filter, pause, `Tab`, `q`, `H` and `?`), in fewer lines; and Off, no bar. Off is remembered in `hide_help_bar`; see [keybindings.md](../keybindings.md). The Add or Edit Station form and the Remove Station question keep all their keys in Minimal. After `X` in Recently Played asks, Minimal shows `X Confirm clear` too. While you type a search or fill in the form, `?` and `H` are text, as every printable key is; while the question is open they do nothing. From the search query, `Enter` (or `↓` or `Tab`) moves into the results, where `?` opens Search's help and `Esc` closes it with the query, its cursor, the selectors and the results as they were; `Esc` from the form or the question first. `Ctrl+K` and `Ctrl+G` are not ddsonic keys. Keys that share a row are separated by spaces (`j k`, `[ ]`, `Esc h`); a `/` in the bar is always the `/` key, search (the filter, in the queue). A terminal too short for the whole bar keeps at least three rows for the list and shows the bar's first lines (the queue first takes rows from the visualizer); how the screen uses its size is in [layout.md](layout.md).
+Each view's keys are in one table: `?` opens it as the keymap, which lists every key that works there, and only those. The bar at the bottom shows the same table at one of three levels, cycled with `H`: Full, the whole table, wrapping onto more lines when the keys don't fit on one; Minimal, the essentials (moving, open or play, back, search or filter, pause, `Tab`, `q`, `H` and `?`), in fewer lines; and Off, no bar. Off is remembered in `hide_help_bar`; see [keybindings.md](../keybindings.md). The Add or Edit Station form and the Remove Station question keep all their keys in Minimal. After `X` in Recently Played asks, Minimal shows `X Confirm clear` too. While you type a search or fill in the form, `?` and `H` are text, as every printable key is, except that `?` in an empty search query opens Search's help; while the question is open they do nothing. From the search query, `Enter` (or `↓` or `Tab`) moves into the results, where `?` opens Search's help and `Esc` closes it with the query, its cursor, the selectors and the results as they were; `Esc` from the form or the question first. `Ctrl+K` and `Ctrl+G` are not ddsonic keys. Keys that share a row are separated by spaces (`j k`, `[ ]`, `Esc h`); a `/` in the bar is always the `/` key, search (the filter, in the queue). A terminal too short for the whole bar keeps at least three rows for the list and shows the bar's first lines (the queue first takes rows from the visualizer); how the screen uses its size is in [layout.md](layout.md).
 
 ### Library
 
@@ -155,7 +155,8 @@ In search results, `/`, `Esc` and `h` return to the query, and `Shift+↑` `Shif
 | `r` | Repeat: off, all, one |
 | `a` | Play the selected track next (again to take it back) |
 | `A` | Up next: the tracks queued with `a` |
-| `x` / `X` | Remove the selected track / clear the whole queue, stopping playback; `Ctrl+Z` undoes it until the queue next changes |
+| `x` / `X` | Remove the selected track / clear the whole queue, stopping playback |
+| `u` | Undo the last removal or clear, here or in Up next (`d`, `c`), until the queue next changes |
 | `f` | On a queued station from the radio directory: add it to Radio → Favorites, or take it out (a `★` marks a favorite, however the station was queued) |
 | `Shift+↑` `Shift+↓` | Move the selected track up / down |
 | `e` | Next EQ preset |
@@ -163,12 +164,12 @@ In search results, `/`, `Esc` and `h` return to the query, and `Shift+↑` `Shif
 | `[` `]` | Speed down / up |
 | `i` | Track info, with the album's artwork where the terminal can draw it ([artwork.md](artwork.md)) |
 | `y` | Lyrics |
-| `Ctrl+J` | Jump to a time |
+| `J` | Jump to a time |
 | `q` | Quit |
 | `H` | Key bar: Full, Minimal, Off |
 | `?` | Keymap: every key of this view |
 
-Track info, lyrics, Up next and Jump open over the queue; `Esc` returns to it.
+Track info, lyrics, Up next and Jump open over the queue; `Esc` returns to it. In Up next, `u` undoes its `d` and `c` too.
 
 `q` quits ddsonic at once from every library screen, the queue, and the overlays over it; only where you are typing (search, the queue filter, Jump) is it a letter. `Esc` always goes back one step (overlay → queue → Library, results → query → closed search, a list → its parent) and never quits. `r` means repeat in the queue and sync in the library.
 
@@ -178,7 +179,7 @@ The settings panel shows the queue's settings: **SRC** is the playing track's so
 
 ## Disabled cliamp keys
 
-Keys that jump to other parts of cliamp are disabled, including provider switching (`S`, `R`, `L`, `N`, …; `S` sorts Albums, Artists, Local's Genres and the radio lists that sort, see above), the pickers (`t`, `Ctrl+V`, `d`), the full-screen visualizer (`V`), `u`, `w`, the playlist manager and the favorite-tracks playlist (their `p` and `n` are previous and next here; `f` stars radio stations, see above), Mono (`m`) and Metadata (`Ctrl+I`, which terminals send as Tab). `?` opens the keymap here too, listing the view's whole table, as it does over cliamp's own screens.
+Keys that jump to other parts of cliamp are disabled, including provider switching (`S`, `R`, `L`, `N`, …; `S` sorts Albums, Artists, Local's Genres and the radio lists that sort, see above), the pickers (`t`, `Ctrl+V`, `d`), the full-screen visualizer (`V`), Load URL (`u`; in the queue `u` is undo), `w`, the playlist manager and the favorite-tracks playlist (their `p` and `n` are previous and next here; `f` stars radio stations, see above), Mono (`m`) and Metadata (`Ctrl+I`, which terminals send as Tab). `?` opens the keymap here too, listing the view's whole table, as it does over cliamp's own screens.
 
 Each view's keys come from one table in `ui/model/library_keymap.go`: the library's own keys, then the cliamp keys it passes through. The gate passes exactly the cliamp keys the table lists, and the key bar (in Full) and the keymap show the same table, so a cliamp key works in a view if and only if its table lists it. Minimal shows the table's rows for the keys in `libMinimalKeys`. The library's own keys are handled in `handleLibraryKey` (`ui/model/library_nav.go`); a new one needs a row in the table too. To bring a cliamp key back, add a row to the view's table.
 

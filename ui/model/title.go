@@ -157,7 +157,7 @@ func terminalTitleStateValues(playing, paused bool) terminalTitleValues {
 	case playing && !paused:
 		values.stateIcon = "▶"
 	case paused:
-		values.stateIcon = "⏸"
+		values.stateIcon = "Ⅱ" // ddsonic (#318): the status line's plain-text Ⅱ, not the emoji ⏸
 	}
 	return values
 }

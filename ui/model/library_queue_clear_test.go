@@ -1,6 +1,6 @@
 package model
 
-// ddsonic: X clears the whole queue from the library's Queue view, Ctrl+Z
+// ddsonic: X clears the whole queue from the library's Queue view, u
 // undoes it once, and the queue's undo holds only while the playlist is as
 // the change left it (#22).
 
@@ -51,7 +51,7 @@ func TestQueueXClearsTheWholeQueue(t *testing.T) {
 	if m.loadedPlaylist != "" || saver.saved != nil || saver.saveName != "" {
 		t.Errorf("loaded %q, saved %q %v; want the playlist detached and its file untouched", m.loadedPlaylist, saver.saveName, saver.saved)
 	}
-	if !strings.Contains(m.status.text, "Cleared 3 tracks") || !strings.Contains(m.status.text, "Ctrl+Z to undo") {
+	if !strings.Contains(m.status.text, "Cleared 3 tracks") || !strings.Contains(m.status.text, "u to undo") {
 		t.Errorf("status %q, want the count and the undo hint", m.status.text)
 	}
 }
@@ -60,9 +60,9 @@ func TestQueueCtrlZRestoresTheClearedQueue(t *testing.T) {
 	m, eng, saver, before := clearedQueueModel(t)
 	m = queuePress(m, "X")
 	plays := len(eng.playCalls)
-	m = queuePress(m, "ctrl+z")
+	m = queuePress(m, "u")
 	if got := m.playlist.Snapshot(); !reflect.DeepEqual(got, before) {
-		t.Errorf("after Ctrl+Z the playlist is\n%+v\nwant\n%+v", got, before)
+		t.Errorf("after u the playlist is\n%+v\nwant\n%+v", got, before)
 	}
 	if m.playlist.Index() != 0 || !m.playlist.Shuffled() || m.playlist.Repeat() != playlist.RepeatAll || m.playlist.QueueLen() != 1 {
 		t.Errorf("restored index %d, shuffle %t, repeat %v, Up next %d", m.playlist.Index(), m.playlist.Shuffled(), m.playlist.Repeat(), m.playlist.QueueLen())
@@ -71,26 +71,26 @@ func TestQueueCtrlZRestoresTheClearedQueue(t *testing.T) {
 		t.Errorf("loaded %q, saved %v; want Saved reattached, its file untouched", m.loadedPlaylist, saver.saved)
 	}
 	if eng.playing || len(eng.playCalls) != plays {
-		t.Errorf("Ctrl+Z restarted playback: playing %t, plays %d (was %d)", eng.playing, len(eng.playCalls), plays)
+		t.Errorf("u restarted playback: playing %t, plays %d (was %d)", eng.playing, len(eng.playCalls), plays)
 	}
-	// One level: a second Ctrl+Z has nothing to undo.
-	m = queuePress(m, "ctrl+z")
+	// One level: a second u has nothing to undo.
+	m = queuePress(m, "u")
 	if m.status.text != "Nothing to undo" || !reflect.DeepEqual(m.playlist.Snapshot(), before) {
-		t.Errorf("second Ctrl+Z: status %q; want Nothing to undo and the queue as restored", m.status.text)
+		t.Errorf("second u: status %q; want Nothing to undo and the queue as restored", m.status.text)
 	}
 }
 
-// assertUndoDropped presses Ctrl+Z and fails unless it says "Nothing to
+// assertUndoDropped presses u and fails unless it says "Nothing to
 // undo" and leaves the playlist as it is.
 func assertUndoDropped(t *testing.T, m Model) {
 	t.Helper()
 	before := m.playlist.Snapshot()
-	m = queuePress(m, "ctrl+z")
+	m = queuePress(m, "u")
 	if m.status.text != "Nothing to undo" {
-		t.Errorf("Ctrl+Z: status %q, want Nothing to undo", m.status.text)
+		t.Errorf("u: status %q, want Nothing to undo", m.status.text)
 	}
 	if !reflect.DeepEqual(m.playlist.Snapshot(), before) {
-		t.Error("Ctrl+Z changed the playlist")
+		t.Error("u changed the playlist")
 	}
 }
 
@@ -125,9 +125,9 @@ func TestQueueUndoOfXDroppedByAChange(t *testing.T) {
 				m = queuePress(m, "tab")
 			}
 			if tt.name == "another clear" {
-				m = queuePress(m, "ctrl+z")
+				m = queuePress(m, "u")
 				if tr, _ := m.playlist.Track(0); m.playlist.Len() != 1 || tr.Path != "added" {
-					t.Fatalf("Ctrl+Z after the second clear: %d tracks; want only the added one", m.playlist.Len())
+					t.Fatalf("u after the second clear: %d tracks; want only the added one", m.playlist.Len())
 				}
 				return
 			}
@@ -136,7 +136,7 @@ func TestQueueUndoOfXDroppedByAChange(t *testing.T) {
 	}
 }
 
-// The same holds for x's undo: the stale-undo bug, where Ctrl+Z after
+// The same holds for x's undo: the stale-undo bug, where u after
 // another list was played brought back the list x had edited.
 func TestQueueUndoOfRemoveDroppedByAChange(t *testing.T) {
 	for _, tt := range []struct {
@@ -206,8 +206,8 @@ func TestQueueUndoKeptAcrossNonChanges(t *testing.T) {
 		if m.playlist.Revision() != rev {
 			t.Fatalf("revision %d after cursor, seek, pause, volume, EQ, speed and a tick; was %d", m.playlist.Revision(), rev)
 		}
-		if m = queuePress(m, "ctrl+z"); m.playlist.Len() != 3 {
-			t.Errorf("Ctrl+Z: %d tracks, want 3 (status %q)", m.playlist.Len(), m.status.text)
+		if m = queuePress(m, "u"); m.playlist.Len() != 3 {
+			t.Errorf("u: %d tracks, want 3 (status %q)", m.playlist.Len(), m.status.text)
 		}
 	})
 	t.Run("X", func(t *testing.T) {
@@ -218,8 +218,8 @@ func TestQueueUndoKeptAcrossNonChanges(t *testing.T) {
 		for _, k := range []string{"j", "k", "G", "g", "+", "-", "e", "]", "["} {
 			m = queuePress(m, k)
 		}
-		if m = queuePress(m, "ctrl+z"); !reflect.DeepEqual(m.playlist.Snapshot(), before) {
-			t.Errorf("Ctrl+Z did not restore the queue (status %q)", m.status.text)
+		if m = queuePress(m, "u"); !reflect.DeepEqual(m.playlist.Snapshot(), before) {
+			t.Errorf("u did not restore the queue (status %q)", m.status.text)
 		}
 	})
 }
@@ -230,8 +230,8 @@ func TestQueueXOnAnEmptyQueueKeepsTheUndo(t *testing.T) {
 	if m.status.text != "The queue is empty" {
 		t.Errorf("second X: status %q", m.status.text)
 	}
-	if m = queuePress(m, "ctrl+z"); !reflect.DeepEqual(m.playlist.Snapshot(), before) {
-		t.Errorf("Ctrl+Z after X on the empty queue did not restore it (status %q)", m.status.text)
+	if m = queuePress(m, "u"); !reflect.DeepEqual(m.playlist.Snapshot(), before) {
+		t.Errorf("u after X on the empty queue did not restore it (status %q)", m.status.text)
 	}
 }
 
@@ -246,7 +246,7 @@ func TestQueueXIsTextInInputs(t *testing.T) {
 	})
 	t.Run("jump", func(t *testing.T) {
 		m, _ := newQueueModel(t)
-		m = queuePress(queuePress(m, "ctrl+j"), "X")
+		m = queuePress(queuePress(m, "J"), "X")
 		if !m.jumping || m.playlist.Len() != 3 {
 			t.Errorf("jumping %t, %d tracks; want the input open and the queue whole", m.jumping, m.playlist.Len())
 		}
@@ -361,8 +361,8 @@ func TestQueueUndoKeptByEnterOnTheCurrentTrack(t *testing.T) {
 	m, _ := newQueueModel(t)
 	m = removeSecond(m)
 	m = queuePress(queuePress(queuePress(m, "g"), "enter"), "j")
-	if m = queuePress(m, "ctrl+z"); m.playlist.Len() != 3 {
-		t.Errorf("Ctrl+Z after Enter on the playing track: %d tracks, want 3 (status %q)", m.playlist.Len(), m.status.text)
+	if m = queuePress(m, "u"); m.playlist.Len() != 3 {
+		t.Errorf("u after Enter on the playing track: %d tracks, want 3 (status %q)", m.playlist.Len(), m.status.text)
 	}
 }
 

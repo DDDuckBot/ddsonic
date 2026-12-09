@@ -882,7 +882,13 @@ func TestUndoRestoresClearedQueue(t *testing.T) {
 	if m.queue.cursor != 0 || m.queue.scroll != 0 {
 		t.Fatalf("queue state after clear = cursor %d, scroll %d; want 0, 0", m.queue.cursor, m.queue.scroll)
 	}
+	// ddsonic (#325): u undoes from Up next; Ctrl+Z is retired.
+	m.queue.visible = true
 	m.handleKey(tea.KeyPressMsg{Code: 'z', Mod: tea.ModCtrl})
+	if got := p.QueueLen(); got != 0 {
+		t.Fatalf("queue length after the retired Ctrl+Z = %d, want 0", got)
+	}
+	m.handleKey(tea.KeyPressMsg{Code: 'u', Text: "u"})
 	if got := p.QueueTracks(); len(got) != 2 || got[0].Title != "One" || got[1].Title != "Two" {
 		t.Fatalf("queue after undo = %#v, want original queue", got)
 	}

@@ -59,6 +59,17 @@ func (m Model) appKey(key string) bool {
 	return !m.libraryOnScreen() || m.libraryKeyView().has(key)
 }
 
+// libSearchQueryEmpty reports whether Search's input, in front, has the
+// keyboard with nothing typed: the one place ? is not text but Search's help
+// (#325, owner decision 7541959767). With a query, ? is text there.
+func (m Model) libSearchQueryEmpty() bool {
+	if m.activeScreen() != screenLibrary || m.lib.adding != nil || m.lib.removing != nil || m.lib.enrichAsking || !m.lib.searchInput {
+		return false
+	}
+	sl, searching := m.libSearchLevel()
+	return searching && sl.Query() == ""
+}
+
 // handleHelpAndHintKeys opens the keymap on ? and cycles the key hints on
 // H, where they are the application's. It reports whether it took msg.
 func (m *Model) handleHelpAndHintKeys(msg tea.KeyPressMsg) bool {
@@ -67,7 +78,7 @@ func (m *Model) handleHelpAndHintKeys(msg tea.KeyPressMsg) bool {
 		m.cycleKeyHints()
 		m.adjustScroll()
 		return true
-	case key == "?" && !m.keymap.visible && m.appKey(key): // the keymap's own ? closes it
+	case key == "?" && !m.keymap.visible && (m.appKey(key) || m.libSearchQueryEmpty()): // the keymap's own ? closes it
 		if m.fullVis {
 			m.exitFullVisualizer()
 		}

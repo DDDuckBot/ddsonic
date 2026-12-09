@@ -7,7 +7,7 @@ Press `/` anywhere in the library to search everything the catalog holds: your S
 | Key | Where | Action |
 |---|---|---|
 | `/` | Anywhere in the library | Open search, or return to it, with your last query |
-| Typing | Query | Search as you type; every key is text, including `j`, `q`, `s`, `?`, `H` and space |
+| Typing | Query | Search as you type; every key is text, including `j`, `q`, `s`, `?`, `H` and space (`?` in an empty query opens Search's help) |
 | `Backspace` `Shift+Backspace` | Query | Delete the character before the cursor |
 | `Enter` `↓` `Tab` | Query | Move into the results (or to the query's error) |
 | `Esc` | Query | Close search |
@@ -16,7 +16,7 @@ Press `/` anywhere in the library to search everything the catalog holds: your S
 | `Enter` | Results | Open or play the highlighted result |
 | `Shift+↑` `Shift+↓` | Query, results | Show the previous or next source, wrapping around at either end |
 | `Shift+←` `Shift+→` | Query, results | Show the previous or next result type of the source, wrapping around at either end |
-| `?` | Results | Search's help: these keys and the query language; `Esc` or `?` closes it, leaving search as it was |
+| `?` | Results, empty query | Search's help: these keys and the query language; `Esc` or `?` closes it, leaving search as it was |
 
 ## Results
 
@@ -88,7 +88,7 @@ In Spotify's own search (`Ctrl+F`, or **Search Spotify for "…"** above), selec
 | `/Mahler.*Symphony No\. [1-9]\b/` | A regular expression, in any case: "Mahler: Symphony No. 5" |
 | `artist:/Mozart\|Haydn/` | A regular expression in one field |
 
-Everything must match. A single letter on its own matches only a whole word: prefix matching starts at the second letter, where the results become useful. Beside a longer word, a single letter is a prefix too, so `ozzy o` finds Ozzy Osbourne as `ozzy` and `ozzy os` do. An operator you type half-way (`artist:`) is ignored until it has a value, and anything that isn't an operator is searched as text. The empty search screen shows the selectors and the query and nothing more: no sentence about what is searched (the chosen source says where), no syntax and no keys. The selector keys are in the key bar, as hint mode allows, and in Search's help (`?` in the results), which starts with the selector keys and this syntax. To narrow to a source or a type, use the selectors ([above](#results)); `source:` and `type:` typed in the query are ignored.
+Everything must match. A single letter on its own matches only a whole word: prefix matching starts at the second letter, where the results become useful. Beside a longer word, a single letter is a prefix too, so `ozzy o` finds Ozzy Osbourne as `ozzy` and `ozzy os` do. An operator you type half-way (`artist:`) is ignored until it has a value, and anything that isn't an operator is searched as text. The empty search screen shows the selectors and the query and nothing more: no sentence about what is searched (the chosen source says where), no syntax and no keys. The selector keys are in the key bar, as hint mode allows, and in Search's help (`?` in the results or in an empty query), which starts with the selector keys and this syntax. To narrow to a source or a type, use the selectors ([above](#results)); `source:` and `type:` typed in the query are ignored.
 
 ### Regular expressions
 

@@ -14,6 +14,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"slices"
 	"strings"
@@ -94,6 +95,21 @@ func TestTerminalKeysInSearch(t *testing.T) {
 		t.Run(kt.name, func(t *testing.T) {
 			m, loads := newSelectorSearch(t, selectorRows)
 			m = libPress(t, m, "/")
+			// ddsonic (#325, 7541959767): with the query empty, ? opens
+			// Search's help; closing it returns to the empty query.
+			m = feed(t, m, kt.term, kt.question)
+			if !m.keymap.visible || !slices.Contains(keymapKeys(m.keymap.entries), `"…"`) {
+				t.Fatalf("? on the empty query: keymap %v %v, want Search's help", m.keymap.visible, keymapKeys(m.keymap.entries))
+			}
+			m = feed(t, m, kt.term, kt.question) // ? closes it, as Esc does
+			if q := searchQuery(m); m.keymap.visible || q != "" || !m.lib.searchInput {
+				t.Fatalf("after the help: keymap %v, query %q, input %v; want the empty query", m.keymap.visible, q, m.lib.searchInput)
+			}
+			m = feed(t, m, kt.term, kt.question)
+			m = libPress(t, m, "esc")
+			if q := searchQuery(m); m.keymap.visible || q != "" || !m.lib.searchInput {
+				t.Fatalf("after Esc: keymap %v, query %q, input %v; want the empty query", m.keymap.visible, q, m.lib.searchInput)
+			}
 			m = feed(t, m, kt.term, "b"+kt.shiftH+kt.question+"s")
 			if q := searchQuery(m); q != "bH?s" || m.keymap.visible || m.keyHints != keyHintsFull || !m.lib.searchInput {
 				t.Fatalf("typed b H ? s: query %q, keymap %v, hints %v, input %v; want the text alone", q, m.keymap.visible, m.keyHints, m.lib.searchInput)
@@ -305,6 +321,18 @@ func TestSearchHelpLeadsWithSearch(t *testing.T) {
 	if slices.ContainsFunc(keys, func(k string) bool { return k == "source:" || k == "type:" }) {
 		t.Errorf("Search help teaches a retired operator: %v", keys)
 	}
+	// A blank line parts each section from the one before (#325, 7541891838).
+	for i, e := range m.keymap.entries {
+		if !e.divider || e.action == "" || i == 0 {
+			continue
+		}
+		if prev := m.keymap.entries[i-1]; prev != (keymapEntry{divider: true}) {
+			t.Errorf("Search help: %q follows %q, want a blank line", e.action, prev.action)
+		}
+	}
+	if e := m.keymap.entries[0]; e.action != "— Search —" {
+		t.Errorf("Search help opens with %q, want the Search divider", e.action)
+	}
 	seen := map[string]bool{}
 	for _, e := range m.keymap.entries {
 		if e.divider {
@@ -363,5 +391,36 @@ func TestSearchHelpFromAPatternError(t *testing.T) {
 	m = libPress(t, m, "/")
 	if q := searchQuery(m); q != "/(b/" || !m.lib.searchInput || m.keymap.visible {
 		t.Errorf("back to the query: %q input %v keymap %v", q, m.lib.searchInput, m.keymap.visible)
+	}
+}
+
+// Search's help, with a blank line between its sections, fits the frame at
+// representative terminal sizes, and scrolling down reaches its last row
+// (#325, 7541891838).
+func TestSearchHelpSpacingFitsAndScrolls(t *testing.T) {
+	for _, size := range []struct{ w, h int }{{80, 24}, {100, 30}, {120, 40}, {60, 18}} {
+		t.Run(fmt.Sprintf("%dx%d", size.w, size.h), func(t *testing.T) {
+			m, _ := newSelectorSearch(t, selectorRows)
+			m = resized(t, m, size.w, size.h)
+			m = libPress(t, m, "/")
+			m = libPress(t, m, "?")
+			if !m.keymap.visible {
+				t.Fatal("? on the empty query did not open the help")
+			}
+			checkFrame(t, m, size.w, size.h)
+			first := viewText(m)
+			if !strings.Contains(first, "— Search —") {
+				t.Fatalf("help view lacks its first section:\n%s", first)
+			}
+			last := m.keymap.entries[len(m.keymap.entries)-1]
+			for range m.keymap.entries {
+				m = libPress(t, m, "down")
+			}
+			m = libPress(t, m, "end")
+			if view := viewText(m); !strings.Contains(view, last.action) {
+				t.Errorf("scrolled to the end, the view lacks %q:\n%s", last.action, view)
+			}
+			checkFrame(t, m, size.w, size.h)
+		})
 	}
 }
