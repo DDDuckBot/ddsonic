@@ -1,8 +1,8 @@
 package model
 
 // ddsonic: Settings' categories (#318): Appearance (Artwork in Track Info,
-// Border), General (Auto Play) and Metadata & Lyrics (Metadata
-// Enrichment), each alphabetized. Border applies at once; Auto Play is the
+// Border, Keyboard Hints, Theme), General (Auto Play) and Metadata & Lyrics
+// (Metadata Enrichment), each alphabetized. Border applies at once; Auto Play is the
 // saved default for the next launch and never starts playback.
 
 import (
@@ -105,7 +105,7 @@ func TestSettingsCategoriesAreAlphabetizedAndReachable(t *testing.T) {
 		category string
 		rows     []string
 	}{
-		{"Appearance", []string{"Artwork in Track Info", "Border"}},
+		{"Appearance", []string{"Artwork in Track Info", "Border", "Keyboard Hints", "Theme"}},
 		{"General", []string{"Auto Play"}},
 		{"Metadata & Lyrics", []string{"Metadata Enrichment"}},
 		{"Playback", []string{"Volume Normalization"}},

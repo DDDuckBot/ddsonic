@@ -11,6 +11,15 @@ const SettingArtwork = "artwork"
 // SettingBorder is Border: the root border. It applies at once.
 const SettingBorder = "border"
 
+// SettingKeyHints is Keyboard Hints: the hint bar's level, Full, Minimal
+// or Off, stepped by Enter as H steps it, at once. Off is saved in the
+// root hide_help_bar, as H saves it; Minimal lasts for the session.
+const SettingKeyHints = "hide_help_bar"
+
+// SettingTheme is Theme: the root theme. Enter lists Default and every
+// theme, and Enter on one saves it and applies it at once.
+const SettingTheme = "theme"
+
 // SettingAutoPlay is Auto Play: the root auto_play, the default the next
 // launch starts with; --auto-play and --no-auto-play decide over it.
 const SettingAutoPlay = "auto_play"
@@ -63,6 +72,8 @@ func Settings() Level {
 		Entry{Title: "Appearance", Open: Menu("Appearance",
 			setting(SettingArtwork, "Artwork in Track Info"),
 			setting(SettingBorder, "Border"),
+			setting(SettingKeyHints, "Keyboard Hints"), // ddsonic: Omakase V §16
+			setting(SettingTheme, "Theme"),
 		)},
 		Entry{Title: "General", Open: &notedMenu{
 			Level: Menu("General", setting(SettingAutoPlay, "Auto Play")),

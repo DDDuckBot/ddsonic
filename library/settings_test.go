@@ -21,7 +21,7 @@ func TestRootListsSettingsLast(t *testing.T) {
 		category string
 		settings []string // A–Z by title
 	}{
-		{"Appearance", []string{SettingArtwork, SettingBorder}},
+		{"Appearance", []string{SettingArtwork, SettingBorder, SettingKeyHints, SettingTheme}},
 		{"General", []string{SettingAutoPlay}},
 		{"Metadata & Lyrics", []string{SettingMetadata}},
 		{"Playback", []string{SettingVolumeNormalization}},

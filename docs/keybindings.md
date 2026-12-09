@@ -21,6 +21,8 @@ The hint bar above the status line has three levels, cycled with `H`:
   Questions and forms keep all their keys.
 - **Off** hides the bar and gives its rows to the list.
 
+Settings → Appearance → Keyboard Hints steps through the same levels.
+
 ## Playback
 
 | Key | Action |

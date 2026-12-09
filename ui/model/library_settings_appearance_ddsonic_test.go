@@ -1,0 +1,233 @@
+package model
+
+// ddsonic (Omakase V §16, #318): Settings → Appearance → Keyboard Hints and
+// Theme. Keyboard Hints steps Full, Minimal, Off as H does, at once, and
+// saves hide_help_bar as H does. Theme lists Default and every theme,
+// and Enter on one saves theme and applies it at once, as the theme
+// operation does. A failed save changes nothing and says why.
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/bjarneo/cliamp/config"
+	"github.com/bjarneo/cliamp/library"
+	"github.com/bjarneo/cliamp/theme"
+)
+
+// appearanceModel is the library at Settings → Appearance, saving through
+// saver, with the built-in themes alone on offer.
+func appearanceModel(t *testing.T, saver ConfigSaver) Model {
+	t.Helper()
+	builtinThemesOnly(t)
+	root := library.Menu("Music",
+		library.Entry{Title: "Local", Open: library.Menu("Local")},
+		library.Entry{Title: "Settings", Open: library.Settings()},
+	)
+	m := newLibraryModel(root)
+	m.configSaver = saver
+	m.themes = theme.LoadAll()
+	m.themeIdx = -1
+	m.SetArtworkSetting(true, nil, nil)
+	m = resized(t, m, 120, 40)
+	m = libPress(t, m, "G")
+	m = libPress(t, m, "l")
+	return openCategory(t, m, "Appearance")
+}
+
+// recordingSaves records each save in order, or fails with err.
+type recordingSaves struct {
+	saved []string
+	err   error
+}
+
+func (s *recordingSaves) Save(key, value string) error {
+	if s.err != nil {
+		return s.err
+	}
+	s.saved = append(s.saved, key+"="+value)
+	return nil
+}
+
+func TestAppearanceListsKeyboardHintsAndTheme(t *testing.T) {
+	m := appearanceModel(t, &recordingSaves{})
+	want := []string{"Artwork in Track Info", "Border", "Keyboard Hints", "Theme"}
+	if got := titlesOf(m.libTop().entries); !slices.Equal(got, want) {
+		t.Fatalf("Appearance = %q, want %q", got, want)
+	}
+	if got := screenRow(t, m, "Keyboard Hints"); got != "Keyboard Hints Full" {
+		t.Errorf("row %q, want Full", got)
+	}
+	if got := screenRow(t, m, "Theme"); got != "Theme "+theme.DefaultName {
+		t.Errorf("row %q, want Default", got)
+	}
+}
+
+// Enter on Keyboard Hints steps Full, Minimal, Off and Full at once, as
+// H does, and saves hide_help_bar only when Off is entered or left.
+func TestKeyboardHintsSettingCyclesAtOnceAndSavesOffAsHDoes(t *testing.T) {
+	s := &recordingSaves{}
+	m := selectRow(t, appearanceModel(t, s), "Keyboard Hints")
+	for i, want := range []keyHintMode{keyHintsMinimal, keyHintsOff, keyHintsFull} {
+		m = enter(t, m)
+		if m.keyHints != want {
+			t.Fatalf("Enter %d: hints %v, want %v", i+1, m.keyHints, want)
+		}
+		if got := screenRow(t, m, "Keyboard Hints"); got != "Keyboard Hints "+want.String() {
+			t.Errorf("Enter %d: row %q", i+1, got)
+		}
+		if libCrumb(m) != "Music / Settings / Appearance" {
+			t.Errorf("Enter %d moved to %q", i+1, libCrumb(m))
+		}
+	}
+	if want := []string{"hide_help_bar=true", "hide_help_bar=false"}; !slices.Equal(s.saved, want) {
+		t.Errorf("saved %q, want %q", s.saved, want)
+	}
+	m = enter(t, m)
+	if view := stripAnsi(m.View().Content); !strings.Contains(view, "Keyboard Hints: Minimal for this session") {
+		t.Errorf("the status does not say Minimal is for this session:\n%s", view)
+	}
+}
+
+// A failed save keeps the hints as they are and says why; Minimal, which
+// saves nothing, still applies.
+func TestKeyboardHintsFailedSaveChangesNothing(t *testing.T) {
+	s := &recordingSaves{err: errors.New("disk full")}
+	m := selectRow(t, appearanceModel(t, s), "Keyboard Hints")
+	m = enter(t, m)
+	if m.keyHints != keyHintsMinimal {
+		t.Fatalf("Minimal saves nothing, yet hints are %v", m.keyHints)
+	}
+	m = enter(t, m)
+	if m.keyHints != keyHintsMinimal || screenRow(t, m, "Keyboard Hints") != "Keyboard Hints Minimal" {
+		t.Errorf("after a failed save: hints %v, row %q; want Minimal", m.keyHints, screenRow(t, m, "Keyboard Hints"))
+	}
+	if view := stripAnsi(m.View().Content); !strings.Contains(view, "Keyboard Hints not changed") || !strings.Contains(view, "disk full") {
+		t.Errorf("the failure is not shown:\n%s", view)
+	}
+}
+
+// Enter on Theme lists Default, then every theme A–Z, the one in effect
+// marked; Enter on one saves its name, applies it at once and goes back
+// to Appearance. Default saves "".
+func TestThemeSettingIsChosenAndAppliedAtOnce(t *testing.T) {
+	s := &recordingSaves{}
+	m := selectRow(t, appearanceModel(t, s), "Theme")
+	m = enter(t, m)
+	if libCrumb(m) != "Music / Settings / Appearance / Theme" {
+		t.Fatalf("Enter on Theme: at %q", libCrumb(m))
+	}
+	names := titlesOf(m.libTop().entries)
+	if len(names) != len(m.themes)+1 || names[0] != theme.DefaultName || !slices.Contains(names, "nord") {
+		t.Fatalf("Theme lists %q", names)
+	}
+	if !slices.IsSortedFunc(names[1:], func(a, b string) int { return strings.Compare(strings.ToLower(a), strings.ToLower(b)) }) {
+		t.Errorf("themes are not A–Z: %q", names[1:])
+	}
+	if got := screenRow(t, m, theme.DefaultName); !strings.HasSuffix(got, "Selected") {
+		t.Errorf("Default row %q, want it Selected", got)
+	}
+
+	m = enter(t, selectRow(t, m, "nord"))
+	if m.ThemeName() != "nord" {
+		t.Errorf("theme %q, want nord applied at once", m.ThemeName())
+	}
+	if libCrumb(m) != "Music / Settings / Appearance" || screenRow(t, m, "Theme") != "Theme nord" {
+		t.Errorf("after choosing: at %q, row %q", libCrumb(m), screenRow(t, m, "Theme"))
+	}
+	if view := stripAnsi(m.View().Content); !strings.Contains(view, "Theme: nord") {
+		t.Errorf("the status does not name the theme:\n%s", view)
+	}
+
+	m = enter(t, selectRow(t, enter(t, selectRow(t, m, "Theme")), theme.DefaultName))
+	if m.ThemeName() != theme.DefaultName {
+		t.Errorf("theme %q, want Default", m.ThemeName())
+	}
+	if want := []string{`theme="nord"`, `theme=""`}; !slices.Equal(s.saved, want) {
+		t.Errorf("saved %q, want %q", s.saved, want)
+	}
+}
+
+// A failed save keeps the theme in effect, and the list, and says why.
+func TestThemeSettingFailedSaveChangesNothing(t *testing.T) {
+	m := appearanceModel(t, &recordingSaves{err: errors.New("disk full")})
+	m = enter(t, selectRow(t, enter(t, selectRow(t, m, "Theme")), "nord"))
+	if m.ThemeName() != theme.DefaultName {
+		t.Errorf("theme %q after a failed save, want Default", m.ThemeName())
+	}
+	if libCrumb(m) != "Music / Settings / Appearance / Theme" {
+		t.Errorf("a failed save left the list for %q", libCrumb(m))
+	}
+	if view := stripAnsi(m.View().Content); !strings.Contains(view, "Theme not changed") || !strings.Contains(view, "disk full") {
+		t.Errorf("the failure is not shown:\n%s", view)
+	}
+}
+
+// A theme applied at start and not saved (--start-theme) shows as the
+// theme in effect; opening Theme saves nothing, and a user theme added
+// since start is listed.
+func TestThemeSettingShowsTheRunningThemeAndListsNewUserThemes(t *testing.T) {
+	s := &recordingSaves{}
+	m := appearanceModel(t, s)
+	if !m.SetTheme("dracula") {
+		t.Fatal("setup: no dracula")
+	}
+	dir := filepath.Join(os.Getenv("DDSONIC_CONFIG_DIR"), "themes")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "Synthetic Mint.toml"), []byte(syntheticMint), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m.libShowSettingValues()
+	if got := screenRow(t, m, "Theme"); got != "Theme dracula" {
+		t.Errorf("row %q, want the running dracula", got)
+	}
+	m = enter(t, selectRow(t, m, "Theme"))
+	if got := screenRow(t, m, "dracula"); !strings.HasSuffix(got, "Selected") {
+		t.Errorf("dracula row %q, want it Selected", got)
+	}
+	if !slices.Contains(titlesOf(m.libTop().entries), "Synthetic Mint") {
+		t.Errorf("the new user theme is not listed: %q", titlesOf(m.libTop().entries))
+	}
+	if len(s.saved) != 0 {
+		t.Errorf("opening Theme saved %q", s.saved)
+	}
+}
+
+// syntheticMint is a user theme of six valid colors.
+const syntheticMint = "accent = \"#3eb489\"\nbright_fg = \"#f0f0f0\"\nfg = \"#c0c0c0\"\ngreen = \"#3eb489\"\nyellow = \"#e0c060\"\nred = \"#e06060\"\n"
+
+// Through config.toml itself: each save writes its own key alone, keeps
+// comments and other settings, and loads back.
+func TestAppearanceSettingsSaveConfigTomlInPlace(t *testing.T) {
+	m := appearanceModel(t, config.SaveFunc{})
+	path := filepath.Join(os.Getenv("DDSONIC_CONFIG_DIR"), "config.toml")
+	before := "# synthetic profile\nvolume = -6\ntheme = \"dracula\"\n\n[radio]\ncountry = \"NO\"\n"
+	if err := os.WriteFile(path, []byte(before), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m = enter(t, selectRow(t, enter(t, selectRow(t, m, "Theme")), "nord"))
+	enter(t, enter(t, selectRow(t, m, "Keyboard Hints"))) // Minimal, then Off
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := string(data)
+	for _, want := range []string{"# synthetic profile\n", "volume = -6\n", "theme = \"nord\"\n", "hide_help_bar = true\n", "[radio]\ncountry = \"NO\"\n"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("config.toml lacks %q:\n%s", want, got)
+		}
+	}
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Theme != "nord" || !cfg.HideHelpBar || cfg.Radio.Country != "NO" || cfg.Volume != -6 {
+		t.Errorf("loaded theme %q, hide_help_bar %v, country %q, volume %v", cfg.Theme, cfg.HideHelpBar, cfg.Radio.Country, cfg.Volume)
+	}
+}
