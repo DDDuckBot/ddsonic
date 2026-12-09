@@ -149,9 +149,14 @@ type libSync struct {
 	// emptyUntilSuccess: the source has nothing to browse before its first
 	// success (CatalogStatus.EmptyUntilSuccess).
 	emptyUntilSuccess bool
-	// inLine: the source synced since the sync line appeared, which lists
-	// it (library_syncline_ddsonic.go).
-	inLine bool
+	// listed: an enabled, sync-capable source, given to SetCatalogSync or
+	// seen syncing; the sync line lists every one (library_syncline_ddsonic.go).
+	listed bool
+	// completed: a sync of the source succeeded since the sync line
+	// appeared. current: its last success is not yet due for a sync
+	// (CatalogStatus.Current, or a success since). unavailable: it cannot
+	// sync (CatalogStatus.Unavailable).
+	completed, current, unavailable bool
 }
 
 // CatalogSyncPhase is the stage a CatalogSyncMsg reports.
@@ -190,6 +195,12 @@ type CatalogStatus struct {
 	// has synced once, such as the radio directory before its first
 	// import: until then the library does not call it cached.
 	EmptyUntilSuccess bool
+	// Current: the stored success is not yet due for a sync (ddsonic,
+	// Omakase V §4). False for a source that syncs only when asked.
+	Current bool
+	// Unavailable: the source is on but cannot sync, such as a radio
+	// directory whose database did not open (ddsonic, Omakase V §4).
+	Unavailable bool
 }
 
 // SetCatalogSync gives the library each provider's stored sync status and
@@ -199,7 +210,8 @@ func (m *Model) SetCatalogSync(status map[string]CatalogStatus, refresh func(pro
 	m.lib.sync = make(map[string]*libSync, len(status))
 	for provider, st := range status {
 		m.lib.sync[provider] = &libSync{lastSuccess: st.LastSuccess, lastErr: st.LastError,
-			emptyUntilSuccess: st.EmptyUntilSuccess}
+			emptyUntilSuccess: st.EmptyUntilSuccess, listed: true,
+			current: st.Current, unavailable: st.Unavailable}
 	}
 	m.lib.refresh = refresh
 }
@@ -576,8 +588,9 @@ func (m *Model) handleLibraryMsg(msg tea.Msg) (tea.Cmd, bool) {
 			switch {
 			case msg.Err == nil:
 				st.lastSuccess, st.lastErr = time.Now(), ""
+				st.completed, st.current, st.unavailable = true, true, false
 			case !errors.Is(msg.Err, context.Canceled):
-				st.lastErr = msg.Err.Error()
+				st.lastErr, st.current = msg.Err.Error(), false
 			}
 			m.libSyncEndedAuth(msg.Provider, msg.Err)
 			// The sync's final sweep may have deleted rows the collections'

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"slices"
-	"strings"
 	"testing"
 
 	radiodir "github.com/bjarneo/cliamp/external/radio"
@@ -59,13 +58,13 @@ func TestDiscoverListsLosslessAndHighQuality(t *testing.T) {
 	}
 }
 
-// Each list asks its lookup once when it opens, lists the stations as
+// Each list asks its lookup once when it opens and lists the stations as
 // directory stations ranked by votes (it opens Most Popular, and S sorts the
-// rows it has), and says above them what the directory reports for them and
-// that no stream was checked, in one compact line: the thresholds and the
-// AAC exclusion are in the docs (ddsonic, Omakase III). A cut list says
-// its actual cap: Lossless is one request, High Quality one per codec.
-func TestFidelityListsSayWhatIsReported(t *testing.T) {
+// rows it has). Neither says above its stations what the directory reports
+// or that no stream was checked: the docs do (ddsonic, Omakase V §5). A cut
+// Lossless still says its cap; High Quality says nothing of its cap per
+// codec, which stays.
+func TestFidelityListsCarryNoDiscoveryNotice(t *testing.T) {
 	prov := &fidelityRadio{
 		discoverRadio: discoverRadio{fakeRadio: fakeRadio{fakeProvider{name: "Radio"}}},
 		lossless:      []provider.RankedTrack{voted("Zulu Flac", "https://z", 3), voted("Alpha Flac", "https://a", 9)},
@@ -75,13 +74,11 @@ func TestFidelityListsSayWhatIsReported(t *testing.T) {
 	for _, tc := range []struct {
 		title, lookup string
 		rows          []string
-		says          []string
-		cut           string
+		cut           []string
 	}{
 		{"Lossless", "lossless", []string{"Alpha Flac <https://a>", "Zulu Flac <https://z>"},
-			[]string{"reported", "flac", "not checked"}, "Limited to 100 stations"},
-		{"High Quality", "high quality", []string{"Mp3 Good <https://m>", "Opus Good <https://o>"},
-			[]string{"reported", "opus or mp3", "not checked"}, "Limited to 100 stations per codec"},
+			[]string{"Limited to 100 stations"}},
+		{"High Quality", "high quality", []string{"Mp3 Good <https://m>", "Opus Good <https://o>"}, nil},
 	} {
 		prov.asked = nil
 		l := child(t, discover, tc.title)
@@ -99,23 +96,11 @@ func TestFidelityListsSayWhatIsReported(t *testing.T) {
 		if _, ok := l.(CappedLevel); !ok {
 			t.Fatalf("%s cannot say it was cut", tc.title)
 		}
-		lines := noteOf(l, false)
-		if len(lines) != 1 {
-			t.Errorf("%s note = %q, want one line", tc.title, lines)
+		if lines := noteOf(l, false); len(lines) != 0 {
+			t.Errorf("%s note = %q, want none", tc.title, lines)
 		}
-		note := strings.ToLower(strings.Join(lines, " "))
-		for _, want := range tc.says {
-			if !strings.Contains(note, want) {
-				t.Errorf("%s note %q does not say %q", tc.title, note, want)
-			}
-		}
-		for _, claim := range []string{"verified", "detected", "actual", "bit-perfect", "tagged", "kbps", "aac"} {
-			if strings.Contains(note, claim) {
-				t.Errorf("%s note %q claims %q", tc.title, note, claim)
-			}
-		}
-		if cutNote := noteOf(l, true); !slices.Equal(cutNote, append(slices.Clone(lines), tc.cut)) {
-			t.Errorf("%s cut note = %q, want %q after the note", tc.title, cutNote, tc.cut)
+		if cutNote := noteOf(l, true); !slices.Equal(cutNote, tc.cut) {
+			t.Errorf("%s cut note = %q, want %q", tc.title, cutNote, tc.cut)
 		}
 	}
 

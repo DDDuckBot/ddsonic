@@ -105,7 +105,7 @@ func (m *Model) libToggleRadioRefresh() {
 func (m Model) libRadioDirectoryStatus() string {
 	st := m.lib.sync[library.RadioDirectorySource]
 	switch {
-	case st == nil || m.lib.refresh == nil:
+	case st == nil || st.unavailable || m.lib.refresh == nil:
 		return "Unavailable"
 	case st.running:
 		return "Refreshing…"
@@ -124,7 +124,7 @@ func (m Model) libRadioDirectoryStatus() string {
 func (m *Model) libRefreshRadioDirectory() {
 	st := m.lib.sync[library.RadioDirectorySource]
 	switch {
-	case st == nil || m.lib.refresh == nil:
+	case st == nil || st.unavailable || m.lib.refresh == nil:
 		m.status.Errorf(statusTTLDefault, "The radio directory is unavailable")
 	case st.running:
 		m.status.Showf(statusTTLDefault, "The radio directory is already refreshing")
