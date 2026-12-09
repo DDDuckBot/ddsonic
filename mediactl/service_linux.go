@@ -328,9 +328,12 @@ func (s *Service) Update(state playback.State) {
 	// loop sends ahead of it) matches neither, so the client's value stands.
 	w := s.written.Load()
 	if vol != s.lastVol || vol == math.Float64frombits(w) {
+		// Clear before publishing (R2-1): a write with the same Volume that
+		// lands after this either is overwritten by the publish, or stays
+		// waiting for the next Update; a newer write still waits.
+		s.written.CompareAndSwap(w, noWrite)
 		s.publish("Volume", vol)
 		s.lastVol = vol
-		s.written.CompareAndSwap(w, noWrite) // the property is the level's own; a newer write still waits
 	}
 
 	s.publish("Position", state.Position.Microseconds())
