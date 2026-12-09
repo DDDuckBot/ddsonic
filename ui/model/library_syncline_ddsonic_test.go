@@ -4,6 +4,7 @@ package model
 // the breadcrumb while it matters, gone 30 seconds after the last sync ends.
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -51,7 +52,7 @@ func deliverMsg(t *testing.T, m Model, msg tea.Msg) Model {
 // syncLineText is the sync line as shown, or "" when there is none.
 func syncLineText(m Model) string {
 	for _, line := range strings.Split(viewText(m), "\n") {
-		if strings.Contains(line, "Synced") || strings.Contains(line, "Syncing") || strings.Contains(line, "Sync failed") || strings.Contains(line, "Sign-in required") {
+		if strings.Contains(line, "Synced") || strings.Contains(line, "Syncing") || strings.Contains(line, "✓ Current") || strings.Contains(line, " Cached") || strings.Contains(line, "Not synced") || strings.Contains(line, " Unavailable") || strings.Contains(line, "Sync failed") || strings.Contains(line, "Sign-in required") {
 			return strings.TrimSpace(strings.Trim(line, "│ "))
 		}
 	}
@@ -79,12 +80,12 @@ func TestSyncLineLeavesTheBreadcrumbAndGoesAfterTheLastSync(t *testing.T) {
 	if header := stripAnsi(m.libHeaderLine()); strings.Contains(header, "ync") {
 		t.Errorf("breadcrumb line %q shows sync status", header)
 	}
-	if got := syncLineText(m); got != "Spotify ↻ Syncing…" {
+	if got := syncLineText(m); got != "Local Cached · Spotify ↻ Syncing…" {
 		t.Errorf("while Spotify syncs the sync line is %q", got)
 	}
 
 	m = syncPhase(t, m, "spotify", CatalogSyncFinished, nil)
-	if got := syncLineText(m); got != "Spotify ✓ Synced" {
+	if got := syncLineText(m); got != "Local Cached · Spotify ✓ Synced" {
 		t.Errorf("after the sync the sync line is %q", got)
 	}
 	if len(*ticks) != 1 {
@@ -98,8 +99,8 @@ func TestSyncLineLeavesTheBreadcrumbAndGoesAfterTheLastSync(t *testing.T) {
 
 // A sync that starts before the dismissal keeps the line; the dismissal
 // that was pending is stale and the line goes 30 seconds after the new
-// sync ends. One after the dismissal brings the line back, with only what
-// syncs then.
+// sync ends. One after the dismissal brings the line back, the sources
+// synced before it current rather than newly synced.
 func TestSyncLineRestartsItsDismissalForANewSync(t *testing.T) {
 	ticks := syncTicks(t)
 	m := syncLineModel(t, map[string]CatalogStatus{"spotify": {}, "local": {}})
@@ -124,7 +125,7 @@ func TestSyncLineRestartsItsDismissalForANewSync(t *testing.T) {
 	}
 
 	m = syncPhase(t, m, "spotify", CatalogSyncStarted, nil)
-	if got := syncLineText(m); got != "Spotify ↻ Syncing…" {
+	if got := syncLineText(m); got != "Local ✓ Current · Spotify ↻ Syncing…" {
 		t.Errorf("a sync after the dismissal shows %q", got)
 	}
 }
@@ -140,8 +141,8 @@ func TestSyncLineWaitsForEveryActiveSync(t *testing.T) {
 		m = deliverMsg(t, m, tick)
 	}
 	// The radio directory's label is Radio; Spotify, which did not sync,
-	// is not listed.
-	if got := syncLineText(m); got != "Local ✓ Synced · Radio ↻ Syncing…" {
+	// is listed as it is (Omakase V §4).
+	if got := syncLineText(m); got != "Local ✓ Synced · Radio ↻ Syncing… · Spotify Not synced" {
 		t.Fatalf("with the radio directory still syncing the sync line is %q", got)
 	}
 	m = syncPhase(t, m, library.RadioDirectorySource, CatalogSyncFinished, nil)
@@ -295,5 +296,74 @@ func TestSyncLineYieldsToAShortBody(t *testing.T) {
 	}
 	if got := countRows(m, "Track "); got != before {
 		t.Errorf("%d rows with a sync running, want the %d before", got, before)
+	}
+}
+
+// ddsonic, Omakase V §4. While the line shows it is an overview: every
+// enabled, sync-capable source the library was given, in one order, those
+// idle included, each in its own state. It appears and goes as one, and
+// listing a source asks no sync of it.
+func TestSyncLineIsAnOverviewOfEverySource(t *testing.T) {
+	ticks := syncTicks(t)
+	m := resized(t, newLibraryModel(testLibraryRoot()), 120, 24)
+	var refreshed []string
+	m.SetCatalogSync(map[string]CatalogStatus{
+		"spotify":                    {LastSuccess: time.Now().Add(-time.Minute), Current: true},
+		"local":                      {LastSuccess: time.Now().Add(-time.Hour)},
+		library.RadioDirectorySource: {LastSuccess: time.Now().Add(-time.Hour), Current: true, EmptyUntilSuccess: true},
+	}, func(p string) { refreshed = append(refreshed, p) })
+	m.libCachedSuffix("radio") // a source the library asks about, never given: not listed
+	if got := syncLineText(m); got != "" {
+		t.Fatalf("before any sync the screen shows %q", got)
+	}
+
+	m = syncPhase(t, m, "local", CatalogSyncStarted, nil)
+	if got, want := syncLineText(m), "Local ↻ Syncing… · Radio ✓ Current · Spotify ✓ Current"; got != want {
+		t.Errorf("while Local syncs the sync line is %q, want %q", got, want)
+	}
+	m = syncPhase(t, m, "local", CatalogSyncFinished, nil)
+	if got, want := syncLineText(m), "Local ✓ Synced · Radio ✓ Current · Spotify ✓ Current"; got != want {
+		t.Errorf("after Local's sync the sync line is %q, want %q", got, want)
+	}
+	m = deliverMsg(t, m, (*ticks)[len(*ticks)-1])
+	if got := viewText(m); strings.Contains(got, "Radio ✓") || strings.Contains(got, "Spotify ✓") || strings.Contains(got, "Local ✓") {
+		t.Errorf("after the dismissal part of the overview stays:\n%s", got)
+	}
+	if len(refreshed) != 0 {
+		t.Errorf("showing the overview asked syncs of %q", refreshed)
+	}
+
+	// Shown again, a source synced earlier in the session is current, not
+	// newly synced.
+	m = syncPhase(t, m, "spotify", CatalogSyncStarted, nil)
+	if got, want := syncLineText(m), "Local ✓ Current · Radio ✓ Current · Spotify ↻ Syncing…"; got != want {
+		t.Errorf("shown again the sync line is %q, want %q", got, want)
+	}
+}
+
+// Each idle state says only what is so: never synced, cached but due or
+// not checked, failed with what is cached, and a directory that cannot
+// open; a stopped sync claims no success.
+func TestSyncLineStatesAreAccurate(t *testing.T) {
+	syncTicks(t)
+	m := resized(t, newLibraryModel(testLibraryRoot()), 160, 24)
+	m.SetCatalogSync(map[string]CatalogStatus{
+		"spotify":                    {LastSuccess: time.Now().Add(-time.Hour), LastError: "http status 503"},
+		"local":                      {},
+		library.RadioDirectorySource: {Unavailable: true},
+		"jellyfin":                   {LastSuccess: time.Now().Add(-time.Hour)},
+	}, func(string) {})
+	m = syncPhase(t, m, "local", CatalogSyncStarted, nil)
+	if got, want := syncLineText(m), "Jellyfin Cached · Local ↻ Syncing… · Radio Unavailable · Spotify ✗ Sync failed · cached"; got != want {
+		t.Errorf("sync line %q, want %q", got, want)
+	}
+	m = syncPhase(t, m, "jellyfin", CatalogSyncStarted, nil)
+	m = syncPhase(t, m, "jellyfin", CatalogSyncFinished, context.Canceled)
+	m = syncPhase(t, m, "local", CatalogSyncFinished, context.Canceled)
+	if got, want := syncLineText(m), "Jellyfin Cached · Local Not synced · Radio Unavailable · Spotify ✗ Sync failed · cached"; got != want {
+		t.Errorf("after stopped syncs the sync line is %q, want %q", got, want)
+	}
+	if got := m.libRadioDirectoryStatus(); got != "Unavailable" {
+		t.Errorf("Settings calls an unavailable directory %q", got)
 	}
 }
