@@ -215,7 +215,17 @@ func TestManPageStatesTheSettledGrammar(t *testing.T) {
 	if got := strings.Count(all, "to +6"); got < 2 {
 		t.Errorf("the volume range is given %d times; want it for --volume and for volume", got)
 	}
-	for _, old := range []string{"-30", "volume_min"} {
+	// Homeward §8: muted, volume shows the level unmuting returns to, a set
+	// level unmutes at itself, and the volume is the player's, not the mixer's.
+	for _, want := range []string{
+		"While muted, it shows the level unmuting returns to, and setting a level unmutes at that level.",
+		"it never changes the system mixer's.",
+	} {
+		if !strings.Contains(all, want) {
+			t.Errorf("the volume entry does not say %q", want)
+		}
+	}
+	for _, old := range []string{"-30", "volume_min", "Changing the volume while muted unmutes"} {
 		if strings.Contains(all, old) {
 			t.Errorf("the page still says %q", old)
 		}

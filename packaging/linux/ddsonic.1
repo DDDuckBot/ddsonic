@@ -205,7 +205,9 @@ Show the playback speed, or set it as a multiplier from 0.25 to 2.
 \fBvolume\fR [\fIdB\fR]
 Show the volume, or set it in dB, from \-50 to +6.
 A value outside the range is refused, not clamped.
-Changing the volume while muted unmutes.
+While muted, it shows the level unmuting returns to, and setting a level
+unmutes at that level.
+This is ddsonic's own volume; it never changes the system mixer's.
 .SS "Library commands"
 .TP
 \fBhistory\fR [\fB\-\-limit\fR \fIn\fR] [\fB\-\-json\fR]
