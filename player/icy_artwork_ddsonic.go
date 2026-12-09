@@ -33,20 +33,13 @@ type BroadcasterArtwork struct {
 	Field string
 }
 
-// icyMetadata is what one ICY metadata block reports: the display title and
-// any artwork the station named for it.
-type icyMetadata struct {
-	Title   string
-	Artwork BroadcasterArtwork
-}
-
 // parseICYMetadata reads a metadata block. Title is parseStreamTitle's.
-func parseICYMetadata(meta string) icyMetadata {
+func parseICYMetadata(meta string) streamReport {
 	raw, ok := rawStreamTitle(meta)
 	if !ok {
-		return icyMetadata{}
+		return streamReport{}
 	}
-	m := icyMetadata{Title: unwrapKeyValueTitle(raw)}
+	m := streamReport{Title: unwrapKeyValueTitle(raw)}
 	if u := envelopeArtwork(raw); u != "" {
 		m.Artwork = BroadcasterArtwork{URL: u, Field: ArtworkFieldICYAmg}
 	}

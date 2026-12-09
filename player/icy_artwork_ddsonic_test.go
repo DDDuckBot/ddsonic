@@ -91,8 +91,8 @@ func TestICYReaderReportsArtworkWithTitle(t *testing.T) {
 	raw.Write(icyBlock(`StreamTitle='Next Artist - Next Song';`))
 	raw.WriteString("ijkl")
 
-	var got []icyMetadata
-	r := newIcyReader(io.NopCloser(&raw), metaInt, func(m icyMetadata) { got = append(got, m) })
+	var got []streamReport
+	r := newIcyReader(io.NopCloser(&raw), metaInt, func(m streamReport) { got = append(got, m) })
 	audio, err := io.ReadAll(r)
 	if err != nil {
 		t.Fatal(err)
@@ -100,7 +100,7 @@ func TestICYReaderReportsArtworkWithTitle(t *testing.T) {
 	if string(audio) != "abcdefghijkl" {
 		t.Fatalf("audio = %q", audio)
 	}
-	want := []icyMetadata{
+	want := []streamReport{
 		{Title: "Example Artist - Example Song", Artwork: BroadcasterArtwork{URL: synthArt, Field: ArtworkFieldICYAmg}},
 		{Title: "Next Artist - Next Song"},
 	}
@@ -130,12 +130,12 @@ func TestStreamTitleSlotCarriesArtworkInOneRevision(t *testing.T) {
 		title   string
 		artwork BroadcasterArtwork
 	}{
-		{"first song with artwork", func() { s.setICY(icyMetadata{Title: "A - One", Artwork: art}) }, 1, "A - One", art},
-		{"same block repeated", func() { s.setICY(icyMetadata{Title: "A - One", Artwork: art}) }, 1, "A - One", art},
-		{"same title, artwork withdrawn", func() { s.setICY(icyMetadata{Title: "A - One"}) }, 2, "A - One", BroadcasterArtwork{}},
-		{"same title, artwork again", func() { s.setICY(icyMetadata{Title: "A - One", Artwork: art}) }, 3, "A - One", art},
-		{"next song without artwork", func() { s.setICY(icyMetadata{Title: "B - Two"}) }, 4, "B - Two", BroadcasterArtwork{}},
-		{"back to the first song", func() { s.setICY(icyMetadata{Title: "A - One", Artwork: art}) }, 5, "A - One", art},
+		{"first song with artwork", func() { s.setReport(streamReport{Title: "A - One", Artwork: art}) }, 1, "A - One", art},
+		{"same block repeated", func() { s.setReport(streamReport{Title: "A - One", Artwork: art}) }, 1, "A - One", art},
+		{"same title, artwork withdrawn", func() { s.setReport(streamReport{Title: "A - One"}) }, 2, "A - One", BroadcasterArtwork{}},
+		{"same title, artwork again", func() { s.setReport(streamReport{Title: "A - One", Artwork: art}) }, 3, "A - One", art},
+		{"next song without artwork", func() { s.setReport(streamReport{Title: "B - Two"}) }, 4, "B - Two", BroadcasterArtwork{}},
+		{"back to the first song", func() { s.setReport(streamReport{Title: "A - One", Artwork: art}) }, 5, "A - One", art},
 		{"a title-only source clears it", func() { s.set("A - One") }, 6, "A - One", BroadcasterArtwork{}},
 	}
 	for _, st := range steps {
@@ -158,7 +158,7 @@ func TestICYArtworkWithoutTitleIsNotReported(t *testing.T) {
 	raw.Write(icyBlock(`StreamTitle='';StreamUrl='` + synthArt + `';`))
 	raw.WriteString("cd")
 	called := false
-	r := newIcyReader(io.NopCloser(&raw), metaInt, func(icyMetadata) { called = true })
+	r := newIcyReader(io.NopCloser(&raw), metaInt, func(streamReport) { called = true })
 	if _, err := io.ReadAll(r); err != nil {
 		t.Fatal(err)
 	}

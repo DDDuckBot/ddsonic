@@ -39,6 +39,19 @@ type StreamTitleEvidence struct {
 	// unretrieved and unverified; zero when it named none. It changes only
 	// with a new Revision, and a report without artwork clears it.
 	Artwork BroadcasterArtwork
+	// Album is the album the station named for Title in the same report (a
+	// chained Ogg stream's ALBUM comment); "" when it named none. Like
+	// Artwork, it changes only with a new Revision.
+	Album string
+}
+
+// streamReport is one report of a stream's metadata: an ICY block, a chained
+// Ogg stream's comments, or a now-playing poll. Title is the displayed title;
+// the other fields are what the same report named for it, or zero.
+type streamReport struct {
+	Title   string
+	Artwork BroadcasterArtwork // ICY envelope only
+	Album   string             // chained Ogg ALBUM only
 }
 
 // streamTitleSlot holds the latest title one pipeline's source reported.
@@ -50,6 +63,7 @@ type streamTitleSlot struct {
 	// guarded by p.titleMu
 	last       string
 	art        BroadcasterArtwork
+	album      string
 	rev        uint64
 	installed  bool
 	generation uint64
@@ -76,7 +90,7 @@ func (s *streamTitleSlot) evidence() StreamTitleEvidence {
 	}
 	return StreamTitleEvidence{
 		Pipeline: s.id, Installed: s.installed, Generation: s.generation,
-		Path: s.path, Revision: s.rev, Title: s.last, Artwork: s.art,
+		Path: s.path, Revision: s.rev, Title: s.last, Artwork: s.art, Album: s.album,
 	}
 }
 
@@ -86,25 +100,26 @@ func (p *Player) publishStreamTitleLocked() {
 }
 
 // set records title as the slot's latest, and shows it when the slot is the
-// one shown. It is the chained Ogg callback and the poller's publisher;
-// neither names artwork, so it clears any.
+// one shown. It is the poller's publisher, which names nothing else, so it
+// clears any artwork and album.
 func (s *streamTitleSlot) set(title string) {
-	s.setICY(icyMetadata{Title: title})
+	s.setReport(streamReport{Title: title})
 }
 
-// setICY records one report, title and artwork together; it is the ICY
-// reader's callback. A change of either is a new revision.
-func (s *streamTitleSlot) setICY(m icyMetadata) {
+// setReport records one report, all its fields together; it is the ICY
+// reader's and the chained Ogg streamer's callback. A change of any field is
+// a new revision.
+func (s *streamTitleSlot) setReport(m streamReport) {
 	if s == nil {
 		return
 	}
 	p := s.p
 	p.titleMu.Lock()
 	defer p.titleMu.Unlock()
-	if m.Title != s.last || m.Artwork != s.art {
+	if m.Title != s.last || m.Artwork != s.art || m.Album != s.album {
 		s.rev++
 	}
-	s.last, s.art = m.Title, m.Artwork
+	s.last, s.art, s.album = m.Title, m.Artwork, m.Album
 	if p.titleShown == s {
 		p.publishStreamTitleLocked()
 	}

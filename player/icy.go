@@ -15,12 +15,12 @@ var _ io.ReadCloser = (*icyReader)(nil)
 // This reader transparently removes the metadata so decoders only see audio.
 type icyReader struct {
 	r         io.ReadCloser
-	metaInt   int               // audio bytes between metadata blocks
-	remaining int               // audio bytes left before next metadata block
-	onMeta    func(icyMetadata) // ddsonic: called with the parsed block
+	metaInt   int                // audio bytes between metadata blocks
+	remaining int                // audio bytes left before next metadata block
+	onMeta    func(streamReport) // ddsonic: called with the parsed block
 }
 
-func newIcyReader(r io.ReadCloser, metaInt int, onMeta func(icyMetadata)) *icyReader {
+func newIcyReader(r io.ReadCloser, metaInt int, onMeta func(streamReport)) *icyReader {
 	return &icyReader{
 		r:         r,
 		metaInt:   metaInt,

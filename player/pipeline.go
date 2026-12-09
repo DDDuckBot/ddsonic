@@ -233,10 +233,9 @@ func (p *Player) buildPipeline(path string) (tp *trackPipeline, err error) {
 	}
 
 	// For HTTP URLs, pass the ICY metadata callback; for local files, nil.
-	var onMeta func(string)
-	var onICY func(icyMetadata) // ddsonic: the ICY block, artwork included
+	var onMeta func(streamReport) // ddsonic: a whole report, not just its title
 	if isURL(path) {
-		onMeta, onICY = title.set, title.setICY
+		onMeta = title.setReport
 	}
 
 	// Buffered HTTP tracks (e.g. Subsonic streams): buffer-while-playing via
@@ -286,7 +285,7 @@ func (p *Player) buildPipeline(path string) (tp *trackPipeline, err error) {
 		}, true), nil
 	}
 
-	src, err := openSource(path, onICY)
+	src, err := openSource(path, onMeta)
 	if err != nil {
 		return nil, fmt.Errorf("open source: %w", err)
 	}
@@ -489,7 +488,7 @@ func (p *Player) buildPipeline(path string) (tp *trackPipeline, err error) {
 // buildChainedOggPipeline creates a pipeline with a chainedOggStreamer for
 // Icecast OGG/Vorbis radio streams that re-initializes the decoder at each
 // logical bitstream boundary.
-func (p *Player) buildChainedOggPipeline(rc io.ReadCloser, onMeta func(string)) (*trackPipeline, error) {
+func (p *Player) buildChainedOggPipeline(rc io.ReadCloser, onMeta func(streamReport)) (*trackPipeline, error) {
 	cs, format, err := newChainedOggStreamer(rc, p.sr, p.resampleQuality, onMeta)
 	if err != nil {
 		rc.Close()

@@ -65,7 +65,7 @@ func TestIcyReaderStripsMetadataAndReportsTitles(t *testing.T) {
 	raw.WriteString("DDDDDDDD") // audio block 4 (partial, no trailing meta)
 
 	var titles []string
-	r := newIcyReader(io.NopCloser(&raw), metaInt, func(m icyMetadata) {
+	r := newIcyReader(io.NopCloser(&raw), metaInt, func(m streamReport) {
 		titles = append(titles, m.Title)
 	})
 

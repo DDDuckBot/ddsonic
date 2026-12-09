@@ -46,6 +46,10 @@ type admittedStreamTitle struct {
 	// artwork is the image the station named for title in the same
 	// report (Cover Duck, #38): unretrieved, and shown nowhere yet.
 	artwork player.BroadcasterArtwork
+	// album is the album the station named for title in the same report
+	// (a chained Ogg ALBUM comment): input for a later identification,
+	// shown nowhere.
+	album string
 }
 
 // recordStreamRequest records a new start for track under the generation
@@ -85,5 +89,5 @@ func (m *Model) admitStreamTitle() (admittedStreamTitle, bool) {
 		e.Generation != r.gen || e.Path != r.path || !e.Installed || e.Title == "" {
 		return admittedStreamTitle{}, false
 	}
-	return admittedStreamTitle{station: r.station, gen: r.gen, pipeline: e.Pipeline, rev: e.Revision, title: e.Title, artwork: e.Artwork}, true
+	return admittedStreamTitle{station: r.station, gen: r.gen, pipeline: e.Pipeline, rev: e.Revision, title: e.Title, artwork: e.Artwork, album: e.Album}, true
 }
