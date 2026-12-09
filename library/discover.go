@@ -42,7 +42,7 @@ type popularStations interface {
 // and nothing is asked of the directory until the list opens.
 func discover(prov playlist.Provider, d stationDiscovery, dir StationDirectory) Level {
 	entries := []Entry{
-		{Title: "Trending Stations", Open: &stationsLevel{Level: providerLevel("Trending Stations", prov, func(context.Context) ([]Entry, error) {
+		{ID: DestTrendingStations, Title: "Trending Stations", Open: &stationsLevel{Level: providerLevel("Trending Stations", prov, func(context.Context) ([]Entry, error) {
 			ranked, err := d.TrendingStations()
 			if err != nil {
 				return nil, err
@@ -56,7 +56,7 @@ func discover(prov playlist.Provider, d stationDiscovery, dir StationDirectory) 
 	if p, ok := d.(popularStations); ok {
 		popular := limitedStationsLevel("Popular Stations", prov, p.PopularLimit(), p.PopularStationsContext).(*stationsLevel)
 		popular.sorts = sortsPopular
-		entries = append(entries, Entry{Title: "Popular Stations", Open: popular})
+		entries = append(entries, Entry{ID: DestPopularStations, Title: "Popular Stations", Open: popular})
 	}
 	var after []Entry
 	if f, ok := prov.(fidelityDiscovery); ok { // ddsonic: Lossless and High Quality

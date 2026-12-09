@@ -111,7 +111,7 @@ func SyncedMenu(cat catalog.Catalog, src SyncedSource) Level {
 		entry      Entry
 	}{
 		{catalog.CollectionLiked, Entry{ID: DestFavorites, Title: liked, Open: b.favoritesList(liked, b.liked)}},
-		{catalog.CollectionPlaylists, Entry{Title: "Playlists", Open: b.list("Playlists", b.playlists)}},
+		{catalog.CollectionPlaylists, Entry{ID: DestPlaylists, Title: "Playlists", Open: b.list("Playlists", b.playlists)}},
 		{catalog.CollectionAlbums, Entry{ID: DestAlbums, Title: "Albums", Open: b.albumsList("Albums", b.albums)}},
 		{catalog.CollectionArtists, Entry{ID: DestArtists, Title: "Artists", Open: b.sortedList("Artists", sortsAlphabetical, b.artists)}},
 	}
@@ -131,6 +131,12 @@ type sourceMenu struct {
 }
 
 func (m *sourceMenu) SourceProvider() string { return m.provider }
+
+// pinRows implements staticLevel: a synced source's menu is a Menu.
+func (m *sourceMenu) pinRows() []Entry {
+	rows, _ := staticRows(m.Level)
+	return rows
+}
 
 func syncedBrowser(cat catalog.Catalog, src SyncedSource) *catalogBrowser {
 	return &catalogBrowser{cat: cat, prov: src.Player, provider: src.Provider, albumDates: src.AlbumDates, likedDates: src.LikedDates,

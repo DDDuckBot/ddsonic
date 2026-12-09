@@ -23,8 +23,8 @@ import (
 // Favorite Track are offered with favs alone.
 func (b *catalogBrowser) localDiscover(genres Level, favs *favorites.Local) Level {
 	return Menu("Discover",
-		Entry{Title: "Genres", Open: genres},
-		Entry{Title: "Surprise Me", Open: b.localSurpriseMe(favs)},
+		Entry{ID: DestGenres, Title: "Genres", Open: genres},
+		Entry{ID: DestSurpriseMe, Title: "Surprise Me", Open: b.localSurpriseMe(favs)},
 	)
 }
 

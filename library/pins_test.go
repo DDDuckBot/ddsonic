@@ -84,7 +84,7 @@ func TestPinKeysRoundTrip(t *testing.T) {
 		}
 	}
 	// Only the approved destinations: no items, paths or unknown names.
-	for _, s := range []string{"", "local/", "/albums", "local/albums/rock", "local/playlists", "nowhere/albums", "radio/genre:rock"} {
+	for _, s := range []string{"", "local/", "/albums", "local/albums/rock", "local/folders", "nowhere/albums", "radio/genre:rock"} {
 		if p, ok := ParsePin(s); ok {
 			t.Errorf("ParsePin(%q) = %v, want refused", s, p)
 		}

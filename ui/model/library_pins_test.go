@@ -145,10 +145,11 @@ func TestPinsRefuseItemsSearchAndSettings(t *testing.T) {
 			t.Errorf("P on %s = %q, want none", title, got)
 		}
 	}
-	// Spotify's Playlists is not an approved destination; Favorites is.
+	// Spotify's Playlists, the list, is a destination (Cover Duck §21);
+	// a playlist in it is not.
 	sp := libPress(t, pinSelect(t, m, "Spotify"), "enter")
-	if got := libKeyLabel(pinSelect(t, sp, "Playlists"), "P"); got != "" {
-		t.Errorf("P on Playlists = %q, want none", got)
+	if got := libKeyLabel(pinSelect(t, sp, "Playlists"), "P"); got != "Pin" {
+		t.Errorf("P on Playlists = %q, want Pin", got)
 	}
 	if got := libKeyLabel(pinSelect(t, sp, "Favorites"), "P"); got != "Pin" {
 		t.Errorf("P on Favorites = %q, want Pin", got)

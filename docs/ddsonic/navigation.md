@@ -94,11 +94,23 @@ Enter on a track replaces the queue with the list it's in and starts at that tra
 Up to five destinations can be pinned to the top of Music, under **Pinned**, above the other rows (then headed **Library**), with Settings still last. With nothing pinned there is no heading at all. A pin is one of these:
 
 - a source itself: Spotify, Local, Radio or Sounds;
-- a list of its menu: **Favorites** (Spotify, Local, Radio), **Recently Played** (Local, Radio), **Albums** and **Artists** (Spotify, Local) or **Ambient Sounds** (Sounds).
+- **Spotify:** Favorites, Playlists, Albums, Artists;
+- **Local:** Favorites, and in it Tracks and Albums; Recently Played; Playlists; Albums; Artists; Discover, and in it Genres and Surprise Me;
+- **Radio:** Favorites; Recently Played; Discover, and in it Trending Stations, Popular Stations, Lossless and High Quality; Browse Stations, and in it Countries, Genres & Tags and CLIAMP Radio;
+- **Sounds:** Ambient Sounds, Generated Noise.
 
-`P` on such a row pins it, and `P` on it again, or on its pin, unpins it. A pin shows the source it belongs to beside it, opens the same list as the source's menu does, and Back from it returns to Music. `Shift+↑` `Shift+↓` on a pin move it among the pins. Albums, playlists, tracks, stations, search results, Settings and lists deeper than a source's menu cannot be pinned, and the limit is not configurable: a sixth pin says "Up to five pins. Unpin one first."
+`P` on such a row pins it, and `P` on it again, or on its pin, unpins it. A list is one destination however you reach it: Trending Stations opened through a pinned Discover is the pin Radio → Discover → Trending Stations made. A pin shows beside it where it is (`Radio / Discover`), opens the same list as the menus do, and plays nothing; Back from it returns to Music. `Shift+↑` `Shift+↓` on a pin move it among the pins. The limit is not configurable: a sixth pin says "Up to five pins. Unpin one first."
 
-The pins are saved, in order, as the root `library_pins` key of `config.toml` (`library_pins = ["sounds/ambient-sounds", "radio"]`). A pin of a source that is turned off, or of a list its source doesn't offer now, is hidden and kept, and shows again once the source does; it still counts toward the five. A failed save changes nothing and says why.
+These cannot be pinned:
+
+- Albums, playlists, artists, tracks, stations, ambient recordings and noises: they are items, not places.
+- A Local genre, a country, a region or a tag: each is a row of the catalog or the station directory, not of a menu, and finding it takes a lookup that Music, which opens without one, does not make. Favorite countries come first in Countries instead (`f`).
+- Radio's All Stations and Discover's Genres & Moods (with its shelves): they appear only once the station directory is downloaded, and Music cannot tell whether it is without reading it.
+- Radio → Discover → Surprise Me: it draws a new station each time it opens, so it is an action, not a place. Local's Surprise Me can be pinned: it is a menu, and each of its rows draws only when opened.
+- Local → Folders: it opens the file browser, not a Library list.
+- Search, search results, Settings and its pages.
+
+The pins are saved, in order, as the root `library_pins` key of `config.toml` (`library_pins = ["sounds/ambient-sounds", "radio", "radio/discover/trending-stations"]`), each named by the rows that lead to it, never by a title. A pin of a source that is turned off, or of a list its source doesn't offer now, is hidden and kept, and shows again once the source does; it still counts toward the five. A failed save changes nothing and says why.
 
 ## The catalog and sync
 
