@@ -131,6 +131,8 @@ func (m Model) libSettingValue(setting string) string {
 		return m.libSpotifySyncStatus()
 	case library.SettingRadioHomeCountry: // ddsonic: library_settings_home_country_ddsonic.go
 		return m.libHomeCountryLabel()
+	case library.SettingVolumeNormalization: // ddsonic: library_settings_normalization_ddsonic.go
+		return normalizationLabel(m.lib.normalization.mode)
 	}
 	if code, ok := homeCountryChoiceCode(setting); ok {
 		return m.libHomeCountryChoiceValue(code)
@@ -210,6 +212,9 @@ func (m *Model) libToggleSetting(setting string) tea.Cmd {
 		return nil
 	case library.SettingRadioHomeCountry: // ddsonic: library_settings_home_country_ddsonic.go
 		return m.libraryPush(m.libHomeCountryLevel(), "")
+	case library.SettingVolumeNormalization: // ddsonic: library_settings_normalization_ddsonic.go
+		m.libToggleNormalization()
+		return nil
 	}
 	if code, ok := homeCountryChoiceCode(setting); ok {
 		return m.libChooseHomeCountry(code)

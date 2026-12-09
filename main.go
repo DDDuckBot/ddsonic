@@ -322,6 +322,7 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 		return fmt.Errorf("player: %w", err)
 	}
 	defer p.Close()
+	p.SetNormalization(playerNormalization(cfg.Ddsonic.VolumeNormalization)) // ddsonic: main_normalization_ddsonic.go
 
 	if spotifyProv != nil {
 		p.RegisterStreamerFactory("spotify:", spotifyProv.PlaybackStreamer) // ddsonic: decoded away from the speaker
@@ -479,6 +480,10 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 	// anything (main_settings_spotify_ddsonic.go). Its Refresh Now is the
 	// catalog runtime's refresh, as r is.
 	m.SetSpotifyRefreshSetting(cfg.Ddsonic.SpotifyRefresh, cat.spotifyRefreshSaver(config.SaveSpotifyRefresh))
+	// ddsonic: Settings → Playback → Volume Normalization saves the root
+	// volume_normalization and hands the mode to the player for the next
+	// track (main_normalization_ddsonic.go).
+	m.SetNormalizationSetting(cfg.Ddsonic.VolumeNormalization, normalizationSaver(p, config.SaveVolumeNormalization))
 	if spotifyProv != nil {
 		librarySignIn(&m, spotifyProv) // ddsonic: main_ddsonic.go
 	}

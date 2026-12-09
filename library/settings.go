@@ -37,6 +37,18 @@ const SettingRadioRefreshNow = "radio.refresh_now"
 // Nothing is detected and nothing is requested. ddsonic: Omakase V §17.
 const SettingRadioHomeCountry = "radio.country"
 
+// SettingVolumeNormalization is Playback → Volume Normalization: the root
+// volume_normalization. Enter steps through Off, Track and Album; a change
+// applies from the next track (#261).
+const SettingVolumeNormalization = "volume_normalization"
+
+// playbackNote says what Volume Normalization reads and leaves alone,
+// above Playback's rows.
+var playbackNote = []string{
+	"Local files play with the ReplayGain tags they already have; nothing is scanned or changed.",
+	"Album keeps an album's tracks at their relative levels. Spotify keeps its own normalization; radio is not normalized.",
+}
+
 // RadioDirectorySource is the radio directory's name in the library's sync
 // status and in refresh (SetCatalogSync); it is not a catalog provider.
 const RadioDirectorySource = "radio directory"
@@ -45,7 +57,7 @@ const RadioDirectorySource = "radio directory"
 var autoPlayNote = []string{"Applies from the next launch; --auto-play and --no-auto-play still decide over it."}
 
 // Settings returns the Settings menu: Appearance, General, Metadata &
-// Lyrics, and Music Sources.
+// Lyrics, Music Sources, and Playback.
 func Settings() Level {
 	return Menu("Settings",
 		Entry{Title: "Appearance", Open: Menu("Appearance",
@@ -67,6 +79,10 @@ func Settings() Level {
 			)},
 			spotifySettings(), // ddsonic: settings_spotify_ddsonic.go
 		)},
+		Entry{Title: "Playback", Open: &notedMenu{ // ddsonic (#261)
+			Level: Menu("Playback", setting(SettingVolumeNormalization, "Volume Normalization")),
+			note:  playbackNote,
+		}},
 	)
 }
 

@@ -36,6 +36,18 @@ func SaveAutoPlay(on bool) error {
 	return Save("auto_play", strconv.FormatBool(on))
 }
 
+// SaveVolumeNormalization writes the root volume_normalization key,
+// Settings → Playback → Volume Normalization, and nothing else, as
+// SaveArtwork writes artwork. A mode other than off, track and album is
+// refused unwritten (#261).
+func SaveVolumeNormalization(mode string) error {
+	m, ok := normalizationMode(mode)
+	if !ok {
+		return fmt.Errorf("volume_normalization: %q is not off, track or album", mode)
+	}
+	return Save("volume_normalization", strconv.Quote(m))
+}
+
 // SaveRadioDirectoryRefresh writes [radio] directory_refresh, Settings →
 // Music Sources → Radio → Automatic Refresh, and nothing else: "off" for
 // 0, else the period in whole hours ("168h"). A period under

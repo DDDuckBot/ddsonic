@@ -363,7 +363,7 @@ func TestExampleDocumentsCanonicalDefaults(t *testing.T) {
 	}
 	section := map[string]string{
 		"border": "", "artwork": "", "netease_lyrics": "", "metadata_enrichment": "",
-		"sleep_fade_seconds": "", "sleep_timer_presets_minutes": "",
+		"sleep_fade_seconds": "", "sleep_timer_presets_minutes": "", "volume_normalization": "",
 		"refresh": "spotify", "directory_refresh": "radio",
 	}
 	root, tables := "", map[string]string{}

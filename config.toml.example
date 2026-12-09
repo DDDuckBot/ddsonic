@@ -137,6 +137,15 @@ eq = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 # comment out the line to restore it.
 # sleep_timer_presets_minutes = [15, 30, 45, 60, 90]
 
+# Volume Normalization for local files: "off" (default), "track" or "album".
+# A local file plays with the ReplayGain its own tags already hold; nothing
+# is scanned or written. "album" keeps an album's tracks at their levels
+# relative to each other and never falls back to the track's gain. A file
+# without the tag plays at its own level. A change applies from the next
+# track. Library → Settings → Playback → Volume Normalization changes it.
+# See docs/ddsonic/normalization.md.
+# volume_normalization = "off"
+
 # --- Spotify (optional; needs a Premium account) ---
 #
 # The section's presence turns Spotify on. `ddsonic setup` writes it. Your own

@@ -46,6 +46,7 @@ type Player struct {
 	ctrl            *beep.Ctrl
 	volume          atomic.Uint64     // dB stored as Float64bits, range [MinVolume, MaxVolume]
 	muted           atomic.Bool       // ddsonic: silence in the volume stage, apart from volume (#274)
+	normalization   atomic.Int32      // ddsonic: Volume Normalization's mode, taken as a local track starts (replaygain_ddsonic.go)
 	speed           atomic.Uint64     // playback speed ratio as Float64bits; 1.0 = normal
 	speeder         *speedStreamer    // ddsonic: the chain's speed stage, reset on a switch, seek or Stop (#214); nil until started
 	eqBands         [10]atomic.Uint64 // dB stored as math.Float64bits

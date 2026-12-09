@@ -73,6 +73,10 @@ type DdsonicConfig struct {
 	// before Off (sleep_timer_presets_minutes, #204); nil keeps the
 	// built-in 15, 30, 45, 60 and 90 minutes.
 	SleepPresets []time.Duration
+	// VolumeNormalization is Volume Normalization (volume_normalization,
+	// #261): NormalizationOff, the default, NormalizationTrack or
+	// NormalizationAlbum, the ReplayGain a local track plays with.
+	VolumeNormalization string
 	// RetiredYouTube names the YouTube settings the file still has, as
 	// written ("[ytmusic]", `provider = "ytmusic"`).
 	// YouTube was retired: they are read past, never removed, and startup
@@ -81,7 +85,7 @@ type DdsonicConfig struct {
 }
 
 func defaultDdsonicConfig() DdsonicConfig {
-	return DdsonicConfig{SpotifyRefresh: DefaultSpotifyRefresh, RadioDirectoryRefresh: DefaultRadioDirectoryRefresh, Border: true, Artwork: true, SleepFade: DefaultSleepFade}
+	return DdsonicConfig{SpotifyRefresh: DefaultSpotifyRefresh, RadioDirectoryRefresh: DefaultRadioDirectoryRefresh, Border: true, Artwork: true, SleepFade: DefaultSleepFade, VolumeNormalization: NormalizationOff}
 }
 
 // parseRootKey applies one of ddsonic's root keys, and reports whether key
@@ -102,6 +106,10 @@ func (c *DdsonicConfig) parseRootKey(e configEntry) bool {
 	case "sleep_timer_presets_minutes":
 		if p, ok := parseSleepPresets(e.val); ok {
 			c.SleepPresets = p
+		}
+	case "volume_normalization": // ddsonic (#261)
+		if mode, ok := normalizationMode(parseString(e.val)); ok {
+			c.VolumeNormalization = mode
 		}
 	default:
 		return false
@@ -181,4 +189,21 @@ func setSeconds(d *time.Duration, val string, maxSeconds int) {
 	if v, err := strconv.Atoi(parseString(val)); err == nil && v >= 0 && v <= maxSeconds {
 		*d = time.Duration(v) * time.Second
 	}
+}
+
+// Volume Normalization's modes, as volume_normalization holds them.
+const (
+	NormalizationOff   = "off"
+	NormalizationTrack = "track"
+	NormalizationAlbum = "album"
+)
+
+// normalizationMode reads a Volume Normalization mode, without regard to
+// case.
+func normalizationMode(s string) (string, bool) {
+	switch mode := strings.ToLower(s); mode {
+	case NormalizationOff, NormalizationTrack, NormalizationAlbum:
+		return mode, true
+	}
+	return "", false
 }

@@ -61,6 +61,9 @@ type libraryState struct {
 	// spotifyRefresh is Settings → Music Sources → Spotify → Automatic
 	// Refresh (library_settings_spotify_ddsonic.go).
 	spotifyRefresh libSpotifyRefreshSetting
+	// normalization is Settings → Playback → Volume Normalization
+	// (library_settings_normalization_ddsonic.go).
+	normalization libNormalizationSetting
 
 	// ctx is the library's lifetime: foreground work (loads, plays,
 	// artwork) derives its timeouts from it, and quitting cancels it, so
