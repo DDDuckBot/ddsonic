@@ -1,6 +1,19 @@
 package mediactl
 
-import "math"
+import (
+	"math"
+
+	"github.com/bjarneo/cliamp/internal/playback"
+)
+
+// mprisVolume is the Volume MPRIS reports: 0 while muted (#274), the level
+// otherwise.
+func mprisVolume(state playback.State) float64 {
+	if state.Muted {
+		return 0
+	}
+	return dbToLinear(state.VolumeDB)
+}
 
 func dbToLinear(db float64) float64 {
 	if db <= -30 {

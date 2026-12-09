@@ -68,7 +68,6 @@ func (idleEngine) LastPlayedDuration() time.Duration                   { return 
 func (idleEngine) Position() time.Duration                             { return 0 }
 func (idleEngine) Duration() time.Duration                             { return 0 }
 func (idleEngine) PositionAndDuration() (time.Duration, time.Duration) { return 0, 0 }
-func (idleEngine) VolumeMin() float64                                  { return -30 }
 func (idleEngine) Volume() float64                                     { return 0 }
 func (idleEngine) Speed() float64                                      { return 1 }
 func (idleEngine) Mono() bool                                          { return false }

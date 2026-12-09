@@ -1001,7 +1001,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, cmd
 
 	case playback.SetVolumeMsg:
-		m.player.SetVolume(msg.VolumeDB)
+		m.setVolumeByUser(msg.VolumeDB) // ddsonic: unmutes (#274)
 		m.notifyAll()
 		return m, nil
 

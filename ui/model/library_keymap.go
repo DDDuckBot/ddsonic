@@ -80,6 +80,7 @@ var (
 	libPlayerKeys = []libKeyHelp{
 		{[]string{"s"}, "s", "Stop"},
 		{[]string{"+", "=", "-"}, "+ -", "Volume"},
+		{[]string{"M"}, "M", "Mute"},     // mute_ddsonic.go
 		{[]string{"Z"}, "Z", "Sleep"},    // the sleep timer (sleep_ddsonic.go)
 		{[]string{"H"}, "H", "Hints"},    // Full, Minimal, Off (key_hints.go)
 		{[]string{"?"}, "?", "All keys"}, // the keymap: this table, whatever the bar shows

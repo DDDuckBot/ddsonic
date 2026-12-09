@@ -44,8 +44,8 @@ type Player struct {
 	dropQueued      bool           // the suspended speaker holds samples of a stopped track (ddsonic: or from before a paused seek); resumeSpeaker drops them
 	drainGen        atomic.Uint64  // ddsonic: invalidates a pending suspendAfterDrain (#83)
 	ctrl            *beep.Ctrl
-	volMin          atomic.Uint64     // dB floor stored as Float64bits, range [-90, 0]
-	volume          atomic.Uint64     // dB stored as Float64bits, range [volMin, +6]
+	volume          atomic.Uint64     // dB stored as Float64bits, range [MinVolume, MaxVolume]
+	muted           atomic.Bool       // ddsonic: silence in the volume stage, apart from volume (#274)
 	speed           atomic.Uint64     // playback speed ratio as Float64bits; 1.0 = normal
 	speeder         *speedStreamer    // ddsonic: the chain's speed stage, reset on a switch, seek or Stop (#214); nil until started
 	eqBands         [10]atomic.Uint64 // dB stored as math.Float64bits
@@ -124,7 +124,6 @@ func New(q Quality) (*Player, error) {
 		tapBufferFrames:     tapRingFrames(sr.N(time.Duration(q.BufferMs) * time.Millisecond)),
 		speakerBufferFrames: sr.N(time.Duration(q.BufferMs) * time.Millisecond),
 	}
-	p.volMin.Store(math.Float64bits(-50))
 	p.speed.Store(math.Float64bits(1.0))
 	p.gapless = &gaplessStreamer{}
 	// Suspend the speaker immediately; the ALSA audio callback goroutine
@@ -342,7 +341,7 @@ func (p *Player) playPipelineForGeneration(tp *trackPipeline, generation uint64)
 		}
 
 		p.tap = newTap(s, p.tapBufferFrames, int(p.sr), p.speakerBufferFrames)
-		s = &volumeStreamer{s: p.tap, vol: &p.volume, mono: &p.mono, cachedDB: math.NaN(), fade: &p.fade} // ddsonic: fade
+		s = &volumeStreamer{s: p.tap, vol: &p.volume, mono: &p.mono, muted: &p.muted, cachedDB: math.NaN(), fade: &p.fade} // ddsonic: fade, mute
 		p.ctrl = &beep.Ctrl{Streamer: s}
 		p.started = true
 		p.current = tp
@@ -700,37 +699,27 @@ func (p *Player) PositionAndDuration() (time.Duration, time.Duration) {
 	return pos, dur
 }
 
-// SetVolumeMin sets the minimum volume floor in dB, clamped to [-90, 0].
-// If the current volume is below the new floor it is immediately raised to match.
-func (p *Player) SetVolumeMin(db float64) {
-	newMin := max(min(db, 0), -90)
-	p.volMin.Store(math.Float64bits(newMin))
-	for {
-		cur := p.volume.Load()
-		curDB := math.Float64frombits(cur)
-		if curDB >= newMin {
-			break
-		}
-		if p.volume.CompareAndSwap(cur, math.Float64bits(newMin)) {
-			break
-		}
-	}
-}
+// MinVolume and MaxVolume are the fixed adjustable range in dB. ddsonic
+// (#274 §12): the configurable floor (volume_min) is retired, and the command
+// line refuses values outside the range rather than relying on this clamp.
+// Silence is mute (SetMuted), not a step below the floor.
+const (
+	MinVolume = -50.0
+	MaxVolume = 6.0
+)
 
-// VolumeMin returns the current minimum volume floor in dB.
-func (p *Player) VolumeMin() float64 {
-	return math.Float64frombits(p.volMin.Load())
-}
-
-// MaxVolume is the fixed volume ceiling in dB. Unlike the floor
-// (SetVolumeMin), it is not configurable. ddsonic (#274): the command
-// line refuses values above it rather than relying on this clamp.
-const MaxVolume = 6.0
-
-// SetVolume sets the volume in dB, clamped to [VolumeMin, MaxVolume].
+// SetVolume sets the volume in dB, clamped to [MinVolume, MaxVolume]. It
+// leaves mute as it is: unmuting is the caller's, for the user's commands.
 func (p *Player) SetVolume(db float64) {
-	p.volume.Store(math.Float64bits(max(min(db, MaxVolume), p.VolumeMin())))
+	p.volume.Store(math.Float64bits(max(min(db, MaxVolume), MinVolume)))
 }
+
+// SetMuted silences the output in the shared volume stage, or restores it.
+// The volume stays the level set before the mute, so unmuting restores it.
+func (p *Player) SetMuted(on bool) { p.muted.Store(on) }
+
+// Muted reports whether the output is muted.
+func (p *Player) Muted() bool { return p.muted.Load() }
 
 // Volume returns the current volume in dB.
 func (p *Player) Volume() float64 {

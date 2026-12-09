@@ -14,6 +14,7 @@ import (
 	"github.com/bjarneo/cliamp/internal/ambient"
 	"github.com/bjarneo/cliamp/internal/noise"
 	"github.com/bjarneo/cliamp/library"
+	"github.com/bjarneo/cliamp/player"
 	"github.com/bjarneo/cliamp/playlist"
 	"github.com/bjarneo/cliamp/provider"
 	"github.com/bjarneo/cliamp/ui"
@@ -480,7 +481,11 @@ func (m Model) renderCompactControls() string {
 	if m.focus == focusVolume {
 		volLabel = activeToggle.Render("VOL ▸ ")
 	}
-	return eqLabel + eqValue + " " + volLabel + fmt.Sprintf("%+.0fdB", m.player.Volume()) + mono
+	vol := fmt.Sprintf("%+.0fdB", m.player.Volume())
+	if muted, ok := m.volMuted(); ok { // ddsonic: #274
+		vol = muted
+	}
+	return eqLabel + eqValue + " " + volLabel + vol + mono
 }
 
 func (m Model) renderCompactSource() string {
@@ -687,7 +692,7 @@ func (m Model) renderControls() string {
 	left := eqLabel + dimStyle.Render("[") + activeToggle.Render(presetName) + dimStyle.Render("] ") + strings.Join(eqParts, " ")
 
 	vol := m.player.Volume()
-	volMin := m.player.VolumeMin()
+	volMin := player.MinVolume
 	frac := max(0, min(1, (vol-volMin)/(6-volMin)))
 	dbStr := fmt.Sprintf(" %+.0fdB", vol)
 	monoStr := ""
@@ -710,6 +715,9 @@ func (m Model) renderControls() string {
 		dimStyle.Render(strings.Repeat("░", barW-filled))
 
 	right := volLabel + bar + volSuffix
+	if muted, ok := m.volMuted(); ok { // ddsonic: VOL [Muted], no bar or level (#274)
+		right = volLabel + muted + monoStr
+	}
 	rightW := lipgloss.Width(right)
 	gap := max(1, ui.PanelWidth-leftW-rightW)
 
@@ -728,7 +736,7 @@ func (m Model) renderSourceVolume() string {
 	}
 
 	vol := m.player.Volume()
-	volMin := m.player.VolumeMin()
+	volMin := player.MinVolume
 	frac := max(0, min(1, (vol-volMin)/(6-volMin)))
 
 	dbStr := fmt.Sprintf(" %+.0fdB", vol)
@@ -748,6 +756,9 @@ func (m Model) renderSourceVolume() string {
 
 	right := label + volBarStyle.Render(strings.Repeat("█", filled)) +
 		dimStyle.Render(strings.Repeat("░", barW-filled)) + dimStyle.Render(dbStr) + mono
+	if muted, ok := m.volMuted(); ok { // ddsonic: VOL [Muted], no bar or level (#274)
+		right = label + muted + mono
+	}
 
 	gap := max(1, ui.PanelWidth-leftW-lipgloss.Width(right))
 	return left + strings.Repeat(" ", gap) + right

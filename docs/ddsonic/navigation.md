@@ -122,6 +122,7 @@ Each view's keys are in one table: `?` opens it as the keymap, which lists every
 | `p` `n` | Previous / next track |
 | `s` | Stop |
 | `+` `-` | Volume |
+| `M` | Mute / unmute |
 | `H` | Key bar: Full, Minimal, Off |
 | `?` | Keymap: every key of this view |
 
@@ -150,6 +151,7 @@ In search results, `/`, `Esc` and `h` return to the query, and `Shift+↑` `Shif
 | `p` `n` | Previous / next track |
 | `s` | Stop |
 | `+` `-` | Volume |
+| `M` | Mute / unmute |
 | `/` | Filter the queue |
 | `z` | Shuffle on / off |
 | `r` | Repeat: off, all, one |
@@ -172,6 +174,10 @@ In search results, `/`, `Esc` and `h` return to the query, and `Shift+↑` `Shif
 Track info, lyrics, Up next and Jump open over the queue; `Esc` returns to it. In Up next, `u` undoes its `d` and `c` too.
 
 `q` quits ddsonic at once from every library screen, the queue, and the overlays over it; only where you are typing (search, the queue filter, Jump) is it a letter. `Esc` always goes back one step (overlay → queue → Library, results → query → closed search, a list → its parent) and never quits. `r` means repeat in the queue and sync in the library.
+
+`M` mutes and unmutes from every library screen, the queue and the full-screen visualizer; where you are typing it is a letter. Muted, the output is silent and the volume reads `VOL [Muted]`; unmuting brings back the level you had. `+` or `-` while muted unmutes and steps from that level, and so does setting the volume from the media keys (MPRIS) or `ddsonic volume`. The sleep timer's fade does not unmute, and muting does not cancel the timer. Mute lasts until ddsonic quits; it is not saved. While muted, MPRIS reports volume 0 and `ddsonic volume` prints the level you will return to.
+
+The volume goes from −50 dB to +6 dB. `ddsonic volume` and `--volume` refuse a value outside that range. `volume_min` in config.toml is retired: it is ignored and left in the file as it is.
 
 Mono has no key while the library is enabled, and 1.0 removed `--mono` and `ddsonic mono`; `mono = true` in config.toml still turns it on, and the settings line shows `[M]` while it is.
 

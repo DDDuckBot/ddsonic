@@ -3,6 +3,8 @@ package mediactl
 import (
 	"math"
 	"testing"
+
+	"github.com/bjarneo/cliamp/internal/playback"
 )
 
 func TestVolumeConversionClamps(t *testing.T) {
@@ -45,6 +47,19 @@ func TestVolumeConversionRoundTrip(t *testing.T) {
 		got := linearToDb(linear)
 		if math.Abs(got-db) > 0.01 {
 			t.Fatalf("linearToDb(dbToLinear(%v)) = %v, want %v", db, got, db)
+		}
+	}
+}
+
+// ddsonic (#274): MPRIS reports 0 while muted, whatever the level, and the
+// level once unmuted; 0 from the level alone is the existing -30 dB floor.
+func TestMPRISVolumeIsZeroWhileMuted(t *testing.T) {
+	for _, db := range []float64{-50, -12, 0, 6} {
+		if got := mprisVolume(playback.State{VolumeDB: db, Muted: true}); got != 0 {
+			t.Errorf("muted at %v dB: Volume = %v, want 0", db, got)
+		}
+		if got, want := mprisVolume(playback.State{VolumeDB: db}), dbToLinear(db); got != want {
+			t.Errorf("unmuted at %v dB: Volume = %v, want %v", db, got, want)
 		}
 	}
 }

@@ -163,12 +163,12 @@ func (m *Model) handleV2Request(msg V2RequestMsg) tea.Cmd {
 		m.completeV2Job(msg.Jobs, msg.JobID, ipc.Response{OK: true})
 		return cmd
 	case "volume":
-		m.player.SetVolume(request.Value)
+		m.setVolumeByUser(request.Value) // ddsonic: unmutes (#274)
 		m.notifyAll()
 		m.completeV2Job(msg.Jobs, msg.JobID, ipc.Response{OK: true, Volume: m.player.Volume()})
 		return nil
 	case "volume.adjust":
-		m.player.SetVolume(m.player.Volume() + request.Value)
+		m.setVolumeByUser(m.player.Volume() + request.Value) // ddsonic: unmutes (#274)
 		m.notifyAll()
 		m.completeV2Job(msg.Jobs, msg.JobID, ipc.Response{OK: true, Volume: m.player.Volume()})
 		return nil

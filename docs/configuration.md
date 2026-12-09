@@ -31,12 +31,8 @@ cp config.toml.example ~/.config/cliamp/config.toml
 ## Options
 
 ```toml
-# Default volume in dB (range: volume_min to 6)
+# Default volume in dB (range: -50 to 6). volume_min is retired and ignored.
 volume = 0
-
-# Minimum volume floor in dB (range: -90 to 0, default: -50)
-# Controls how low the volume control can go.
-volume_min = -50
 
 # Repeat mode: "off", "all", or "one"
 repeat = "off"

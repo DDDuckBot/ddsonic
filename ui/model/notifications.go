@@ -66,6 +66,7 @@ func (m *Model) notifyPlayback() {
 			Duration:    m.player.Duration(),
 		},
 		VolumeDB: m.player.Volume(),
+		Muted:    m.player.Muted(), // ddsonic: #274
 		Position: m.player.Position(),
 		Seekable: m.player.Seekable(),
 	})

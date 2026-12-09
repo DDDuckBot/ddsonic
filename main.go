@@ -109,12 +109,6 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 		return fmt.Errorf("config: %w", err)
 	}
 	savedAutoPlay := cfg.AutoPlay // ddsonic: Settings → Auto Play shows config.toml's, not a flag's
-	// ddsonic (#274 §10.7): --volume below the configured floor is refused,
-	// not clamped. The ceiling is refused with the other options.
-	if v := overrides.Volume; v != nil && *v < cfg.VolumeMin {
-		return fmt.Errorf("--volume %s is below volume_min (%s dB); give a value from %s to +%s, or lower volume_min in config.toml",
-			decimal(*v), decimal(cfg.VolumeMin), decimal(cfg.VolumeMin), decimal(player.MaxVolume))
-	}
 	overrides.Apply(&cfg)
 	retiredStart := hideProviders(&cfg) // ddsonic: only 1.0's providers (providers_ddsonic.go)
 	// ddsonic: the plain-HTTP NetEase lyrics only when asked for (#136).
