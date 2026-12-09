@@ -1,0 +1,9 @@
+{
+  "count": 1, "offset": 0,
+  "recordings": [
+    {"id": "dddddddd-dddd-4ddd-8ddd-dddddddddddd", "score": 100, "title": "Hall Song", "disambiguation": "live, 2001-05-05: Example Hall",
+     "artist-credit": [{"name": "Example Band", "joinphrase": "", "artist": {"id": "33333333-3333-4333-8333-333333333333", "name": "Example Band", "sort-name": "Example Band"}}],
+     "releases": [{"id": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee", "title": "Live at Example Hall", "status": "Official",
+       "release-group": {"id": "ffffffff-ffff-4fff-8fff-ffffffffffff", "primary-type": "Album", "secondary-types": ["Live"]}}]}
+  ]
+}

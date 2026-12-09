@@ -35,6 +35,11 @@ type trackPipeline struct {
 
 	live bool
 
+	// source is what the decoder read of the source's own format; nil
+	// when it read nothing of it (every FFmpeg path but Ogg FLAC's pages,
+	// ogg_flac_ddsonic.go). ddsonic (#297)
+	source func() SourceFormat
+
 	// livePrefetch is set when stream is wrapped in a livePrefetchStreamer
 	// (live/non-seekable HTTP sources). close() stops its fill goroutine.
 	livePrefetch *livePrefetchStreamer
@@ -42,6 +47,10 @@ type trackPipeline struct {
 	// ddsonic: the load a LoadingStreamerFactory pipeline came from
 	// (loading_factory_ddsonic.go); nil for every other source.
 	load *trackLoad
+
+	// ddsonic: the slot this pipeline's stream titles go to
+	// (stream_title_ddsonic.go); nil only for a pipeline not built here.
+	title *streamTitleSlot
 }
 
 // countingReader wraps an io.ReadCloser and atomically counts bytes read.
@@ -153,9 +162,16 @@ func (p *Player) customPipeline(decoder beep.StreamSeekCloser, format beep.Forma
 }
 
 // buildPipeline opens and decodes a track, returning a ready-to-play pipeline.
-func (p *Player) buildPipeline(path string) (*trackPipeline, error) {
-	// Clear stream title on each new pipeline build.
-	p.streamTitle.Store("")
+func (p *Player) buildPipeline(path string) (tp *trackPipeline, err error) {
+	// ddsonic: the pipeline's titles go to its own slot, shown once it plays
+	// (stream_title_ddsonic.go). A build no longer clears the shown title: a
+	// preload does not end the playing stream's, and playAt clears it for a play.
+	title := p.newStreamTitleSlotFor(path)
+	defer func() {
+		if tp != nil {
+			tp.title = title
+		}
+	}()
 
 	// ddsonic: YouTube was retired. Its address, from a playlist file, the
 	// resume state or an old catalog row, is refused here, before anything
@@ -215,7 +231,7 @@ func (p *Player) buildPipeline(path string) (*trackPipeline, error) {
 	// For HTTP URLs, pass the ICY metadata callback; for local files, nil.
 	var onMeta func(string)
 	if isURL(path) {
-		onMeta = p.setStreamTitle
+		onMeta = title.set
 	}
 
 	// Buffered HTTP tracks (e.g. Subsonic streams): buffer-while-playing via
@@ -318,8 +334,21 @@ func (p *Player) buildPipeline(path string) (*trackPipeline, error) {
 
 	// For OGG HTTP streams, use the chained decoder so Icecast radio
 	// continues across song boundaries instead of stopping at EOS.
-	// If Vorbis init fails (e.g. OggFLAC or OggOpus), fall back to ffmpeg.
+	// If Vorbis init fails (e.g. OggOpus), fall back to ffmpeg.
 	if isURL(path) && ext == ".ogg" {
+		// ddsonic: an Ogg FLAC head goes to ffmpeg with this same body
+		// (ogg_flac_ddsonic.go); anything else is read back unchanged.
+		ogg := newOggFLACReader(rc)
+		if ogg.prime() {
+			tp, err := p.buildOggFLACPipeline(ogg, path, src)
+			if err != nil {
+				return nil, fmt.Errorf("decode: %w", err)
+			}
+			tp.bytesRead = byteCounter
+			return tp, nil
+		}
+		ogg.stopWatching()
+		rc = ogg
 		tp, err := p.buildChainedOggPipeline(rc, onMeta)
 		if err != nil {
 			rc.Close()
@@ -435,7 +464,7 @@ func (p *Player) buildPipeline(path string) (*trackPipeline, error) {
 
 	s := resampleWithHeadroom(p.resampleQuality, format.SampleRate, p.sr, decoder)
 
-	tp := &trackPipeline{
+	tp = &trackPipeline{
 		decoder:       decoder,
 		stream:        s,
 		format:        format,
@@ -444,6 +473,9 @@ func (p *Player) buildPipeline(path string) (*trackPipeline, error) {
 		bytesRead:     byteCounter,
 		contentLength: src.contentLength,
 		live:          src.live,
+	}
+	if isURL(path) { // ddsonic: a station's own format, as its decoder read it (#297)
+		tp.source = nativeHTTPSource(ext, int(format.SampleRate), format.NumChannels)
 	}
 
 	return p.prefetchNetworkPipeline(tp, src.prefetch), nil
@@ -464,5 +496,6 @@ func (p *Player) buildChainedOggPipeline(rc io.ReadCloser, onMeta func(string)) 
 		stream:   cs, // already resampled internally if needed
 		format:   format,
 		seekable: false,
+		source:   cs.detected, // ddsonic (#297)
 	}, nil
 }
