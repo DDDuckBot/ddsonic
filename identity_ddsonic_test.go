@@ -32,6 +32,7 @@ var nameLiterals = map[string]struct {
 	"catalog/sqlite/store.go":      {1, "an error's text; the catalog packages import no application identity"},
 	"acceptance/catalog.go":        {1, "the path docs/ddsonic/acceptance/cases.yaml"},
 	"internal/ambient/manifest.go": {1, "the GitHub release address the ambient recordings are downloaded from, an external name that happens to match"},
+	"cli_cobol_ddsonic.go":         {1, "the owner's fixed message in the --cobol-generator program"},
 }
 
 // TestProductNameIsWrittenInOnePlace fails when a string in production Go

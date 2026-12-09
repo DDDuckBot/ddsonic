@@ -30,6 +30,9 @@ const completionFlag = "--generate-shell-completion"
 
 // runCLI runs the shipped command line, args with the program name first.
 func runCLI(ctx context.Context, args []string) error {
+	if ok, err := cobolGenerator(args); ok { // cli_cobol_ddsonic.go
+		return err
+	}
 	app := ddsonicApp()
 	if len(args) > 1 && explicitPaths(app, args[1:]) {
 		// The words are paths: no word after "--" is looked up as a command.
