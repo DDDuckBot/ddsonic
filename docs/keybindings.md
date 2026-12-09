@@ -32,7 +32,8 @@ The hint bar above the status line has three levels, cycled with `H`:
 | `Left` `Right` | Seek -/+5s |
 | `Shift+Left` `Shift+Right` | Seek -/+30s (configurable) |
 | `N` then `j` | Seek to N * 10% of the track (for example, `7j` jumps to 70%, `0j` to the start) |
-| `+` `-` | Volume up/down |
+| `+` `-` | Volume up/down (unmutes) |
+| `M` | Mute / unmute |
 | `]` `[` | Change speed by 0.25x |
 | `m` | Toggle mono |
 | `Ctrl+J` | Jump to time |
@@ -135,7 +136,6 @@ and `Esc` clears it.
 | `Y` | Open YouTube provider |
 | `C` | Open SoundCloud provider |
 | `X` | Open Mixcloud provider |
-| `M` | Open NetEase provider |
 | `Q` | Open Qobuz provider |
 | `T` | Open Tidal provider |
 | `B` | Open Audiobookshelf provider |
@@ -274,7 +274,7 @@ the provider pane.
 | `R` | Replace the queue with all visible tracks (start from the top, confirm when non-empty) |
 | `q` | Queue the highlighted track to play next |
 | `s` | Cycle album sort (album list only) |
-| `S` `N` `P` `J` `E` `Y` `C` `X` `M` `Q` `T` `L` `O` | Switch to that provider without opening the main pane. `R` replaces the queue on the track screen. |
+| `S` `N` `P` `J` `E` `Y` `C` `X` `Q` `T` `L` `O` | Switch to that provider without opening the main pane. `R` replaces the queue on the track screen. |
 | `Esc` `b` | Go back one level; close the browser |
 
 The Mixcloud browser menu has **By Show**, **By Creator**, **By Creator / Show**,
@@ -307,7 +307,7 @@ Navidrome, Podcasts, or Local Playlists:
 | `Ctrl+F` | Run the provider online or server search (Spotify, Navidrome, NetEase, and others). |
 | `Ctrl+R` | Refresh the provider: reload the currently open playlist or starting wave in place (e.g. a fresh Yandex "Моя волна" batch), or return to the playlist list. For Mixcloud, also clear the cached `/me/` identity. |
 | `p` | Open the playlist manager (Local pane only; create, rename, delete, add dirs/tracks) |
-| `S` `N` `P` `J` `E` `Y` `C` `X` `M` `Q` `L` `R` `O` | Switch to that provider |
+| `S` `N` `P` `J` `E` `Y` `C` `X` `Q` `L` `R` `O` | Switch to that provider |
 | `Tab` | Leave the provider pane and focus Source, or the first visible playback control |
 | `Shift+Tab` | Leave the provider pane and focus the last visible playback control (Speed, or Repeat with Settings closed) |
 | `Esc` `b` | Back to the playlist pane; in Podcasts, clear show search first |

@@ -207,9 +207,11 @@ func (m *Model) sleepCommand() {
 	m.status.Showf(statusTTLDefault, "Sleep timer cancelled")
 }
 
-// setVolumeByUser is a volume command from a key.
+// setVolumeByUser is a volume command from the user: a key, MPRIS or IPC.
+// ddsonic (#274): it unmutes and applies db, a step from the pre-mute level.
 func (m *Model) setVolumeByUser(db float64) {
 	m.sleepCommand()
+	m.player.SetMuted(false)
 	m.player.SetVolume(db)
 }
 

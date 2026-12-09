@@ -507,8 +507,8 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 			return m.switchToProvider("soundcloud")
 		case "X":
 			return m.switchToProvider("mixcloud")
-		case "M":
-			return m.switchToProvider("netease")
+		case "M": // ddsonic: mute (#274); NetEase was never a provider here
+			m.toggleMute()
 		case "Q":
 			return m.switchToProvider("qobuz")
 		case "T":
@@ -930,8 +930,8 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 		return m.switchToProvider("soundcloud")
 	case "X":
 		return m.switchToProvider("mixcloud")
-	case "M":
-		return m.switchToProvider("netease")
+	case "M": // ddsonic: mute (#274); NetEase was never a provider here
+		m.toggleMute()
 	case "Q":
 		return m.switchToProvider("qobuz")
 	case "T":
@@ -1039,6 +1039,8 @@ func (m *Model) handleFullVisualizerKey(msg tea.KeyPressMsg) tea.Cmd {
 	case "-":
 		m.setVolumeByUser(m.player.Volume() - 1) // ddsonic: and a command for the sleep timer
 		m.notifyPlayback()
+	case "M":
+		m.toggleMute() // ddsonic: #274
 	case "v":
 		m.vis.CycleMode()
 		m.vis.RequestRefresh()

@@ -75,53 +75,39 @@ func TestClampVolume(t *testing.T) {
 	}
 }
 
-func TestClampVolumeMin(t *testing.T) {
-	tests := []struct {
-		name string
-		min  float64
+// ddsonic (#274 §12): volume_min is retired. The file's key is read past,
+// whatever its value, and the file is left as it was: the range is the
+// fixed -50..+6 dB, which config.toml's volume is held to as before.
+func TestRetiredVolumeMinIsIgnored(t *testing.T) {
+	for _, tc := range []struct {
+		toml string
 		want float64
 	}{
-		{"default", -50, -50},
-		{"custom valid", -70, -70},
-		{"too low", -100, -90},
-		{"too high positive", 5, 0},
-		{"zero boundary", 0, 0},
-		{"low boundary", -90, -90},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			cfg := defaultConfig()
-			cfg.VolumeMin = tt.min
-			cfg.clamp()
-			if cfg.VolumeMin != tt.want {
-				t.Errorf("VolumeMin = %f, want %f", cfg.VolumeMin, tt.want)
-			}
-		})
-	}
-}
-
-func TestVolumeClampedToVolumeMin(t *testing.T) {
-	tests := []struct {
-		name      string
-		volumeMin float64
-		volume    float64
-		want      float64
-	}{
-		{"below floor", -30, -40, -30},
-		{"at floor", -30, -30, -30},
-		{"above floor", -30, -10, -10},
-		{"custom floor -60", -60, -70, -60},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			cfg := defaultConfig()
-			cfg.VolumeMin = tt.volumeMin
-			cfg.Volume = tt.volume
-			cfg.clamp()
-			if cfg.Volume != tt.want {
-				t.Errorf("Volume = %f, want %f", cfg.Volume, tt.want)
-			}
-		})
+		{"volume_min = -40\nvolume = -45\n", -45},
+		{"volume_min = -90\nvolume = -70\n", -50},
+		{"volume_min = 0\nvolume = -12\n", -12},
+		{"volume_min = \"bogus\"\nvolume = -3\n", -3},
+	} {
+		t.Setenv("HOME", t.TempDir())
+		path := filepath.Join(os.Getenv("HOME"), ".config", "ddsonic", "config.toml")
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(tc.toml), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		cfg, err := Load()
+		if err != nil {
+			t.Fatalf("%q: Load() = %v", tc.toml, err)
+		}
+		if cfg.Volume != tc.want {
+			t.Errorf("%q: Volume = %v, want %v", tc.toml, cfg.Volume, tc.want)
+		}
+		p := &mockPlayer{}
+		cfg.ApplyPlayer(p)
+		if got, err := os.ReadFile(path); err != nil || string(got) != tc.toml {
+			t.Errorf("%q: the file became %q, %v", tc.toml, got, err)
+		}
 	}
 }
 
@@ -629,14 +615,12 @@ func TestOverridesApplyLowPower(t *testing.T) {
 
 // Mock player for ApplyPlayer tests
 type mockPlayer struct {
-	volumeMin float64
-	volume    float64
-	speed     float64
-	eq        [10]float64
-	mono      bool
+	volume float64
+	speed  float64
+	eq     [10]float64
+	mono   bool
 }
 
-func (m *mockPlayer) SetVolumeMin(db float64)        { m.volumeMin = db }
 func (m *mockPlayer) SetVolume(db float64)           { m.volume = db }
 func (m *mockPlayer) SetSpeed(ratio float64)         { m.speed = ratio }
 func (m *mockPlayer) SetEQBand(band int, dB float64) { m.eq[band] = dB }
@@ -644,7 +628,6 @@ func (m *mockPlayer) ToggleMono()                    { m.mono = !m.mono }
 
 func TestApplyPlayer(t *testing.T) {
 	cfg := defaultConfig()
-	cfg.VolumeMin = -70
 	cfg.Volume = -10
 	cfg.Speed = 1.5
 	cfg.EQ = [10]float64{1, 2, 3, 4, 5, 6, 7, 8, 9, 10}
@@ -654,9 +637,6 @@ func TestApplyPlayer(t *testing.T) {
 	p := &mockPlayer{}
 	cfg.ApplyPlayer(p)
 
-	if p.volumeMin != -70 {
-		t.Errorf("volumeMin = %f, want -70", p.volumeMin)
-	}
 	if p.volume != -10 {
 		t.Errorf("volume = %f, want -10", p.volume)
 	}

@@ -37,10 +37,10 @@ type Engine interface {
 	PositionAndDuration() (time.Duration, time.Duration)
 
 	// Volume
-	SetVolumeMin(db float64)
-	VolumeMin() float64
 	SetVolume(db float64)
 	Volume() float64
+	SetMuted(on bool) // ddsonic: #274
+	Muted() bool
 
 	// Speed
 	SetSpeed(ratio float64)

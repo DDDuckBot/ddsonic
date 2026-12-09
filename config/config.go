@@ -253,8 +253,7 @@ func (a AudiobookshelfConfig) IsSet() bool {
 
 // Config holds user preferences loaded from the config file.
 type Config struct {
-	Volume           float64     // dB, clamped at runtime to [VolumeMin, +6]
-	VolumeMin        float64     // dB floor, range [-90, 0]; default -50
+	Volume           float64     // dB, clamped to the player's fixed [-50, +6]; volume_min is retired (#274)
 	VisVolumeLinked  bool        // when true, visualizer bar height follows volume; default true
 	EQ               [10]float64 // per-band gain in dB, range [-12, +12]
 	EQPreset         string      // preset name, or "" for custom
@@ -307,7 +306,6 @@ type Config struct {
 func defaultConfig() Config {
 	return Config{
 		Ddsonic:         defaultDdsonicConfig(), // ddsonic
-		VolumeMin:       -50,
 		VisVolumeLinked: true,
 		Repeat:          "off",
 		AutoPlay:        false,
@@ -395,10 +393,6 @@ func Load() (Config, error) {
 			case "volume":
 				if v, err := strconv.ParseFloat(val, 64); err == nil {
 					cfg.Volume = v
-				}
-			case "volume_min":
-				if v, err := strconv.ParseFloat(val, 64); err == nil {
-					cfg.VolumeMin = v
 				}
 			case "vis_volume_linked":
 				if v, err := strconv.ParseBool(val); err == nil {
@@ -729,7 +723,6 @@ func keyText(line string) string {
 
 // PlayerConfig is the subset of player controls needed to apply config.
 type PlayerConfig interface {
-	SetVolumeMin(db float64)
 	SetVolume(db float64)
 	SetSpeed(ratio float64)
 	SetEQBand(band int, dB float64)
@@ -744,7 +737,6 @@ type PlaylistConfig interface {
 
 // ApplyPlayer applies audio-engine settings from the config.
 func (c Config) ApplyPlayer(p PlayerConfig) {
-	p.SetVolumeMin(c.VolumeMin)
 	p.SetVolume(c.Volume)
 	if c.Speed != 0 && c.Speed != 1.0 {
 		p.SetSpeed(c.Speed)
@@ -781,8 +773,7 @@ func (c Config) SeekStepLargeDuration() time.Duration {
 
 // clamp constrains all Config fields to their valid ranges.
 func (c *Config) clamp() {
-	c.VolumeMin = max(min(c.VolumeMin, 0), -90)
-	c.Volume = max(min(c.Volume, 6), c.VolumeMin)
+	c.Volume = max(min(c.Volume, 6), -50) // player.MinVolume..MaxVolume; config cannot import player
 	if c.Speed < 0.25 || c.Speed > 2.0 {
 		c.Speed = 1.0
 	}

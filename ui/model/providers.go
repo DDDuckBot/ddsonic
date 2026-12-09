@@ -259,7 +259,7 @@ func (m *Model) fetchCatalogBatch(loader provider.CatalogLoader) tea.Cmd {
 
 // quickSwitchProvider closes any browser overlays and jumps to the provider
 // matched by key. Use the same Shift+letter shortcuts that switch providers
-// from the main pane (S, N, P, J, E, B, Y, C, X, M, Q, T, R, L, O). Returns nil when the key doesn't
+// from the main pane (S, N, P, J, E, B, Y, C, X, Q, T, R, L, O). Returns nil when the key doesn't
 // match a known provider.
 func (m *Model) quickSwitchProvider(key string) tea.Cmd {
 	provKey := providerKeyForShortcut(key)
@@ -296,8 +296,6 @@ func providerKeyForShortcut(key string) string {
 		return "soundcloud"
 	case "X":
 		return "mixcloud"
-	case "M":
-		return "netease"
 	case "Q":
 		return "qobuz"
 	case "T":
