@@ -90,6 +90,15 @@ func (g *Guard) httpClient() *http.Client {
 	return g.client
 }
 
+// RoundTripper is the guard's transport for a client of the caller's own,
+// one with its own rate gate, User-Agent and redirect policy (the Cover Art
+// Archive client's, say). It checks every request the client sends, the
+// first and each redirect's, as Load's fetch does, and dials only validated
+// public addresses. The caller's client must bound its redirects and refuse
+// one from https to http, as Guard's own client does: the transport sees
+// requests, not the chain.
+func (g *Guard) RoundTripper() http.RoundTripper { return g.httpClient().Transport }
+
 // guardedTransport checks each request, the first and every redirect's,
 // before it is sent.
 type guardedTransport struct {

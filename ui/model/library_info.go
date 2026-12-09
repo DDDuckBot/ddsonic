@@ -35,6 +35,7 @@ import (
 
 	"github.com/bjarneo/cliamp/applog"
 	"github.com/bjarneo/cliamp/artwork"
+	"github.com/bjarneo/cliamp/playlist"
 	"github.com/bjarneo/cliamp/ui/kittyimg"
 )
 
@@ -201,6 +202,9 @@ func (m *Model) libArtworkOpen() tea.Cmd {
 	if cover := m.lookupCoverLoad(ref.Key); cover != nil { // ddsonic: metadata_lookup_ddsonic.go
 		load = cover
 	}
+	if cover := m.albumCoverLoad(ref.Key); cover != nil { // ddsonic: radio_album_cover_ddsonic.go
+		load = cover
+	}
 	cmds = append(cmds, func() tea.Msg {
 		ctx, cancel := context.WithTimeout(parent, artLoadTimeout)
 		defer cancel()
@@ -225,6 +229,7 @@ func (m *Model) handleArtworkMsg(msg tea.Msg) bool {
 		delete(a.busy, msg.key)
 		switch {
 		case m.lookupCoverStale(msg.key): // ddsonic: another playback's, or enrichment went off
+		case m.albumCoverStale(msg.key): // ddsonic: another album's, or enrichment went off
 		case msg.err == nil:
 			a.keep(msg.key, msg.art, m.libArtRef().Key)
 		case errors.Is(msg.err, artwork.ErrNone):
@@ -317,26 +322,52 @@ func (m Model) libArtRef() artwork.Ref {
 		return artwork.Ref{}
 	}
 	track := m.selectedMetadataTrack()
+	if ref, ok := m.libArtAhead(track); ok {
+		return ref
+	}
 	// Off, metadata enrichment adds nothing: the track's own, or none.
-	var recording, cover, station artwork.Ref
+	var album, station artwork.Ref
+	if m.lib.enrich {
+		album = m.albumCoverRef(track) // ddsonic: a station's confirmed album (radio_album_cover_ddsonic.go)
+		if track.IsLive() {
+			station = a.stations[track.Path]
+		}
+	}
+	for _, ref := range []artwork.Ref{album, station} {
+		if a.usable(ref) {
+			return ref
+		}
+	}
+	return artwork.Ref{}
+}
+
+// libArtAhead is the first usable candidate ahead of a station's album
+// cover for track: the recording's identified artwork, the track's own, or
+// a verified release's cover. ok is false when there is none.
+func (m Model) libArtAhead(track playlist.Track) (artwork.Ref, bool) {
+	a := m.lib.art
+	if a == nil {
+		return artwork.Ref{}, false
+	}
+	var recording, cover artwork.Ref
 	if m.lib.enrich {
 		cover = m.lookupCoverRef(track) // ddsonic: a verified release's cover, after the track's own
 		if r := a.recording; r.Station != "" && r.Station == track.Path && r.Station == m.liveStationPlaying() && r.StreamTitle == m.streamTitle {
 			recording = artwork.URLRef(r.URL)
 		}
-		if track.IsLive() {
-			station = a.stations[track.Path]
+	}
+	for _, ref := range append(artwork.Candidates(track, recording, artwork.Ref{}), cover) {
+		if a.usable(ref) {
+			return ref, true
 		}
 	}
-	for _, ref := range append(artwork.Candidates(track, recording, artwork.Ref{}), cover, station) {
-		if ref.IsZero() {
-			continue
-		}
-		if !slices.Contains(a.missing, ref.Key) && !slices.Contains(a.failed, ref.Key) {
-			return ref
-		}
-	}
-	return artwork.Ref{}
+	return artwork.Ref{}, false
+}
+
+// usable reports whether ref is a candidate not known to have none and not
+// failed since the view opened.
+func (a *libArt) usable(ref artwork.Ref) bool {
+	return !ref.IsZero() && !slices.Contains(a.missing, ref.Key) && !slices.Contains(a.failed, ref.Key)
 }
 
 // liveStationPlaying is the Path of the live station playing now, as the

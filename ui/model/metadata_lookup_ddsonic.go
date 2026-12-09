@@ -104,6 +104,10 @@ type lookupState struct {
 	// its way when enrichment goes off is cancelled with it.
 	covers     context.Context
 	stopCovers context.CancelFunc
+
+	// album is a station's album cover, or nil when none is wired
+	// (radio_album_cover_ddsonic.go).
+	album *albumState
 }
 
 // frontCoverer is a service that fetches covers: *musicbrainz.Client.
@@ -151,6 +155,10 @@ func (m Model) CloseMetadataLookup() {
 		st.forget()
 		st.stopCovers()
 		st.session.Close()
+		if st.album != nil {
+			st.album.forget()
+			st.album.session.Close()
+		}
 	}
 }
 
@@ -165,6 +173,7 @@ func (m *Model) lookupEnable(on bool) {
 	if !on {
 		st.forget()
 		st.session.Request(musicbrainz.Query{}) // opted out: stops and empties the cache
+		st.albumOff()                           // and the album's (radio_album_cover_ddsonic.go)
 		st.stopCovers()                         // and cancels the covers on their way
 		st.covers, st.stopCovers = context.WithCancel(context.Background())
 	}
@@ -175,6 +184,10 @@ func (m *Model) lookupQuit() {
 	if st := m.lib.lookup; st != nil {
 		st.forget()
 		st.session.Stop()
+		if st.album != nil {
+			st.album.forget()
+			st.album.session.Stop()
+		}
 	}
 }
 

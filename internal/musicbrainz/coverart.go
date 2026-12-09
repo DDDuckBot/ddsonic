@@ -17,6 +17,17 @@ type CoverImage struct {
 	Data           []byte
 }
 
+// CoverArtImageHost reports whether host (lowercase, without port) may serve
+// a Cover Art Archive image to a guarded image transport: only the hosts the
+// Cover Art Archive API documentation names for it
+// (https://musicbrainz.org/doc/Cover_Art_Archive/API): coverartarchive.org,
+// which answers an image request, and archive.org, whose /download/ path it
+// redirects to. Any other host, an Internet Archive storage host included,
+// is refused until its use is documented and admitted.
+func CoverArtImageHost(host string) bool {
+	return host == "coverartarchive.org" || host == "archive.org"
+}
+
 // frontSize is the Cover Art Archive thumbnail asked for: large enough for
 // artwork/, which scales to at most 512 px, and far smaller than an original.
 const frontSize = "front-500"

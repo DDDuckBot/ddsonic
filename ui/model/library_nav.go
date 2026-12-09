@@ -544,6 +544,9 @@ func (m *Model) handleLibraryMsg(msg tea.Msg) (tea.Cmd, bool) {
 	if m.handleLookupMsg(msg) { // Track Info's metadata lookup (metadata_lookup_ddsonic.go)
 		return nil, true
 	}
+	if m.handleAlbumMsg(msg) { // a station's album cover (radio_album_cover_ddsonic.go)
+		return nil, true
+	}
 	switch msg := msg.(type) {
 	case libraryLoadedMsg:
 		// The load goes to the frame that asked for it, which may no longer

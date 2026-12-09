@@ -13,6 +13,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/bjarneo/cliamp/artwork"
 	"github.com/bjarneo/cliamp/internal/musicbrainz"
 	"github.com/bjarneo/cliamp/ui/model"
 )
@@ -50,6 +51,30 @@ func metadataService(rt http.RoundTripper) (*musicbrainz.Client, error) {
 	})
 }
 
+// coverArtGuard is the station album cover's image transport policy (#38):
+// only the Cover Art Archive's documented image hosts
+// (musicbrainz.CoverArtImageHost), every request and redirect checked, only
+// public addresses dialed, and the environment's proxy honoured by refusing
+// through it (artwork.Guard). Any other host the chain reaches, an Internet
+// Archive storage host included, leaves the station's artwork or none.
+func coverArtGuard() *artwork.Guard {
+	return &artwork.Guard{Allow: musicbrainz.CoverArtImageHost}
+}
+
+// albumCoverService fetches a confirmed album's representative front from the
+// Cover Art Archive through g, sharing the process's gates and the
+// project's User-Agent; its client refuses a redirect from https to http.
+// It is asked only for covers: albums are resolved by metadataService.
+func albumCoverService(g *artwork.Guard) (*musicbrainz.Client, error) {
+	return musicbrainz.New(musicbrainz.Config{
+		BaseURL:         musicBrainzBaseURL,
+		CoverArtBaseURL: coverArtBaseURL,
+		Transport:       g.RoundTripper(),
+		Gate:            musicBrainzGate,
+		CoverArtGate:    coverArtGate,
+	})
+}
+
 // programSend hands a message to the program once it exists, without
 // blocking: Track Info's lookup is wired before the program is made.
 type programSend struct{ p atomic.Pointer[tea.Program] }
@@ -62,13 +87,22 @@ func (s *programSend) send(msg tea.Msg) {
 
 // wireMetadataLookup gives Track Info its lookup service, its requests
 // carried by rt (nil: http.DefaultTransport), opted in only as
-// SetMetadataEnrichment says. Call it after SetMetadataEnrichment and
-// before the program is made from m; send must not block (programSend's).
+// SetMetadataEnrichment says, and a live station's album cover: the album
+// resolved by the same service, its front fetched through coverArtGuard.
+// Call it after SetMetadataEnrichment and before the program is made from
+// m; send must not block (programSend's).
 // Once the program has ended, the caller calls m.CloseMetadataLookup.
 func wireMetadataLookup(m *model.Model, send func(tea.Msg), rt http.RoundTripper) error {
 	svc, err := metadataService(rt)
 	if err != nil {
 		return err
 	}
-	return m.SetMetadataLookup(svc, send)
+	if err := m.SetMetadataLookup(svc, send); err != nil {
+		return err
+	}
+	caa, err := albumCoverService(coverArtGuard())
+	if err != nil {
+		return err
+	}
+	return m.SetRadioAlbumCover(svc.AlbumResolver(), caa.ReleaseGroupFrontCover, send)
 }

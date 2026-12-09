@@ -2,8 +2,11 @@ package main
 
 import (
 	"context"
+	"errors"
 	"io"
+	"net"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"testing"
@@ -11,6 +14,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/bjarneo/cliamp/artwork"
 	"github.com/bjarneo/cliamp/internal/appmeta"
 	"github.com/bjarneo/cliamp/internal/musicbrainz"
 	"github.com/bjarneo/cliamp/ui/model"
@@ -195,5 +199,84 @@ func TestMetadataLookupTeardownIsBounded(t *testing.T) {
 	case r := <-delivered:
 		t.Fatalf("delivered %+v after Close", r)
 	default:
+	}
+}
+
+// releaseWithGroup answers a release lookup with its release group, so a
+// test can have ResolveAlbum confirm a group without a network.
+type releaseWithGroup struct{}
+
+const fakeGroupID = "66666666-7777-4888-8999-aaaaaaaaaaaa"
+
+func (releaseWithGroup) RoundTrip(req *http.Request) (*http.Response, error) {
+	body := `{"id":"` + fakeReleaseID + `","title":"Synthetic Album","release-group":{"id":"` + fakeGroupID + `","title":"Synthetic Album"}}`
+	return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(body)), Request: req}, nil
+}
+
+// guardNet resolves every name to addr and records the addresses dialed,
+// failing every dial: nothing leaves the process.
+type guardNet struct {
+	addr   string
+	mu     sync.Mutex
+	dialed []string
+}
+
+func (g *guardNet) LookupIPAddr(context.Context, string) ([]net.IPAddr, error) {
+	return []net.IPAddr{{IP: net.ParseIP(g.addr)}}, nil
+}
+
+func (g *guardNet) Dial(_ context.Context, _, addr string) (net.Conn, error) {
+	g.mu.Lock()
+	g.dialed = append(g.dialed, addr)
+	g.mu.Unlock()
+	return nil, errors.New("guardNet: no network")
+}
+
+// The station album cover's image client asks the documented Cover Art
+// Archive host over HTTPS, through the guard: a name resolving to a
+// loopback address is refused without a dial, and a public one is dialed
+// only at the validated address and port 443. The production guard
+// approves only the documented image hosts and takes the environment's
+// proxy, refusing through it.
+func TestAlbumCoverServiceIsGuarded(t *testing.T) {
+	svc, err := musicbrainz.New(musicbrainz.Config{BaseURL: musicBrainzBaseURL, Transport: releaseWithGroup{}, Gate: musicbrainz.NewGate(0)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := svc.ResolveAlbum(context.Background(), musicbrainz.Query{Source: "radio", ReleaseID: fakeReleaseID})
+	if err != nil || res.ReleaseGroup == nil {
+		t.Fatalf("setup: ResolveAlbum = %+v, %v", res, err)
+	}
+	for _, tc := range []struct {
+		addr, dial string
+	}{{"127.0.0.1", ""}, {"11.22.33.44", "11.22.33.44:443"}} {
+		n := &guardNet{addr: tc.addr}
+		g := coverArtGuard()
+		g.Resolver, g.Dial = n, n.Dial
+		g.Proxy = func(*url.URL) (*url.URL, error) { return nil, nil }
+		caa, err := albumCoverService(g)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = caa.ReleaseGroupFrontCover(context.Background(), res.ReleaseGroup)
+		if err == nil {
+			t.Fatalf("%s: a cover arrived with no network", tc.addr)
+		}
+		if tc.dial == "" && !errors.Is(err, artwork.ErrRefused) {
+			t.Errorf("%s: err = %v, want refused", tc.addr, err)
+		}
+		if got := strings.Join(n.dialed, ","); got != tc.dial {
+			t.Errorf("%s: dialed %q, want %q", tc.addr, got, tc.dial)
+		}
+	}
+
+	g := coverArtGuard()
+	if g.Resolver != nil || g.Dial != nil || g.Proxy != nil {
+		t.Error("the production guard carries an injected resolver, dialer or proxy")
+	}
+	for host, want := range map[string]bool{"coverartarchive.org": true, "archive.org": true, "musicbrainz.org": false, "ia800000.us.archive.org": false} {
+		if g.Allow(host) != want {
+			t.Errorf("production guard Allow(%q) = %v, want %v", host, !want, want)
+		}
 	}
 }

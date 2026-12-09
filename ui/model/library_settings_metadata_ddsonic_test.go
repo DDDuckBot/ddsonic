@@ -57,8 +57,9 @@ func metadataRow(t *testing.T, m Model) string {
 // what goes where, what stays, and what is never sent.
 var metadataDisclosure = []string{
 	"Artist and title go to MusicBrainz",
-	"album stays on this machine",
-	"release ID goes to the Cover Art Archive",
+	"local file's album stays here",
+	"a station's album goes too",
+	"release or album ID goes to the Cover Art Archive",
 	"Spotify tracks are never sent",
 }
 
