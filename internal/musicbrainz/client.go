@@ -30,7 +30,10 @@ var (
 	ErrResponseTooLarge  = errors.New("musicbrainz: response exceeds the size bound")
 	ErrRateLimited       = errors.New("musicbrainz: service asked to slow down")
 	ErrUnverifiedRelease = errors.New("musicbrainz: cover art needs a verified release")
-	ErrNoFrontCover      = errors.New("musicbrainz: release has no front cover")
+	// ErrUnverifiedReleaseGroup: representative art needs a release group
+	// ResolveAlbum confirmed.
+	ErrUnverifiedReleaseGroup = errors.New("musicbrainz: cover art needs a verified release group")
+	ErrNoFrontCover           = errors.New("musicbrainz: release has no front cover")
 )
 
 // Config is everything a Client needs. There are no default service hosts:

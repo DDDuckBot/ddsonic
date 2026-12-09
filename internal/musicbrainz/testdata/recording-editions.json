@@ -1,0 +1,6 @@
+{"id": "c2000000-0000-4000-8000-000000000001", "title": "Clock Song", "disambiguation": "", "artist-credit": [{"name": "Example Band", "joinphrase": "", "artist": {"id": "c3000000-0000-4000-8000-000000000001", "name": "Example Band", "sort-name": "Example Band"}}], "release-count": 4, "releases": [
+  {"id": "c1000000-0000-4000-8000-000000000001", "title": "Dark Example", "status": "Official", "release-group": {"id": "c0000000-0000-4000-8000-000000000001", "title": "Dark Example", "primary-type": "Album", "secondary-types": []}},
+  {"id": "c1000000-0000-4000-8000-000000000002", "title": "Dark Example", "status": "Official", "release-group": {"id": "c0000000-0000-4000-8000-000000000001", "title": "Dark Example", "primary-type": "Album", "secondary-types": []}},
+  {"id": "c1000000-0000-4000-8000-000000000003", "title": "Dark Example (Deluxe Edition)", "status": "Official", "release-group": {"id": "c0000000-0000-4000-8000-000000000001", "title": "Dark Example", "primary-type": "Album", "secondary-types": []}},
+  {"id": "c1000000-0000-4000-8000-000000000005", "title": "Greatest Examples", "status": "Official", "release-group": {"id": "c0000000-0000-4000-8000-000000000004", "title": "Greatest Examples", "primary-type": "Album", "secondary-types": []}}
+]}

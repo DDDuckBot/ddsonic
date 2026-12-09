@@ -1,0 +1,4 @@
+{"count": 2, "offset": 0, "release-groups": [
+  {"id": "c0000000-0000-4000-8000-000000000011", "title": "Kind of Example", "disambiguation": "1959 studio album", "primary-type": "Album", "artist-credit": [{"name": "Example Quintet", "joinphrase": "", "artist": {"id": "c3000000-0000-4000-8000-000000000003", "name": "Example Quintet", "sort-name": "Example Quintet"}}]},
+  {"id": "c0000000-0000-4000-8000-000000000012", "title": "Kind of Example", "disambiguation": "1961 live album", "primary-type": "Album", "artist-credit": [{"name": "Example Quintet", "joinphrase": "", "artist": {"id": "c3000000-0000-4000-8000-000000000003", "name": "Example Quintet", "sort-name": "Example Quintet"}}]}
+]}

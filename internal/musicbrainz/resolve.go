@@ -28,6 +28,9 @@ const (
 	MatchNone      Match = iota // nothing identified
 	MatchRecording              // the recording is known; which release is not
 	MatchRelease                // the release is verified (and the recording, if Recording is set)
+	// MatchReleaseGroup: only ResolveAlbum's text path gives it. The album
+	// (ReleaseGroup) is verified; no single recording or release is.
+	MatchReleaseGroup
 )
 
 func (m Match) String() string {
@@ -36,6 +39,8 @@ func (m Match) String() string {
 		return "recording"
 	case MatchRelease:
 		return "release"
+	case MatchReleaseGroup:
+		return "release-group"
 	}
 	return "none"
 }
@@ -58,6 +63,11 @@ const (
 	ReasonReleaseNoMatch    Reason = "release-no-match"   // no release of the recording matches the album
 	ReasonUnassociated      Reason = "unassociated"       // the source's recording is not confirmed on the source's release
 	ReasonReleaseIncomplete Reason = "release-incomplete" // the recording's release list may be truncated, so no album match is unique
+
+	// ResolveAlbum only.
+	ReasonSearchIncomplete Reason = "search-incomplete" // the album search reply may leave out another exact match
+	ReasonNotOnAlbum       Reason = "not-on-album"      // the album is known, but the track is not confirmed on it
+	ReasonGroupUnknown     Reason = "group-unknown"     // a release the evidence names has no release group in the reply
 )
 
 // Recording is a MusicBrainz recording as the service described it.
@@ -81,6 +91,8 @@ type ReleaseRef struct {
 	Status         string
 	PrimaryType    string
 	SecondaryTypes []string // e.g. "Compilation", "Live"
+
+	groupID, groupTitle string // its release group, as the reply named it
 }
 
 // VerifiedRelease is a release the resolver has confirmed: the source named
@@ -88,7 +100,7 @@ type ReleaseRef struct {
 // recording, that recording lists it), or the source's album picked it out of
 // the recording's complete release list uniquely. Only this package makes one, so cover
 // art is only ever fetched for a confirmed release.
-type VerifiedRelease struct{ id, title string }
+type VerifiedRelease struct{ id, title, groupID, groupTitle string }
 
 func (r *VerifiedRelease) ID() string    { return r.id }
 func (r *VerifiedRelease) Title() string { return r.title }
@@ -96,12 +108,15 @@ func (r *VerifiedRelease) Title() string { return r.title }
 // Resolution is what Resolve learned. It is a value to cache or show; how
 // long it stays fresh is the caller's decision (FetchedAt records when).
 type Resolution struct {
-	Match      Match
-	Reason     Reason
-	Recording  *Recording
-	Release    *VerifiedRelease
-	Candidates int // exact-matching recordings found by a search
-	FetchedAt  time.Time
+	Match     Match
+	Reason    Reason
+	Recording *Recording
+	Release   *VerifiedRelease
+	// ReleaseGroup is the album whose representative art may stand for the
+	// track. Only ResolveAlbum sets it; Resolve never does.
+	ReleaseGroup *VerifiedReleaseGroup
+	Candidates   int // exact-matching recordings (Resolve) or release groups (ResolveAlbum) found by a search
+	FetchedAt    time.Time
 }
 
 // Resolve identifies q's recording and, where it can be confirmed, release.
@@ -156,7 +171,7 @@ func (c *Client) resolveRelease(ctx context.Context, res Resolution, relID, recI
 	}
 	res.Match = MatchRelease
 	res.Recording = rec
-	res.Release = &VerifiedRelease{id: rel.ID, title: rel.Title}
+	res.Release = &VerifiedRelease{id: rel.ID, title: rel.Title, groupID: rel.ReleaseGroup.ID, groupTitle: rel.ReleaseGroup.Title}
 	return res, nil
 }
 

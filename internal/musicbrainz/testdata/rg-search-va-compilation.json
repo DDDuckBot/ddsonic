@@ -1,0 +1,4 @@
+{"count": 2, "offset": 0, "release-groups": [
+  {"id": "c0000000-0000-4000-8000-000000000001", "title": "Dark Example", "disambiguation": "", "primary-type": "Album", "secondary-types": [], "artist-credit": [{"name": "Example Band", "joinphrase": "", "artist": {"id": "c3000000-0000-4000-8000-000000000001", "name": "Example Band", "sort-name": "Example Band"}}]},
+  {"id": "c0000000-0000-4000-8000-000000000035", "title": "Dark Example", "disambiguation": "", "primary-type": "Album", "secondary-types": [], "artist-credit": [{"name": "Various Artists", "joinphrase": "", "artist": {"id": "89ad4ac3-39f7-470e-963a-56509c546377", "name": "Various Artists", "sort-name": "Various Artists"}}]}
+]}

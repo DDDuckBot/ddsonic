@@ -1,0 +1,4 @@
+{"count": 1, "offset": 0, "recordings": [
+  {"id": "c2000000-0000-4000-8000-000000000011", "title": "So Example", "disambiguation": "", "artist-credit": [{"name": "Example Quintet", "joinphrase": "", "artist": {"id": "c3000000-0000-4000-8000-000000000003", "name": "Example Quintet", "sort-name": "Example Quintet"}}], "releases": [
+    {"id": "c1000000-0000-4000-8000-000000000011", "title": "Kind of Example", "status": "Official", "release-group": {"id": "c0000000-0000-4000-8000-000000000011", "title": "Kind of Example", "primary-type": "Album", "secondary-types": []}}]}
+]}

@@ -1,0 +1,5 @@
+{"count": 3, "offset": 0, "release-groups": [
+  {"id": "c0000000-0000-4000-8000-000000000001", "title": "Dark Example", "disambiguation": "", "primary-type": "Album", "artist-credit": [{"name": "Example Band", "joinphrase": "", "artist": {"id": "c3000000-0000-4000-8000-000000000001", "name": "Example Band", "sort-name": "Example Band"}}]},
+  {"id": "c0000000-0000-4000-8000-000000000002", "title": "Dark Example Live", "disambiguation": "", "primary-type": "Album", "artist-credit": [{"name": "Example Band", "joinphrase": "", "artist": {"id": "c3000000-0000-4000-8000-000000000001", "name": "Example Band", "sort-name": "Example Band"}}]},
+  {"id": "c0000000-0000-4000-8000-000000000003", "title": "Dark Example", "disambiguation": "tribute", "primary-type": "Album", "artist-credit": [{"name": "Example Tribute Ensemble", "joinphrase": "", "artist": {"id": "c3000000-0000-4000-8000-000000000002", "name": "Example Tribute Ensemble", "sort-name": "Example Tribute Ensemble"}}]}
+]}

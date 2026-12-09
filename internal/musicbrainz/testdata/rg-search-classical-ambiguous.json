@@ -1,0 +1,5 @@
+{"count": 3, "offset": 0, "release-groups": [
+  {"id": "c0000000-0000-4000-8000-000000000021", "title": "Symphonies 1 & 2", "disambiguation": "Example Philharmonic", "primary-type": "Album", "artist-credit": [{"name": "Gustav Example", "joinphrase": "", "artist": {"id": "c3000000-0000-4000-8000-000000000004", "name": "Gustav Example", "sort-name": "Example, Gustav"}}]},
+  {"id": "c0000000-0000-4000-8000-000000000022", "title": "Symphonies 1 & 2", "disambiguation": "Example Radio Orchestra", "primary-type": "Album", "artist-credit": [{"name": "Gustav Example", "joinphrase": "", "artist": {"id": "c3000000-0000-4000-8000-000000000004", "name": "Gustav Example", "sort-name": "Example, Gustav"}}]},
+  {"id": "c0000000-0000-4000-8000-000000000023", "title": "Symphonies 1 & 2", "disambiguation": "Example Chamber Players", "primary-type": "Album", "artist-credit": [{"name": "Gustav Example", "joinphrase": "", "artist": {"id": "c3000000-0000-4000-8000-000000000004", "name": "Gustav Example", "sort-name": "Example, Gustav"}}]}
+]}
