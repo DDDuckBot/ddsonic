@@ -13,23 +13,24 @@ import (
 	"testing"
 )
 
-// wantCOBOL is the draft program the option prints (wording provisional).
+// wantCOBOL is the program the option prints, in the owner's final wording.
 const wantCOBOL = `       IDENTIFICATION DIVISION.
        PROGRAM-ID. DUCKSONIC.
        PROCEDURE DIVISION.
-           DISPLAY "Thank you for using ddsonic!"
+           DISPLAY "Hi friends,"
            DISPLAY " "
-           DISPLAY "This little music player is a labor of love."
-           DISPLAY "I hope it brings you as much joy as"
-           DISPLAY "building it has brought me."
+           DISPLAY "Thank you so much for taking a look at ddsonic."
+           DISPLAY "This is truly a passion project for me--"
+           DISPLAY "I am building my dream music player,"
+           DISPLAY "and I hope you will find it pretty awesome, too."
            DISPLAY " "
-           DISPLAY "Enjoy the music."
-           DISPLAY " "
-           DISPLAY "Your fellow music nerd,"
+           DISPLAY "From one music nerd to another..."
+           DISPLAY "Best wishes,"
            DISPLAY "DaphnisDuck"
            DISPLAY " "
-           DISPLAY "P.S. They wouldn't let me build a"
-           DISPLAY "COBOL compiler. This is a compromise."
+           DISPLAY "P.S. I tried to build in a COBOL compiler"
+           DISPLAY "but they just wouldn't let me!"
+           DISPLAY "This is the compromise ;-)"
            STOP RUN.
 `
 
