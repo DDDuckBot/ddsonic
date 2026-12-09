@@ -47,30 +47,37 @@ func withLibrarySource(tracks []playlist.Track, source string) []playlist.Track 
 	return out
 }
 
-// trackSource is the catalog provider a track comes from: as the library
-// recorded it, else as its path shows, else "".
+// trackSource is the catalog provider a track comes from. Its own identity
+// wins over what the library recorded, because a level may list tracks of
+// any source (Local → Recently Played and Local's playlists): a Spotify
+// URI is Spotify, a sound is Sounds, a live stream is Radio. Otherwise the
+// record counts, local only on a local file; then a local file is Local.
+// Anything else is unknown, "".
 func trackSource(t playlist.Track) string {
-	if s := t.Meta(librarySourceMeta); s != "" {
-		return s
+	if t.Path == "" {
+		return ""
 	}
 	switch {
-	case t.Path == "":
-		return ""
 	case strings.HasPrefix(t.Path, "spotify:"):
 		return catalog.Spotify
 	case isNoise(t.Path) || ambient.IsPath(t.Path): // ddsonic: Sounds (#47), before Realtime
 		return library.SoundsSource
 	case t.Realtime:
 		return catalog.Radio
-	case !t.Stream && !t.Feed && !playlist.IsURL(t.Path):
+	}
+	localFile := !t.Stream && !t.Feed && !playlist.IsURL(t.Path)
+	if s := t.Meta(librarySourceMeta); s != "" && (s != catalog.Local || localFile) {
+		return s
+	}
+	if localFile {
 		return catalog.Local
 	}
 	return ""
 }
 
 // PlaybackSource names the source of a track the runtime snapshot reports
-// ("Spotify", "Local", "Radio", "Sounds"), by the record and path the SRC
-// row reads, or "" when the player does not know it.
+// ("Spotify", "Local", "Radio", "Sounds"), by the rules the SRC row reads,
+// or "" when the player does not know it.
 func PlaybackSource(info ipc.TrackInfo) string {
 	return library.SourceLabel(trackSource(ipcTrackFromInfo(info)))
 }

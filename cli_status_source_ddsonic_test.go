@@ -84,28 +84,47 @@ func TestBinaryStatusNamesTheSourceOfWhatIsPlaying(t *testing.T) {
 	}
 }
 
-// status --json is the machine contract: no source field, the track as the
-// player sent it.
+// status --json is the machine contract: the snapshot as the player sent it,
+// byte for byte as at the start of this work (362ed83d3), the library's
+// record inside provider_meta included, with no source field added.
 func TestBinaryStatusJSONIsUnchanged(t *testing.T) {
 	bin := builtDdsonic(t)
-	track := &ipc.TrackInfo{Title: "Synthetic Song", Path: "spotify:track:synthetic"}
+	track := &ipc.TrackInfo{Title: "Synthetic Song", Path: "spotify:track:synthetic",
+		ProviderMeta: map[string]string{appdir.Name + ".source": "local"}}
 	dir := serveSnapshot(t, ipc.RuntimeSnapshot{State: "playing", Track: track, Volume: -6})
 	stdout, stderr, exit := runDdsonic(t, bin, dir, "status", "--json")
 	if exit != 0 || stderr != "" {
 		t.Fatalf("status --json = exit %d, stderr %q", exit, stderr)
 	}
-	var got map[string]any
+	if stdout != statusJSONAtStart {
+		t.Errorf("status --json =\n%s\nwant\n%s", stdout, statusJSONAtStart)
+	}
+	var got struct {
+		Source *string `json:"source"`
+		Track  struct {
+			Source *string `json:"source"`
+		} `json:"track"`
+	}
 	if err := json.Unmarshal([]byte(stdout), &got); err != nil {
 		t.Fatalf("status --json is not JSON: %v\n%s", err, stdout)
 	}
-	if strings.Contains(strings.ToLower(stdout), "source") {
-		t.Errorf("status --json carries a source:\n%s", stdout)
-	}
-	want, err := json.MarshalIndent(stateResult(ipc.RuntimeSnapshot{State: "playing", Track: track, Volume: -6}), "", "  ")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if stdout != string(want)+"\n" {
-		t.Errorf("status --json =\n%s\nwant\n%s", stdout, want)
+	if got.Source != nil || got.Track.Source != nil {
+		t.Errorf("status --json carries a source field:\n%s", stdout)
 	}
 }
+
+// statusJSONAtStart is status --json for the snapshot above, as the start
+// commit printed it.
+const statusJSONAtStart = `{
+  "ok": true,
+  "state": "playing",
+  "track": {
+    "title": "Synthetic Song",
+    "path": "spotify:track:synthetic",
+    "provider_meta": {
+      "ddsonic.source": "local"
+    }
+  },
+  "volume": -6
+}
+`

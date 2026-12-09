@@ -194,7 +194,7 @@ The volume goes from −50 dB to +6 dB. `ddsonic volume` and `--volume` refuse a
 
 Mono has no key while the library is enabled, and 1.0 removed `--mono` and `ddsonic mono`; `mono = true` in config.toml still turns it on, and the settings line shows `[M]` while it is.
 
-The settings panel shows the queue's settings: **SRC** is the playing track's source (`[Spotify]`, `[Local]`, `[Radio]`), then volume, EQ, shuffle, repeat and speed. It is display only; the keys above change it. For a track the library didn't start (a file or URL given on the command line, the file browser, a provider's own search), SRC shows what the track's path tells, or nothing.
+The settings panel shows the queue's settings: **SRC** is the source of the queue's current track (`[Spotify]`, `[Local]`, `[Radio]`, `[Sounds]`), then volume, EQ, shuffle, repeat and speed. It is display only; the keys above change it. The track's own identity comes first: a Spotify track is Spotify, a sound is Sounds and a live station is Radio, wherever the library played it from, Local → Recently Played and Local's playlists included. Otherwise SRC names the source the library played the track from, Local only for a local file. A track the library didn't start (a file or URL given on the command line, the file browser, a provider's own search) shows what its path tells. A stream whose source is unknown shows nothing. `ddsonic status` names the source of the track actually playing by the same rules; that can be another track than the queue's current one while it plays from elsewhere.
 
 ## Disabled cliamp keys
 

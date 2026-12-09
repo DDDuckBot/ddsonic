@@ -330,9 +330,14 @@ Show the playback state, as JSON with
 .BR \-\-json .
 While a track plays or is paused, a
 .B Source:
-line names where it comes from (Spotify, Local, Radio or Sounds), as the
-player's SRC row does; stopped, or from a source the player does not know,
-there is no such line.
+line names where the track actually playing comes from: Spotify, Local,
+Radio or Sounds.
+The track's own identity decides, not the list it was played from: a
+Spotify track played again from Local \(-> Recently Played is Spotify.
+It uses the naming rules of the player's SRC row, but the SRC row names the
+queue's current track, which can be another track while the one playing
+was started from elsewhere.
+Stopped, or from a source the player does not know, there is no such line.
 .B \-\-json
 adds no source field.
 .TP
