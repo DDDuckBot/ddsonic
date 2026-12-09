@@ -203,12 +203,6 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 	if msg.String() == "q" && m.libraryQuitsOnQ() { // ddsonic: q quits from every library screen
 		return m.quit()
 	}
-	if m.libraryDropsGlobalKey(msg.String()) { // ddsonic: a library view's keys are its table's
-		return nil
-	}
-	if msg.String() == "ctrl+z" {
-		return m.undoPlaylistMutation()
-	}
 	if m.handleHelpAndHintKeys(msg) { // ddsonic: ? and H, where they are not text (#325)
 		return nil
 	}
@@ -491,10 +485,8 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 		case "G", "end":
 			m.providerToBottom()
 			return m.maybeLoadCatalogBatch()
-		case "ctrl+j":
+		case "J": // ddsonic (#325): J, not Ctrl+J; ddsonic builds no Jellyfin
 			m.openJumpMode()
-		case "J":
-			return m.switchToProvider("jellyfin")
 		case "E":
 			return m.switchToProvider("emby")
 		case "B":
@@ -880,10 +872,8 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 	case "ctrl+f":
 		m.openProviderSearch()
 
-	case "ctrl+j":
+	case "J": // ddsonic (#325): J, not Ctrl+J; ddsonic builds no Jellyfin
 		m.openJumpMode()
-	case "J":
-		return m.switchToProvider("jellyfin")
 	case "E":
 		return m.switchToProvider("emby")
 	case "B":
@@ -2874,7 +2864,7 @@ func (m *Model) handleQueueKey(msg tea.KeyPressMsg) tea.Cmd {
 			m.playlist.RemoveQueueAt(m.queue.cursor)
 			m.armPlaylistUndo(playlistUndo{snapshot: snapshot}) // ddsonic: #22
 			removed = true
-			m.status.Show("Removed queued track (Ctrl+Z to undo)", statusTTLDefault)
+			m.status.Show("Removed queued track (u to undo)", statusTTLDefault)
 		}
 		m.normalizeQueueOverlay()
 		if removed {
@@ -2888,12 +2878,14 @@ func (m *Model) handleQueueKey(msg tea.KeyPressMsg) tea.Cmd {
 			m.armPlaylistUndo(playlistUndo{snapshot: snapshot}) // ddsonic: #22
 			cleared = true
 			m.normalizeQueueOverlay()
-			m.status.Show("Cleared queue (Ctrl+Z to undo)", statusTTLDefault)
+			m.status.Show("Cleared queue (u to undo)", statusTTLDefault)
 		}
 		m.queue.visible = false
 		if cleared {
 			return m.rearmPreload()
 		}
+	case "u": // ddsonic (#325): u, not Ctrl+Z
+		return m.undoPlaylistMutation()
 	case "esc", "A":
 		m.queue.visible = false
 	}

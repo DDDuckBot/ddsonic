@@ -673,6 +673,8 @@ func (m *Model) handleLibraryKey(msg tea.KeyPressMsg) (cmd tea.Cmd, handled bool
 			return m.libToggleFavorite(), true
 		case "X":
 			return m.libClearQueue(), true
+		case "u": // ddsonic (#325): u, not Ctrl+Z
+			return m.undoPlaylistMutation(), true
 		}
 		return nil, !queuePassthroughKeys[key] && !libraryPassthroughKeys[key]
 	}

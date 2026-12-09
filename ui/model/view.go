@@ -1248,22 +1248,7 @@ func (m Model) renderHelp() string {
 // network stats (right) on the same row.
 func (m Model) renderBottomStatus() string {
 	// Left: speed indicator.
-	speed := m.player.Speed()
-	if speed == 0 {
-		speed = 1.0
-	}
-	speedVal := fmt.Sprintf("%.2gx", speed)
-
-	var left string
-	speedLabel := labelStyle.Render("SPD ")
-	if m.focus == focusSpeed {
-		speedLabel = activeToggle.Render("SPD ▸ ")
-		left = speedLabel + activeToggle.Render("["+speedVal+"]")
-	} else if speed != 1.0 {
-		left = speedLabel + activeToggle.Render("["+speedVal+"]")
-	} else {
-		left = speedLabel + dimStyle.Render("[") + trackStyle.Render(speedVal) + dimStyle.Render("]")
-	}
+	left := m.renderBottomSpeed()
 
 	// Right: network stream stats (empty for local files).
 	var right string
@@ -1276,9 +1261,36 @@ func (m Model) renderBottomStatus() string {
 	gap := max(1, ui.PanelWidth-leftW-rightW)
 
 	if right == "" {
+		if left == "" {
+			return " " // the row stays, blank, where speed is hidden (#318)
+		}
 		return left
 	}
 	return left + strings.Repeat(" ", gap) + right
+}
+
+// renderBottomSpeed renders the bottom row's speed indicator, or "" while a
+// library view (Library browsing, Search, Settings) is in front: speed shows
+// in the playlist only, though its row stays (#318, 7541753018).
+func (m Model) renderBottomSpeed() string {
+	if m.libraryVisible() {
+		return ""
+	}
+	speed := m.player.Speed()
+	if speed == 0 {
+		speed = 1.0
+	}
+	speedVal := fmt.Sprintf("%.2gx", speed)
+
+	speedLabel := labelStyle.Render("SPD ")
+	switch {
+	case m.focus == focusSpeed:
+		return activeToggle.Render("SPD ▸ ") + activeToggle.Render("["+speedVal+"]")
+	case speed != 1.0:
+		return speedLabel + activeToggle.Render("["+speedVal+"]")
+	default:
+		return speedLabel + dimStyle.Render("[") + trackStyle.Render(speedVal) + dimStyle.Render("]")
+	}
 }
 
 // networkStatsText formats the live stream download counters, or "" for local

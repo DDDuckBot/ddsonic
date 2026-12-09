@@ -74,7 +74,7 @@ func TestQIsTextInInputs(t *testing.T) {
 		t.Error("q in the keymap filter quit")
 	}
 
-	for _, open := range []string{"/", "ctrl+j"} { // queue filter, jump to time
+	for _, open := range []string{"/", "J"} { // queue filter, jump to time
 		m, _ := newQueueModel(t)
 		m = queuePress(m, open)
 		if quitsOn(m, "q") {

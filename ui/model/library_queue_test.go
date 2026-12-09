@@ -4,6 +4,7 @@ package model
 // its cliamp effect; overlays open over the queue and close back to it.
 
 import (
+	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
@@ -64,8 +65,8 @@ func newQueueModel(t *testing.T) (Model, *soundEngine) {
 func TestQueueKeysPassGate(t *testing.T) {
 	m, _ := newQueueModel(t)
 	for _, key := range []string{
-		"z", "r", "a", "A", "x", "shift+up", "shift+down", "ctrl+z",
-		"e", "[", "]", "i", "y", "ctrl+j", "shift+left", "shift+right",
+		"z", "r", "a", "A", "x", "shift+up", "shift+down",
+		"e", "[", "]", "i", "y", "J", "shift+left", "shift+right",
 	} {
 		if msg := queueKey(key); msg.String() != key {
 			t.Fatalf("queueKey(%q).String() = %q", key, msg.String())
@@ -74,7 +75,9 @@ func TestQueueKeysPassGate(t *testing.T) {
 			t.Errorf("queue key %q is swallowed", key)
 		}
 	}
-	for _, key := range []string{"m", "ctrl+i", "<", ">", ",", "."} {
+	// ddsonic (#325): Ctrl+J and Ctrl+Z are retired for J and u; u is the
+	// queue's own, so cliamp's Load URL behind it stays unreachable.
+	for _, key := range []string{"m", "ctrl+i", "<", ">", ",", ".", "ctrl+j", "ctrl+z"} {
 		if _, handled := m.handleLibraryKey(queueKey(key)); !handled {
 			t.Errorf("queue key %q reaches cliamp, want it swallowed", key)
 		}
@@ -102,13 +105,19 @@ func TestQueueKeyEffects(t *testing.T) {
 				t.Errorf("queued %d, track III at %d; want track III queued", m.playlist.QueueLen(), m.playlist.QueuePosition(2))
 			}
 		}},
-		{"x removes the playing track, Ctrl+Z restores it", []string{"x"}, func(t *testing.T, m Model, _ *soundEngine) {
+		{"x removes the playing track, u restores it", []string{"x"}, func(t *testing.T, m Model, _ *soundEngine) {
 			if m.playlist.Len() != 2 {
 				t.Fatalf("after x: %d tracks, want 2", m.playlist.Len())
 			}
-			m = queuePress(m, "ctrl+z")
-			if m.playlist.Len() != 3 {
-				t.Errorf("after Ctrl+Z: %d tracks, want 3", m.playlist.Len())
+			if !strings.Contains(m.status.text, "(u to undo)") {
+				t.Errorf("after x: status %q, want the u hint", m.status.text)
+			}
+			if m = queuePress(m, "ctrl+z"); m.playlist.Len() != 2 {
+				t.Fatalf("after the retired Ctrl+Z: %d tracks, want 2", m.playlist.Len())
+			}
+			m = queuePress(m, "u")
+			if m.playlist.Len() != 3 || m.urlInputting {
+				t.Errorf("after u: %d tracks, URL input %v; want 3 and no URL input", m.playlist.Len(), m.urlInputting)
 			}
 		}},
 		{"shift+down moves the track", []string{"shift+down"}, func(t *testing.T, m Model, _ *soundEngine) {
@@ -170,7 +179,7 @@ func TestQueueOverlaysReturnToQueue(t *testing.T) {
 		{"A", "esc", screenQueue},
 		{"i", "esc", screenInfo},
 		{"y", "esc", screenLyrics},
-		{"ctrl+j", "esc", screenJump},
+		{"J", "esc", screenJump},
 	}
 	for _, tt := range tests {
 		t.Run(tt.key, func(t *testing.T) {
@@ -223,5 +232,62 @@ func TestSkipKeysInTheLibrary(t *testing.T) {
 	s = typeText(t, libPress(t, s, "/"), "pn")
 	if sl, _ := s.libSearchLevel(); sl.Query() != "pn" {
 		t.Errorf("query = %q, want p and n typed", sl.Query())
+	}
+}
+
+// ddsonic (#325): in the Queue, J jumps to a time and u undoes, decoded
+// from what each terminal and multiplexer sends; the retired Ctrl+J and
+// Ctrl+Z do neither.
+func TestTerminalJumpAndUndoInQueue(t *testing.T) {
+	terminals := []struct {
+		name, term, shiftJ, ctrlJ, ctrlZ string
+	}{
+		{"xterm legacy", "xterm-256color", "J", "", "\x1a"},
+		{"xterm modifyOtherKeys", "xterm-256color", "\x1b[27;2;74~", "\x1b[27;5;106~", "\x1b[27;5;122~"},
+		{"kitty protocol", "xterm-kitty", "J", "\x1b[106;5u", "\x1b[122;5u"},
+		{"kitty alternate keys", "xterm-kitty", "\x1b[106:74;2u", "\x1b[106;5u", "\x1b[122;5u"},
+		{"tmux", "tmux-256color", "J", "", "\x1a"},
+		{"screen", "screen-256color", "J", "", "\x1a"},
+		{"rxvt-unicode", "rxvt-unicode-256color", "J", "", "\x1a"},
+		{"linux console", "linux", "J", "", "\x1a"},
+	}
+	for _, kt := range terminals {
+		t.Run(kt.name, func(t *testing.T) {
+			m, _ := newQueueModel(t)
+			if kt.ctrlJ != "" { // legacy Ctrl+J is the newline byte
+				if m = feed(t, m, kt.term, kt.ctrlJ); m.jumping {
+					t.Fatal("the retired Ctrl+J opened Jump to time")
+				}
+			}
+			m = feed(t, m, kt.term, kt.shiftJ)
+			if !m.jumping {
+				t.Fatal("J did not open Jump to time")
+			}
+			m = queuePress(m, "esc")
+			m = feed(t, m, kt.term, "x")
+			if m.playlist.Len() != 2 {
+				t.Fatalf("x: %d tracks, want 2", m.playlist.Len())
+			}
+			if m = feed(t, m, kt.term, kt.ctrlZ); m.playlist.Len() != 2 {
+				t.Fatalf("the retired Ctrl+Z: %d tracks, want 2", m.playlist.Len())
+			}
+			if m = feed(t, m, kt.term, "u"); m.playlist.Len() != 3 || m.urlInputting {
+				t.Errorf("u: %d tracks, URL input %v; want 3 and no URL input", m.playlist.Len(), m.urlInputting)
+			}
+		})
+	}
+}
+
+// Up next's d and c say u undoes them, and u does.
+func TestUpNextUndoesWithU(t *testing.T) {
+	m, _ := newQueueModel(t)
+	m = queuePress(queuePress(m, "j"), "a") // queue track II
+	m = queuePress(m, "A")
+	m = queuePress(m, "d")
+	if m.playlist.QueueLen() != 0 || !strings.Contains(m.status.text, "(u to undo)") {
+		t.Fatalf("d: queued %d, status %q; want none and the u hint", m.playlist.QueueLen(), m.status.text)
+	}
+	if m = queuePress(m, "u"); m.playlist.QueueLen() != 1 || m.activeScreen() != screenQueue {
+		t.Errorf("u: queued %d on %v; want the track back in Up next", m.playlist.QueueLen(), m.activeScreen())
 	}
 }

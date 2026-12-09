@@ -410,3 +410,33 @@ func TestUpNextColumnHoldsWhileScrolling(t *testing.T) {
 		m = queuePress(m, "j")
 	}
 }
+
+// ddsonic (#318, 7541753018): the speed indicator shows in the playlist
+// (the Queue) only, not in Library browsing, Search or Settings; the bottom
+// row stays, so the layout does not move.
+func TestSpeedIndicatorOnlyInPlaylist(t *testing.T) {
+	views := libViews(t)
+	views["Settings"] = settingsModel(t, &fakeArt{}, &fakeArtworkSaver{})
+	for name, m := range views {
+		for _, size := range []struct{ w, h int }{{80, 24}, {100, 30}, {120, 40}} {
+			t.Run(fmt.Sprintf("%s/%dx%d", name, size.w, size.h), func(t *testing.T) {
+				m := resized(t, libClone(m), size.w, size.h)
+				shows := strings.Contains(viewText(m), "SPD")
+				if want := name == "Queue"; shows != want {
+					t.Errorf("SPD shown %v, want %v:\n%s", shows, want, viewText(m))
+				}
+				checkFrame(t, m, size.w, size.h)
+			})
+		}
+	}
+	// Speed keeps working in the queue, and the faster speed shows there.
+	m, eng := newQueueModel(t)
+	m = resized(t, queuePress(m, "]"), 80, 24)
+	if eng.speed != 1.25 || !strings.Contains(viewText(m), "[1.2x]") {
+		t.Errorf("] in the queue: speed %v, view lacks [1.2x]:\n%s", eng.speed, viewText(m))
+	}
+	m = queuePress(m, "tab")
+	if strings.Contains(viewText(m), "SPD") {
+		t.Errorf("back in the Library, SPD shows:\n%s", viewText(m))
+	}
+}

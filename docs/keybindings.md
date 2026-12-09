@@ -35,7 +35,7 @@ The hint bar above the status line has three levels, cycled with `H`:
 | `+` `-` | Volume up/down |
 | `]` `[` | Change speed by 0.25x |
 | `m` | Toggle mono |
-| `Ctrl+J` | Jump to time |
+| `J` | Jump to time |
 
 ## Navigation
 
@@ -51,7 +51,6 @@ The hint bar above the status line has three levels, cycled with `H`:
 | `Enter` | Play selected track |
 | `/` | Search playlist (navigate results with `↑` `↓` / `Ctrl+N` `Ctrl+P`; `Ctrl+U` clears the query) |
 | `Ctrl+X` | Expand/collapse playlist |
-| `Ctrl+Z` | Undo the last playlist removal or queue clear |
 | `o` | Open file browser |
 | `b` `Esc` | Back to provider |
 
@@ -116,7 +115,7 @@ and `Esc` clears it.
 | `f` | Toggle bookmark ★ on the selected track. For directory radio stations outside saved local playlists, toggle Radio Favorites from the browser or playback playlist, including country and genre results. In the country browser, pin the selected country or region. On a podcast show, subscribe or unsubscribe. |
 | `n` | Toggle favorite ♥ on the selected track while the playback playlist has focus. Favorited tracks appear in the cross-playlist "Favorites" virtual playlist. |
 | `Ctrl+F` | Search with the active provider (Podcasts, Spotify, Qobuz, Tidal, Navidrome, Lyrion, Jellyfin, Emby, Plex, Audiobookshelf, Mixcloud, NetEase, Local), or search YouTube. Available in playlist and provider-browser views. |
-| `u` | Load URL (stream/playlist) |
+| `u` | Load URL (stream/playlist); in ddsonic's Queue and Up next, `u` undoes the last removal or queue clear |
 | `y` | Show or close lyrics |
 | `r` | Retry lyrics lookup while lyrics are open |
 | `[` / `]` | Adjust synced-lyrics timing offset (−/+250 ms) while lyrics show timestamped lines |
@@ -130,7 +129,6 @@ and `Esc` clears it.
 | `O` (`Shift+O`) | Open Podcasts provider |
 | `S` | Open Spotify provider |
 | `P` | Open Plex provider |
-| `J` | Open Jellyfin provider |
 | `E` | Open Emby provider |
 | `Y` | Open YouTube provider |
 | `C` | Open SoundCloud provider |
