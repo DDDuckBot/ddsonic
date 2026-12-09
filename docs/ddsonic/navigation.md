@@ -89,6 +89,17 @@ In any other list, `S` sorts the rows already listed: it asks the directory noth
 
 Enter on a track replaces the queue with the list it's in and starts at that track, the way an album plays. The library stays on screen.
 
+## Pinned destinations
+
+Up to five destinations can be pinned to the top of Music, under **Pinned**, above the other rows (then headed **Library**), with Settings still last. With nothing pinned there is no heading at all. A pin is one of these:
+
+- a source itself: Spotify, Local, Radio or Sounds;
+- a list of its menu: **Favorites** (Spotify, Local, Radio), **Recently Played** (Local, Radio), **Albums** and **Artists** (Spotify, Local) or **Ambient Sounds** (Sounds).
+
+`P` on such a row pins it, and `P` on it again, or on its pin, unpins it. A pin shows the source it belongs to beside it, opens the same list as the source's menu does, and Back from it returns to Music. `Shift+↑` `Shift+↓` on a pin move it among the pins. Albums, playlists, tracks, stations, search results, Settings and lists deeper than a source's menu cannot be pinned, and the limit is not configurable: a sixth pin says "Up to five pins. Unpin one first."
+
+The pins are saved, in order, as the root `library_pins` key of `config.toml` (`library_pins = ["sounds/ambient-sounds", "radio"]`). A pin of a source that is turned off, or of a list its source doesn't offer now, is hidden and kept, and shows again once the source does; it still counts toward the five. A failed save changes nothing and says why.
+
 ## The catalog and sync
 
 Spotify and Local browsing read from a local catalog (`~/.local/share/ddsonic/library.db`), so lists open instantly and work offline; your radio stations are in it too, for search. Spotify syncs at startup when its last sync is older than its refresh setting (Settings → Music Sources → Spotify → **Automatic Refresh**, from Every 2 hours to Daily, or Manual only; **Refresh Now** there shows its sync status and syncs it), Local re-indexes changed files at every startup, and `r` syncs the source you're browsing. While a sync runs, a line under the header shows every source's status (`↻ Syncing…`, `✓ Synced`, `✓ Current`, `Cached`, `✗ Sync failed · cached`) and goes 30 seconds after the last sync ends. See [catalog.md](catalog.md) for what's cached, failure safety, and the `[spotify] refresh` and `[radio] directory_refresh` settings.
@@ -112,6 +123,8 @@ Each view's keys are in one table: `?` opens it as the keymap, which lists every
 | `i` | On a station: Station Details |
 | `z` | In a list with more than one station: Surprise me, select another of its stations at random |
 | `X` | In Recently Played: clear it (press twice) |
+| `P` | On a source, or a list of its menu that can be pinned: pin it to Music, or unpin it (*Pinned destinations* above) |
+| `Shift+↑` `Shift+↓` | On a pin at Music: move it up / down among the pins |
 | `S` | In Albums (Local, Spotify): next order, see *Sorting Albums* above. In Artists (Local, Spotify) and Local → Discover → Genres: next order, see *Sorting Artists and Genres* above. In a radio list that sorts (All Stations, a country's or a tag's stations, a directory search, Lossless, High Quality, Favorites, Countries, Genres & Tags): next order, see *Sorting radio lists* above |
 | `h` `Esc` `Backspace` `←` | Back; at Music, nothing |
 | `q` | Quit |

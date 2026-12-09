@@ -77,6 +77,11 @@ type DdsonicConfig struct {
 	// #261): NormalizationOff, the default, NormalizationTrack or
 	// NormalizationAlbum, the ReplayGain a local track plays with.
 	VolumeNormalization string
+
+	// LibraryPins are the Library's pinned destinations, in order, as
+	// library.Pin keys (library_pins, #319); nil for none. The library
+	// checks each one.
+	LibraryPins []string
 	// RetiredYouTube names the YouTube settings the file still has, as
 	// written ("[ytmusic]", `provider = "ytmusic"`).
 	// YouTube was retired: they are read past, never removed, and startup
@@ -103,6 +108,8 @@ func (c *DdsonicConfig) parseRootKey(e configEntry) bool {
 		setBool(&c.MetadataEnrichment, e.val)
 	case "sleep_fade_seconds":
 		setSeconds(&c.SleepFade, e.val, MaxSleepFadeSeconds)
+	case "library_pins": // #319
+		c.LibraryPins = parseStringArray(e.val)
 	case "sleep_timer_presets_minutes":
 		if p, ok := parseSleepPresets(e.val); ok {
 			c.SleepPresets = p
@@ -130,6 +137,28 @@ func (c *DdsonicConfig) retiredProvider(provider string) {
 	case "yt", "youtube", "ytmusic":
 		c.retired(fmt.Sprintf("provider = %q", provider))
 	}
+}
+
+// parseStringArray reads a one-line array of strings, as configEntries
+// renders it. Anything else, or an empty array, is nil.
+func parseStringArray(val string) []string {
+	inner, open := strings.CutPrefix(val, "[")
+	inner, closed := strings.CutSuffix(inner, "]")
+	if !open || !closed {
+		return nil
+	}
+	var out []string
+	for _, p := range strings.Split(inner, ",") {
+		if p = strings.TrimSpace(p); p == "" {
+			continue
+		}
+		s, err := strconv.Unquote(p)
+		if err != nil || !strings.HasPrefix(p, `"`) {
+			return nil
+		}
+		out = append(out, s)
+	}
+	return out
 }
 
 // parseSleepPresets reads a one-line array of whole minutes, each from 1 to

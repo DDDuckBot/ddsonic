@@ -110,10 +110,10 @@ func SyncedMenu(cat catalog.Catalog, src SyncedSource) Level {
 		collection string
 		entry      Entry
 	}{
-		{catalog.CollectionLiked, Entry{Title: liked, Open: b.favoritesList(liked, b.liked)}},
+		{catalog.CollectionLiked, Entry{ID: DestFavorites, Title: liked, Open: b.favoritesList(liked, b.liked)}},
 		{catalog.CollectionPlaylists, Entry{Title: "Playlists", Open: b.list("Playlists", b.playlists)}},
-		{catalog.CollectionAlbums, Entry{Title: "Albums", Open: b.albumsList("Albums", b.albums)}},
-		{catalog.CollectionArtists, Entry{Title: "Artists", Open: b.sortedList("Artists", sortsAlphabetical, b.artists)}},
+		{catalog.CollectionAlbums, Entry{ID: DestAlbums, Title: "Albums", Open: b.albumsList("Albums", b.albums)}},
+		{catalog.CollectionArtists, Entry{ID: DestArtists, Title: "Artists", Open: b.sortedList("Artists", sortsAlphabetical, b.artists)}},
 	}
 	var entries []Entry
 	for _, l := range lists {

@@ -24,12 +24,12 @@ func LocalCatalog(cat catalog.Catalog, prov playlist.Provider, dir string, favs 
 	b := localBrowser(cat, prov, dir)
 	var favorite *Entry
 	if favs != nil {
-		favorite = &Entry{Title: FavoritesTitle, Open: b.localFavoritesMenu(favs)}
+		favorite = &Entry{ID: DestFavorites, Title: FavoritesTitle, Open: b.localFavoritesMenu(favs)}
 	}
 	genres := b.sortedList("Genres", sortsByName, b.localGenres)
 	return localWith(prov, favorite,
-		Entry{Title: "Albums", Open: b.albumsList("Albums", b.localAlbums)},
-		Entry{Title: "Artists", Open: b.sortedList("Artists", sortsAlphabetical, b.localArtists)},
+		Entry{ID: DestAlbums, Title: "Albums", Open: b.albumsList("Albums", b.localAlbums)},
+		Entry{ID: DestArtists, Title: "Artists", Open: b.sortedList("Artists", sortsAlphabetical, b.localArtists)},
 		Entry{Title: "Discover", Open: b.localDiscover(genres, favs)},
 	)
 }

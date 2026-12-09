@@ -446,7 +446,9 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 	src.RadioDirectory = cat.radioDirectory()                   // ddsonic: #297, the runtime's store
 	// ddsonic: Radio → Recently Played, kept in the config directory only.
 	src.RecentlyPlayed = m.SetRecentStations(radio.LoadRecentStations())
+	src.Pins = libraryPins(cfg.Ddsonic.LibraryPins) // ddsonic: #319
 	m.SetLibrary(library.Root(src))
+	m.SetLibraryPins(src.Pins, saveLibraryPins)
 	m.SetFrameBorder(cfg.Ddsonic.Border)
 	// ddsonic: Settings → Border applies at once and saves the root border;
 	// Settings → Auto Play saves the root auto_play for the next launch

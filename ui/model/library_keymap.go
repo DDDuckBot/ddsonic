@@ -148,7 +148,7 @@ func (m Model) libraryKeyView() libKeyView {
 	if m.libSettingSelected() { // ddsonic: Enter changes a setting (library_settings.go)
 		open = m.libSettingKey()
 	}
-	own := slices.Concat(libMoveKeys, []libKeyHelp{open}, m.libFavoriteKeys(), m.libAddStationKeys(), m.libEditStationKeys(), m.libTransferStationKeys(), m.libStationDetailsKeys(), m.libSurpriseKeys())
+	own := slices.Concat(libMoveKeys, []libKeyHelp{open}, m.libFavoriteKeys(), m.libAddStationKeys(), m.libEditStationKeys(), m.libTransferStationKeys(), m.libStationDetailsKeys(), m.libSurpriseKeys(), m.libPinKeys())
 	if _, searching := m.libSearchLevel(); searching {
 		if m.lib.searchInput { // the input takes every other key as text
 			return libKeyView{title: "Library Search", own: slices.Concat(libSearchInputKeys, m.libSearchTabsKey())}

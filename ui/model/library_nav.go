@@ -138,6 +138,11 @@ type libraryState struct {
 	// removing is the question x asks before removing a station of the
 	// listener's own (library_edit_station.go).
 	removing *libRemoveStation
+
+	// pins are the root's pinned destinations, and pinSave what persists
+	// them; nil pins pins nothing (library_pins.go, ddsonic: #319).
+	pins    *library.Pins
+	pinSave func([]library.Pin) error
 }
 
 // libSync is one provider's catalog sync status as the library shows it.
@@ -799,6 +804,14 @@ func (m *Model) handleLibraryKey(msg tea.KeyPressMsg) (cmd tea.Cmd, handled bool
 		return nil, true
 	case "i":
 		return m.libOpenStationDetails(), true
+	case "P": // ddsonic: #319 (library_pins.go)
+		m.libTogglePin()
+		m.libAdjustScroll()
+		return nil, true
+	case "shift+up", "shift+down":
+		m.libMovePin(key == "shift+down")
+		m.libAdjustScroll()
+		return nil, true
 	case "z":
 		m.libSurprise()
 	case "S":

@@ -54,6 +54,9 @@ type Sources struct {
 	RecentlyPlayed *RecentlyPlayed
 	// Settings shows Settings, last (settings.go). ddsonic.
 	Settings bool
+	// Pins, when set, lists the listener's pinned destinations above the
+	// other rows (pins.go). ddsonic: #319.
+	Pins *Pins
 }
 
 // Root returns the top of the hierarchy: Music.
@@ -97,7 +100,12 @@ func Root(src Sources) Level {
 	if src.Settings {
 		entries = append(entries, Entry{Title: "Settings", Open: Settings()})
 	}
-	return Menu("Music", entries...)
+	if src.Pins == nil {
+		return Menu("Music", entries...)
+	}
+	return NewLevel("Music", func(ctx context.Context) ([]Entry, error) { // ddsonic: #319
+		return withPins(ctx, src.Pins, entries), nil
+	})
 }
 
 // — Spotify —
@@ -119,7 +127,7 @@ const (
 // when the provider advertises them.
 func Spotify(prov playlist.Provider) Level {
 	entries := []Entry{
-		{Title: FavoritesTitle, Open: favoriteTracksLevel(FavoritesTitle, prov, func(context.Context) ([]playlist.Track, error) {
+		{ID: DestFavorites, Title: FavoritesTitle, Open: favoriteTracksLevel(FavoritesTitle, prov, func(context.Context) ([]playlist.Track, error) {
 			return prov.Tracks(SpotifyLikedSongsID)
 		}, spotifyLikedAt)},
 		{Title: "Playlists", Open: playlistsLevel("Playlists", prov, func(info playlist.PlaylistInfo) bool {
@@ -127,10 +135,10 @@ func Spotify(prov playlist.Provider) Level {
 		}, spotifyPlaylistEntry(prov))},
 	}
 	if ab, ok := prov.(provider.AlbumBrowser); ok {
-		entries = append(entries, Entry{Title: "Albums", Open: albumsLevel(prov, ab)})
+		entries = append(entries, Entry{ID: DestAlbums, Title: "Albums", Open: albumsLevel(prov, ab)})
 	}
 	if ab, ok := prov.(provider.ArtistBrowser); ok {
-		entries = append(entries, Entry{Title: "Artists", Open: artistsLevel(prov, ab)})
+		entries = append(entries, Entry{ID: DestArtists, Title: "Artists", Open: artistsLevel(prov, ab)})
 	}
 	return Menu("Spotify", entries...)
 }
@@ -341,10 +349,10 @@ func radioWithRecent(prov, channels playlist.Provider, channelFavs func() []Chan
 				}
 			}
 		}
-		entries = append(entries, Entry{Title: "Favorites", Open: favorites})
+		entries = append(entries, Entry{ID: DestFavorites, Title: "Favorites", Open: favorites})
 	}
 	if recent != nil && recent.List != nil {
-		entries = append(entries, Entry{Title: "Recently Played", Open: recentlyPlayed(recent, channels)})
+		entries = append(entries, Entry{ID: DestRecentlyPlayed, Title: "Recently Played", Open: recentlyPlayed(recent, channels)})
 	}
 	if d, ok := prov.(stationDiscovery); ok { // ddsonic: #297
 		entries = append(entries, Entry{Title: "Discover", Open: discover(prov, d, dir)})
@@ -560,7 +568,7 @@ func localWith(prov playlist.Provider, fav *Entry, indexed ...Entry) Level {
 	}
 	if lists, ok := prov.(localPlaylists); ok {
 		entries = append(entries,
-			Entry{Title: RecentlyPlayedTitle, Open: TrackLevel(RecentlyPlayedTitle, prov, recentlyPlayedTracks(lists))},
+			Entry{ID: DestRecentlyPlayed, Title: RecentlyPlayedTitle, Open: TrackLevel(RecentlyPlayedTitle, prov, recentlyPlayedTracks(lists))},
 			Entry{Title: "Playlists", Open: savedPlaylistsLevel(prov, lists)})
 	} else if prov != nil {
 		entries = append(entries, Entry{Title: "Playlists", Open: playlistsLevel("Playlists", prov, nil, playlistEntry(prov))})

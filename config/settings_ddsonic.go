@@ -5,6 +5,7 @@ package config
 import (
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -46,6 +47,17 @@ func SaveVolumeNormalization(mode string) error {
 		return fmt.Errorf("volume_normalization: %q is not off, track or album", mode)
 	}
 	return Save("volume_normalization", strconv.Quote(m))
+}
+
+// SaveLibraryPins writes the root library_pins key, the Library's pinned
+// destinations in order (#319), and nothing else, as SaveArtwork writes
+// artwork. No pins writes an empty array.
+func SaveLibraryPins(keys []string) error {
+	quoted := make([]string, len(keys))
+	for i, k := range keys {
+		quoted[i] = QuoteString(k)
+	}
+	return Save("library_pins", "["+strings.Join(quoted, ", ")+"]")
 }
 
 // SaveRadioDirectoryRefresh writes [radio] directory_refresh, Settings →

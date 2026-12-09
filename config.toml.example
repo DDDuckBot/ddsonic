@@ -146,6 +146,11 @@ eq = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 # See docs/ddsonic/normalization.md.
 # volume_normalization = "off"
 
+# Up to five Library destinations pinned to the top of Music, in order. P in
+# the Library pins and unpins them and saves them here.
+# See docs/ddsonic/navigation.md.
+# library_pins = []
+
 # --- Spotify (optional; needs a Premium account) ---
 #
 # The section's presence turns Spotify on. `ddsonic setup` writes it. Your own

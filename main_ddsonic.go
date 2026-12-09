@@ -15,6 +15,7 @@ import (
 	"github.com/bjarneo/cliamp/artwork"
 	"github.com/bjarneo/cliamp/catalog"
 	"github.com/bjarneo/cliamp/catalogsync/spotifysrc"
+	"github.com/bjarneo/cliamp/config"
 	"github.com/bjarneo/cliamp/external/local"
 	"github.com/bjarneo/cliamp/external/radio"
 	"github.com/bjarneo/cliamp/favorites"
@@ -174,4 +175,25 @@ func channelFavorites(m *model.Model) func() []library.ChannelRef {
 		}
 		return refs
 	}
+}
+
+// libraryPins are the Library's pins as config.toml's library_pins lists
+// them, each valid one once, at most library.MaxPins (#319).
+func libraryPins(keys []string) *library.Pins {
+	var list []library.Pin
+	for _, k := range keys {
+		if p, ok := library.ParsePin(k); ok {
+			list = append(list, p)
+		}
+	}
+	return library.NewPins(list)
+}
+
+// saveLibraryPins writes the Library's pins to config.toml's library_pins.
+func saveLibraryPins(list []library.Pin) error {
+	keys := make([]string, len(list))
+	for i, p := range list {
+		keys[i] = p.Key()
+	}
+	return config.SaveLibraryPins(keys)
 }
