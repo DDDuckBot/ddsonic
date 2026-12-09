@@ -36,14 +36,14 @@ cliamp loads the channel list from `https://radio.cliamp.stream/stations`. The v
 | `/` in the tag list | Filter it: type `jazz`, `rock`, `news`, `80s` |
 | `f` on a country | Pin it, so it gets its own row in the radio pane |
 | `Enter` on a country row | That country's stations as a playlist |
-| `Enter` on "Use my location" | Offers to work out your country, once, and only if you say yes |
+| Settings → Music Sources → Radio → Home Country | Choose your home country, or clear it |
 
 ## The radio pane
 
 ```
 ── Countries ──────────────────────
   Browse all countries
-  Norway (near you)
+  Norway (home country)
   ★ Germany
   ★ Japan
 ── Genres & Tags ──────────────────
@@ -57,7 +57,7 @@ cliamp loads the channel list from `https://radio.cliamp.stream/stations`. The v
   Dance Wave! [128k] · Hungary
 ```
 
-"Norway (near you)" appears only once you have said yes to [using your location](#using-your-location). Starred rows are places you pinned. Selecting any of them loads that country's or region's stations as a playlist, so `>` and `<` scan between stations of one place.
+"Norway (home country)" appears only once you have chosen a [home country](#home-country). Starred rows are places you pinned. Selecting any of them loads that country's or region's stations as a playlist, so `>` and `<` scan between stations of one place.
 
 ## Browsing by country
 
@@ -71,7 +71,7 @@ cliamp loads the channel list from `https://radio.cliamp.stream/stations`. The v
 ☆ Japan (215) — Asia
 ```
 
-Regions of your own country come first, grouped under its name. Only about 44% of stations record a region at all, so cliamp fetches them for your home country only, where they are worth the request.
+With a [home country](#home-country), its regions come first, grouped under its name. Only about 44% of stations record a region at all, so cliamp fetches them for your home country only, where they are worth the request.
 
 `/` filters the list on both the name and the region, so `asia` narrows to Asian countries and `oslo` finds one Norwegian region.
 
@@ -173,64 +173,30 @@ name = "Oslo, Norway"
 state = "Oslo"
 ```
 
-## Using your location
+## Home country
 
-Until you ask for it, cliamp does not work out where you are. A fresh install
-shows one row instead:
+Settings → Music Sources → Radio → Home Country is your home country,
+`[radio] country`. It is unset until you choose one: `Enter` lists Not Set and
+every country under its region, and `Enter` on one saves it, or clears it.
+ddsonic never works out where you are, asks for your location, or makes a
+request when you change it.
 
-```
-── Countries ──────────────────────
-  Browse all countries
-  Use my location
-```
+It is a browsing preference, not a filter. In the library's Countries, grouped
+by region, the list opens Home Country First: your country's region heads the
+list and your country heads its region; every other country keeps its place
+A–Z under its region. `S` sorts the list A–Z, Z–A or by stations, which then
+gives your country no place of its own, and comes back to Home Country First.
+Every country stays listed and every station stays reachable.
 
-Selecting it asks:
-
-> Use your country to suggest nearby radio? cliamp would read it from your
-> system timezone. Nothing is sent to a location service.
-
-Answer with `y` or `n`. Either answer is remembered, so you are asked once and
-the row goes away. Saying yes writes your country to `[radio] country` and adds
-a "near you" row for it; saying no writes `country = "none"` and changes
-nothing else.
-
-Nothing else in cliamp reads your location, and no other feature is gated on
-this. The country browser, pinning, and the catalog all work the same whether
-you say yes or no; a yes only saves you finding your own country in a list of
-241.
-
-### How it is worked out
-
-Only after you say yes, and never over the network:
-
-1. The system timezone: `TZ`, then the `/etc/localtime` symlink, then `/etc/timezone`.
-2. The locale: `LC_ALL`, then `LC_MESSAGES`, then `LANG`.
-
-The timezone is checked before the locale on purpose. A desktop left on
-`en_US.UTF-8` while sitting in `Europe/Oslo` is the common case, not the
-exception, and the timezone is the setting people keep accurate.
-
-There is no geo-IP lookup. That would be more precise and would also mean
-telling a third party where you live every launch, which is not a trade this
-feature is worth.
-
-### Setting it yourself
-
-Skip the question entirely with an ISO 3166-1 alpha-2 code:
+You can also set it in `config.toml` with an ISO 3166-1 alpha-2 code:
 
 ```toml
 [radio]
 country = "NO"
 ```
 
-Or turn it off for good:
-
-```toml
-[radio]
-country = "none"
-```
-
-To be asked again, delete the `country` line.
+An empty `country`, no `country` line, or the `"none"` an earlier version saved
+all mean no home country.
 
 ## When the directory is unavailable
 

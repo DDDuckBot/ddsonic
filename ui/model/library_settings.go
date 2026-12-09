@@ -129,6 +129,11 @@ func (m Model) libSettingValue(setting string) string {
 		return spotifyRefreshLabel(m.lib.spotifyRefresh.period)
 	case library.SettingSpotifyRefreshNow:
 		return m.libSpotifySyncStatus()
+	case library.SettingRadioHomeCountry: // ddsonic: library_settings_home_country_ddsonic.go
+		return m.libHomeCountryLabel()
+	}
+	if code, ok := homeCountryChoiceCode(setting); ok {
+		return m.libHomeCountryChoiceValue(code)
 	}
 	return ""
 }
@@ -203,6 +208,11 @@ func (m *Model) libToggleSetting(setting string) tea.Cmd {
 	case library.SettingSpotifyRefreshNow:
 		m.libRefreshSpotify()
 		return nil
+	case library.SettingRadioHomeCountry: // ddsonic: library_settings_home_country_ddsonic.go
+		return m.libraryPush(m.libHomeCountryLevel(), "")
+	}
+	if code, ok := homeCountryChoiceCode(setting); ok {
+		return m.libChooseHomeCountry(code)
 	}
 	a := m.lib.artwork
 	if setting != library.SettingArtwork || a == nil {

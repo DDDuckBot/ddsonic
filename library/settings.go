@@ -31,6 +31,12 @@ const SettingRadioRefresh = "radio.directory_refresh"
 // network, and only when chosen.
 const SettingRadioRefreshNow = "radio.refresh_now"
 
+// SettingRadioHomeCountry is Music Sources → Radio → Home Country: [radio]
+// country, unset by default. Enter lists Not Set and every country, and
+// Enter on one saves it or clears it; Countries then opens with it first.
+// Nothing is detected and nothing is requested. ddsonic: Omakase V §17.
+const SettingRadioHomeCountry = "radio.country"
+
 // RadioDirectorySource is the radio directory's name in the library's sync
 // status and in refresh (SetCatalogSync); it is not a catalog provider.
 const RadioDirectorySource = "radio directory"
@@ -56,6 +62,7 @@ func Settings() Level {
 		Entry{Title: "Music Sources", Open: Menu("Music Sources",
 			Entry{Title: "Radio", Open: Menu("Radio",
 				setting(SettingRadioRefresh, "Automatic Refresh"),
+				setting(SettingRadioHomeCountry, "Home Country"), // ddsonic: Omakase V §17
 				setting(SettingRadioRefreshNow, "Refresh Now"),
 			)},
 			spotifySettings(), // ddsonic: settings_spotify_ddsonic.go

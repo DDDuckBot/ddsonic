@@ -31,15 +31,16 @@ import (
 // to the running schedule), open at Settings → Music Sources → Radio.
 func startSettingsHome(t *testing.T) *signInHome {
 	t.Helper()
-	rp := radio.New(radio.Options{Country: radio.CountryDeclined})
+	rp := radio.New(radio.Options{})
 	rt := openCatalog(nil, rp, config.Config{Ddsonic: config.DdsonicConfig{RadioDirectoryRefresh: config.DefaultRadioDirectoryRefresh}})
 	t.Cleanup(rt.close)
-	h := &signInHome{t: t, rt: rt, msgs: make(chan tea.Msg, 64)}
+	h := &signInHome{t: t, rt: rt, msgs: make(chan tea.Msg, 64), rp: rp}
 	rt.send = func(msg tea.Msg) { h.msgs <- msg }
 	rt.startRuns()
 	h.m = model.New(idleEngine{}, playlist.New(), nil, "", nil, nil, config.SaveFunc{})
 	h.m.SetLibrary(library.Root(library.Sources{Radio: rp, RadioDirectory: rt.radioDirectory(), Settings: true}))
 	h.m.SetRadioRefreshSetting(config.DefaultRadioDirectoryRefresh, rt.radioRefreshSaver(config.SaveRadioDirectoryRefresh))
+	setRadioHomeCountry(&h.m, rp, "", config.SaveRadioCountry)
 	rt.configure(&h.m)
 	h.send(tea.WindowSizeMsg{Width: 110, Height: 32})
 	for range 12 {
@@ -90,7 +91,7 @@ func TestSettingsRadioRefreshesOnlyWhenAsked(t *testing.T) {
 	}
 
 	// Refresh Now is the runtime's refresh of the directory.
-	h.press("j", "enter")
+	h.press("j", "j", "enter")
 	if err := h.directoryRefreshEnds(); err != nil {
 		t.Fatalf("the refresh failed: %v", err)
 	}
@@ -128,5 +129,49 @@ func TestSettingsRadioFailedSaveKeepsTheSchedule(t *testing.T) {
 	}
 	if got := h.rt.dir.(*directory.Syncer).Period(); got != config.DefaultRadioDirectoryRefresh {
 		t.Errorf("running schedule %v after a failed save, want it kept weekly", got)
+	}
+}
+
+// Home Country (Omakase V §17): unset at start; choosing a country saves
+// [radio] country and makes it the provider's home at once, and clearing
+// it saves it empty. Neither sends anything.
+func TestSettingsRadioHomeCountrySavesAndAppliesOnly(t *testing.T) {
+	export := &fakeExport{t: t}
+	useFakeExport(t, export)
+	h := startSettingsHome(t)
+	h.want("Settings → Radio", []string{"Home Country", "Not Set"})
+	configText := func() string {
+		data, _ := os.ReadFile(filepath.Join(os.Getenv("DDSONIC_CONFIG_DIR"), "config.toml"))
+		return string(data)
+	}
+
+	h.press("j", "enter")
+	h.want("Home Country's list", []string{"Not Set", "Selected"})
+	for range 300 {
+		if strings.Contains(h.screen(), "> Norway") {
+			break
+		}
+		h.press("j")
+	}
+	h.press("enter")
+	h.want("after choosing", []string{"Home Country", "Norway"})
+	if got := configText(); !strings.Contains(got, "[radio]\ncountry = \"NO\"") {
+		t.Errorf("config.toml = %q, want [radio] country = \"NO\"", got)
+	}
+	if home := h.rp.HomeCountry(); home.Code != "NO" {
+		t.Errorf("provider's home %+v, want NO", home)
+	}
+
+	h.press("enter", "g", "enter")
+	h.want("after clearing", []string{"Home Country", "Not Set"})
+	if got := configText(); !strings.Contains(got, "[radio]\ncountry = \"\"") {
+		t.Errorf("config.toml = %q, want [radio] country = \"\"", got)
+	}
+	if h.rp.HasHomeCountry() {
+		t.Errorf("provider's home %+v after clearing", h.rp.HomeCountry())
+	}
+	time.Sleep(50 * time.Millisecond)
+	if n := len(export.sent()); n != 0 {
+		t.Fatalf("%d requests from choosing and clearing Home Country", n)
 	}
 }

@@ -221,6 +221,9 @@ func Arrange(l SortableLevel, entries []Entry, s Sort) (order []int, rows []Entr
 // FlatRankedLevel's ranked orders rank its rows in one list, without its
 // Subdivision rows (FlatRankedLevel).
 func LevelOrder(l SortableLevel, entries []Entry, s Sort) []int {
+	if s == SortNatural && l.NaturalSort() == homeCountryFirst { // ddsonic: home_country_ddsonic.go
+		return homeFirstOrder(entries)
+	}
 	return sortedOrder(entries, s, flatRanked(l, s))
 }
 

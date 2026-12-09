@@ -133,6 +133,10 @@ type Entry struct {
 	// FlatRankedLevel's ranked orders leave it out; its alphabetical ones
 	// list it under its heading. ddsonic: #297.
 	Subdivision bool
+	// Home marks the category that is the listener's home country, which
+	// a list opened Home Country First leads with, its heading first.
+	// ddsonic: Omakase V §17.
+	Home bool
 
 	// Open drills into a child level.
 	Open Level

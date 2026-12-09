@@ -167,11 +167,11 @@ func (t TidalConfig) IsSet() bool {
 // RadioConfig holds settings for the built-in Radio provider. Radio is always
 // enabled, so this block only tunes it.
 type RadioConfig struct {
-	// Country is the listener's home country as an ISO 3166-1 alpha-2 code.
-	// It puts a "near you" row at the top of the radio pane, offers that
-	// country's regions in the country browser, and is the first stop of the
-	// catalog country filter. Unset means "detect from the system timezone,
-	// then the locale"; set it to "none" to turn detection off.
+	// Country is the listener's home country as an ISO 3166-1 alpha-2 code,
+	// chosen in Settings → Music Sources → Radio → Home Country. Countries
+	// opens with it, and its region, first, and the radio pane lists it.
+	// Unset ("", or the "none" an earlier version saved) is no home
+	// country; nothing is detected. ddsonic: Omakase V §17.
 	Country string
 }
 
@@ -575,12 +575,9 @@ func SaveNavidromeSort(sortType string) error {
 }
 
 // SaveRadioCountry persists the listener's home country in the [radio] section
-// so the choice survives a restart. Pass "" to record that detection should be
-// turned off.
+// so the choice survives a restart. Pass "" to clear it: ddsonic (Omakase V
+// §17) saves it empty, unset, as Settings → Radio → Home Country shows it.
 func SaveRadioCountry(code string) error {
-	if code == "" {
-		code = "none"
-	}
 	return saveSectionValue("radio", "country", strconv.Quote(code))
 }
 

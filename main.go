@@ -133,9 +133,8 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 	// Public providers are always available; account providers register when configured.
 	radioFavorites := radio.LoadFavorites()
 	radioProv := radio.New(radio.Options{
-		Favorites:   radioFavorites,
-		Country:     cfg.Radio.Country,
-		SaveCountry: config.SaveRadioCountry,
+		Favorites: radioFavorites,
+		Country:   cfg.Radio.Country,
 	})
 	localProv := local.New()
 
@@ -464,6 +463,7 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 	// to it, sending nothing; its Refresh Now is the catalog runtime's
 	// refresh (cat.configure).
 	m.SetRadioRefreshSetting(cfg.Ddsonic.RadioDirectoryRefresh, cat.radioRefreshSaver(config.SaveRadioDirectoryRefresh))
+	setRadioHomeCountry(&m, radioProv, cfg.Radio.Country, config.SaveRadioCountry) // ddsonic: main_home_country_ddsonic.go
 	// ddsonic: artwork as configured, changed in Settings and saved to
 	// the root artwork alone (main_ddsonic.go, ui/model/library_settings.go)
 	m.SetArtworkSetting(cfg.Ddsonic.Artwork, artworkLoader(true), config.SaveArtwork)
