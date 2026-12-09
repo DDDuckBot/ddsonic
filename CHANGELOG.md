@@ -49,7 +49,7 @@ ddsonic is a fork of [cliamp](https://github.com/bjarneo/cliamp). Versions befor
 - **Queue keys** (#325): `J` jumps to a time and `u` undoes the last removal or clear, in the Queue and in Up next; `Ctrl+J` and `Ctrl+Z` no longer do. `Ctrl+U` still clears the Search query.
 - **Search help with an empty query** (#325): `?` in an empty Search query opens Search's help, and closing it returns to the query; once you type, `?` is text as before. A blank line now parts the help's sections.
 - The terminal window title shows a paused track with the same plain-text `Ⅱ` as the status line, in place of the emoji `⏸` (#318).
-- The playback speed indicator (`SPD`) shows in the Queue only, no longer in Library browsing, Search or Settings (#318).
+- The playback speed indicator (`SPD`) shows in the Queue only (its list, Up next and the filter), no longer in Library browsing, Search, Settings, or Jump to Time, Track Info, Lyrics and the keymap; its row stays, blank (#318).
 
 ### Removed
 - **All Music** is no longer on the Music root. It repeated each source's own Albums and Artists in one list, so the root now starts with your first source. Browse a source's albums and artists from its own entry, or find them across sources with Search (`/`), which shows each source in its own tab. Nothing you saved is affected: your catalog, config, playlists, history and resume state are unchanged, and ddsonic never stored anything for All Music.

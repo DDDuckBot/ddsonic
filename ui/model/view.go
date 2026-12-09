@@ -1269,11 +1269,15 @@ func (m Model) renderBottomStatus() string {
 	return left + strings.Repeat(" ", gap) + right
 }
 
-// renderBottomSpeed renders the bottom row's speed indicator, or "" while a
-// library view (Library browsing, Search, Settings) is in front: speed shows
-// in the playlist only, though its row stays (#318, 7541753018).
+// renderBottomSpeed renders the bottom row's speed indicator in the
+// playlist only: the Queue, its Up next list and its filter. Wherever else
+// the body is in front (Library browsing, Search, Settings, and Jump to
+// Time, Track Info, Lyrics or the keymap over the Queue) it is "", though
+// its row stays (#318, 7541753018; review R1).
 func (m Model) renderBottomSpeed() string {
-	if m.libraryVisible() {
+	switch m.activeScreen() {
+	case screenMain, screenQueue, screenSearch:
+	default:
 		return ""
 	}
 	speed := m.player.Speed()

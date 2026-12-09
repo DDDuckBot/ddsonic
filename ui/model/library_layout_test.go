@@ -440,3 +440,36 @@ func TestSpeedIndicatorOnlyInPlaylist(t *testing.T) {
 		t.Errorf("back in the Library, SPD shows:\n%s", viewText(m))
 	}
 }
+
+// ddsonic (#318, review R1): over the Queue, the views that take its body
+// and are no playlist (Jump to Time, Track Info, Lyrics, the keymap) hide
+// SPD too, keeping the frame's height; the queue's own lists, Up next and
+// the filter, keep it.
+func TestSpeedIndicatorHiddenOverQueueOverlays(t *testing.T) {
+	for _, tt := range []struct {
+		key   string
+		shows bool
+	}{
+		{"J", false}, {"i", false}, {"y", false}, {"?", false},
+		{"A", true}, {"/", true},
+	} {
+		for _, size := range []struct{ w, h int }{{80, 24}, {100, 30}, {120, 40}} {
+			t.Run(fmt.Sprintf("%s/%dx%d", tt.key, size.w, size.h), func(t *testing.T) {
+				m, _ := newQueueModel(t)
+				m.status.Clear() // the setup's "Playing" line, a transient row of its own
+				m = queuePress(resized(t, m, size.w, size.h), tt.key)
+				if m.activeScreen() == screenMain {
+					t.Fatalf("%q opened nothing over the queue", tt.key)
+				}
+				if shows := strings.Contains(viewText(m), "SPD"); shows != tt.shows {
+					t.Errorf("SPD shown %v, want %v:\n%s", shows, tt.shows, viewText(m))
+				}
+				checkFrame(t, m, size.w, size.h)
+				m = queuePress(m, "esc")
+				if m.activeScreen() != screenMain || !strings.Contains(viewText(m), "SPD") {
+					t.Errorf("back in the queue: screen %v, SPD shown %v", m.activeScreen(), strings.Contains(viewText(m), "SPD"))
+				}
+			})
+		}
+	}
+}
