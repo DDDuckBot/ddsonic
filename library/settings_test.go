@@ -14,7 +14,7 @@ func TestRootListsSettingsLast(t *testing.T) {
 		t.Fatalf("root = %v, want %v", got, want)
 	}
 	settings := child(t, root, "Settings")
-	if got, want := titles(load(t, settings)), []string{"Appearance", "General", "Metadata & Lyrics"}; !slices.Equal(got, want) {
+	if got, want := titles(load(t, settings)), []string{"Appearance", "General", "Metadata & Lyrics", "Music Sources"}; !slices.Equal(got, want) {
 		t.Fatalf("Settings = %v, want %v", got, want)
 	}
 	for _, tt := range []struct {
@@ -38,5 +38,27 @@ func TestRootListsSettingsLast(t *testing.T) {
 	}
 	if n, ok := child(t, settings, "General").(NotedLevel); !ok || !strings.Contains(strings.Join(n.Note(false), " "), "next launch") {
 		t.Error("General does not say Auto Play applies from the next launch")
+	}
+}
+
+// Settings → Music Sources holds Radio, whose rows are Automatic Refresh
+// and Refresh Now, A–Z; Radio says when Automatic Refresh applies.
+func TestSettingsMusicSourcesRadio(t *testing.T) {
+	sources := child(t, Settings(), "Music Sources")
+	if got := titles(load(t, sources)); !slices.Equal(got, []string{"Radio"}) {
+		t.Fatalf("Music Sources = %v, want [Radio]", got)
+	}
+	radio := child(t, sources, "Radio")
+	rows := load(t, radio)
+	if got := titles(rows); !slices.Equal(got, []string{"Automatic Refresh", "Refresh Now"}) {
+		t.Fatalf("Radio = %v", got)
+	}
+	for i, want := range []string{SettingRadioRefresh, SettingRadioRefreshNow} {
+		if rows[i].Intent != IntentSetting || rows[i].Setting != want {
+			t.Errorf("row %d = %+v, want setting %q", i, rows[i], want)
+		}
+	}
+	if n, ok := radio.(NotedLevel); !ok || !strings.Contains(strings.Join(n.Note(false), " "), "next launch") {
+		t.Error("Radio does not say Automatic Refresh applies from the next launch")
 	}
 }
