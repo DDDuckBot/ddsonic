@@ -14,6 +14,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -156,10 +157,19 @@ func decimal(v float64) string {
 
 func volumeLine(db float64) string { return "Volume: " + decimal(db) + " dB" }
 
+// volumeRange is the player's fixed volume range as the commands name it
+// (#274 §12): values outside it are refused, not clamped.
+var volumeRange = decimal(player.MinVolume) + " to +" + decimal(player.MaxVolume)
+
+// inVolumeRange reports whether db is a volume the commands accept.
+func inVolumeRange(db float64) bool {
+	return db >= player.MinVolume && db <= player.MaxVolume // false for NaN
+}
+
 func volumeCmd() *cli.Command {
 	return &cli.Command{
 		Name:      "volume",
-		Usage:     fmt.Sprintf("show the volume, or set it in dB, up to +%s (the player holds it at volume_min or above)", decimal(player.MaxVolume)),
+		Usage:     "show the volume, or set it in dB, from " + volumeRange,
 		ArgsUsage: "[dB]",
 		Action: func(ctx context.Context, c *cli.Command) error {
 			switch c.Args().Len() {
@@ -170,8 +180,8 @@ func volumeCmd() *cli.Command {
 				return usageError("volume [dB]")
 			}
 			db, ok := number(c.Args().First())
-			if !ok || db > player.MaxVolume {
-				return fmt.Errorf("volume takes a number of dB up to +%s, such as -6 or 3 (got %q)", decimal(player.MaxVolume), c.Args().First())
+			if !ok || !inVolumeRange(db) {
+				return fmt.Errorf("volume takes a number of dB from %s, such as -6 or 3 (got %q)", volumeRange, c.Args().First())
 			}
 			resp, err := ipcSendWithContext(ctx, "volume", ipc.Request{Value: db})
 			if err != nil {
@@ -290,8 +300,32 @@ func withQueryAndBlankCheck(cmd *cli.Command, line func(ipc.RuntimeSnapshot) str
 	return cmd
 }
 
+// themeCmd prints the theme the player chose, by its own name ("NORD" shows
+// as nord, "default" as Default - Terminal colors). The player decides which
+// names it finds: it reads the user's themes when asked, so the command line
+// does not check the name first.
 func themeCmd() *cli.Command {
-	cmd := withQueryAndBlankCheck(themeCommand(), func(s ipc.RuntimeSnapshot) string {
+	upstream := themeCommand()
+	list := upstream.Action
+	upstream.Action = func(ctx context.Context, c *cli.Command) error {
+		name := c.Args().First()
+		if strings.EqualFold(name, "list") {
+			return list(ctx, c)
+		}
+		resp, err := ipcSend("theme", ipc.Request{Name: name})
+		var notFound *ipc.V2Error
+		if errors.As(err, &notFound) && notFound.Code == ipc.V2ErrorCodeNotFound {
+			return fmt.Errorf("theme %q not found; \"%s theme list\" shows them", name, appmeta.ClientName())
+		}
+		if err != nil {
+			return err
+		}
+		if resp.Theme != nil && resp.Theme.Name != "" {
+			name = resp.Theme.Name
+		}
+		return printLine(c, "Theme: "+name)
+	}
+	cmd := withQueryAndBlankCheck(upstream, func(s ipc.RuntimeSnapshot) string {
 		if s.Theme == nil {
 			return "Theme: "
 		}

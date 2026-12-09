@@ -386,9 +386,9 @@ func (m *Model) removeSelectedFromPlaylist() {
 	}
 	m.adjustScroll()
 	if loaded != "" {
-		m.status.Showf(statusTTLDefault, "Removed from %q: %s (Ctrl+Z to undo)", loaded, track.DisplayName())
+		m.status.Showf(statusTTLDefault, "Removed from %q: %s (u to undo)", loaded, track.DisplayName())
 	} else {
-		m.status.Showf(statusTTLDefault, "Removed from queue: %s (Ctrl+Z to undo)", track.DisplayName())
+		m.status.Showf(statusTTLDefault, "Removed from queue: %s (u to undo)", track.DisplayName())
 	}
 	m.notifyPlayback()
 }

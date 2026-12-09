@@ -55,6 +55,9 @@ type libraryState struct {
 	// radioRefresh is Settings → Music Sources → Radio → Automatic
 	// Refresh (library_settings_radio_ddsonic.go).
 	radioRefresh libRadioRefreshSetting
+	// homeCountry is Settings → Music Sources → Radio → Home Country
+	// (library_settings_home_country_ddsonic.go).
+	homeCountry libHomeCountrySetting
 	// spotifyRefresh is Settings → Music Sources → Spotify → Automatic
 	// Refresh (library_settings_spotify_ddsonic.go).
 	spotifyRefresh libSpotifyRefreshSetting
@@ -149,9 +152,14 @@ type libSync struct {
 	// emptyUntilSuccess: the source has nothing to browse before its first
 	// success (CatalogStatus.EmptyUntilSuccess).
 	emptyUntilSuccess bool
-	// inLine: the source synced since the sync line appeared, which lists
-	// it (library_syncline_ddsonic.go).
-	inLine bool
+	// listed: an enabled, sync-capable source, given to SetCatalogSync or
+	// seen syncing; the sync line lists every one (library_syncline_ddsonic.go).
+	listed bool
+	// completed: a sync of the source succeeded since the sync line
+	// appeared. current: its last success is not yet due for a sync
+	// (CatalogStatus.Current, or a success since). unavailable: it cannot
+	// sync (CatalogStatus.Unavailable).
+	completed, current, unavailable bool
 }
 
 // CatalogSyncPhase is the stage a CatalogSyncMsg reports.
@@ -190,6 +198,12 @@ type CatalogStatus struct {
 	// has synced once, such as the radio directory before its first
 	// import: until then the library does not call it cached.
 	EmptyUntilSuccess bool
+	// Current: the stored success is not yet due for a sync (ddsonic,
+	// Omakase V §4). False for a source that syncs only when asked.
+	Current bool
+	// Unavailable: the source is on but cannot sync, such as a radio
+	// directory whose database did not open (ddsonic, Omakase V §4).
+	Unavailable bool
 }
 
 // SetCatalogSync gives the library each provider's stored sync status and
@@ -199,7 +213,8 @@ func (m *Model) SetCatalogSync(status map[string]CatalogStatus, refresh func(pro
 	m.lib.sync = make(map[string]*libSync, len(status))
 	for provider, st := range status {
 		m.lib.sync[provider] = &libSync{lastSuccess: st.LastSuccess, lastErr: st.LastError,
-			emptyUntilSuccess: st.EmptyUntilSuccess}
+			emptyUntilSuccess: st.EmptyUntilSuccess, listed: true,
+			current: st.Current, unavailable: st.Unavailable}
 	}
 	m.lib.refresh = refresh
 }
@@ -279,8 +294,10 @@ type libFrame struct {
 	// cutting them (library.CappedLevel), for its note.
 	cut bool
 	// In a paged list (library_paging.go): the next page's token, "" once
-	// every row is loaded, and the load of that page in flight.
+	// every row is loaded, and the load of that page in flight. total is
+	// how many rows a library.CountedLevel holds in all, 0 when unknown.
 	next     string
+	total    int
 	moreGen  uint64
 	moreStop context.CancelFunc
 }
@@ -292,8 +309,10 @@ type libraryLoadedMsg struct {
 	entries []library.Entry
 	err     error
 	cut     bool // library.CappedLevel's, kept only with the entries
-	// next is a paged list's next page token (library_paging.go).
-	next string
+	// next is a paged list's next page token, total its rows in all when
+	// it counts them (library_paging.go).
+	next  string
+	total int
 	// unchanged: a catalog reread found the rows came from the provider,
 	// so they stay (library.CachedLevel).
 	unchanged bool
@@ -527,7 +546,7 @@ func (m *Model) handleLibraryMsg(msg tea.Msg) (tea.Cmd, bool) {
 		f.err = msg.err
 		if msg.err == nil {
 			msg.entries = m.libSettingValues(msg.entries) // a setting row shows its value (library_settings.go)
-			f.next = msg.next                             // a paged list's next page (library_paging.go)
+			f.next, f.total = msg.next, msg.total         // a paged list's next page and size (library_paging.go)
 			f.cut = msg.cut                               // a failed load keeps what the rows shown said
 			if !m.libSearchLoaded(f, msg.entries) {       // search's tabs keep their own cursors
 				f.setLoaded(msg.entries) // in its order, where S sorts it (library_sort.go)
@@ -576,8 +595,9 @@ func (m *Model) handleLibraryMsg(msg tea.Msg) (tea.Cmd, bool) {
 			switch {
 			case msg.Err == nil:
 				st.lastSuccess, st.lastErr = time.Now(), ""
+				st.completed, st.current, st.unavailable = true, true, false
 			case !errors.Is(msg.Err, context.Canceled):
-				st.lastErr = msg.Err.Error()
+				st.lastErr, st.current = msg.Err.Error(), false
 			}
 			m.libSyncEndedAuth(msg.Provider, msg.Err)
 			// The sync's final sweep may have deleted rows the collections'
@@ -673,6 +693,8 @@ func (m *Model) handleLibraryKey(msg tea.KeyPressMsg) (cmd tea.Cmd, handled bool
 			return m.libToggleFavorite(), true
 		case "X":
 			return m.libClearQueue(), true
+		case "u": // ddsonic (#325): u, not Ctrl+Z
+			return m.undoPlaylistMutation(), true
 		}
 		return nil, !queuePassthroughKeys[key] && !libraryPassthroughKeys[key]
 	}

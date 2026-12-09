@@ -40,6 +40,7 @@ type State struct {
 	Status   Status
 	Track    Track
 	VolumeDB float64
+	Muted    bool // ddsonic: silent whatever VolumeDB says (#274)
 	Position time.Duration
 	Seekable bool
 }

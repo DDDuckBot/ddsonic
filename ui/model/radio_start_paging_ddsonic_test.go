@@ -163,7 +163,7 @@ func TestRadioStartPagesNoDirectoryBehindTheLibrary(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			want := []string{"loc:ask", "l:0"}
+			want := []string{"l:0"} // no location question (Omakase V §17)
 			if got := listIDs(lists); strings.Join(got, " ") != strings.Join(want, " ") {
 				t.Errorf("Radio rows = %v, want %v", got, want)
 			}
@@ -219,7 +219,7 @@ func TestIPCRadioCatalogPagingRoundTrip(t *testing.T) {
 	for _, item := range resp.Playlists {
 		ids = append(ids, item.ID)
 	}
-	if want := "loc:ask l:0 c:0 c:1 c:2"; strings.Join(ids, " ") != want {
+	if want := "l:0 c:0 c:1 c:2"; strings.Join(ids, " ") != want {
 		t.Fatalf("provider.playlists = %v, want %s", ids, want)
 	}
 

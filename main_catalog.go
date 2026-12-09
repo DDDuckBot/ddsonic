@@ -303,15 +303,19 @@ func (rt *catalogRuntime) configure(m *model.Model) {
 }
 
 // syncStatus is each source's stored sync status for the library, the
-// radio directory's included; quiet sources show none.
+// radio directory's included, also when it could not open (Unavailable);
+// quiet sources show none. A source not synced at startup, and not
+// synced only when asked, is current (ddsonic, Omakase V §4).
 func (rt *catalogRuntime) syncStatus() map[string]model.CatalogStatus {
 	status := make(map[string]model.CatalogStatus, len(rt.providers)+1)
 	for provider, ps := range rt.providers {
 		if !ps.quiet {
-			status[provider] = ps.startup
+			st := ps.startup
+			st.Current = !ps.manual && !ps.stale
+			status[provider] = st
 		}
 	}
-	if rt.dir != nil {
+	if rt.dir != nil || rt.dirStatus.Unavailable {
 		status[radioDirectoryProvider] = rt.dirStatus
 	}
 	return status

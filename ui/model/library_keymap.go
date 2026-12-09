@@ -72,6 +72,7 @@ var (
 		{[]string{"tab", "esc", "b"}, "Tab Esc", "Library"},
 		libSkipKey,
 		{[]string{"X"}, "X", "Clear queue"}, // library_queue_clear.go
+		{[]string{"u"}, "u", "Undo"},        // the queue's own: cliamp's u loads a URL (#325)
 	}
 
 	// libPlayerKeys are cliamp's transport keys, live in every view but the
@@ -79,6 +80,7 @@ var (
 	libPlayerKeys = []libKeyHelp{
 		{[]string{"s"}, "s", "Stop"},
 		{[]string{"+", "=", "-"}, "+ -", "Volume"},
+		{[]string{"M"}, "M", "Mute"},     // mute_ddsonic.go
 		{[]string{"Z"}, "Z", "Sleep"},    // the sleep timer (sleep_ddsonic.go)
 		{[]string{"H"}, "H", "Hints"},    // Full, Minimal, Off (key_hints.go)
 		{[]string{"?"}, "?", "All keys"}, // the keymap: this table, whatever the bar shows
@@ -99,14 +101,13 @@ var (
 		{[]string{"A"}, "A", "Up next"},
 		{[]string{"x"}, "x", "Remove"},
 		{[]string{"shift+up", "shift+down"}, "Shift ↑ ↓", "Reorder"},
-		{[]string{"ctrl+z"}, "Ctrl+Z", "Undo"},
 		libEQKey,
 		{[]string{"v"}, "v", "Visualizer"},
 		{[]string{"[", "]"}, "[ ]", "Speed"},
 		{[]string{"i"}, "i", "Info"},
 		{[]string{"y"}, "y", "Lyrics"},
-		{[]string{"ctrl+j"}, "Ctrl+J", "Jump"},
-		libQuitKey, // for the bar: handleKey quits on q before the gate
+		{[]string{"J"}, "J", "Jump"}, // #325: J, not Ctrl+J
+		libQuitKey,                   // for the bar: handleKey quits on q before the gate
 	})
 
 	// The gate's sets, read from the tables.
@@ -208,14 +209,6 @@ func (m Model) libraryQuitsOnQ() bool {
 	return !(m.lib.visible && searching && m.lib.searchInput)
 }
 
-// libraryDropsGlobalKey reports whether key, one cliamp handles before the
-// gate on every screen (undo), must do nothing because the library view in
-// front does not list it. ? and H are text where a view does not list them
-// (keys_text_ddsonic.go).
-func (m Model) libraryDropsGlobalKey(key string) bool {
-	return key == "ctrl+z" && m.libraryOnScreen() && !m.libraryKeyView().has(key)
-}
-
 // libMinBodyRows is the list height the key bar never takes rows from: a
 // terminal too short for the whole bar shows its first rows.
 const libMinBodyRows = 3
@@ -314,10 +307,14 @@ func (m Model) libraryKeymapEntries() []keymapEntry {
 		for _, r := range lead {
 			out = append(out, keymapEntry{key: r.keyLabel, action: r.label})
 		}
+		out = append(out, keymapEntry{divider: true}) // a blank line between sections (#325)
 		out = append(out, libSearchSyntaxHelp...)
 		rows = slices.DeleteFunc(rows, func(r libKeyHelp) bool {
 			return slices.ContainsFunc(lead, func(l libKeyHelp) bool { return l.keyLabel == r.keyLabel && l.label == r.label })
 		})
+	}
+	if len(out) > 0 {
+		out = append(out, keymapEntry{divider: true})
 	}
 	out = append(out, keymapEntry{action: "— current: " + v.title + " —", divider: true})
 	for _, r := range rows {

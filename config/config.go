@@ -167,11 +167,11 @@ func (t TidalConfig) IsSet() bool {
 // RadioConfig holds settings for the built-in Radio provider. Radio is always
 // enabled, so this block only tunes it.
 type RadioConfig struct {
-	// Country is the listener's home country as an ISO 3166-1 alpha-2 code.
-	// It puts a "near you" row at the top of the radio pane, offers that
-	// country's regions in the country browser, and is the first stop of the
-	// catalog country filter. Unset means "detect from the system timezone,
-	// then the locale"; set it to "none" to turn detection off.
+	// Country is the listener's home country as an ISO 3166-1 alpha-2 code,
+	// chosen in Settings → Music Sources → Radio → Home Country. Countries
+	// opens with it, and its region, first, and the radio pane lists it.
+	// Unset ("", or the "none" an earlier version saved) is no home
+	// country; nothing is detected. ddsonic: Omakase V §17.
 	Country string
 }
 
@@ -253,8 +253,7 @@ func (a AudiobookshelfConfig) IsSet() bool {
 
 // Config holds user preferences loaded from the config file.
 type Config struct {
-	Volume           float64     // dB, clamped at runtime to [VolumeMin, +6]
-	VolumeMin        float64     // dB floor, range [-90, 0]; default -50
+	Volume           float64     // dB, clamped to the player's fixed [-50, +6]; volume_min is retired (#274)
 	VisVolumeLinked  bool        // when true, visualizer bar height follows volume; default true
 	EQ               [10]float64 // per-band gain in dB, range [-12, +12]
 	EQPreset         string      // preset name, or "" for custom
@@ -307,7 +306,6 @@ type Config struct {
 func defaultConfig() Config {
 	return Config{
 		Ddsonic:         defaultDdsonicConfig(), // ddsonic
-		VolumeMin:       -50,
 		VisVolumeLinked: true,
 		Repeat:          "off",
 		AutoPlay:        false,
@@ -395,10 +393,6 @@ func Load() (Config, error) {
 			case "volume":
 				if v, err := strconv.ParseFloat(val, 64); err == nil {
 					cfg.Volume = v
-				}
-			case "volume_min":
-				if v, err := strconv.ParseFloat(val, 64); err == nil {
-					cfg.VolumeMin = v
 				}
 			case "vis_volume_linked":
 				if v, err := strconv.ParseBool(val); err == nil {
@@ -575,12 +569,9 @@ func SaveNavidromeSort(sortType string) error {
 }
 
 // SaveRadioCountry persists the listener's home country in the [radio] section
-// so the choice survives a restart. Pass "" to record that detection should be
-// turned off.
+// so the choice survives a restart. Pass "" to clear it: ddsonic (Omakase V
+// §17) saves it empty, unset, as Settings → Radio → Home Country shows it.
 func SaveRadioCountry(code string) error {
-	if code == "" {
-		code = "none"
-	}
 	return saveSectionValue("radio", "country", strconv.Quote(code))
 }
 
@@ -729,7 +720,6 @@ func keyText(line string) string {
 
 // PlayerConfig is the subset of player controls needed to apply config.
 type PlayerConfig interface {
-	SetVolumeMin(db float64)
 	SetVolume(db float64)
 	SetSpeed(ratio float64)
 	SetEQBand(band int, dB float64)
@@ -744,7 +734,6 @@ type PlaylistConfig interface {
 
 // ApplyPlayer applies audio-engine settings from the config.
 func (c Config) ApplyPlayer(p PlayerConfig) {
-	p.SetVolumeMin(c.VolumeMin)
 	p.SetVolume(c.Volume)
 	if c.Speed != 0 && c.Speed != 1.0 {
 		p.SetSpeed(c.Speed)
@@ -781,8 +770,7 @@ func (c Config) SeekStepLargeDuration() time.Duration {
 
 // clamp constrains all Config fields to their valid ranges.
 func (c *Config) clamp() {
-	c.VolumeMin = max(min(c.VolumeMin, 0), -90)
-	c.Volume = max(min(c.Volume, 6), c.VolumeMin)
+	c.Volume = max(min(c.Volume, 6), -50) // player.MinVolume..MaxVolume; config cannot import player
 	if c.Speed < 0.25 || c.Speed > 2.0 {
 		c.Speed = 1.0
 	}

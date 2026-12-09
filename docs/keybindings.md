@@ -32,10 +32,11 @@ The hint bar above the status line has three levels, cycled with `H`:
 | `Left` `Right` | Seek -/+5s |
 | `Shift+Left` `Shift+Right` | Seek -/+30s (configurable) |
 | `N` then `j` | Seek to N * 10% of the track (for example, `7j` jumps to 70%, `0j` to the start) |
-| `+` `-` | Volume up/down |
+| `+` `-` | Volume up/down (unmutes) |
+| `M` | Mute / unmute |
 | `]` `[` | Change speed by 0.25x |
 | `m` | Toggle mono |
-| `Ctrl+J` | Jump to time |
+| `J` | Jump to time |
 
 ## Navigation
 
@@ -51,7 +52,6 @@ The hint bar above the status line has three levels, cycled with `H`:
 | `Enter` | Play selected track |
 | `/` | Search playlist (navigate results with `↑` `↓` / `Ctrl+N` `Ctrl+P`; `Ctrl+U` clears the query) |
 | `Ctrl+X` | Expand/collapse playlist |
-| `Ctrl+Z` | Undo the last playlist removal or queue clear |
 | `o` | Open file browser |
 | `b` `Esc` | Back to provider |
 
@@ -116,7 +116,7 @@ and `Esc` clears it.
 | `f` | Toggle bookmark ★ on the selected track. For directory radio stations outside saved local playlists, toggle Radio Favorites from the browser or playback playlist, including country and genre results. In the country browser, pin the selected country or region. On a podcast show, subscribe or unsubscribe. |
 | `n` | Toggle favorite ♥ on the selected track while the playback playlist has focus. Favorited tracks appear in the cross-playlist "Favorites" virtual playlist. |
 | `Ctrl+F` | Search with the active provider (Podcasts, Spotify, Qobuz, Tidal, Navidrome, Lyrion, Jellyfin, Emby, Plex, Audiobookshelf, Mixcloud, NetEase, Local), or search YouTube. Available in playlist and provider-browser views. |
-| `u` | Load URL (stream/playlist) |
+| `u` | Load URL (stream/playlist); in ddsonic's Queue and Up next, `u` undoes the last removal or queue clear |
 | `y` | Show or close lyrics |
 | `r` | Retry lyrics lookup while lyrics are open |
 | `[` / `]` | Adjust synced-lyrics timing offset (−/+250 ms) while lyrics show timestamped lines |
@@ -130,12 +130,10 @@ and `Esc` clears it.
 | `O` (`Shift+O`) | Open Podcasts provider |
 | `S` | Open Spotify provider |
 | `P` | Open Plex provider |
-| `J` | Open Jellyfin provider |
 | `E` | Open Emby provider |
 | `Y` | Open YouTube provider |
 | `C` | Open SoundCloud provider |
 | `X` | Open Mixcloud provider |
-| `M` | Open NetEase provider |
 | `Q` | Open Qobuz provider |
 | `T` | Open Tidal provider |
 | `B` | Open Audiobookshelf provider |
@@ -239,6 +237,7 @@ screen.
 | `Space` | Select or unselect file/directory |
 | `a` | Select/unselect all visible audio files |
 | `f` | List all files, or only folders and playable audio files (the default; the header shows which) |
+| `S` | Sort A–Z (the default) or Z–A, folders first; the header shows which |
 | `R` | Replace the current queue with selected files (confirm when it is non-empty) |
 | `w` | Write selected files to a local playlist |
 | `D` | Add selected folders as live `[[dir]]` sources to the target playlist. If none are selected, add the selected folder or the open directory. The browser stays open. |
@@ -274,7 +273,7 @@ the provider pane.
 | `R` | Replace the queue with all visible tracks (start from the top, confirm when non-empty) |
 | `q` | Queue the highlighted track to play next |
 | `s` | Cycle album sort (album list only) |
-| `S` `N` `P` `J` `E` `Y` `C` `X` `M` `Q` `T` `L` `O` | Switch to that provider without opening the main pane. `R` replaces the queue on the track screen. |
+| `S` `N` `P` `J` `E` `Y` `C` `X` `Q` `T` `L` `O` | Switch to that provider without opening the main pane. `R` replaces the queue on the track screen. |
 | `Esc` `b` | Go back one level; close the browser |
 
 The Mixcloud browser menu has **By Show**, **By Creator**, **By Creator / Show**,
@@ -307,7 +306,7 @@ Navidrome, Podcasts, or Local Playlists:
 | `Ctrl+F` | Run the provider online or server search (Spotify, Navidrome, NetEase, and others). |
 | `Ctrl+R` | Refresh the provider: reload the currently open playlist or starting wave in place (e.g. a fresh Yandex "Моя волна" batch), or return to the playlist list. For Mixcloud, also clear the cached `/me/` identity. |
 | `p` | Open the playlist manager (Local pane only; create, rename, delete, add dirs/tracks) |
-| `S` `N` `P` `J` `E` `Y` `C` `X` `M` `Q` `L` `R` `O` | Switch to that provider |
+| `S` `N` `P` `J` `E` `Y` `C` `X` `Q` `L` `R` `O` | Switch to that provider |
 | `Tab` | Leave the provider pane and focus Source, or the first visible playback control |
 | `Shift+Tab` | Leave the provider pane and focus the last visible playback control (Speed, or Repeat with Settings closed) |
 | `Esc` `b` | Back to the playlist pane; in Podcasts, clear show search first |

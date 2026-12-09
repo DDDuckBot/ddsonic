@@ -28,6 +28,7 @@ import (
 	"github.com/bjarneo/cliamp/catalogsync"
 	"github.com/bjarneo/cliamp/catalogsync/spotifysrc"
 	"github.com/bjarneo/cliamp/config"
+	"github.com/bjarneo/cliamp/external/radio"
 	"github.com/bjarneo/cliamp/external/spotify"
 	"github.com/bjarneo/cliamp/library"
 	"github.com/bjarneo/cliamp/player"
@@ -68,7 +69,6 @@ func (idleEngine) LastPlayedDuration() time.Duration                   { return 
 func (idleEngine) Position() time.Duration                             { return 0 }
 func (idleEngine) Duration() time.Duration                             { return 0 }
 func (idleEngine) PositionAndDuration() (time.Duration, time.Duration) { return 0, 0 }
-func (idleEngine) VolumeMin() float64                                  { return -30 }
 func (idleEngine) Volume() float64                                     { return 0 }
 func (idleEngine) Speed() float64                                      { return 1 }
 func (idleEngine) Mono() bool                                          { return false }
@@ -91,6 +91,7 @@ type signInHome struct {
 	rt   *catalogRuntime
 	m    model.Model
 	msgs chan tea.Msg
+	rp   *radio.Provider // Settings → Radio's provider (startSettingsHome)
 }
 
 func startSignInHome(t *testing.T, dbPath string, account *spotifyAccount, spotify *signInSpotify) *signInHome {

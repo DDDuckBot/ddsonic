@@ -55,9 +55,8 @@ func (d *directory) serve(t *testing.T) {
 	installCatalogClient(t, srv.URL)
 }
 
-// newPlaceProvider builds a provider whose location question is already
-// answered: with a country when home is set, declined when it is empty. Tests
-// that want the unanswered state say so explicitly.
+// newPlaceProvider builds a provider with home as its home country, none
+// when it is empty.
 func newPlaceProvider(t *testing.T, home string) *Provider {
 	t.Helper()
 	t.Setenv("HOME", t.TempDir())
@@ -270,6 +269,13 @@ func TestGenresPutsTheHomeCountrysRegionsFirst(t *testing.T) {
 	}
 	if genres[1].ID != "DE" {
 		t.Errorf("countries should follow the home regions, got %+v", genres[1])
+	}
+	// ddsonic (Omakase V §17): the home country, and only it, is marked
+	// Home, which the library lists first in its region.
+	for _, g := range genres {
+		if g.Home != (g.ID == "NO") {
+			t.Errorf("%s marked Home %v", g.ID, g.Home)
+		}
 	}
 }
 

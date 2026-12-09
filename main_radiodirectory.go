@@ -62,18 +62,28 @@ func (rt *catalogRuntime) openRadioDirectory(cfg config.Config) {
 	}
 	if err != nil {
 		applog.Warn("radio directory unavailable, browsing online: %v", err)
+		rt.dirStatus = model.CatalogStatus{Unavailable: true} // ddsonic, Omakase V §4
 		return
 	}
 	rt.dirStore = store
 	// CheckedAt is set only by an import or a not-modified reply to one:
 	// before the first import there is nothing cached to browse.
-	rt.dirStatus = model.CatalogStatus{LastSuccess: st.CheckedAt, LastError: st.Failure, EmptyUntilSuccess: true}
+	rt.dirStatus = model.CatalogStatus{LastSuccess: st.CheckedAt, LastError: st.Failure, EmptyUntilSuccess: true,
+		Current: radioDirectoryCurrent(st, cfg.Ddsonic.RadioDirectoryRefresh, time.Now())}
 	rt.dir = directory.NewSyncer(store, directory.SyncerOptions{
 		Fetcher: radioDirectoryFetcher,
 		TempDir: filepath.Dir(path), // the download lands beside the database
 		Period:  cfg.Ddsonic.RadioDirectoryRefresh,
 		Notify:  rt.notifyDirectory,
 	})
+}
+
+// radioDirectoryCurrent reports whether the directory in st is current at
+// now: imported, not failing, and its automatic refresh every period not
+// yet due (directory.NextAttempt). With automatic refresh off it is not:
+// it refreshes only when asked (ddsonic, Omakase V §4).
+func radioDirectoryCurrent(st directory.Status, period time.Duration, now time.Time) bool {
+	return period > 0 && st.Generation > 0 && st.Failure == "" && directory.NextAttempt(st, period).After(now)
 }
 
 // radioDirectory is the directory for All Stations: the store the

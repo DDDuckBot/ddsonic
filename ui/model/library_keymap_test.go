@@ -117,11 +117,6 @@ func TestLibraryGateReadsKeyTable(t *testing.T) {
 				switch k {
 				case "ctrl+c":
 					continue // quits everywhere, before any view
-				case "ctrl+z":
-					if got := m.libraryDropsGlobalKey(k); got == v.has(k) {
-						t.Errorf("global %q dropped = %v, listed = %v", k, got, v.has(k))
-					}
-					continue
 				}
 				c := libClone(m)
 				if _, handled := c.handleLibraryKey(msg); handled == pass[k] {

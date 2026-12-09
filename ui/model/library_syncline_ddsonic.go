@@ -3,8 +3,10 @@ package model
 // ddsonic: #297. The sync line: the catalog syncs' status on its own line
 // under the breadcrumb, while it matters, rather than in the breadcrumb.
 //
-// A sync's start shows the line, listing the sources that synced since it
-// appeared. It goes libSyncDismissAfter after the last running sync ends,
+// A sync's start shows the line: an overview of every enabled,
+// sync-capable source, in name order, idle ones included, each in its
+// state (Omakase V §4). Showing it asks nothing of any source. It goes,
+// whole, libSyncDismissAfter after the last running sync ends,
 // giving its row back to the list. A sync that starts before then takes
 // over: each start and each end moves syncLineGen on, so a dismissal
 // scheduled earlier finds it changed and leaves the line alone.
@@ -33,10 +35,11 @@ const libSyncDismissAfter = 30 * time.Second
 // gen of the line (lib.syncLineGen).
 type libSyncDismissMsg struct{ gen uint64 }
 
-// libSyncLineStarted shows the sync line with provider in it, and cancels
-// any dismissal pending.
+// libSyncLineStarted shows the sync line, provider listed in it, and
+// cancels any dismissal pending.
 func (m *Model) libSyncLineStarted(provider string) {
-	m.libSyncState(provider).inLine = true
+	st := m.libSyncState(provider)
+	st.listed, st.completed = true, false
 	m.lib.syncLine = true
 	m.lib.syncLineGen++
 	m.libAdjustScroll()
@@ -65,7 +68,7 @@ func (m *Model) libSyncLineDismiss(msg libSyncDismissMsg) {
 	}
 	m.lib.syncLine = false
 	for _, st := range m.lib.sync {
-		st.inLine = false
+		st.completed = false
 	}
 	m.libAdjustScroll()
 }
@@ -79,13 +82,13 @@ func libSyncLabel(provider string) string {
 	return library.SourceLabel(provider)
 }
 
-// libSyncLineProviders are the sources the line lists, in name order: those
-// that synced since the line appeared, and the source of the level being
+// libSyncLineProviders are the sources the line lists, in name order: while
+// it shows, every listed source; else the source of the level being
 // browsed when its last sync failed or it needs sign-in.
 func (m *Model) libSyncLineProviders() []string {
 	var providers []string
 	for provider, st := range m.lib.sync {
-		if m.lib.syncLine && st.inLine {
+		if m.lib.syncLine && st.listed {
 			providers = append(providers, provider)
 		}
 	}
@@ -124,19 +127,27 @@ func (m *Model) libSyncLine() []string {
 }
 
 // render is one source's state in the sync line, its symbol and words in
-// the theme's color for it, any "· cached" muted.
+// the theme's color for it, any "· cached" muted. Only a sync that
+// succeeded while the line shows says Synced; one stopped says what was so
+// before it.
 func (st *libSync) render(cached string) string {
 	switch {
 	case st.needsAuth:
 		return feedbackWarningStyle.Render("Sign-in required") + dimStyle.Render(cached)
 	case st.running:
 		return trackStyle.Render("↻ Syncing…")
+	case st.unavailable:
+		return feedbackWarningStyle.Render("Unavailable")
 	case st.lastErr != "":
 		return errorStyle.Render("✗ Sync failed") + dimStyle.Render(cached)
-	case st.lastSuccess.IsZero(): // stopped before it finished, never synced
+	case st.completed:
+		return feedbackSuccessStyle.Render("✓ Synced")
+	case st.lastSuccess.IsZero(): // never synced
 		return dimStyle.Render("Not synced")
+	case st.current: // synced before, its next sync not yet due
+		return feedbackSuccessStyle.Render("✓ Current")
 	}
-	return feedbackSuccessStyle.Render("✓ Synced")
+	return dimStyle.Render("Cached") // synced before; due, or synced only when asked
 }
 
 // libSyncLinePrefix is the sync line as the body's first line, or "".

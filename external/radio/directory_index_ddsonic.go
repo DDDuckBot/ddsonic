@@ -27,7 +27,7 @@ func (*Provider) DirectoryIndexFor(entryID string) provider.DirectoryIndex {
 
 // DirectoryGenres implements provider.DirectoryIndexer. A country shows
 // as Countries online shows it: its name and stations, under its region,
-// marked when pinned, its ID the place's. A code without a name shows as
+// marked when pinned, its ID the place's, the home country marked Home. A code without a name shows as
 // itself. Stations without a country have no row: they are no country.
 // The home country's regions are not listed: the local directory knows
 // them only by ISO 3166-2 code, not by the names the online index gives.
@@ -37,6 +37,7 @@ func (p *Provider) DirectoryGenres(index provider.DirectoryIndex, facets []provi
 	switch index {
 	case provider.DirectoryCountries:
 		pinned := p.pinnedIDs()
+		home := p.HomeCountry().Code
 		out := make([]provider.GenreInfo, 0, len(facets))
 		for _, f := range facets {
 			if f.Value == radiodir.Unclassified || f.Stations <= 0 {
@@ -50,6 +51,7 @@ func (p *Provider) DirectoryGenres(index provider.DirectoryIndex, facets []provi
 				Group:    Region(f.Value),
 				Favorite: pinned[id],
 				Stations: provider.Counted(f.Stations),
+				Home:     home != "" && normalizeCountryCode(f.Value) == home, // ddsonic: Omakase V §17
 			})
 		}
 		return out

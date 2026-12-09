@@ -1,6 +1,6 @@
 package model
 
-// ddsonic: X in the library's Queue view clears the whole queue, and Ctrl+Z
+// ddsonic: X in the library's Queue view clears the whole queue, and u
 // undoes it once (#22). The queue's one undo, this one or x's or Up next's,
 // holds only while the playlist is as that change left it: any later change
 // to the playlist (an add, a removal, a move, playing a track or a list,
@@ -30,9 +30,9 @@ func (m *Model) libClearQueue() tea.Cmd {
 	m.plCursor, m.plScroll = 0, 0
 	m.armPlaylistUndo(playlistUndo{snapshot: snapshot, loaded: loaded, detached: true})
 	if n == 1 {
-		m.status.Show("Cleared 1 track from the queue (Ctrl+Z to undo)", statusTTLDefault)
+		m.status.Show("Cleared 1 track from the queue (u to undo)", statusTTLDefault)
 	} else {
-		m.status.Showf(statusTTLDefault, "Cleared %d tracks from the queue (Ctrl+Z to undo)", n)
+		m.status.Showf(statusTTLDefault, "Cleared %d tracks from the queue (u to undo)", n)
 	}
 	m.notifyPlayback()
 	return m.rearmPreload() // drops a gapless pipeline armed or loading

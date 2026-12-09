@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -122,5 +123,58 @@ func TestOpenCatalogOpensTheRadioDirectory(t *testing.T) {
 	if rt := openCatalog(nil, nil, config.Config{}); rt.dir != nil {
 		rt.close()
 		t.Error("the directory opened without radio")
+	}
+}
+
+// ddsonic, Omakase V §4. The directory is current while its automatic
+// refresh is not yet due: imported, not failing, its period not past. Off,
+// never imported, failing or due, it is not.
+func TestRadioDirectoryCurrent(t *testing.T) {
+	now := time.Now()
+	ok := directory.Status{Generation: 1, CheckedAt: now.Add(-time.Hour), Seed: 1}
+	for _, tt := range []struct {
+		name   string
+		st     directory.Status
+		period time.Duration
+		want   bool
+	}{
+		{"checked an hour ago, daily", ok, 24 * time.Hour, true},
+		{"refresh off", ok, 0, false},
+		{"due", ok, 30 * time.Minute, false},
+		{"never imported", directory.Status{Seed: 1}, 24 * time.Hour, false},
+		{"failing", directory.Status{Generation: 1, CheckedAt: now.Add(-time.Hour), Seed: 1, Failure: "HTTP 503", Failures: 1, FailedAt: now}, 24 * time.Hour, false},
+	} {
+		if got := radioDirectoryCurrent(tt.st, tt.period, now); got != tt.want {
+			t.Errorf("%s: current = %v, want %v", tt.name, got, tt.want)
+		}
+	}
+}
+
+// With radio on, a directory that cannot open is still listed, as
+// unavailable; with radio off it is not listed at all.
+func TestUnopenedRadioDirectoryIsUnavailable(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_MUSIC_DIR", filepath.Join(home, "none"))
+	t.Setenv("DDSONIC_CONFIG_DIR", filepath.Join(home, "config"))
+	path, err := appdir.RadioDirectoryDBPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(path, 0o700); err != nil { // a folder where the database goes
+		t.Fatal(err)
+	}
+	rt := openCatalog(nil, radio.New(radio.Options{Country: radio.CountryDeclined}), config.Config{})
+	t.Cleanup(rt.close)
+	if rt.dir != nil {
+		t.Fatal("the directory opened over a folder")
+	}
+	if st, ok := rt.syncStatus()[radioDirectoryProvider]; !ok || !st.Unavailable {
+		t.Errorf("syncStatus()[directory] = %+v, %v; want unavailable", st, ok)
+	}
+	off := openCatalog(nil, nil, config.Config{})
+	t.Cleanup(off.close)
+	if _, ok := off.syncStatus()[radioDirectoryProvider]; ok {
+		t.Error("the directory is listed with radio off")
 	}
 }

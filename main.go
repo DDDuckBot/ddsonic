@@ -109,12 +109,6 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 		return fmt.Errorf("config: %w", err)
 	}
 	savedAutoPlay := cfg.AutoPlay // ddsonic: Settings → Auto Play shows config.toml's, not a flag's
-	// ddsonic (#274 §10.7): --volume below the configured floor is refused,
-	// not clamped. The ceiling is refused with the other options.
-	if v := overrides.Volume; v != nil && *v < cfg.VolumeMin {
-		return fmt.Errorf("--volume %s is below volume_min (%s dB); give a value from %s to +%s, or lower volume_min in config.toml",
-			decimal(*v), decimal(cfg.VolumeMin), decimal(cfg.VolumeMin), decimal(player.MaxVolume))
-	}
 	overrides.Apply(&cfg)
 	retiredStart := hideProviders(&cfg) // ddsonic: only 1.0's providers (providers_ddsonic.go)
 	// ddsonic: the plain-HTTP NetEase lyrics only when asked for (#136).
@@ -133,9 +127,8 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 	// Public providers are always available; account providers register when configured.
 	radioFavorites := radio.LoadFavorites()
 	radioProv := radio.New(radio.Options{
-		Favorites:   radioFavorites,
-		Country:     cfg.Radio.Country,
-		SaveCountry: config.SaveRadioCountry,
+		Favorites: radioFavorites,
+		Country:   cfg.Radio.Country,
 	})
 	localProv := local.New()
 
@@ -464,6 +457,7 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 	// to it, sending nothing; its Refresh Now is the catalog runtime's
 	// refresh (cat.configure).
 	m.SetRadioRefreshSetting(cfg.Ddsonic.RadioDirectoryRefresh, cat.radioRefreshSaver(config.SaveRadioDirectoryRefresh))
+	setRadioHomeCountry(&m, radioProv, cfg.Radio.Country, config.SaveRadioCountry) // ddsonic: main_home_country_ddsonic.go
 	// ddsonic: artwork as configured, changed in Settings and saved to
 	// the root artwork alone (main_ddsonic.go, ui/model/library_settings.go)
 	m.SetArtworkSetting(cfg.Ddsonic.Artwork, artworkLoader(true), config.SaveArtwork)

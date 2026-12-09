@@ -41,8 +41,8 @@ func TestRootListsSettingsLast(t *testing.T) {
 	}
 }
 
-// Settings → Music Sources holds Radio, whose rows are Automatic Refresh
-// and Refresh Now, A–Z. Automatic Refresh applies at once, so Radio has no
+// Settings → Music Sources holds Radio, whose rows are Automatic Refresh,
+// Home Country and Refresh Now, A–Z. Automatic Refresh applies at once, so Radio has no
 // next-launch note.
 func TestSettingsMusicSourcesRadio(t *testing.T) {
 	sources := child(t, Settings(), "Music Sources")
@@ -51,10 +51,10 @@ func TestSettingsMusicSourcesRadio(t *testing.T) {
 	}
 	radio := child(t, sources, "Radio")
 	rows := load(t, radio)
-	if got := titles(rows); !slices.Equal(got, []string{"Automatic Refresh", "Refresh Now"}) {
+	if got := titles(rows); !slices.Equal(got, []string{"Automatic Refresh", "Home Country", "Refresh Now"}) {
 		t.Fatalf("Radio = %v", got)
 	}
-	for i, want := range []string{SettingRadioRefresh, SettingRadioRefreshNow} {
+	for i, want := range []string{SettingRadioRefresh, SettingRadioHomeCountry, SettingRadioRefreshNow} {
 		if rows[i].Intent != IntentSetting || rows[i].Setting != want {
 			t.Errorf("row %d = %+v, want setting %q", i, rows[i], want)
 		}

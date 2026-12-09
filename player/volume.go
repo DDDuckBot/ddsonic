@@ -14,8 +14,9 @@ type volumeStreamer struct {
 	s          beep.Streamer
 	vol        *atomic.Uint64 // dB stored as Float64bits
 	mono       *atomic.Bool
-	cachedDB   float64 // last dB value used to compute cachedGain; starts NaN to force first compute
-	cachedGain float64 // precomputed linear gain = 10^(dB/20)
+	muted      *atomic.Bool // ddsonic: gain 0, apart from vol (#274); nil is never muted
+	cachedDB   float64      // last dB value used to compute cachedGain; starts NaN to force first compute
+	cachedGain float64      // precomputed linear gain = 10^(dB/20)
 
 	fade *fadeGain // ddsonic: the sleep timer's fade-out, after the volume (fade_ddsonic.go)
 }
@@ -25,6 +26,10 @@ func (v *volumeStreamer) Stream(samples [][2]float64) (int, bool) {
 	if n == 0 {
 		return 0, ok
 	}
+	// ddsonic (#274): the mute before the volume. The user's commands store
+	// the volume before releasing the mute (setVolumeByUser), so a buffer
+	// that sees the release also sees the new level, never the old one.
+	muted := v.muted != nil && v.muted.Load()
 	db := math.Float64frombits(v.vol.Load())
 	mono := v.mono.Load()
 	// Recompute gain only when volume changes (rare) instead of every Stream() call.
@@ -33,6 +38,9 @@ func (v *volumeStreamer) Stream(samples [][2]float64) (int, bool) {
 		v.cachedDB = db
 	}
 	gain := v.cachedGain
+	if muted { // ddsonic: true silence, whatever the volume
+		gain = 0
+	}
 	for i := range n {
 		samples[i][0] *= gain
 		samples[i][1] *= gain

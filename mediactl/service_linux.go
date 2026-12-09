@@ -311,7 +311,7 @@ func (s *Service) Update(state playback.State) {
 		s.lastTrack = state.Track
 	}
 
-	vol := dbToLinear(state.VolumeDB)
+	vol := mprisVolume(state)
 	if vol != s.lastVol {
 		s.publish("Volume", vol)
 		s.lastVol = vol

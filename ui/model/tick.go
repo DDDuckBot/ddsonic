@@ -1,7 +1,6 @@
 package model
 
 import (
-	"math"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -76,7 +75,7 @@ func (m *Model) visualizerTickContext(now time.Time) ui.VisTickContext {
 			n := m.player.StereoSamplesInto(dst)
 			gain := 1.0
 			if m.visVolumeLinked {
-				gain = math.Pow(10, m.player.Volume()/20)
+				gain = m.visGain()
 			}
 			mono := m.player.Mono()
 			for i := range n {
@@ -113,7 +112,7 @@ func (m *Model) visualizerTickContext(now time.Time) ui.VisTickContext {
 					samplesRead = m.player.SamplesInto(buf)
 				}
 				if m.visVolumeLinked {
-					gain := math.Pow(10, m.player.Volume()/20)
+					gain := m.visGain()
 					for i := range samplesRead {
 						buf[i] *= gain
 					}

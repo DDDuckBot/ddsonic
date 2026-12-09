@@ -14,6 +14,7 @@ import (
 	"github.com/bjarneo/cliamp/internal/ambient"
 	"github.com/bjarneo/cliamp/internal/noise"
 	"github.com/bjarneo/cliamp/library"
+	"github.com/bjarneo/cliamp/player"
 	"github.com/bjarneo/cliamp/playlist"
 	"github.com/bjarneo/cliamp/provider"
 	"github.com/bjarneo/cliamp/ui"
@@ -480,7 +481,11 @@ func (m Model) renderCompactControls() string {
 	if m.focus == focusVolume {
 		volLabel = activeToggle.Render("VOL ▸ ")
 	}
-	return eqLabel + eqValue + " " + volLabel + fmt.Sprintf("%+.0fdB", m.player.Volume()) + mono
+	vol := fmt.Sprintf("%+.0fdB", m.player.Volume())
+	if muted, ok := m.volMuted(); ok { // ddsonic: #274
+		vol = muted
+	}
+	return eqLabel + eqValue + " " + volLabel + vol + mono
 }
 
 func (m Model) renderCompactSource() string {
@@ -687,7 +692,7 @@ func (m Model) renderControls() string {
 	left := eqLabel + dimStyle.Render("[") + activeToggle.Render(presetName) + dimStyle.Render("] ") + strings.Join(eqParts, " ")
 
 	vol := m.player.Volume()
-	volMin := m.player.VolumeMin()
+	volMin := player.MinVolume
 	frac := max(0, min(1, (vol-volMin)/(6-volMin)))
 	dbStr := fmt.Sprintf(" %+.0fdB", vol)
 	monoStr := ""
@@ -710,6 +715,9 @@ func (m Model) renderControls() string {
 		dimStyle.Render(strings.Repeat("░", barW-filled))
 
 	right := volLabel + bar + volSuffix
+	if muted, ok := m.volMuted(); ok { // ddsonic: VOL [Muted], no bar or level (#274)
+		right = volLabel + muted + monoStr
+	}
 	rightW := lipgloss.Width(right)
 	gap := max(1, ui.PanelWidth-leftW-rightW)
 
@@ -728,7 +736,7 @@ func (m Model) renderSourceVolume() string {
 	}
 
 	vol := m.player.Volume()
-	volMin := m.player.VolumeMin()
+	volMin := player.MinVolume
 	frac := max(0, min(1, (vol-volMin)/(6-volMin)))
 
 	dbStr := fmt.Sprintf(" %+.0fdB", vol)
@@ -748,6 +756,9 @@ func (m Model) renderSourceVolume() string {
 
 	right := label + volBarStyle.Render(strings.Repeat("█", filled)) +
 		dimStyle.Render(strings.Repeat("░", barW-filled)) + dimStyle.Render(dbStr) + mono
+	if muted, ok := m.volMuted(); ok { // ddsonic: VOL [Muted], no bar or level (#274)
+		right = label + muted + mono
+	}
 
 	gap := max(1, ui.PanelWidth-leftW-lipgloss.Width(right))
 	return left + strings.Repeat(" ", gap) + right
@@ -907,9 +918,6 @@ func (m Model) renderProviderList() string {
 		}
 		return strings.Join(lines, "\n")
 	}
-	if m.provAskLoc {
-		return m.renderLocationPrompt(visibleBudget)
-	}
 	if len(m.providerLists) == 0 && !m.provSearch.active && !m.catalogBatch.loading {
 		return m.renderProviderEmptyState(visibleBudget)
 	}
@@ -1010,25 +1018,6 @@ func (m Model) renderProviderList() string {
 	}
 
 	return strings.Join(fitLines(lines, visibleBudget), "\n")
-}
-
-// renderLocationPrompt puts the provider's location question to the listener.
-// The wording comes from the provider, which is the only thing that knows what
-// it would do with the answer and where the location would come from.
-func (m Model) renderLocationPrompt(budget int) string {
-	question := "Use your location?"
-	if consenter, ok := m.provider.(provider.LocationConsenter); ok {
-		if prompt := consenter.LocationPrompt(); prompt != "" {
-			question = prompt
-		}
-	}
-
-	lines := []string{""}
-	for _, line := range wrapText(question, ui.PanelWidth-6) {
-		lines = append(lines, "  "+line)
-	}
-	lines = append(lines, "", playlistSelectedStyle.Render("  y  Yes"), dimStyle.Render("  n  No, don't"))
-	return strings.Join(fitLines(lines, budget), "\n")
 }
 
 // providerSectionTitle names a SectionedList pane section. The provider owns
@@ -1248,22 +1237,7 @@ func (m Model) renderHelp() string {
 // network stats (right) on the same row.
 func (m Model) renderBottomStatus() string {
 	// Left: speed indicator.
-	speed := m.player.Speed()
-	if speed == 0 {
-		speed = 1.0
-	}
-	speedVal := fmt.Sprintf("%.2gx", speed)
-
-	var left string
-	speedLabel := labelStyle.Render("SPD ")
-	if m.focus == focusSpeed {
-		speedLabel = activeToggle.Render("SPD ▸ ")
-		left = speedLabel + activeToggle.Render("["+speedVal+"]")
-	} else if speed != 1.0 {
-		left = speedLabel + activeToggle.Render("["+speedVal+"]")
-	} else {
-		left = speedLabel + dimStyle.Render("[") + trackStyle.Render(speedVal) + dimStyle.Render("]")
-	}
+	left := m.renderBottomSpeed()
 
 	// Right: network stream stats (empty for local files).
 	var right string
@@ -1276,9 +1250,40 @@ func (m Model) renderBottomStatus() string {
 	gap := max(1, ui.PanelWidth-leftW-rightW)
 
 	if right == "" {
+		if left == "" {
+			return " " // the row stays, blank, where speed is hidden (#318)
+		}
 		return left
 	}
 	return left + strings.Repeat(" ", gap) + right
+}
+
+// renderBottomSpeed renders the bottom row's speed indicator in the
+// playlist only: the Queue, its Up next list and its filter. Wherever else
+// the body is in front (Library browsing, Search, Settings, and Jump to
+// Time, Track Info, Lyrics or the keymap over the Queue) it is "", though
+// its row stays (#318, 7541753018; review R1).
+func (m Model) renderBottomSpeed() string {
+	switch m.activeScreen() {
+	case screenMain, screenQueue, screenSearch:
+	default:
+		return ""
+	}
+	speed := m.player.Speed()
+	if speed == 0 {
+		speed = 1.0
+	}
+	speedVal := fmt.Sprintf("%.2gx", speed)
+
+	speedLabel := labelStyle.Render("SPD ")
+	switch {
+	case m.focus == focusSpeed:
+		return activeToggle.Render("SPD ▸ ") + activeToggle.Render("["+speedVal+"]")
+	case speed != 1.0:
+		return speedLabel + activeToggle.Render("["+speedVal+"]")
+	default:
+		return speedLabel + dimStyle.Render("[") + trackStyle.Render(speedVal) + dimStyle.Render("]")
+	}
 }
 
 // networkStatsText formats the live stream download counters, or "" for local

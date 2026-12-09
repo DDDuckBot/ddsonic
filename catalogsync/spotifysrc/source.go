@@ -57,6 +57,19 @@ const albumsVersion = 1
 // read rewrites them.
 func GenuineAlbumDates(st catalog.CollectionState) bool { return st.Version >= albumsVersion }
 
+// likedVersion is the version of the liked-tracks rules. Version 1 stores
+// Spotify's own added date of each liked track, or unknown when Spotify
+// gives none, never the sync time (catalog.Snapshot.ProviderAddedAt), as
+// albumsVersion does for saved albums. ddsonic: §11, #301.
+const likedVersion = 1
+
+// GenuineLikedDates reports whether the stored liked tracks, as st
+// describes them, were last written under likedVersion: each added date is
+// then Spotify's own or unknown. A catalog of an earlier build keeps its
+// liked tracks, but its dates are not ranked until the next ordinary full
+// read rewrites them.
+func GenuineLikedDates(st catalog.CollectionState) bool { return st.Version >= likedVersion }
+
 // Source syncs one Spotify account.
 type Source struct {
 	client Client
@@ -96,6 +109,7 @@ func (s *Source) Fetch(ctx context.Context, collection string, known catalogsync
 			return catalog.Snapshot{}, catalogsync.ErrUnchanged
 		}
 		snap.Tracks, err = s.client.LikedTrackRecords(ctx)
+		snap.ProviderAddedAt, snap.Version = true, likedVersion
 	case Playlists:
 		snap.Playlists, err = s.playlists(ctx, known.PlaylistSnapshots)
 	default:
@@ -166,6 +180,24 @@ func AlbumDates(store AlbumDateReader) func(ctx context.Context) (map[int64]time
 	return func(ctx context.Context) (map[int64]time.Time, error) {
 		added, err := store.AlbumsAdded(ctx, catalog.Spotify)
 		if err != nil || !GenuineAlbumDates(catalog.CollectionState{Version: added.Version}) {
+			return nil, err
+		}
+		return added.At, nil
+	}
+}
+
+// LikedDateReader is the catalog read LikedDates needs.
+type LikedDateReader interface {
+	LikedAdded(ctx context.Context, provider string) (catalog.CollectionAdded, error)
+}
+
+// LikedDates reads when each of Spotify's liked tracks was liked, from
+// store, by catalog track ID, when the dates qualify (GenuineLikedDates);
+// nil otherwise. ddsonic: §11, #301.
+func LikedDates(store LikedDateReader) func(ctx context.Context) (map[int64]time.Time, error) {
+	return func(ctx context.Context) (map[int64]time.Time, error) {
+		added, err := store.LikedAdded(ctx, catalog.Spotify)
+		if err != nil || !GenuineLikedDates(catalog.CollectionState{Version: added.Version}) {
 			return nil, err
 		}
 		return added.At, nil

@@ -8,6 +8,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/bjarneo/cliamp/player"
 	"github.com/bjarneo/cliamp/ui"
 )
 
@@ -197,7 +198,7 @@ func (m Model) settingsEQBands() []string {
 // settingsVolume renders the volume bar sized to the column width.
 func (m Model) settingsVolume(w int) string {
 	vol := m.player.Volume()
-	volMin := m.player.VolumeMin()
+	volMin := player.MinVolume
 	frac := max(0, min(1, (vol-volMin)/(6-volMin)))
 
 	dbStr := fmt.Sprintf(" %+.0fdB", vol)
@@ -209,6 +210,9 @@ func (m Model) settingsVolume(w int) string {
 	label := labelStyle.Render("VOL ")
 	if m.focus == focusVolume {
 		label = activeToggle.Render("VOL ▸ ")
+	}
+	if muted, ok := m.volMuted(); ok { // ddsonic: VOL [Muted], no bar or level (#274)
+		return label + muted + mono
 	}
 	barW := max(6, w-lipgloss.Width(label)-lipgloss.Width(dbStr)-lipgloss.Width(mono))
 	filled := int(frac * float64(barW))

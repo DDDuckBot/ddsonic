@@ -110,6 +110,11 @@ type Page struct {
 	Stations   []Station
 	Next       Cursor
 	Generation int64
+	// Total, on a first page (a Query without After), is how many stations
+	// the whole query selects in this generation: the stations its pages
+	// list, each once, with the same filters (#297). It is 0 on the pages
+	// after, which continue the first's generation and so its total.
+	Total int
 }
 
 var (
@@ -279,6 +284,16 @@ func (s *Store) Query(ctx context.Context, q Query) (Page, error) {
 	}
 
 	page := Page{Generation: gen}
+	if q.After == "" {
+		// The pages' own FROM and WHERE: what is counted is what is listed.
+		stmt := `SELECT COUNT(*) FROM ` + from
+		if len(where) > 0 {
+			stmt += ` WHERE ` + strings.Join(where, ` AND `)
+		}
+		if err := tx.QueryRowContext(ctx, stmt, args...).Scan(&page.Total); err != nil {
+			return Page{}, fmt.Errorf("radio directory query: %w", err)
+		}
+	}
 	var last cursorData
 	for _, p := range parts {
 		w := append(append([]string{}, where...), p.where...)

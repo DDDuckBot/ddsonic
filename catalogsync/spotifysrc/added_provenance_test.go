@@ -89,7 +89,7 @@ func TestSavedAlbumsSnapshotCarriesProviderDates(t *testing.T) {
 			snap.ProviderAddedAt, snap.Version)
 	}
 	// The other collections keep their existing semantics.
-	for _, c := range []string{Artists, Liked, Playlists} {
+	for _, c := range []string{Artists, Playlists} {
 		snap, err := New(client).Fetch(context.Background(), c, catalogsync.Known{})
 		if err != nil {
 			t.Fatal(err)

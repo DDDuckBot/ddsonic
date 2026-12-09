@@ -47,18 +47,22 @@ Its status shows with the others as `Radio`. Until the first copy has been impor
 
 ## Status
 
-While a source syncs, a line under the library's heading shows each source that has synced since the line appeared:
+While a source syncs, a line under the library's heading shows every enabled source that syncs, in the same order, those with nothing to do included. Showing it asks nothing of any source:
 
 ```text
-Local ✓ Synced · Radio ↻ Syncing… · Spotify ✓ Synced
+Local ✓ Synced · Radio ↻ Syncing… · Spotify ✓ Current
 ```
 
 - `↻ Syncing…`
-- `✓ Synced`
+- `✓ Synced`: it synced while the line has been showing.
+- `✓ Current`: it synced before, and its next sync is not due yet.
+- `Cached`: it synced before, and its next sync is due or it syncs only when you ask.
+- `Not synced`: it has never synced.
+- `Unavailable`: it is on but cannot sync, such as a radio directory whose database could not open.
 - `✗ Sync failed · cached`: the last attempt failed, and you're browsing what the catalog already holds.
 - `Sign-in required`: the source needs you to sign in again.
 
-The line goes 30 seconds after the last sync finishes. A failure or a needed sign-in then stays on that line while you browse that source. The radio directory's status is also in Settings → Music Sources → Radio → Refresh Now. Details of a failure are in `~/.config/ddsonic/ddsonic.log`.
+The whole line goes 30 seconds after the last sync finishes. A failure or a needed sign-in then stays on that line while you browse that source. The radio directory's status is also in Settings → Music Sources → Radio → Refresh Now. Details of a failure are in `~/.config/ddsonic/ddsonic.log`.
 
 ## Failure safety
 

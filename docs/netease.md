@@ -46,7 +46,6 @@ Inside the TUI:
 
 | Key | Action |
 |---|---|
-| `M` | Open NetEase provider |
 | `Ctrl+F` | Search NetEase songs while NetEase is active |
 | `Enter` | Load the highlighted playlist or play the highlighted track |
 | `Ctrl+R` | Refresh playlists |

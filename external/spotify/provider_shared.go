@@ -31,6 +31,12 @@ const savedAlbumIDPrefix = "spotify:album:"
 // which Spotify does not expose through /v1/me/playlists.
 const savedTracksPlaylistID = "YOUR MUSIC"
 
+// MetaLikedAt is the ProviderMeta key of a Liked Songs track's added_at,
+// as Spotify's /v1/me/tracks response gives it (RFC 3339): when it was
+// liked. Absent when Spotify gives none. The library pins it
+// (library.SpotifyLikedAtMeta). ddsonic: §11, #301.
+const MetaLikedAt = "spotify.liked_at"
+
 // savedAlbumSection is the UI section header for the user's saved albums.
 const savedAlbumSection = "Saved albums"
 
