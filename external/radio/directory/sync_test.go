@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"slices"
 	"sync"
 	"testing"
@@ -99,6 +100,9 @@ type syncHarness struct {
 	events []SyncEvent
 	// respond answers each request; set by the test.
 	respond http.HandlerFunc
+	// notified, when set, sees each event after it is recorded, on the
+	// refreshing goroutine, as the library does.
+	notified func(SyncEvent)
 }
 
 func newSyncHarness(t *testing.T) *syncHarness {
@@ -137,6 +141,9 @@ func (h *syncHarness) syncer(period time.Duration) *Syncer {
 			h.mu.Lock()
 			h.events = append(h.events, ev)
 			h.mu.Unlock()
+			if h.notified != nil {
+				h.notified(ev)
+			}
 		},
 	})
 	h.t.Cleanup(y.Close)
@@ -364,6 +371,30 @@ func TestSyncerRequests(t *testing.T) {
 		}
 		if ev := h.takeEvents(); !slices.Equal(ev, []SyncEvent{{Started: true}, {}}) {
 			t.Errorf("events = %+v", ev)
+		}
+	})
+
+	// r pressed once the library has shown a refresh's end is a new
+	// refresh, however soon it follows (#297).
+	t.Run("after the running refresh's end is reported", func(t *testing.T) {
+		h := newSyncHarness(t)
+		h.respond = export(t, `"v1"`, 3)
+		var y *Syncer
+		pressed := false
+		h.notified = func(ev SyncEvent) {
+			if !ev.Started && !pressed {
+				pressed = true
+				y.Request()
+			}
+		}
+		y = h.syncer(week)
+		y.Request()
+		y.wait()
+		if h.requests() != 2 {
+			t.Errorf("%d requests, want the refresh pressed after the first one's end", h.requests())
+		}
+		if ev := h.takeEvents(); !slices.Equal(ev, []SyncEvent{{Started: true}, {}, {Started: true}, {}}) {
+			t.Errorf("events = %+v, want two refreshes, each started then finished", ev)
 		}
 	})
 
@@ -1003,6 +1034,94 @@ func TestSyncerSetPeriod(t *testing.T) {
 		}
 		if _, ok := h.clock.next(); ok {
 			t.Error("the refresh armed the old period after a change to manual only")
+		}
+	})
+
+	// r pressed once a refresh's end is reported is a new refresh under a
+	// live period too (#297): with manual only it runs and arms nothing.
+	t.Run("manual only: r after a reported end runs again", func(t *testing.T) {
+		h, y := imported(t)
+		y.SetPeriod(0)
+		y.wait()
+		pressed := false
+		h.notified = func(ev SyncEvent) {
+			if !ev.Started && !pressed {
+				pressed = true
+				y.Request()
+			}
+		}
+		y.Request()
+		y.wait()
+		if h.requests() != 3 {
+			t.Errorf("%d requests, want the refresh pressed after the first one's end", h.requests())
+		}
+		if ev := h.takeEvents(); !slices.Equal(ev, []SyncEvent{{Started: true}, {}, {Started: true}, {}}) {
+			t.Errorf("events = %+v, want two refreshes, each started then finished", ev)
+		}
+		if _, ok := h.clock.next(); ok {
+			t.Error("a refresh is scheduled with manual only")
+		}
+	})
+
+	// A period changed as a refresh's end is reported, then r: the change
+	// sends nothing, r gets its own refresh, and the schedule left armed is
+	// the new period's.
+	t.Run("changed at a reported end, then r", func(t *testing.T) {
+		h, y := imported(t)
+		pressed := false
+		h.notified = func(ev SyncEvent) {
+			if !ev.Started && !pressed {
+				pressed = true
+				y.SetPeriod(day)
+				y.Request()
+			}
+		}
+		y.Request()
+		y.wait()
+		if h.requests() != 3 {
+			t.Fatalf("%d requests, want the two refreshes only", h.requests())
+		}
+		if ev := h.takeEvents(); !slices.Equal(ev, []SyncEvent{{Started: true}, {}, {Started: true}, {}}) {
+			t.Errorf("events = %+v, want two refreshes, each started then finished", ev)
+		}
+		if y.Period() != day {
+			t.Errorf("Period() = %v, want %v", y.Period(), day)
+		}
+		st := h.status()
+		if at, due := h.armedAt(), st.CheckedAt.Add(day+Jitter(st.Seed, day)); !at.Equal(due) {
+			t.Errorf("armed at %v, want the new period's due time %v", at, due)
+		}
+	})
+
+	// Close after r follows a reported end starts no refresh for it.
+	t.Run("Close drops r owed after a reported end", func(t *testing.T) {
+		h, y := imported(t)
+		closed := make(chan struct{})
+		pressed := false
+		h.notified = func(ev SyncEvent) {
+			if ev.Started || pressed {
+				return
+			}
+			pressed = true
+			y.Request()
+			go func() { y.Close(); close(closed) }()
+			for { // until Close has marked the Syncer closed
+				y.mu.Lock()
+				c := y.closed
+				y.mu.Unlock()
+				if c {
+					return
+				}
+				runtime.Gosched()
+			}
+		}
+		y.Request()
+		<-closed
+		if h.requests() != 2 {
+			t.Errorf("%d requests, want none after Close", h.requests())
+		}
+		if ev := h.takeEvents(); !slices.Equal(ev, []SyncEvent{{Started: true}, {}}) {
+			t.Errorf("events = %+v, want the closed refresh only", ev)
 		}
 	})
 
