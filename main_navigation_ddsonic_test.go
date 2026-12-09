@@ -62,7 +62,7 @@ func TestCuratedLibraryNavigation(t *testing.T) {
 	wantTitles(t, "Music", root, "Spotify", "Local", "Radio", "Sounds", "Search", "Settings")
 	wantTitles(t, "Spotify", openEntry(t, root, "Spotify"), "Favorites", "Playlists", "Albums", "Artists")
 	wantTitles(t, "Local", openEntry(t, root, "Local"), "Playlists", "Albums", "Artists", "Discover", "Folders")
-	wantTitles(t, "Local → Discover", openEntry(t, openEntry(t, root, "Local"), "Discover"), "Genres", "Recently Added", "Surprise Me")
+	wantTitles(t, "Local → Discover", openEntry(t, openEntry(t, root, "Local"), "Discover"), "Genres", "Surprise Me")
 
 	// Favorites is Spotify's liked songs, read from the catalog as before.
 	fav := openEntry(t, openEntry(t, root, "Spotify"), "Favorites")

@@ -19,7 +19,7 @@ import (
 // and albums, read through the same catalog. Without, it has none.
 //
 // Discover (ddsonic #326) holds Genres, the same list Local's menu had,
-// then Recently Added and Surprise Me (local_discover_ddsonic.go).
+// then Surprise Me (local_discover_ddsonic.go).
 func LocalCatalog(cat catalog.Catalog, prov playlist.Provider, dir string, favs *favorites.Local) Level {
 	b := localBrowser(cat, prov, dir)
 	var favorite *Entry

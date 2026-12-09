@@ -6,7 +6,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"testing"
 	"time"
 
@@ -34,74 +33,6 @@ func indexLocal(t *testing.T, s *Store, albums ...string) {
 	t.Helper()
 	time.Sleep(3 * time.Millisecond)
 	apply(t, s, localSnap(albums...))
-}
-
-func recentTitles(t *testing.T, s *Store, limit int) []string {
-	t.Helper()
-	albums, err := s.RecentAlbums(context.Background(), catalog.Local, limit)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var out []string
-	for _, a := range albums {
-		out = append(out, a.Title)
-	}
-	return out
-}
-
-// The first index's albums are left out; later ones are listed latest
-// first, albums of one index by title; a later index keeps each album's
-// time; an album that left and came back joined again.
-func TestRecentAlbumsAfterTheFirstIndex(t *testing.T) {
-	s := openTemp(t)
-	indexLocal(t, s, "Planets", "Bolero")
-	if got := recentTitles(t, s, 10); len(got) != 0 {
-		t.Fatalf("after the first index = %q, want none", got)
-	}
-	indexLocal(t, s, "Planets", "Bolero", "Goldberg", "Abbey")
-	indexLocal(t, s, "Planets", "Bolero", "Goldberg", "Abbey", "Mahler")
-	if got := recentTitles(t, s, 10); !slices.Equal(got, []string{"Mahler", "Abbey", "Goldberg"}) {
-		t.Errorf("recent = %q, want Mahler, then Abbey and Goldberg by title", got)
-	}
-	if got := recentTitles(t, s, 2); !slices.Equal(got, []string{"Mahler", "Abbey"}) {
-		t.Errorf("limit 2 = %q", got)
-	}
-	if got := recentTitles(t, s, 0); len(got) != 0 {
-		t.Errorf("limit 0 = %q", got)
-	}
-	for range 3 { // ordinary rescans
-		indexLocal(t, s, "Planets", "Bolero", "Goldberg", "Abbey", "Mahler")
-	}
-	if got := recentTitles(t, s, 10); !slices.Equal(got, []string{"Mahler", "Abbey", "Goldberg"}) {
-		t.Errorf("after rescans = %q", got)
-	}
-	// Goldberg's folder went away and came back: to the index, it joined
-	// again (a removal is not told from a move or a deletion).
-	indexLocal(t, s, "Planets", "Bolero", "Abbey", "Mahler")
-	indexLocal(t, s, "Planets", "Bolero", "Goldberg", "Abbey", "Mahler")
-	if got := recentTitles(t, s, 10); !slices.Equal(got, []string{"Goldberg", "Mahler", "Abbey"}) {
-		t.Errorf("after Goldberg came back = %q", got)
-	}
-	// Spotify's albums are not Local's.
-	apply(t, s, catalog.Snapshot{Collection: catalog.CollectionAlbums, Albums: []catalog.AlbumRecord{savedAlbum("x", time.Now())}})
-	if got := recentTitles(t, s, 10); slices.Contains(got, "x") {
-		t.Errorf("recent = %q, holds a Spotify album", got)
-	}
-}
-
-// An album whose provider gave no date is never recent.
-func TestRecentAlbumsLeaveOutUnknownTimes(t *testing.T) {
-	s := openTemp(t)
-	early := time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
-	apply(t, s, catalog.Snapshot{Collection: catalog.CollectionAlbums, ProviderAddedAt: true,
-		Albums: []catalog.AlbumRecord{savedAlbum("first", early), savedAlbum("undated", time.Time{}), savedAlbum("later", early.Add(time.Hour))}})
-	albums, err := s.RecentAlbums(context.Background(), catalog.Spotify, 10)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(albums) != 1 || albums[0].Title != "later" {
-		t.Errorf("recent = %+v, want later alone", albums)
-	}
 }
 
 // A draw is one of the library's members, of refs when given; none is
@@ -187,7 +118,6 @@ func BenchmarkDiscoverReads(b *testing.B) {
 		name string
 		read func() error
 	}{
-		{"RecentAlbums", func() error { _, err := s.RecentAlbums(ctx, catalog.Local, 100); return err }},
 		{"RandomAlbum", func() error { _, err := s.RandomAlbum(ctx, catalog.Local, nil); return err }},
 		{"RandomTrack", func() error { _, err := s.RandomTrack(ctx, catalog.Local, nil); return err }},
 		{"RandomFavoriteTrack500", func() error { _, err := s.RandomTrack(ctx, catalog.Local, favs); return err }},

@@ -1,6 +1,6 @@
-// ddsonic: the catalog reads of Local → Discover (#326): the albums that
-// joined the library latest, and one album or track at random. Each is one
-// bounded query on the catalog's indexes; none loads the library to choose.
+// ddsonic: the catalog reads of Local → Discover → Surprise Me (#326): one
+// album or track at random. Each is one bounded query on the catalog's
+// indexes; none loads the library to choose.
 // Kept in its own file so upstream merges stay conflict-free.
 
 package sqlite
@@ -12,33 +12,6 @@ import (
 
 	"github.com/bjarneo/cliamp/catalog"
 )
-
-// RecentAlbums implements catalog.Catalog. An album's added time is when
-// it first became a library member, which a sync keeps through every later
-// sync that still finds it (snapWriter.member). The provider's earliest
-// stored time is its first sync's: what that sync found was already there,
-// at a time nobody knows, so it is left out.
-func (s *Store) RecentAlbums(ctx context.Context, provider string, limit int) ([]catalog.Album, error) {
-	if limit <= 0 {
-		return nil, nil
-	}
-	unknown := int64(unknownAddedAt)
-	return queryAll(ctx, s.db, scanAlbum, `WITH first AS (
-			SELECT min(m) AS t FROM (`+firstAdded+` UNION ALL `+firstAdded+` UNION ALL `+firstAdded+` UNION ALL `+firstAdded+`))
-		SELECT `+albumColumns+` FROM albums al
-		JOIN (SELECT item_id, min(added_at) AS added_at FROM library_items
-			WHERE provider = ? AND kind = ? AND added_at > ? GROUP BY item_id) li ON li.item_id = al.id
-		WHERE li.added_at > (SELECT t FROM first)
-		ORDER BY li.added_at DESC, al.sort_title, al.sort_artist, al.id
-		LIMIT ?`,
-		provider, catalog.KindAlbum, unknown, provider, catalog.KindArtist, unknown,
-		provider, catalog.KindTrack, unknown, provider, catalog.KindPlaylist, unknown,
-		provider, catalog.KindAlbum, unknown, limit)
-}
-
-// firstAdded is the earliest known added time of provider's members of one
-// kind, read from the index on (provider, kind, added_at).
-const firstAdded = `SELECT min(added_at) AS m FROM library_items WHERE provider = ? AND kind = ? AND added_at > ?`
 
 // RandomAlbum implements catalog.Catalog.
 func (s *Store) RandomAlbum(ctx context.Context, provider string, among []catalog.Ref) (catalog.Album, error) {

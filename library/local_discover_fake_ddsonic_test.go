@@ -9,9 +9,6 @@ import (
 	"github.com/bjarneo/cliamp/catalog"
 )
 
-func (f *fakeCatalog) RecentAlbums(context.Context, string, int) ([]catalog.Album, error) {
-	return nil, nil
-}
 func (f *fakeCatalog) RandomAlbum(context.Context, string, []catalog.Ref) (catalog.Album, error) {
 	return catalog.Album{}, catalog.ErrNotFound
 }

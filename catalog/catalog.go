@@ -205,12 +205,6 @@ type Catalog interface {
 	ArtistAlbumsByRef(ctx context.Context, ref Ref) ([]Album, error)
 	PlaylistTracksByRef(ctx context.Context, ref Ref) ([]Track, error)
 
-	// RecentAlbums returns up to limit of provider's library albums that
-	// joined the library after its first sync, the latest first, albums
-	// that joined together by title. An album the first sync found, and one
-	// whose added time is unknown, is left out: when it joined is not
-	// known. ddsonic: Local → Discover → Recently Added (#326).
-	RecentAlbums(ctx context.Context, provider string, limit int) ([]Album, error)
 	// RandomAlbum and RandomTrack return one of provider's library albums
 	// or tracks at random, choosing only among refs when refs is not nil,
 	// or fail with ErrNotFound when there is none. ddsonic: Local →

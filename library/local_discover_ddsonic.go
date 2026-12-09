@@ -1,7 +1,10 @@
-// ddsonic: Local → Discover (#326): Genres, moved here unchanged; Recently
-// Added, the albums that joined the library latest; and Surprise Me, an
-// album or a track drawn at random from the library or from Local's
-// favorites. Each is read from the catalog in one bounded query. Nothing
+// ddsonic: Local → Discover (#326): Genres, moved here unchanged, and
+// Surprise Me, an album or a track drawn at random from the library or
+// from Local's favorites, each read from the catalog in one bounded query.
+// Recently Added is parked: the catalog forgets an album's first-index time
+// when an index stops seeing it, so an album back from storage that was
+// briefly not there (a drive mounted inside the music folder) would show
+// as newly added. Nothing
 // plays and the queue is left alone until Enter on what was drawn; Back
 // and opening the same row again draws afresh, as Radio's Surprise Me does.
 // Kept in its own file so upstream merges stay conflict-free.
@@ -11,41 +14,18 @@ package library
 import (
 	"context"
 	"errors"
-	"fmt"
 
 	"github.com/bjarneo/cliamp/catalog"
 	"github.com/bjarneo/cliamp/favorites"
 )
-
-// RecentlyAddedLimit is the most albums Recently Added lists.
-const RecentlyAddedLimit = 100
-
-// recentlyAddedNote says what Recently Added lists, and what it cannot.
-var recentlyAddedNote = []string{fmt.Sprintf(
-	"Albums that joined your music's index after its first index, latest first, at most %d. When an album joined is not known for the albums that first index found, so they are not listed.",
-	RecentlyAddedLimit)}
 
 // localDiscover is Local → Discover. Random Favorite Album and Random
 // Favorite Track are offered with favs alone.
 func (b *catalogBrowser) localDiscover(genres Level, favs *favorites.Local) Level {
 	return Menu("Discover",
 		Entry{Title: "Genres", Open: genres},
-		Entry{Title: "Recently Added", Open: b.notedList("Recently Added", recentlyAddedNote, b.localRecentlyAdded)},
 		Entry{Title: "Surprise Me", Open: b.localSurpriseMe(favs)},
 	)
-}
-
-// localRecentlyAdded lists Recently Added, each album the row Albums has
-// for it, opening in its disc and track order.
-func (b *catalogBrowser) localRecentlyAdded(ctx context.Context) ([]Entry, error) {
-	albums, err := b.cat.RecentAlbums(ctx, b.provider, RecentlyAddedLimit)
-	if err != nil {
-		return nil, err
-	}
-	if len(albums) > 0 {
-		return b.localAlbumEntries(albums), nil
-	}
-	return b.unlessPending(ctx, "No albums have joined your music since it was first indexed.")
 }
 
 // unlessPending is the row of an empty list: the first index's

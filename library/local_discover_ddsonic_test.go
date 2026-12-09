@@ -82,14 +82,9 @@ func (h *discoverHome) discover(title string) Level {
 	return child(h.t, child(h.t, h.local, "Discover"), title)
 }
 
-func (h *discoverHome) recent() []string {
-	h.t.Helper()
-	return titles(load(h.t, h.discover("Recently Added")))
-}
-
 func TestLocalDiscoverMenu(t *testing.T) {
 	h := newDiscoverHome(t)
-	if got := titles(load(t, child(t, h.local, "Discover"))); !slices.Equal(got, []string{"Genres", "Recently Added", "Surprise Me"}) {
+	if got := titles(load(t, child(t, h.local, "Discover"))); !slices.Equal(got, []string{"Genres", "Surprise Me"}) {
 		t.Errorf("Discover = %q", got)
 	}
 	if got := titles(load(t, h.discover("Surprise Me"))); !slices.Equal(got, []string{"Random Album", "Random Track", "Random Favorite Album", "Random Favorite Track"}) {
@@ -107,107 +102,6 @@ func TestLocalDiscoverMenu(t *testing.T) {
 	}
 	if cl, ok := g.(CatalogLevel); !ok || cl.CatalogProvider() != catalog.Local {
 		t.Errorf("Genres is not a local catalog level")
-	}
-}
-
-// Recently Added lists the albums that joined after the first index,
-// latest first; a rescan, a retag, another disc and storage that is not
-// there keep each album's place; no album is dated by its files.
-func TestLocalRecentlyAdded(t *testing.T) {
-	h := newDiscoverHome(t, "Holst/The Planets/01 Mars.flac", "Holst/The Planets/02 Venus.flac", "Ravel/Boléro/01 Boléro.flac")
-	if got := h.recent(); len(got) != 1 || !strings.HasPrefix(got[0], "Indexing your music") {
-		t.Errorf("before the first index = %q", got)
-	}
-	h.mustIndex()
-	if got := h.recent(); !slices.Equal(got, []string{"No albums have joined your music since it was first indexed."}) {
-		t.Errorf("after the first index = %q", got)
-	}
-	h.add("Bach/Goldberg Variations/CD2/01 Aria da capo.flac", "Bach/Goldberg Variations/CD1/01 Aria.flac")
-	h.mustIndex()
-	h.add("Mahler/Symphony No. 5/01 Trauermarsch.flac")
-	h.mustIndex()
-	want := []string{"Symphony No. 5", "Goldberg Variations"}
-	if got := h.recent(); !slices.Equal(got, want) {
-		t.Fatalf("recently added = %q, want %q", got, want)
-	}
-	// An album opens as in Albums: its discs and tracks in order.
-	rows := load(t, h.discover("Recently Added"))
-	if rows[1].Open == nil || rows[1].Track != nil || rows[1].Play != nil {
-		t.Fatalf("an album row plays or does not open: %+v", rows[1])
-	}
-	var paths []string
-	for _, e := range load(t, rows[1].Open) {
-		paths = append(paths, strings.TrimPrefix(e.Track.Path, h.music+"/"))
-	}
-	if !slices.Equal(paths, []string{"Bach/Goldberg Variations/CD1/01 Aria.flac", "Bach/Goldberg Variations/CD2/01 Aria da capo.flac"}) {
-		t.Errorf("Goldberg's tracks = %q", paths)
-	}
-	if nl, ok := h.discover("Recently Added").(NotedLevel); !ok || len(nl.Note(false)) == 0 {
-		t.Error("Recently Added does not say what it lists")
-	}
-
-	// A rescan, a changed file (retagged), and a new track of an album
-	// already there keep the order: nothing is newly added.
-	h.mustIndex()
-	if err := os.WriteFile(filepath.Join(h.music, "Holst/The Planets/01 Mars.flac"), []byte("retagged, longer"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	h.add("Bach/Goldberg Variations/CD1/02 Variatio 1.flac")
-	h.mustIndex()
-	if got := h.recent(); !slices.Equal(got, want) {
-		t.Errorf("after a rescan, a retag and another track = %q", got)
-	}
-
-	// The music folder unmounted (missing) and back, and empty (an empty
-	// mount point) and back: the index is kept, and nothing is new.
-	away := filepath.Join(t.TempDir(), "away")
-	if err := os.Rename(h.music, away); err != nil {
-		t.Fatal(err)
-	}
-	if err := h.index(); err == nil {
-		t.Error("an index of a missing folder succeeded")
-	}
-	if got := h.recent(); !slices.Equal(got, want) {
-		t.Errorf("while the folder is missing = %q", got)
-	}
-	if err := os.Mkdir(h.music, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := h.index(); err == nil {
-		t.Error("an index of an empty folder over a full index succeeded")
-	}
-	if got := h.recent(); !slices.Equal(got, want) {
-		t.Errorf("while the folder is empty = %q", got)
-	}
-	if err := os.Remove(h.music); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Rename(away, h.music); err != nil {
-		t.Fatal(err)
-	}
-	h.mustIndex()
-	if got := h.recent(); !slices.Equal(got, want) {
-		t.Errorf("after the folder came back = %q", got)
-	}
-
-	// A subfolder that cannot be read keeps its albums as they were.
-	if os.Geteuid() != 0 {
-		bach := filepath.Join(h.music, "Bach")
-		if err := os.Chmod(bach, 0); err != nil {
-			t.Fatal(err)
-		}
-		h.mustIndex()
-		got := h.recent()
-		if err := os.Chmod(bach, 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if !slices.Equal(got, want) {
-			t.Errorf("while Bach cannot be read = %q", got)
-		}
-		h.mustIndex()
-		if got := h.recent(); !slices.Equal(got, want) {
-			t.Errorf("after Bach can be read again = %q", got)
-		}
 	}
 }
 

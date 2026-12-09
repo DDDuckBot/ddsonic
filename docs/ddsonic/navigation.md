@@ -6,7 +6,7 @@ Now playing, progress, volume, EQ and the visualizer stay where they were.
 ```
 Music
 ├── Spotify        Favorites · Playlists · Albums · Artists
-├── Local          Favorites (Tracks · Albums) · Recently Played · Playlists · Albums · Artists · Discover (Genres · Recently Added · Surprise Me) · Folders
+├── Local          Favorites (Tracks · Albums) · Recently Played · Playlists · Albums · Artists · Discover (Genres · Surprise Me) · Folders
 ├── Radio          Favorites · Recently Played · Discover (Trending Stations · Popular Stations · Genres & Moods · Lossless · High Quality · Surprise Me) · Browse Stations (All Stations · Countries · Genres & Tags · CLIAMP Radio)
 ├── Sounds         Ambient Sounds · Generated Noise
 ├── Search
@@ -25,7 +25,6 @@ Music
     an album with several track artists is credited to Various Artists and listed under each of them.
   - **Discover:**
     - **Genres** is the genres of your music, as Local's menu listed them before: each opens its albums, and `S` sorts the list (*Sorting Artists and Genres* below).
-    - **Recently Added** lists the albums that joined your music's index after its first index, latest first, at most 100; albums that joined in one index are in title order. When an album joined is when ddsonic's index first found it, at the startup after you added it or at `r`; it is kept through every later index, a retag or another disc of the album, and while the music folder is missing or empty (an unmounted drive), as the rest of the index is. The albums the first index found are not listed: when they were added is not known, and a file's or folder's date, or the release year, is never taken for it. An album whose folder leaves the index (moved, renamed, deleted, or its files not there at an index, such as a drive mounted inside the music folder that is not mounted) and comes back has joined again. No dates are shown. Each album opens as in Albums, its discs and tracks in order.
     - **Surprise Me** has **Random Album** and **Random Track**, drawn from your indexed music, and **Random Favorite Album** and **Random Favorite Track**, drawn from Local → Favorites (a favorite not in the library is never drawn). Opening a row draws one and shows it; nothing plays and the queue is left alone. Enter on a drawn album opens it, and Enter on a drawn track plays it, as elsewhere in Local. Back, then the row again, draws afresh. When there is nothing to draw from, the row says so.
   - **Folders** opens the file browser. It lists folders and the audio files ddsonic can play, and leaves out other files such as covers, logs and cue sheets; the header says how many it left out. `f` lists every file, and `f` again only audio, for the rest of the session. Files whose names start with a dot stay hidden either way.
 - **Radio:**
