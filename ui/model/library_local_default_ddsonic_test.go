@@ -45,7 +45,11 @@ func TestLocalWithoutDefaultMusicFolder(t *testing.T) {
 	for _, dir := range []string{filepath.Join(t.TempDir(), "Music"), filepath.Join(long, "Music")} {
 		wantView(t, "Local's menu", indexedLocalModel(t, dir, localsrc.NewDefault), []string{"Albums"}, "Sync failed", "cached")
 		for _, list := range []string{"Albums", "Artists", "Genres"} {
-			in := openRow(t, indexedLocalModel(t, dir, localsrc.NewDefault), list)
+			in := indexedLocalModel(t, dir, localsrc.NewDefault)
+			if list == "Genres" { // under Discover (#326)
+				in = openRow(t, in, "Discover")
+			}
+			in = openRow(t, in, list)
 			// The screen cuts a long row to its width, so it is checked by
 			// its start; the row itself must name the folder in full.
 			wantView(t, list, in, []string{"No music found in"}, "Sync failed", indexingRow, "cached")

@@ -204,6 +204,13 @@ type Catalog interface {
 	AlbumTracksByRef(ctx context.Context, ref Ref) (tracks []Track, cached bool, err error)
 	ArtistAlbumsByRef(ctx context.Context, ref Ref) ([]Album, error)
 	PlaylistTracksByRef(ctx context.Context, ref Ref) ([]Track, error)
+
+	// RandomAlbum and RandomTrack return one of provider's library albums
+	// or tracks at random, choosing only among refs when refs is not nil,
+	// or fail with ErrNotFound when there is none. ddsonic: Local →
+	// Discover → Surprise Me (#326).
+	RandomAlbum(ctx context.Context, provider string, among []Ref) (Album, error)
+	RandomTrack(ctx context.Context, provider string, among []Ref) (Track, error)
 }
 
 // TrackFinder is an optional capability of a Catalog: reading library

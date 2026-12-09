@@ -134,7 +134,7 @@ func TestLocalFavoritesKeepTheirIdentity(t *testing.T) {
 	venus := filepath.Join(l.dir, "Holst/The Planets/02 Venus.mp3")
 
 	// Local opens on Favorites, then its other lists in their order.
-	if got, want := titles(load(t, l.local())), []string{"Favorites", "Albums", "Artists", "Genres", "Folders"}; !slices.Equal(got, want) {
+	if got, want := titles(load(t, l.local())), []string{"Favorites", "Albums", "Artists", "Discover", "Folders"}; !slices.Equal(got, want) {
 		t.Fatalf("Local = %v, want %v", got, want)
 	}
 	if got := titles(load(t, child(t, l.local(), "Favorites"))); !slices.Equal(got, []string{"Tracks", "Albums"}) {
