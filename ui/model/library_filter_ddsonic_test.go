@@ -220,7 +220,9 @@ func TestFilterAllStationsAsksTheDirectory(t *testing.T) {
 	if got := len(m.libTop().entries); got != 20 {
 		t.Fatalf("filtered to %d rows, want the 20 stations holding 07", got)
 	}
-	wantInView(t, viewText(m), []string{"/ 07", "20 matches of 1000 total", "Station 007", "Station 070"}, []string{"Station 001"})
+	// r3: the directory's own count of the matches, and no total of the
+	// whole list, which a narrowed read does not count (and could go stale).
+	wantInView(t, viewText(m), []string{"/ 07", "20 matches", "Station 007", "Station 070"}, []string{"Station 001", "matches of"})
 	if h := headerOf(m); !strings.Contains(h, "1/20") {
 		t.Errorf("header %q does not count the matches", h)
 	}
@@ -357,5 +359,41 @@ func TestFilterEnterWaitsForTheDirectorysMatches(t *testing.T) {
 	m = libPress(t, m, "enter")
 	if cur, _ := m.playlist.Current(); m.playlist.Len() != 1 || cur.Title != "Station 007" {
 		t.Fatalf("Enter on the match played %q (%d)", cur.Title, m.playlist.Len())
+	}
+}
+
+// ddsonic (#329, r3; Reviewer F2): Esc in a paged list highlights the
+// station it had highlighted only by finding that station. Past the seek's
+// bound (the Reviewer's probe: 12,000 stations), or once the station is
+// gone, the whole list shows from its top: never the row at the filtered
+// list's position.
+func TestFilterEscOnAPagedListFindsTheStationOrShowsTheTop(t *testing.T) {
+	dir := &pagedDirectory{n: 12000, size: 100, imported: true}
+	m := openAllStations(t, dir)
+	m = typeText(t, libPress(t, m, "/"), "1150")
+	for range 6 {
+		m = libPress(t, m, "down")
+	}
+	if highlighted(m) != "Station 11504" {
+		t.Fatalf("highlighted %q among %q", highlighted(m), libRowTitles(m))
+	}
+	m = libPress(t, m, "esc")
+	if f := m.libTop(); f.filter.on || f.libTotal() != 12000 || f.cursor != 0 || highlighted(m) != "Station 000" {
+		t.Fatalf("Esc beyond the seek: filter %v, %d in all, cursor %d at %q; want the top", f.filter.on, f.libTotal(), f.cursor, highlighted(m))
+	}
+	wantInView(t, viewText(m), []string{"1/12000"}, []string{"matches"})
+
+	// A small list whose highlighted station has left the directory.
+	dir = &pagedDirectory{n: 1000, size: 100, imported: true}
+	m = openAllStations(t, dir)
+	m = typeText(t, libPress(t, m, "/"), "70")
+	m = libPress(t, m, "tab")
+	libSelect(t, &m, "Station 707")
+	dir.mu.Lock()
+	dir.n = 700 // Station 700 on are gone
+	dir.mu.Unlock()
+	m = libPress(t, m, "esc")
+	if f := m.libTop(); f.filter.on || f.libTotal() != 700 || f.cursor != 0 || highlighted(m) != "Station 000" {
+		t.Fatalf("Esc with the station gone: filter %v, %d in all, cursor %d at %q; want the top", f.filter.on, f.libTotal(), f.cursor, highlighted(m))
 	}
 }

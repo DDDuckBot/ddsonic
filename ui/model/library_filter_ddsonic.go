@@ -20,6 +20,7 @@ package model
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -41,8 +42,6 @@ type libFilter struct {
 	text string
 	// input is set while the line has the keyboard.
 	input bool
-	// whole is how many rows a paged list held as its filter opened.
-	whole int
 	// gen is a paged list's text still settling (its pause, libFilterTickMsg),
 	// 0 when none is; until it settles and its matches land the rows shown
 	// are an older text's, which Enter does not act on (r2).
@@ -146,7 +145,7 @@ func (f *libFrame) allIndex(i int) int {
 func (m *Model) libOpenFilter() {
 	f := m.libTop()
 	if !f.filter.on {
-		f.filter = libFilter{on: true, whole: f.libTotal()}
+		f.filter = libFilter{on: true}
 	}
 	f.filter.input = true
 	m.libAdjustScroll()
@@ -191,6 +190,9 @@ func (m *Model) libClearFilter() tea.Cmd {
 		nextRequest(&m.lib.filterGen) // drops a filter still settling
 		f.filter = libFilter{}
 		f.level = nl.Narrowed("")
+		// The whole list is a different list of rows: only the station's
+		// identity (keep) finds its row; without it, the top (r3).
+		f.cursor, f.scroll = 0, 0
 		cmd := m.libraryLoadAt(keep)
 		f.keepID = keep
 		return cmd
@@ -222,8 +224,8 @@ func (m *Model) handleLibFilterTick(msg libFilterTickMsg) tea.Cmd {
 }
 
 // libFilterSeekRows is the most rows a paged list reads to find the row to
-// highlight once its filter is cleared; a row further down leaves the
-// list at its top.
+// highlight once its filter is cleared; a row further down, or gone, leaves
+// the list at its top.
 const libFilterSeekRows = 10000
 
 // libSeekPages reads the pages of pl after first until the row whose ID is
@@ -302,9 +304,11 @@ func (m *Model) libFilterLine() string {
 	if !f.filter.on {
 		return ""
 	}
-	count := m.formatListMatchCount(len(f.entries), len(f.all))
-	if _, ok := f.level.(library.NarrowableLevel); ok { // the directory's counts
-		count = m.formatListMatchCount(f.libTotal(), f.filter.whole)
+	count := m.formatListMatchCount(len(f.entries), len(f.all)) // a list held whole: both live
+	if _, ok := f.level.(library.NarrowableLevel); ok {
+		// The directory counts the matches where it reads them; a narrowed
+		// read does not count the whole list, so no total is shown (r3).
+		count = fmt.Sprintf("%d matches", f.libTotal())
 	}
 	if f.filter.input {
 		return m.filterCountHeader(libFilterField, f.filter.text, count)
