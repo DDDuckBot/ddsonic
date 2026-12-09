@@ -291,8 +291,10 @@ type libFrame struct {
 	// cutting them (library.CappedLevel), for its note.
 	cut bool
 	// In a paged list (library_paging.go): the next page's token, "" once
-	// every row is loaded, and the load of that page in flight.
+	// every row is loaded, and the load of that page in flight. total is
+	// how many rows a library.CountedLevel holds in all, 0 when unknown.
 	next     string
+	total    int
 	moreGen  uint64
 	moreStop context.CancelFunc
 }
@@ -304,8 +306,10 @@ type libraryLoadedMsg struct {
 	entries []library.Entry
 	err     error
 	cut     bool // library.CappedLevel's, kept only with the entries
-	// next is a paged list's next page token (library_paging.go).
-	next string
+	// next is a paged list's next page token, total its rows in all when
+	// it counts them (library_paging.go).
+	next  string
+	total int
 	// unchanged: a catalog reread found the rows came from the provider,
 	// so they stay (library.CachedLevel).
 	unchanged bool
@@ -539,7 +543,7 @@ func (m *Model) handleLibraryMsg(msg tea.Msg) (tea.Cmd, bool) {
 		f.err = msg.err
 		if msg.err == nil {
 			msg.entries = m.libSettingValues(msg.entries) // a setting row shows its value (library_settings.go)
-			f.next = msg.next                             // a paged list's next page (library_paging.go)
+			f.next, f.total = msg.next, msg.total         // a paged list's next page and size (library_paging.go)
 			f.cut = msg.cut                               // a failed load keeps what the rows shown said
 			if !m.libSearchLoaded(f, msg.entries) {       // search's tabs keep their own cursors
 				f.setLoaded(msg.entries) // in its order, where S sorts it (library_sort.go)

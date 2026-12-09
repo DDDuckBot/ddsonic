@@ -31,6 +31,9 @@ func rankedStations(stations []CatalogStation) []provider.RankedTrack {
 	ranked := make([]provider.RankedTrack, len(tracks))
 	for i := range tracks {
 		ranked[i] = provider.RankedTrack{Track: tracks[i], Votes: provider.Counted(stations[i].Votes)}
+		if stations[i].Bitrate > 0 { // 0 is the directory's "not reported"
+			ranked[i].Bitrate = provider.Counted(stations[i].Bitrate)
+		}
 	}
 	return ranked
 }

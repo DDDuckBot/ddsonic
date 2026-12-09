@@ -97,6 +97,7 @@ func (m *Model) openFileBrowser() {
 	m.fileBrowser.filtered = nil
 	m.fileBrowser.targetPlaylist = ""
 	m.fileBrowser.confirmReplace = false
+	m.fileBrowser.za = false // ddsonic: opens A–Z (filebrowser_sort_ddsonic.go)
 	m.loadFBDir()
 	m.fileBrowser.visible = true
 }
@@ -131,7 +132,8 @@ func (m *Model) loadFBDir() {
 		isParent: true,
 	})
 
-	// Get entries sorted by name, dirs and files mixed
+	// Read the entries; they are listed folders first, A–Z or Z–A (ddsonic:
+	// fbSortEntries), below.
 	entries, err := os.ReadDir(m.fileBrowser.dir)
 	if err != nil {
 		m.fileBrowser.err = err.Error()
@@ -185,6 +187,7 @@ func (m *Model) loadFBDir() {
 		}
 	}
 	m.fileBrowser.entries = append(m.fileBrowser.entries, files...)
+	m.fbSortEntries() // ddsonic: A–Z or Z–A (filebrowser_sort_ddsonic.go)
 }
 
 // fbUpdateFilter rebuilds the filtered view from the current search query.
@@ -377,6 +380,10 @@ func (m *Model) handleFileBrowserKey(msg tea.KeyPressMsg) tea.Cmd {
 				break
 			}
 		}
+		m.fbMaybeAdjustScroll(m.fbVisible())
+
+	case "S": // ddsonic: A–Z or Z–A (filebrowser_sort_ddsonic.go)
+		m.fbToggleSort()
 		m.fbMaybeAdjustScroll(m.fbVisible())
 
 	case "f": // ddsonic: audio only, or all files (P-42)

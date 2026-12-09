@@ -48,7 +48,7 @@ func (d radioDirectory) Stations(ctx context.Context, q library.DirectoryQuery) 
 	if err != nil {
 		return library.DirectoryPage{}, err
 	}
-	page := library.DirectoryPage{Stations: make([]library.DirectoryStation, len(p.Stations)), Next: string(p.Next)}
+	page := library.DirectoryPage{Stations: make([]library.DirectoryStation, len(p.Stations)), Next: string(p.Next), Total: p.Total}
 	for i, st := range p.Stations {
 		page.Stations[i] = library.DirectoryStation{ID: st.UUID, Track: radio.DirectoryTrack(st)}
 	}

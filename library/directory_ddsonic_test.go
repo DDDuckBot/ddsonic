@@ -65,6 +65,9 @@ func (d *fakeDirectory) Stations(ctx context.Context, q DirectoryQuery) (Directo
 	if to < len(names) {
 		page.Next = strconv.Itoa(to)
 	}
+	if q.After == "" {
+		page.Total = len(names) // as the store: the first page counts the query
+	}
 	return page, nil
 }
 

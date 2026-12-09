@@ -80,6 +80,9 @@ type stationsLevel struct {
 	// natural names the order the stations load in, when the list opens
 	// in it (SortableLevel.NaturalSort); "" when it opens Most Popular.
 	natural string
+	// sorts, when set, are the orders S cycles through, the first the one
+	// the list opens in; unset, a directory station list's (sortsByRank).
+	sorts []Sort
 	// load, when set, is the rows and whether the limit cut them; Level's
 	// Load is the rows alone. Unset, the list cannot say (Trending). Each
 	// is stopped with the load's context (ddsonic, #297).
@@ -115,12 +118,12 @@ func (l *stationsLevel) NaturalSort() string { return l.natural }
 
 // Sorts implements SortableLevel: a directory station list (a country's, a
 // tag's, a directory search) opens Most Popular, by the directory's votes,
-// the order the directory chose its stations in; Trending opens in its own
-// order. The directory ranks a search by votes too: it has no relevance
-// order to open in.
+// the order the directory chose its stations in, unless its own orders are
+// set (Discover's lists). The directory ranks a search by votes too: it has
+// no relevance order to open in.
 func (l *stationsLevel) Sorts() []Sort {
-	if l.natural != "" {
-		return sortsNaturalFirst
+	if l.sorts != nil {
+		return l.sorts
 	}
 	return sortsByRank
 }
@@ -175,7 +178,7 @@ func rankedEntries(ranked []provider.RankedTrack) []Entry {
 	entries := make([]Entry, len(ranked))
 	for i := range ranked {
 		t := &ranked[i].Track
-		entries[i] = Entry{Title: t.DisplayName(), Track: t, Rank: ranked[i].Votes}
+		entries[i] = Entry{Title: t.DisplayName(), Track: t, Rank: ranked[i].Votes, Bitrate: ranked[i].Bitrate}
 	}
 	return entries
 }

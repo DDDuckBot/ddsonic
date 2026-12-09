@@ -217,6 +217,7 @@ type fileBrowserState struct {
 	confirmReplace bool
 	allFiles       bool // ddsonic: list every file, not only audio (P-42, filebrowser_audio_ddsonic.go)
 	hidden         int  // ddsonic: the files of this directory the audio-only listing leaves out
+	za             bool // ddsonic: listed Z–A, not A–Z, while open (filebrowser_sort_ddsonic.go)
 }
 
 // navBrowserState holds state for the provider browser overlay.

@@ -37,8 +37,8 @@ type fidelityDiscovery interface {
 func fidelityEntries(prov playlist.Provider, f fidelityDiscovery) []Entry {
 	limit := f.FidelityLimit()
 	return []Entry{
-		{Title: "Lossless", Open: fidelityLevel("Lossless", prov, limitNote(limit), f.LosslessStations)},
-		{Title: "High Quality", Open: fidelityLevel("High Quality", prov, "", f.HighQualityStations)},
+		{Title: "Lossless", Open: fidelityLevel("Lossless", prov, limitNote(limit), sortsLossless, f.LosslessStations)},
+		{Title: "High Quality", Open: fidelityLevel("High Quality", prov, "", sortsHighQuality, f.HighQualityStations)},
 	}
 }
 
@@ -66,8 +66,8 @@ func (l *fidelityShelf) Note(cut bool) []string {
 	return []string{l.limited}
 }
 
-func fidelityLevel(title string, prov playlist.Provider, limited string, load stationsLoad) Level {
-	sl := &stationsLevel{}
+func fidelityLevel(title string, prov playlist.Provider, limited string, sorts []Sort, load stationsLoad) Level {
+	sl := &stationsLevel{sorts: sorts}
 	sl.load = func(ctx context.Context) ([]Entry, bool, error) {
 		ranked, cut, err := load(ctx)
 		if err != nil {

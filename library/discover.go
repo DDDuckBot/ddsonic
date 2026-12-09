@@ -48,13 +48,15 @@ func discover(prov playlist.Provider, d stationDiscovery, dir StationDirectory) 
 				return nil, err
 			}
 			return rankedEntries(ranked), nil
-		}), natural: "Most Trending"}},
+		}), natural: "Most Trending", sorts: sortsTrending}},
 	}
 	// ddsonic: Popular Stations, the directory's most-voted stations, one
-	// request each time it opens; it opens Most Popular and says when the
-	// limit cut it, as a country's stations do.
+	// request each time it opens; it lists them Most Popular alone and says
+	// when the limit cut it, as a country's stations do.
 	if p, ok := d.(popularStations); ok {
-		entries = append(entries, Entry{Title: "Popular Stations", Open: limitedStationsLevel("Popular Stations", prov, p.PopularLimit(), p.PopularStationsContext)})
+		popular := limitedStationsLevel("Popular Stations", prov, p.PopularLimit(), p.PopularStationsContext).(*stationsLevel)
+		popular.sorts = sortsPopular
+		entries = append(entries, Entry{Title: "Popular Stations", Open: popular})
 	}
 	var after []Entry
 	if f, ok := prov.(fidelityDiscovery); ok { // ddsonic: Lossless and High Quality

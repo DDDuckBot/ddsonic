@@ -47,8 +47,8 @@ func sortCycle(l SortableLevel, rows []Entry) []string {
 	return out
 }
 
-// arranged is rows in order s of l, by favorite.
-func arranged(l SortableLevel, rows []Entry, s Sort) []string {
+// arrangedFavorites is rows in order s of l, by favorite.
+func arrangedFavorites(l SortableLevel, rows []Entry, s Sort) []string {
 	_, out := Arrange(l, rows, s)
 	return favoriteIDs(out)
 }
@@ -92,7 +92,7 @@ func TestLocalFavoriteTracksSortByWhenFavorited(t *testing.T) {
 		{"A–Z", []string{"apple.mp3", "Kiwi.mp3", "Mango.mp3", "Zebra.mp3"}},
 		{"Z–A", []string{"Zebra.mp3", "Mango.mp3", "Kiwi.mp3", "apple.mp3"}},
 	} {
-		if got := arranged(s, rows, sortNamed(t, s, c.name)); !slices.Equal(got, c.want) {
+		if got := arrangedFavorites(s, rows, sortNamed(t, s, c.name)); !slices.Equal(got, c.want) {
 			t.Errorf("%s = %q, want %q", c.name, got, c.want)
 		}
 	}
@@ -233,7 +233,7 @@ func TestLiveSpotifyFavoritesSortByWhenLiked(t *testing.T) {
 		{"Oldest First", []string{"t1", "t2", "t3", "t4"}},
 		{"A–Z", []string{"t2", "t3", "t4", "t1"}},
 	} {
-		if got := arranged(s, rows, sortNamed(t, s, c.name)); !slices.Equal(got, c.want) {
+		if got := arrangedFavorites(s, rows, sortNamed(t, s, c.name)); !slices.Equal(got, c.want) {
 			t.Errorf("%s = %q, want %q", c.name, got, c.want)
 		}
 	}

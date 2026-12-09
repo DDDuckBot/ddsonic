@@ -75,7 +75,7 @@ var fbMusic = []string{
 
 func TestFileBrowserListsDirectoriesAndAudioByDefault(t *testing.T) {
 	m := fbAt(fbTree(t, fbMusic...))
-	want := []string{"..", "Album/", "Empty/", "Scans/", "B.FLAC", "a.mp3", "c.Opus"}
+	want := []string{"..", "Album/", "Empty/", "Scans/", "a.mp3", "B.FLAC", "c.Opus"} // A–Z (Omakase V)
 	if got := fbNames(m); !slices.Equal(got, want) {
 		t.Fatalf("listed %q, want %q", got, want)
 	}
@@ -95,7 +95,7 @@ func TestFileBrowserListsDirectoriesAndAudioByDefault(t *testing.T) {
 func TestFileBrowserFShowsAllFilesAndBack(t *testing.T) {
 	m := fbAt(fbTree(t, fbMusic...))
 	fbPress(m, "f")
-	want := []string{"..", "Album/", "Empty/", "Scans/", "B.FLAC", "a.mp3", "c.Opus", "cover.jpg", "disc.cue", "notes.txt", "rip.log"}
+	want := []string{"..", "Album/", "Empty/", "Scans/", "a.mp3", "B.FLAC", "c.Opus", "cover.jpg", "disc.cue", "notes.txt", "rip.log"}
 	if got := fbNames(m); !slices.Equal(got, want) {
 		t.Fatalf("all files: listed %q, want %q", got, want)
 	}
@@ -113,7 +113,7 @@ func TestFileBrowserFShowsAllFilesAndBack(t *testing.T) {
 	}
 
 	fbPress(m, "f")
-	if got := fbNames(m); !slices.Equal(got, []string{"..", "Album/", "Empty/", "Scans/", "B.FLAC", "a.mp3", "c.Opus"}) {
+	if got := fbNames(m); !slices.Equal(got, []string{"..", "Album/", "Empty/", "Scans/", "a.mp3", "B.FLAC", "c.Opus"}) {
 		t.Errorf("back to audio only: listed %q", got)
 	}
 }
@@ -135,8 +135,8 @@ func TestFileBrowserKeepsDotfilesHiddenInBothListings(t *testing.T) {
 // that is still listed, and keeps the selection.
 func TestFileBrowserToggleKeepsCursorAndSelection(t *testing.T) {
 	m := fbAt(fbTree(t, fbMusic...))
-	fbMoveTo(t, m, "a.mp3")
-	fbPress(m, "space") // selects a.mp3; the cursor moves on to c.Opus
+	fbMoveTo(t, m, "B.FLAC")
+	fbPress(m, "space") // selects B.FLAC; the cursor moves on to c.Opus
 	if got := fbCursorName(m); got != "c.Opus" {
 		t.Fatalf("cursor on %q after selecting, want c.Opus", got)
 	}
@@ -150,8 +150,8 @@ func TestFileBrowserToggleKeepsCursorAndSelection(t *testing.T) {
 	if got := fbCursorName(m); got != "c.Opus" {
 		t.Errorf("audio only: cursor on %q, want c.Opus, the nearest listed entry above notes.txt", got)
 	}
-	if !m.fileBrowser.selected[filepath.Join(m.fileBrowser.dir, "a.mp3")] || len(m.fileBrowser.selected) != 1 {
-		t.Errorf("selection after two toggles = %v, want a.mp3 alone", m.fileBrowser.selected)
+	if !m.fileBrowser.selected[filepath.Join(m.fileBrowser.dir, "B.FLAC")] || len(m.fileBrowser.selected) != 1 {
+		t.Errorf("selection after two toggles = %v, want B.FLAC alone", m.fileBrowser.selected)
 	}
 
 	// The cursor stays visible when the listing gets shorter.

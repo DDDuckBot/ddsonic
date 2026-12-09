@@ -69,6 +69,9 @@ func (d *pagedDirectory) Stations(ctx context.Context, q library.DirectoryQuery)
 	if to < d.n {
 		page.Next = strconv.Itoa(to)
 	}
+	if after == "" {
+		page.Total = d.n // as the store: a first page counts the query
+	}
 	return page, nil
 }
 

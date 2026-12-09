@@ -56,8 +56,10 @@ func (f *libFrame) applySort() {
 }
 
 // libSortable reports whether S sorts the top list now: a sortable level
-// in the library view, loaded without error, with two rows to order.
-// While it loads, fails or signs in, S is neither shown nor acted on.
+// with another order to offer, in the library view, loaded without error,
+// with two rows to order. While it loads, fails or signs in, S is neither
+// shown nor acted on; a list of one order (Trending, Popular) names it in
+// the header and never offers S.
 func (m *Model) libSortable() (library.SortableLevel, bool) {
 	if !m.lib.visible {
 		return nil, false
@@ -67,7 +69,7 @@ func (m *Model) libSortable() (library.SortableLevel, bool) {
 	}
 	f := m.libTop()
 	sl, ok := f.level.(library.SortableLevel)
-	if !ok || f.loading() || f.err != nil || len(f.loaded) < 2 || m.libSigningInHere(f) {
+	if !ok || len(sl.Sorts()) < 2 || f.loading() || f.err != nil || len(f.loaded) < 2 || m.libSigningInHere(f) {
 		return nil, false
 	}
 	return sl, true

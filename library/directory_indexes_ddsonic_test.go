@@ -127,6 +127,9 @@ func (d *indexedDirectory) Stations(_ context.Context, q DirectoryQuery) (Direct
 	if to < len(names) {
 		page.Next = strconv.Itoa(to)
 	}
+	if q.After == "" {
+		page.Total = len(names)
+	}
 	return page, nil
 }
 

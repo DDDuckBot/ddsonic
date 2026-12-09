@@ -22,6 +22,10 @@ func Counted(n int) Count { return Count{N: n, Known: true} }
 type RankedTrack struct {
 	Track playlist.Track
 	Votes Count
+	// Bitrate is the bitrate in kbps the directory reports for the
+	// station, which High Quality's Highest Bitrate ranks by: the
+	// directory's report, not a measure of the stream (Omakase V).
+	Bitrate Count
 }
 
 // RankedGenreBrowser is a GenreBrowser that can list a category's stations

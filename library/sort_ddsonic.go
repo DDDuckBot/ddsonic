@@ -34,6 +34,9 @@ const (
 	// Entry.Added. ddsonic: #294.
 	SortRecentlyAdded
 	SortOldestAdded
+	// SortHighestBitrate ranks stations by their Entry.Bitrate, highest
+	// first: High Quality's. ddsonic: Omakase V.
+	SortHighestBitrate
 )
 
 // Ranking is what a sortable list's rows rank by, their Entry.Rank.
@@ -84,9 +87,14 @@ var (
 	// sortsByRank opens ranked, largest first: directory station lists
 	// (Most Popular), Genres & Tags (Most Stations).
 	sortsByRank = []Sort{SortMost, SortLeast, SortAZ, SortZA}
-	// sortsNaturalFirst opens in the load's own order (Trending, most
-	// trending first), then cycles as sortsByName does.
-	sortsNaturalFirst = []Sort{SortNatural, SortAZ, SortZA, SortMost, SortLeast}
+	// Radio → Discover's own lists (Omakase V §11): Trending and Popular
+	// keep the directory's ranking alone, Trending as the directory sends
+	// it, Popular by votes; Lossless opens Most Popular, then A–Z and Z–A;
+	// High Quality adds the bitrate the directory reports.
+	sortsTrending    = []Sort{SortNatural}
+	sortsPopular     = []Sort{SortMost}
+	sortsLossless    = []Sort{SortMost, SortAZ, SortZA}
+	sortsHighQuality = []Sort{SortMost, SortAZ, SortZA, SortHighestBitrate}
 	// sortsAlphabetical is A–Z and Z–A only: Favorites, which keep no
 	// numbers to rank by, and a catalog's Artists (#301).
 	sortsAlphabetical = []Sort{SortAZ, SortZA}
@@ -122,6 +130,8 @@ func SortName(l SortableLevel, s Sort) string {
 		return l.NaturalSort()
 	case SortZA:
 		return "Z–A"
+	case SortHighestBitrate:
+		return "Highest Bitrate"
 	case SortMost:
 		if favorited {
 			return "Newest First"
@@ -274,8 +284,10 @@ func LevelOrder(l SortableLevel, entries []Entry, s Sort) []int {
 // Latin artists first both ways, each artist's rows A–Z. Name order breaks
 // a tie of titles by artist (#301). Recently and Oldest Added rank rows by
 // their Entry.Added as the ranked orders do by rank: rows without a date
-// last both ways, ties and the undated rows in name order (#294). Rows
-// equal in every key keep their loaded order.
+// last both ways, ties and the undated rows in name order (#294). Highest
+// Bitrate ranks rows by their Entry.Bitrate, highest first, rows without
+// one last, ties in name order. Rows equal in every key keep their loaded
+// order.
 func SortedOrder(entries []Entry, s Sort) []int {
 	return sortedOrder(entries, s, false)
 }
@@ -362,6 +374,16 @@ func sortedOrder(entries []Entry, s Sort, flat bool) []int {
 					return cmp.Compare(eb.Rank.N, ea.Rank.N)
 				}
 				return cmp.Compare(ea.Rank.N, eb.Rank.N)
+			}
+		case SortHighestBitrate:
+			if ea.Bitrate.Known != eb.Bitrate.Known {
+				if ea.Bitrate.Known {
+					return -1
+				}
+				return 1
+			}
+			if c := cmp.Compare(eb.Bitrate.N, ea.Bitrate.N); ea.Bitrate.Known && c != 0 {
+				return c
 			}
 		case SortRecentlyAdded, SortOldestAdded:
 			if ka, kb := !ea.Added.IsZero(), !eb.Added.IsZero(); ka != kb {
