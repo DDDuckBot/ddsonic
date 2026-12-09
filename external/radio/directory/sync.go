@@ -117,8 +117,12 @@ type Syncer struct {
 	mu      sync.Mutex
 	wg      sync.WaitGroup
 	running bool
-	closed  bool
-	timer   Timer
+	// ended is set once the running refresh's end is being reported; a
+	// Request then is owed one run (owed), after it.
+	ended  bool
+	owed   bool
+	closed bool
+	timer  Timer
 }
 
 // NewSyncer returns a Syncer for s. Nothing runs until Start or Request.
@@ -159,9 +163,10 @@ func (y *Syncer) Start() {
 }
 
 // Request refreshes now, as "r" asks: a refresh already running serves it,
-// and the backoff after a failure does not delay it, but the server's
-// Retry-After does (the refresh ends at once with a RetryLaterError). It
-// does not block.
+// unless its end has been reported, when one more refresh follows it
+// (requests then share that one). The backoff after a failure does not
+// delay it, but the server's Retry-After does (the refresh ends at once
+// with a RetryLaterError). It does not block.
 func (y *Syncer) Request() { y.trigger(true) }
 
 // Close cancels a refresh in progress, stops the schedule and waits for
@@ -184,8 +189,16 @@ func (y *Syncer) wait() { y.wg.Wait() }
 func (y *Syncer) trigger(manual bool) {
 	y.mu.Lock()
 	defer y.mu.Unlock()
-	if y.closed || y.running {
-		return // the running refresh serves this one
+	if y.closed {
+		return
+	}
+	if y.running {
+		// The running refresh serves this one, unless its end was
+		// reported: then "r" was pressed after it, and is owed a run.
+		if manual && y.ended {
+			y.owed = true
+		}
+		return
 	}
 	y.running = true
 	y.wg.Add(1)
@@ -196,6 +209,9 @@ func (y *Syncer) run(manual bool) {
 	defer y.wg.Done()
 	ran, err := y.attempt(manual)
 	if ran && y.ctx.Err() == nil {
+		y.mu.Lock()
+		y.ended = true
+		y.mu.Unlock()
 		y.opts.Notify(SyncEvent{Err: err})
 	}
 	// Scheduled before the next request may run, and never sooner than
@@ -204,8 +220,13 @@ func (y *Syncer) run(manual bool) {
 		y.schedule(MinBackoff)
 	}
 	y.mu.Lock()
-	y.running = false
-	y.mu.Unlock()
+	defer y.mu.Unlock()
+	again := y.owed && !y.closed
+	y.running, y.ended, y.owed = again, false, false
+	if again {
+		y.wg.Add(1)
+		go y.run(true)
+	}
 }
 
 // attempt refreshes once if it should, and reports whether it began.

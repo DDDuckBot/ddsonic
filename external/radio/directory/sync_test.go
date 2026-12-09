@@ -99,6 +99,9 @@ type syncHarness struct {
 	events []SyncEvent
 	// respond answers each request; set by the test.
 	respond http.HandlerFunc
+	// notified, when set, sees each event after it is recorded, on the
+	// refreshing goroutine, as the library does.
+	notified func(SyncEvent)
 }
 
 func newSyncHarness(t *testing.T) *syncHarness {
@@ -137,6 +140,9 @@ func (h *syncHarness) syncer(period time.Duration) *Syncer {
 			h.mu.Lock()
 			h.events = append(h.events, ev)
 			h.mu.Unlock()
+			if h.notified != nil {
+				h.notified(ev)
+			}
 		},
 	})
 	h.t.Cleanup(y.Close)
@@ -364,6 +370,30 @@ func TestSyncerRequests(t *testing.T) {
 		}
 		if ev := h.takeEvents(); !slices.Equal(ev, []SyncEvent{{Started: true}, {}}) {
 			t.Errorf("events = %+v", ev)
+		}
+	})
+
+	// r pressed once the library has shown a refresh's end is a new
+	// refresh, however soon it follows (#297).
+	t.Run("after the running refresh's end is reported", func(t *testing.T) {
+		h := newSyncHarness(t)
+		h.respond = export(t, `"v1"`, 3)
+		var y *Syncer
+		pressed := false
+		h.notified = func(ev SyncEvent) {
+			if !ev.Started && !pressed {
+				pressed = true
+				y.Request()
+			}
+		}
+		y = h.syncer(week)
+		y.Request()
+		y.wait()
+		if h.requests() != 2 {
+			t.Errorf("%d requests, want the refresh pressed after the first one's end", h.requests())
+		}
+		if ev := h.takeEvents(); !slices.Equal(ev, []SyncEvent{{Started: true}, {}, {Started: true}, {}}) {
+			t.Errorf("events = %+v, want two refreshes, each started then finished", ev)
 		}
 	})
 
