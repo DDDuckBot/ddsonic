@@ -8,6 +8,7 @@ package library
 
 import (
 	"context"
+	"slices"
 	"strings"
 )
 
@@ -57,22 +58,24 @@ func shelfMenu(title string, dir StationDirectory, curated []curatedShelf) Level
 	return Menu(title, shelves...)
 }
 
-// withDiscoverShelves is Discover, entries, followed by Genres & Moods
-// (Genres, then Moods) once dir has a directory imported. Until then, and when
-// dir cannot say, it is entries alone.
-func withDiscoverShelves(entries []Entry, dir StationDirectory) Level {
+// withDiscoverShelves is Discover: before, then Genres & Moods (Genres,
+// then Moods) once dir has a directory imported, then after. Until then,
+// and when dir cannot say, it is before and after alone.
+func withDiscoverShelves(before, after []Entry, dir StationDirectory) Level {
+	without := slices.Concat(before, after)
 	if dir == nil {
-		return Menu("Discover", entries...)
+		return Menu("Discover", without...)
 	}
-	more := []Entry{{Title: "Genres & Moods", Open: Menu("Genres & Moods",
+	shelves := []Entry{{Title: "Genres & Moods", Open: Menu("Genres & Moods",
 		Entry{Title: "Genres", Open: shelfMenu("Genres", dir, curatedGenres)},
 		Entry{Title: "Moods", Open: shelfMenu("Moods", dir, curatedMoods)},
 	)}}
+	with := slices.Concat(before, shelves, after)
 	return NewLevel("Discover", func(ctx context.Context) ([]Entry, error) {
 		if ok, err := dir.Imported(ctx); err != nil || !ok {
-			return entries, nil
+			return slices.Clone(without), nil
 		}
-		return append(append([]Entry{}, entries...), more...), nil
+		return slices.Clone(with), nil
 	})
 }
 

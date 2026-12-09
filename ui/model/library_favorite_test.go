@@ -412,7 +412,7 @@ func TestFavoriteKeyIgnoresWhatIsNotADirectoryStation(t *testing.T) {
 // Favorites, where Enter queues its songs and f removes it.
 func TestFavoriteKeyTogglesASelectedChannel(t *testing.T) {
 	m, fx := newFavModel(t)
-	m = libEnter(t, libEnter(t, libEnter(t, m, "Radio"), "Browse Stations"), "cliamp radio")
+	m = libEnter(t, libEnter(t, libEnter(t, m, "Radio"), "Browse Stations"), library.ChannelsTitle)
 	libSelect(t, &m, "Amiga")
 	if got := favKeyHint(m); got != "Favorite" {
 		t.Errorf("key bar hint for f = %q, want Favorite", got)

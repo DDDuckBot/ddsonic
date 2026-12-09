@@ -34,7 +34,7 @@ func newLocalFixture() (*fakeCatalog, Level) {
 
 func TestLocalCatalogMenu(t *testing.T) {
 	_, root := newLocalFixture()
-	if got := titles(load(t, root)); !slices.Equal(got, []string{"Albums", "Artists", "Genres", "Folders", "Playlists"}) {
+	if got := titles(load(t, root)); !slices.Equal(got, []string{"Playlists", "Albums", "Artists", "Genres", "Folders"}) {
 		t.Errorf("local menu = %v", got)
 	}
 	for _, name := range []string{"Albums", "Artists", "Genres"} {
@@ -42,7 +42,7 @@ func TestLocalCatalogMenu(t *testing.T) {
 			t.Errorf("%s is not a local catalog level", name)
 		}
 	}
-	if got := titles(load(t, local(&fakeProvider{name: "Local"}))); !slices.Equal(got, []string{"Folders", "Playlists"}) {
+	if got := titles(load(t, local(&fakeProvider{name: "Local"}))); !slices.Equal(got, []string{"Playlists", "Folders"}) {
 		t.Errorf("menu without a catalog = %v", got)
 	}
 }
@@ -95,11 +95,11 @@ func TestRootLocalNeedsCatalogForIndex(t *testing.T) {
 	cat, _ := newLocalFixture()
 	var prov playlist.Provider = &fakeProvider{name: "Local"}
 	local := child(t, Root(Sources{Local: prov, MusicDir: "/m", Catalog: cat}), "Local")
-	if got := titles(load(t, local)); !slices.Equal(got, []string{"Albums", "Artists", "Genres", "Folders", "Playlists"}) {
+	if got := titles(load(t, local)); !slices.Equal(got, []string{"Playlists", "Albums", "Artists", "Genres", "Folders"}) {
 		t.Errorf("Local with a catalog = %v", got)
 	}
 	local = child(t, Root(Sources{Local: prov, MusicDir: "/m"}), "Local")
-	if got := titles(load(t, local)); !slices.Equal(got, []string{"Folders", "Playlists"}) {
+	if got := titles(load(t, local)); !slices.Equal(got, []string{"Playlists", "Folders"}) {
 		t.Errorf("Local without a catalog = %v", got)
 	}
 }

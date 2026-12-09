@@ -22,7 +22,7 @@ func TestRadioRecentlyPlayedListsHistoryInOrder(t *testing.T) {
 		Clear: func() error { cleared++; history = nil; return nil },
 	}
 	radioMenu := child(t, Root(Sources{Radio: &fakeRadio{fakeProvider{name: "Radio"}}, Channels: channels, RecentlyPlayed: recent}), "Radio")
-	if got, want := titles(load(t, radioMenu)), []string{"Browse Stations", "Favorites", "Recently Played"}; !slices.Equal(got, want) {
+	if got, want := titles(load(t, radioMenu)), []string{"Favorites", "Recently Played", "Browse Stations"}; !slices.Equal(got, want) {
 		t.Fatalf("Radio = %q, want %q", got, want)
 	}
 	level := child(t, radioMenu, "Recently Played")
