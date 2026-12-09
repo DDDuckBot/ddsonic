@@ -39,7 +39,7 @@ func parseICYMetadata(meta string) streamReport {
 	if !ok {
 		return streamReport{}
 	}
-	m := streamReport{Title: unwrapKeyValueTitle(raw)}
+	m := streamReport{Title: unwrapKeyValueTitle(raw), from: reportICY}
 	if u := envelopeArtwork(raw); u != "" {
 		m.Artwork = BroadcasterArtwork{URL: u, Field: ArtworkFieldICYAmg}
 	}

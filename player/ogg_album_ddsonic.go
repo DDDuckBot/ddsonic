@@ -22,7 +22,7 @@ const maxReportedAlbum = 512
 // ones, or one that is blank, too long, not UTF-8 or holds a control
 // character.
 func vorbisCommentReport(comments []string) streamReport {
-	r := streamReport{Title: vorbisCommentTitle(comments)}
+	r := streamReport{Title: vorbisCommentTitle(comments), from: reportOgg}
 	var album string
 	seen := false
 	for _, c := range comments {

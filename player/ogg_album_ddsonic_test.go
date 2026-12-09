@@ -76,9 +76,9 @@ func TestChainedOggReportsTheAlbumOfEachLogicalStream(t *testing.T) {
 		}
 	}
 	want := []streamReport{
-		{Title: "Artist A - One", Album: "Album X"},
-		{Title: "Artist B - Two"},
-		{Title: "Artist C - Three", Album: "Album Y"},
+		{Title: "Artist A - One", Album: "Album X", from: reportOgg},
+		{Title: "Artist B - Two", from: reportOgg},
+		{Title: "Artist C - Three", Album: "Album Y", from: reportOgg},
 	}
 	if len(got) != len(want) {
 		t.Fatalf("reports = %+v, want %+v", got, want)
@@ -91,7 +91,8 @@ func TestChainedOggReportsTheAlbumOfEachLogicalStream(t *testing.T) {
 }
 
 // The slot publishes the album with its title under one revision: a change
-// of either is a new revision, and a report without it clears it.
+// of either is a new revision, and an Ogg report without it, or any report
+// of a new title, clears it.
 func TestStreamTitleSlotCarriesAlbumInOneRevision(t *testing.T) {
 	p := &Player{}
 	s := p.newStreamTitleSlotFor("https://station.example.invalid/live.ogg")
@@ -103,12 +104,13 @@ func TestStreamTitleSlotCarriesAlbumInOneRevision(t *testing.T) {
 		title  string
 		album  string
 	}{
-		{"song with album", func() { s.setReport(streamReport{Title: "A - One", Album: "X"}) }, 1, "A - One", "X"},
-		{"repeated", func() { s.setReport(streamReport{Title: "A - One", Album: "X"}) }, 1, "A - One", "X"},
-		{"same title, other album", func() { s.setReport(streamReport{Title: "A - One", Album: "Y"}) }, 2, "A - One", "Y"},
-		{"next song without album", func() { s.setReport(streamReport{Title: "B - Two"}) }, 3, "B - Two", ""},
-		{"back, with album", func() { s.setReport(streamReport{Title: "A - One", Album: "X"}) }, 4, "A - One", "X"},
-		{"a title-only source clears it", func() { s.set("A - One") }, 5, "A - One", ""},
+		{"song with album", func() { s.setReport(streamReport{Title: "A - One", Album: "X", from: reportOgg}) }, 1, "A - One", "X"},
+		{"repeated", func() { s.setReport(streamReport{Title: "A - One", Album: "X", from: reportOgg}) }, 1, "A - One", "X"},
+		{"same title, other album", func() { s.setReport(streamReport{Title: "A - One", Album: "Y", from: reportOgg}) }, 2, "A - One", "Y"},
+		{"next song without album", func() { s.setReport(streamReport{Title: "B - Two", from: reportOgg}) }, 3, "B - Two", ""},
+		{"back, with album", func() { s.setReport(streamReport{Title: "A - One", Album: "X", from: reportOgg}) }, 4, "A - One", "X"},
+		{"a title-only source, same title, keeps it", func() { s.set("A - One") }, 4, "A - One", "X"},
+		{"a title-only source, new title, clears it", func() { s.set("C - Three") }, 5, "C - Three", ""},
 	}
 	for _, st := range steps {
 		st.report()

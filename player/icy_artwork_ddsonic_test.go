@@ -101,8 +101,8 @@ func TestICYReaderReportsArtworkWithTitle(t *testing.T) {
 		t.Fatalf("audio = %q", audio)
 	}
 	want := []streamReport{
-		{Title: "Example Artist - Example Song", Artwork: BroadcasterArtwork{URL: synthArt, Field: ArtworkFieldICYAmg}},
-		{Title: "Next Artist - Next Song"},
+		{Title: "Example Artist - Example Song", Artwork: BroadcasterArtwork{URL: synthArt, Field: ArtworkFieldICYAmg}, from: reportICY},
+		{Title: "Next Artist - Next Song", from: reportICY},
 	}
 	if len(got) != len(want) {
 		t.Fatalf("reports = %+v, want %+v", got, want)
@@ -115,8 +115,9 @@ func TestICYReaderReportsArtworkWithTitle(t *testing.T) {
 }
 
 // The slot publishes artwork in the same evidence value as its title, under
-// the same revision: a change of either is a new revision, and a report
-// without artwork clears it, so a previous song's artwork never outlives it.
+// the same revision: a change of either is a new revision, and an ICY report
+// without artwork, or any report of a new title, clears it, so a previous
+// song's artwork never outlives it.
 func TestStreamTitleSlotCarriesArtworkInOneRevision(t *testing.T) {
 	p := &Player{}
 	s := p.newStreamTitleSlotFor("https://station.example.invalid/stream")
@@ -130,13 +131,14 @@ func TestStreamTitleSlotCarriesArtworkInOneRevision(t *testing.T) {
 		title   string
 		artwork BroadcasterArtwork
 	}{
-		{"first song with artwork", func() { s.setReport(streamReport{Title: "A - One", Artwork: art}) }, 1, "A - One", art},
-		{"same block repeated", func() { s.setReport(streamReport{Title: "A - One", Artwork: art}) }, 1, "A - One", art},
-		{"same title, artwork withdrawn", func() { s.setReport(streamReport{Title: "A - One"}) }, 2, "A - One", BroadcasterArtwork{}},
-		{"same title, artwork again", func() { s.setReport(streamReport{Title: "A - One", Artwork: art}) }, 3, "A - One", art},
-		{"next song without artwork", func() { s.setReport(streamReport{Title: "B - Two"}) }, 4, "B - Two", BroadcasterArtwork{}},
-		{"back to the first song", func() { s.setReport(streamReport{Title: "A - One", Artwork: art}) }, 5, "A - One", art},
-		{"a title-only source clears it", func() { s.set("A - One") }, 6, "A - One", BroadcasterArtwork{}},
+		{"first song with artwork", func() { s.setReport(streamReport{Title: "A - One", Artwork: art, from: reportICY}) }, 1, "A - One", art},
+		{"same block repeated", func() { s.setReport(streamReport{Title: "A - One", Artwork: art, from: reportICY}) }, 1, "A - One", art},
+		{"same title, artwork withdrawn", func() { s.setReport(streamReport{Title: "A - One", from: reportICY}) }, 2, "A - One", BroadcasterArtwork{}},
+		{"same title, artwork again", func() { s.setReport(streamReport{Title: "A - One", Artwork: art, from: reportICY}) }, 3, "A - One", art},
+		{"next song without artwork", func() { s.setReport(streamReport{Title: "B - Two", from: reportICY}) }, 4, "B - Two", BroadcasterArtwork{}},
+		{"back to the first song", func() { s.setReport(streamReport{Title: "A - One", Artwork: art, from: reportICY}) }, 5, "A - One", art},
+		{"a title-only source, same title, keeps it", func() { s.set("A - One") }, 5, "A - One", art},
+		{"a title-only source, new title, clears it", func() { s.set("C - Three") }, 6, "C - Three", BroadcasterArtwork{}},
 	}
 	for _, st := range steps {
 		st.report()
