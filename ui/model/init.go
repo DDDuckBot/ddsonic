@@ -125,7 +125,7 @@ func (m *Model) SetSimplified(v bool) {
 
 // SetHideHelpBar applies the legacy hide_help_bar setting: true sets the hint
 // bar Off and gives its row back to the body, false shows it Full. The full
-// keymap stays reachable with Ctrl+K.
+// keymap stays reachable with ?.
 func (m *Model) SetHideHelpBar(v bool) {
 	if v {
 		m.setKeyHints(keyHintsOff)

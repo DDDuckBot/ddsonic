@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/bjarneo/cliamp/catalog"
+	"github.com/bjarneo/cliamp/favorites"
 	"github.com/bjarneo/cliamp/internal/ambient"
 	"github.com/bjarneo/cliamp/playlist"
 	"github.com/bjarneo/cliamp/provider"
@@ -38,6 +39,9 @@ type Sources struct {
 	// Genres with its index of MusicDir. Without it Local has only Folders
 	// and Playlists.
 	Catalog catalog.Catalog
+	// LocalFavorites, with Catalog and MusicDir, shows Local → Favorites
+	// and lets f favorite Local's tracks and albums. ddsonic: #324.
+	LocalFavorites *favorites.Local
 	// Synced are the providers the catalog syncs, each with its own menu
 	// built from what its sync provides. They need Catalog.
 	Synced []SyncedSource
@@ -71,7 +75,7 @@ func Root(src Sources) Level {
 		entries = append(entries, Entry{Title: "Spotify", Open: Spotify(src.Spotify), Source: catalog.Spotify})
 	}
 	if src.Catalog != nil && src.MusicDir != "" {
-		entries = append(entries, Entry{Title: "Local", Open: LocalCatalog(src.Catalog, src.Local, src.MusicDir), Source: catalog.Local})
+		entries = append(entries, Entry{Title: "Local", Open: LocalCatalog(src.Catalog, src.Local, src.MusicDir, src.LocalFavorites), Source: catalog.Local})
 	} else if src.Local != nil {
 		entries = append(entries, Entry{Title: "Local", Open: local(src.Local), Source: catalog.Local})
 	}
@@ -117,7 +121,7 @@ func Spotify(prov playlist.Provider) Level {
 		})},
 		{Title: "Playlists", Open: playlistsLevel("Playlists", prov, func(info playlist.PlaylistInfo) bool {
 			return info.Section == SpotifyOwnPlaylistsSection || info.Section == SpotifyFollowedPlaylistsSection
-		}, playlistEntry(prov))},
+		}, spotifyPlaylistEntry(prov))},
 	}
 	if ab, ok := prov.(provider.AlbumBrowser); ok {
 		entries = append(entries, Entry{Title: "Albums", Open: albumsLevel(prov, ab)})
@@ -126,6 +130,20 @@ func Spotify(prov playlist.Provider) Level {
 		entries = append(entries, Entry{Title: "Artists", Open: artistsLevel(prov, ab)})
 	}
 	return Menu("Spotify", entries...)
+}
+
+// spotifyPlaylistEntry is playlistEntry for Spotify → Playlists: the
+// listener's own playlists, listed first, have no heading, since the
+// breadcrumb already names them; followed playlists keep theirs (#318).
+func spotifyPlaylistEntry(prov playlist.Provider) func(playlist.PlaylistInfo) Entry {
+	toEntry := playlistEntry(prov)
+	return func(info playlist.PlaylistInfo) Entry {
+		e := toEntry(info)
+		if e.Section == SpotifyOwnPlaylistsSection {
+			e.Section = ""
+		}
+		return e
+	}
 }
 
 // FavoritesTitle names a source's own liked list in its menu: Spotify's
@@ -511,8 +529,21 @@ func groupBySection(entries []Entry) []Entry {
 // local provider's saved playlists, the given catalog levels, then Folders,
 // which opens the file browser.
 func local(prov playlist.Provider, indexed ...Entry) Level {
+	return localWith(prov, nil, indexed...)
+}
+
+// localWith is local with favorites, when set, first (ddsonic #324), then
+// Recently Played where the provider keeps the history (localPlaylists).
+func localWith(prov playlist.Provider, fav *Entry, indexed ...Entry) Level {
 	var entries []Entry
-	if prov != nil {
+	if fav != nil {
+		entries = append(entries, *fav)
+	}
+	if lists, ok := prov.(localPlaylists); ok {
+		entries = append(entries,
+			Entry{Title: RecentlyPlayedTitle, Open: TrackLevel(RecentlyPlayedTitle, prov, recentlyPlayedTracks(lists))},
+			Entry{Title: "Playlists", Open: savedPlaylistsLevel(prov, lists)})
+	} else if prov != nil {
 		entries = append(entries, Entry{Title: "Playlists", Open: playlistsLevel("Playlists", prov, nil, playlistEntry(prov))})
 	}
 	entries = append(entries, indexed...)

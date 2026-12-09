@@ -142,9 +142,13 @@ func channelNameMatches(name string, terms []catalog.Term) bool {
 }
 
 // termMatches reports whether t's text occurs in text by search's word
-// rules (above), whatever t's field. narrowed, from narrowedTerms, makes a
+// rules (above), or a /pattern/ term's pattern matches text, whatever t's
+// field. narrowed, from narrowedTerms, makes a
 // single letter or digit a prefix too.
 func termMatches(text string, t catalog.Term, narrowed bool) bool {
+	if t.Pattern != nil { // ddsonic: #325
+		return t.Pattern.MatchString(text)
+	}
 	want := searchWords(t.Text)
 	return len(want) > 0 && wordsMatch(searchWords(text), want, narrowed || len(want) > 1 || len([]rune(want[0])) > 1)
 }

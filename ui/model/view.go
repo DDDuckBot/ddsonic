@@ -560,7 +560,9 @@ func (m Model) renderTimeStatus() string {
 			status = statusStyle.Render("◌ Buffering...")
 		}
 	case m.player.IsPlaying() && m.player.IsPaused():
-		status = statusStyle.Render("⏸ Paused")
+		// ddsonic: #318. Ⅱ (U+2161), not ⏸ (U+23F8, an emoji terminals may
+		// draw from a color emoji font, boxed or two cells wide).
+		status = statusStyle.Render("Ⅱ Paused")
 	case m.player.IsPlaying() && track.Stream:
 		status = statusStyle.Render("● Streaming")
 	case m.player.IsPlaying():

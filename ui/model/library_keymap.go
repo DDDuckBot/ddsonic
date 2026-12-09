@@ -51,9 +51,11 @@ var (
 	// libSkipKey is the library's previous/next track, in every view but
 	// the search input.
 	libSkipKey = libKeyHelp{[]string{"p", "n"}, "p n", "Prev, next"}
-	// libSourceKey steps through search's source tabs, in the query and
-	// the results, where there are tabs (libSearchTabsKey).
-	libSourceKey = libKeyHelp{[]string{"shift+left", "shift+right"}, "Shift ← →", "Source"}
+	// libSourceKey and libTypeKey step through search's sources and the
+	// shown source's result types, in the query and the results, where each
+	// selector shows (libSearchTabsKey).
+	libSourceKey = libKeyHelp{[]string{"shift+up", "shift+down"}, "Shift ↑ ↓", "Source"}
+	libTypeKey   = libKeyHelp{[]string{"shift+left", "shift+right"}, "Shift ← →", "Type"}
 
 	// In search results, the back keys return to the query instead.
 	libResultBackKeys = []libKeyHelp{
@@ -77,9 +79,9 @@ var (
 	libPlayerKeys = []libKeyHelp{
 		{[]string{"s"}, "s", "Stop"},
 		{[]string{"+", "=", "-"}, "+ -", "Volume"},
-		{[]string{"Z"}, "Z", "Sleep"},              // the sleep timer (sleep_ddsonic.go)
-		{[]string{"ctrl+g"}, "Ctrl+G", "Hints"},    // Full, Minimal, Off (key_hints.go)
-		{[]string{"ctrl+k"}, "Ctrl+K", "All keys"}, // the keymap: this table, whatever the bar shows
+		{[]string{"Z"}, "Z", "Sleep"},    // the sleep timer (sleep_ddsonic.go)
+		{[]string{"H"}, "H", "Hints"},    // Full, Minimal, Off (key_hints.go)
+		{[]string{"?"}, "?", "All keys"}, // the keymap: this table, whatever the bar shows
 	}
 
 	// libQueuePassKeys are cliamp's queue keys, live while the queue has the
@@ -187,7 +189,7 @@ func (m Model) libraryOnScreen() bool {
 // libraryQuitsOnQ reports whether q quits at once: the library is enabled
 // and no text input, nor a cliamp screen the library does not open, has the
 // keyboard. Over the library's own overlays (Up next, track info, lyrics,
-// the keymap Ctrl+K opens over them) it quits too. The cliamp screens are
+// the keymap ? opens over them) it quits too. The cliamp screens are
 // listed defensively: the library swallows the keys that open them.
 func (m Model) libraryQuitsOnQ() bool {
 	if !m.libraryEnabled() {
@@ -207,14 +209,11 @@ func (m Model) libraryQuitsOnQ() bool {
 }
 
 // libraryDropsGlobalKey reports whether key, one cliamp handles before the
-// gate on every screen (the keymap, undo), must do nothing because the
-// library view in front does not list it.
+// gate on every screen (undo), must do nothing because the library view in
+// front does not list it. ? and H are text where a view does not list them
+// (keys_text_ddsonic.go).
 func (m Model) libraryDropsGlobalKey(key string) bool {
-	switch key {
-	case "ctrl+k", "ctrl+z":
-		return m.libraryOnScreen() && !m.libraryKeyView().has(key)
-	}
-	return false
+	return key == "ctrl+z" && m.libraryOnScreen() && !m.libraryKeyView().has(key)
 }
 
 // libMinBodyRows is the list height the key bar never takes rows from: a
@@ -239,7 +238,7 @@ func (m Model) libKeyBar(width int) (bar string, ok bool) {
 // Minimal: moving, open or play, back, search or filter, pause, the queue
 // switch, quit, the hint toggle and the keymap. A row stays when it handles
 // any of them.
-var libMinimalKeys = []string{"up", "enter", "esc", "/", "space", "tab", "q", "ctrl+g", "ctrl+k"}
+var libMinimalKeys = []string{"up", "enter", "esc", "/", "space", "tab", "q", "H", "?"}
 
 // libMinimalRows keeps the rows of a view's table that Minimal shows. A question
 // or form (Add Station, Remove Station) keeps all its rows: each answers it.
@@ -296,13 +295,44 @@ func (m *Model) libFitKeyBar(width, body int) int {
 	return extra
 }
 
-// libraryKeymapEntries lists the view's keys, for a keymap overlay opened
-// over the library from a cliamp screen.
+// libraryKeymapEntries lists the view's keys, for the keymap overlay. In
+// search it is Search's help (#325): first Search's own keys (the selectors
+// and the way between the query and the results), then the query syntax,
+// then the view's other keys.
 func (m Model) libraryKeymapEntries() []keymapEntry {
 	v := m.libraryKeyView()
-	out := []keymapEntry{{action: "— current: " + v.title + " —", divider: true}}
-	for _, r := range slices.Concat(v.own, v.pass) {
+	rows := slices.Concat(v.own, v.pass)
+	var out []keymapEntry
+	if _, searching := m.libSearchLevel(); searching {
+		lead := m.libSearchTabsKey()
+		if m.lib.searchInput {
+			lead = append(lead, libSearchInputKeys...)
+		} else {
+			lead = append(lead, libResultBackKeys[0]) // / Esc h: the query
+		}
+		out = append(out, keymapEntry{action: "— Search —", divider: true})
+		for _, r := range lead {
+			out = append(out, keymapEntry{key: r.keyLabel, action: r.label})
+		}
+		out = append(out, libSearchSyntaxHelp...)
+		rows = slices.DeleteFunc(rows, func(r libKeyHelp) bool {
+			return slices.ContainsFunc(lead, func(l libKeyHelp) bool { return l.keyLabel == r.keyLabel && l.label == r.label })
+		})
+	}
+	out = append(out, keymapEntry{action: "— current: " + v.title + " —", divider: true})
+	for _, r := range rows {
 		out = append(out, keymapEntry{key: r.keyLabel, action: r.label})
 	}
 	return out
+}
+
+// libSearchSyntaxHelp is search's query syntax, which only the keymap
+// (contextual help) and the user guide teach: never the screen (#325).
+var libSearchSyntaxHelp = []keymapEntry{
+	{action: "— search query —", divider: true},
+	{key: "bee sym", action: "Every word, as a prefix"},
+	{key: `"…"`, action: "Exact phrase"},
+	{key: "artist: album: title: genre:", action: "One field"},
+	{key: "/…/", action: "Regular expression, any case"},
+	{key: "artist:/…/", action: "Regular expression in one field"},
 }

@@ -53,3 +53,23 @@ func SaveRadioDirectoryRefresh(period time.Duration) error {
 	}
 	return saveSectionValue("radio", "directory_refresh", strconv.Quote(value))
 }
+
+// SaveSpotifyRefresh writes [spotify] refresh, Settings → Music Sources →
+// Spotify → Automatic Refresh, and nothing else: "off" for 0, else the
+// period in whole hours ("6h"). A period under MinSpotifyRefresh, or not
+// whole hours, is refused unwritten, as Load would ignore it. It only
+// writes into a [spotify] the file already holds: the section's presence
+// turns Spotify on, so without one it is refused (NoSectionError) and no
+// file is created. Like SaveRadioDirectoryRefresh, it keeps the rest of
+// the file, refuses a [spotify] held inline and a result that would not
+// load, and writes atomically.
+func SaveSpotifyRefresh(period time.Duration) error {
+	value := "off"
+	if period != 0 {
+		if period < MinSpotifyRefresh || period%time.Hour != 0 {
+			return fmt.Errorf("refresh: %v is not off or whole hours of at least %v", period, MinSpotifyRefresh)
+		}
+		value = strconv.FormatInt(int64(period/time.Hour), 10) + "h"
+	}
+	return saveSectionEntry("spotify", "refresh", strconv.Quote(value), false)
+}

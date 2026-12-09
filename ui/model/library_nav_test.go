@@ -28,6 +28,18 @@ func libKey(s string) tea.KeyPressMsg {
 		return tea.KeyPressMsg{Code: tea.KeyLeft, Mod: tea.ModShift}
 	case "shift+right":
 		return tea.KeyPressMsg{Code: tea.KeyRight, Mod: tea.ModShift}
+	case "shift+up":
+		return tea.KeyPressMsg{Code: tea.KeyUp, Mod: tea.ModShift}
+	case "shift+down":
+		return tea.KeyPressMsg{Code: tea.KeyDown, Mod: tea.ModShift}
+	case "left":
+		return tea.KeyPressMsg{Code: tea.KeyLeft}
+	case "right":
+		return tea.KeyPressMsg{Code: tea.KeyRight}
+	case "up":
+		return tea.KeyPressMsg{Code: tea.KeyUp}
+	case "down":
+		return tea.KeyPressMsg{Code: tea.KeyDown}
 	}
 	r := []rune(s)[0]
 	return tea.KeyPressMsg{Code: r, Text: s}
@@ -48,7 +60,7 @@ func libRun(t testing.TB, m Model, cmd tea.Cmd) Model {
 		return m
 	}
 	switch msg := cmd().(type) {
-	case libraryLoadedMsg, libraryMoreMsg, libraryPlayMsg, libraryAuthDoneMsg, librarySearchTickMsg, libFavoriteSavedMsg, libChannelFavoriteSavedMsg, libStationAddedMsg, libStationRemovedMsg, libStationsTransferredMsg:
+	case libraryLoadedMsg, libraryMoreMsg, libraryPlayMsg, libraryAuthDoneMsg, librarySearchTickMsg, libFavoriteSavedMsg, libChannelFavoriteSavedMsg, libLocalFavoriteSavedMsg, libStationAddedMsg, libStationRemovedMsg, libStationsTransferredMsg:
 		updated, next := m.Update(msg)
 		return libRun(t, updated.(Model), next)
 	}
@@ -315,47 +327,39 @@ func TestCatalogRefreshLandsBehindSearch(t *testing.T) {
 	}
 }
 
-func TestCatalogSyncBadgeAndRefreshKey(t *testing.T) {
-	m := newLibraryModel(testLibraryRoot())
-	if m.libSyncBadge() != "" {
-		t.Fatal("badge shown without a catalog")
+// The sync line shows a provider's sync as it runs and how it ended
+// (library_syncline_ddsonic_test.go has the rest); r at the Music root
+// syncs every provider.
+func TestCatalogSyncLineAndRefreshKey(t *testing.T) {
+	syncTicks(t)
+	m := resized(t, newLibraryModel(testLibraryRoot()), 80, 24)
+	if line := m.libSyncLine(); line != nil {
+		t.Fatalf("sync line %q without a catalog", line)
 	}
 	var refreshed []string
 	m.SetCatalogSync(map[string]CatalogStatus{"spotify": {LastSuccess: time.Now().Add(-2 * time.Minute)}}, func(p string) { refreshed = append(refreshed, p) })
-	if got := m.libSyncBadge(); got != "✓ synced 2m ago" {
-		t.Errorf("badge = %q", got)
+	if line := m.libSyncLine(); line != nil {
+		t.Errorf("sync line %q before any sync", line)
 	}
 
-	updated, _ := m.Update(CatalogSyncMsg{Provider: "spotify", Phase: CatalogSyncStarted})
-	m = updated.(Model)
-	if got := m.libSyncBadge(); got != "↻ syncing" {
-		t.Errorf("badge while syncing = %q", got)
+	m = syncPhase(t, m, "spotify", CatalogSyncStarted, nil)
+	if got := syncLineText(m); got != "Spotify ↻ Syncing…" {
+		t.Errorf("sync line while syncing = %q", got)
 	}
-	updated, _ = m.Update(CatalogSyncMsg{Provider: "spotify", Phase: CatalogSyncFinished, Err: errors.New("http status 503")})
-	m = updated.(Model)
-	if got := m.libSyncBadge(); got != "sync failed · cached" {
-		t.Errorf("badge after failure = %q", got)
+	m = syncPhase(t, m, "spotify", CatalogSyncFinished, errors.New("http status 503"))
+	if got := syncLineText(m); got != "Spotify ✗ Sync failed · cached" {
+		t.Errorf("sync line after failure = %q", got)
 	}
-	updated, _ = m.Update(CatalogSyncMsg{Provider: "spotify", Phase: CatalogSyncFinished})
-	m = updated.(Model)
-	if got := m.libSyncBadge(); got != "✓ synced just now" {
-		t.Errorf("badge after success = %q", got)
+	m = syncPhase(t, m, "spotify", CatalogSyncFinished, nil)
+	if got := syncLineText(m); got != "Spotify ✓ Synced" {
+		t.Errorf("sync line after success = %q", got)
 	}
 
 	// At the Music root, r syncs every provider.
-	updated, _ = m.Update(libKey("r"))
+	updated, _ := m.Update(libKey("r"))
 	m = updated.(Model)
 	if !slices.Equal(refreshed, []string{""}) {
 		t.Errorf("refresh calls = %q, want one for every provider", refreshed)
-	}
-
-	// With several providers, each badge names its provider.
-	m.SetCatalogSync(map[string]CatalogStatus{
-		"spotify": {LastError: "http status 503"},
-		"local":   {LastSuccess: time.Now()},
-	}, nil)
-	if got := m.libSyncBadge(); got != "Local ✓ synced just now · Spotify sync failed · cached" {
-		t.Errorf("badge with two providers = %q", got)
 	}
 }
 

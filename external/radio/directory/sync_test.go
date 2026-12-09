@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"slices"
 	"sync"
 	"testing"
@@ -875,4 +876,262 @@ func TestRequestsAloneNeverAdoptAContraction(t *testing.T) {
 	if _, ok := h.clock.next(); ok {
 		t.Error("a refresh is scheduled with automatic refresh off")
 	}
+}
+
+// SetPeriod moves the running schedule to a new period at once and sends
+// nothing itself: a change never refreshes sooner than MinBackoff from
+// now, keeps a failure's backoff, is served by a refresh in progress, and
+// 0 (manual only) disarms the schedule but not Request.
+func TestSyncerSetPeriod(t *testing.T) {
+	const day = 24 * time.Hour
+	// imported is a Syncer on a week whose first import has just run.
+	imported := func(t *testing.T) (*syncHarness, *Syncer) {
+		h := newSyncHarness(t)
+		h.respond = export(t, `"v1"`, 3)
+		y := h.syncer(week)
+		y.Start()
+		y.wait()
+		h.clock.advance(h.armedAt())
+		y.wait()
+		if h.requests() != 1 {
+			t.Fatalf("setup: %d requests", h.requests())
+		}
+		h.takeEvents()
+		return h, y
+	}
+
+	t.Run("re-arms for the new period without a request", func(t *testing.T) {
+		h, y := imported(t)
+		st := h.status()
+		y.SetPeriod(day)
+		y.wait()
+		if at, due := h.armedAt(), st.CheckedAt.Add(day+Jitter(st.Seed, day)); !at.Equal(due) {
+			t.Fatalf("armed at %v, want a day after the last check, %v", at, due)
+		}
+		if h.requests() != 1 || len(h.takeEvents()) != 0 {
+			t.Fatalf("changing the period sent %d requests", h.requests()-1)
+		}
+		h.clock.advance(h.armedAt())
+		y.wait()
+		if h.requests() != 2 {
+			t.Errorf("%d requests at the new due time, want 2", h.requests())
+		}
+		y.SetPeriod(14 * day)
+		y.wait()
+		st = h.status()
+		if at, due := h.armedAt(), st.CheckedAt.Add(14*day+Jitter(st.Seed, 14*day)); !at.Equal(due) {
+			t.Errorf("longer period armed at %v, want %v", at, due)
+		}
+	})
+
+	t.Run("already due: waits MinBackoff, never at once", func(t *testing.T) {
+		h, y := imported(t)
+		h.clock.advance(h.clock.Now().Add(3 * day)) // under a week: nothing fires
+		y.wait()
+		changed := h.clock.Now()
+		y.SetPeriod(day)
+		y.wait()
+		if h.requests() != 1 {
+			t.Fatalf("changing to an overdue period sent a request")
+		}
+		if at := h.armedAt(); !at.Equal(changed.Add(MinBackoff)) {
+			t.Fatalf("armed at +%v, want +%v", at.Sub(changed), MinBackoff)
+		}
+		y.SetPeriod(week) // stepping on through the choices sends nothing either
+		y.SetPeriod(day)
+		y.wait()
+		h.clock.advance(changed.Add(MinBackoff - time.Second))
+		y.wait()
+		if h.requests() != 1 {
+			t.Fatalf("refreshed before MinBackoff after the change")
+		}
+		h.clock.advance(h.armedAt())
+		y.wait()
+		if h.requests() != 2 {
+			t.Errorf("%d requests once due, want 2", h.requests())
+		}
+	})
+
+	t.Run("keeps a failure's backoff", func(t *testing.T) {
+		h, y := imported(t)
+		h.clock.advance(h.clock.Now().Add(2 * day)) // past a day, under a week
+		y.wait()
+		h.respond = status(http.StatusInternalServerError, "")
+		y.Request()
+		y.wait()
+		y.Request()
+		y.wait()
+		failed := h.clock.Now()
+		if st := h.status(); st.Failures != 2 || st.Generation != 1 {
+			t.Fatalf("setup: %+v", st)
+		}
+		y.SetPeriod(day)
+		y.wait()
+		if at := h.armedAt(); !at.Equal(failed.Add(Backoff(2))) {
+			t.Fatalf("armed at +%v after the failure, want its backoff +%v", at.Sub(failed), Backoff(2))
+		}
+		// Retry-After stands too.
+		h.respond = status(http.StatusServiceUnavailable, "10800")
+		y.Request()
+		y.wait()
+		retry := h.status().RetryAt
+		y.SetPeriod(0)
+		y.SetPeriod(day)
+		y.wait()
+		if at := h.armedAt(); at.Before(retry) {
+			t.Errorf("armed at %v, before Retry-After %v", at, retry)
+		}
+		if h.requests() != 4 {
+			t.Errorf("%d requests, want 4 (changes sent none)", h.requests())
+		}
+	})
+
+	t.Run("manual only disarms; Request still works", func(t *testing.T) {
+		h, y := imported(t)
+		stale := h.armedAt()
+		y.SetPeriod(0)
+		y.wait()
+		if _, ok := h.clock.next(); ok {
+			t.Fatal("a refresh is still scheduled with manual only")
+		}
+		h.clock.advance(stale.Add(30 * day))
+		y.wait()
+		if h.requests() != 1 {
+			t.Fatal("refreshed automatically with manual only")
+		}
+		y.Request()
+		y.wait()
+		if h.requests() != 2 {
+			t.Fatalf("Request with manual only: %d requests, want 2", h.requests())
+		}
+		if _, ok := h.clock.next(); ok {
+			t.Fatal("Request armed a schedule with manual only")
+		}
+		y.SetPeriod(week) // back on: armed, nothing sent
+		y.wait()
+		st := h.status()
+		if at := h.armedAt(); !at.Equal(st.CheckedAt.Add(week+Jitter(st.Seed, week))) || h.requests() != 2 {
+			t.Errorf("turned back on: armed at %v, %d requests", at, h.requests())
+		}
+	})
+
+	t.Run("served by the running refresh, which then uses it", func(t *testing.T) {
+		h, y := imported(t)
+		started, release := make(chan struct{}, 2), make(chan struct{})
+		h.respond = func(w http.ResponseWriter, r *http.Request) {
+			started <- struct{}{}
+			<-release
+			export(t, `"v1"`, 3)(w, r)
+		}
+		y.Request()
+		<-started
+		y.SetPeriod(day)
+		y.SetPeriod(0)
+		close(release)
+		y.wait()
+		if h.requests() != 2 {
+			t.Fatalf("%d requests, want the running refresh only", h.requests())
+		}
+		if _, ok := h.clock.next(); ok {
+			t.Error("the refresh armed the old period after a change to manual only")
+		}
+	})
+
+	// r pressed once a refresh's end is reported is a new refresh under a
+	// live period too (#297): with manual only it runs and arms nothing.
+	t.Run("manual only: r after a reported end runs again", func(t *testing.T) {
+		h, y := imported(t)
+		y.SetPeriod(0)
+		y.wait()
+		pressed := false
+		h.notified = func(ev SyncEvent) {
+			if !ev.Started && !pressed {
+				pressed = true
+				y.Request()
+			}
+		}
+		y.Request()
+		y.wait()
+		if h.requests() != 3 {
+			t.Errorf("%d requests, want the refresh pressed after the first one's end", h.requests())
+		}
+		if ev := h.takeEvents(); !slices.Equal(ev, []SyncEvent{{Started: true}, {}, {Started: true}, {}}) {
+			t.Errorf("events = %+v, want two refreshes, each started then finished", ev)
+		}
+		if _, ok := h.clock.next(); ok {
+			t.Error("a refresh is scheduled with manual only")
+		}
+	})
+
+	// A period changed as a refresh's end is reported, then r: the change
+	// sends nothing, r gets its own refresh, and the schedule left armed is
+	// the new period's.
+	t.Run("changed at a reported end, then r", func(t *testing.T) {
+		h, y := imported(t)
+		pressed := false
+		h.notified = func(ev SyncEvent) {
+			if !ev.Started && !pressed {
+				pressed = true
+				y.SetPeriod(day)
+				y.Request()
+			}
+		}
+		y.Request()
+		y.wait()
+		if h.requests() != 3 {
+			t.Fatalf("%d requests, want the two refreshes only", h.requests())
+		}
+		if ev := h.takeEvents(); !slices.Equal(ev, []SyncEvent{{Started: true}, {}, {Started: true}, {}}) {
+			t.Errorf("events = %+v, want two refreshes, each started then finished", ev)
+		}
+		if y.Period() != day {
+			t.Errorf("Period() = %v, want %v", y.Period(), day)
+		}
+		st := h.status()
+		if at, due := h.armedAt(), st.CheckedAt.Add(day+Jitter(st.Seed, day)); !at.Equal(due) {
+			t.Errorf("armed at %v, want the new period's due time %v", at, due)
+		}
+	})
+
+	// Close after r follows a reported end starts no refresh for it.
+	t.Run("Close drops r owed after a reported end", func(t *testing.T) {
+		h, y := imported(t)
+		closed := make(chan struct{})
+		pressed := false
+		h.notified = func(ev SyncEvent) {
+			if ev.Started || pressed {
+				return
+			}
+			pressed = true
+			y.Request()
+			go func() { y.Close(); close(closed) }()
+			for { // until Close has marked the Syncer closed
+				y.mu.Lock()
+				c := y.closed
+				y.mu.Unlock()
+				if c {
+					return
+				}
+				runtime.Gosched()
+			}
+		}
+		y.Request()
+		<-closed
+		if h.requests() != 2 {
+			t.Errorf("%d requests, want none after Close", h.requests())
+		}
+		if ev := h.takeEvents(); !slices.Equal(ev, []SyncEvent{{Started: true}, {}}) {
+			t.Errorf("events = %+v, want the closed refresh only", ev)
+		}
+	})
+
+	t.Run("after Close arms nothing", func(t *testing.T) {
+		h, y := imported(t)
+		y.Close()
+		y.SetPeriod(day)
+		y.wait()
+		if _, ok := h.clock.next(); ok {
+			t.Error("SetPeriod after Close armed a refresh")
+		}
+	})
 }

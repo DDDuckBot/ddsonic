@@ -117,7 +117,7 @@ func TestLibraryGateReadsKeyTable(t *testing.T) {
 				switch k {
 				case "ctrl+c":
 					continue // quits everywhere, before any view
-				case "ctrl+k", "ctrl+z":
+				case "ctrl+z":
 					if got := m.libraryDropsGlobalKey(k); got == v.has(k) {
 						t.Errorf("global %q dropped = %v, listed = %v", k, got, v.has(k))
 					}
@@ -166,16 +166,22 @@ func TestLibraryKeyBarListsTable(t *testing.T) {
 					t.Errorf("bar lists %q:\n%s", n, plain)
 				}
 			}
-			// The keymap overlay lists the same rows, in the same order.
+			// The keymap overlay lists the same rows, in the same order;
+			// search's leads with Search's own rows and its query syntax
+			// (#325), so there only the rows are compared.
 			v := m.libraryKeyView()
 			var want, got []string
 			for _, r := range slices.Concat(v.own, v.pass) {
 				want = append(want, r.label)
 			}
 			for _, e := range m.libraryKeymapEntries() {
-				if !e.divider {
+				if !e.divider && !slices.Contains(libSearchSyntaxHelp, e) {
 					got = append(got, e.action)
 				}
+			}
+			if _, searching := m.libSearchLevel(); searching {
+				slices.Sort(got)
+				slices.Sort(want)
 			}
 			if !slices.Equal(got, want) {
 				t.Errorf("keymap entries %q, want %q", got, want)
@@ -217,11 +223,11 @@ func barHas(plain, label string) bool {
 func TestLibraryMinimalKeyBar(t *testing.T) {
 	space := regexp.MustCompile(`\s+`)
 	tests := []struct{ view, want string }{
-		{"Library", "j k Move Enter l Open / Search Space Pause Tab Queue q Quit Ctrl+G Hints Ctrl+K All keys"},
-		{"Library below the root", "j k Move Enter l Open Esc h Back / Search Space Pause Tab Queue q Quit Ctrl+G Hints Ctrl+K All keys"},
-		{"Queue", "Tab Esc Library j k Move Enter Play Space Pause / Filter q Quit Ctrl+G Hints Ctrl+K All keys"},
+		{"Library", "j k Move Enter l Open / Search Space Pause Tab Queue q Quit H Hints ? All keys"},
+		{"Library below the root", "j k Move Enter l Open Esc h Back / Search Space Pause Tab Queue q Quit H Hints ? All keys"},
+		{"Queue", "Tab Esc Library j k Move Enter Play Space Pause / Filter q Quit H Hints ? All keys"},
 		{"Library Search", "Enter Tab Results Esc Close"},
-		{"Search Results", "j k Move Enter l Open / Esc h Query Space Pause Tab Queue q Quit Ctrl+G Hints Ctrl+K All keys"},
+		{"Search Results", "j k Move Enter l Open / Esc h Query Space Pause Tab Queue q Quit H Hints ? All keys"},
 		{"Remove Station", "y Remove n Esc Keep"},
 	}
 	views := libViews(t)
@@ -293,24 +299,24 @@ func TestLibraryKeyBarFits(t *testing.T) {
 	}
 }
 
-// Ctrl+K opens the keymap, the view's complete key table, on every library
-// view that takes the player's keys, whatever the hint bar shows; ? stays
-// unbound there. Library Search takes no player keys while its input has the
-// keyboard. Ctrl+K still opens the keymap over a cliamp overlay.
-func TestLibraryViewsOpenKeymapWithCtrlK(t *testing.T) {
+// ? opens the keymap, the view's complete key table, on every library view
+// that takes the player's keys, whatever the hint bar shows (#325; it was
+// Ctrl+K, which is no longer ddsonic's). Library Search's input takes ? as
+// text. ? also opens the keymap over a cliamp overlay.
+func TestLibraryViewsOpenKeymapWithQuestionMark(t *testing.T) {
 	for name, m := range libViews(t) {
-		updated, _ := m.Update(keyMsg(t, "?"))
+		updated, _ := libClone(m).Update(keyMsg(t, "ctrl+k"))
 		if updated.(Model).keymap.visible {
-			t.Errorf("%s: ? opened the keymap", name)
+			t.Errorf("%s: Ctrl+K opened the keymap", name)
 		}
 		if name == "Library Search" {
 			continue
 		}
 		want := m.libraryKeymapEntries()
-		updated, _ = m.Update(keyMsg(t, "ctrl+k"))
+		updated, _ = m.Update(keyMsg(t, "?"))
 		got := updated.(Model)
 		if !got.keymap.visible {
-			t.Errorf("%s: Ctrl+K did not open the keymap", name)
+			t.Errorf("%s: ? did not open the keymap", name)
 			continue
 		}
 		if !slices.Equal(got.keymap.entries, want) {
@@ -319,9 +325,9 @@ func TestLibraryViewsOpenKeymapWithCtrlK(t *testing.T) {
 	}
 	m := libViews(t)["Queue"]
 	m = queuePress(m, "A")
-	updated, _ := m.Update(keyMsg(t, "ctrl+k"))
+	updated, _ := m.Update(keyMsg(t, "?"))
 	if !updated.(Model).keymap.visible {
-		t.Error("Ctrl+K over the queue manager did not open the keymap")
+		t.Error("? over the queue manager did not open the keymap")
 	}
 }
 

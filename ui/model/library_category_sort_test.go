@@ -62,14 +62,14 @@ func applyCategories(t *testing.T, store *sqlite.Store, provider string, albums 
 }
 
 // categoryModel opens source → list: source "Spotify", a synced source, or
-// "Local"; list "Artists" or "Genres".
+// "Local"; list "Artists" or "Genres" (Local's is under Discover, #326).
 func categoryModel(t *testing.T, source, list string, albums []categoryAlbum) (Model, *sqlite.Store) {
 	t.Helper()
 	var menu library.Level
 	var store *sqlite.Store
 	if source == "Local" {
 		store = categoryStore(t, catalog.Local, albums)
-		menu = library.LocalCatalog(store, nil, "/music")
+		menu = library.LocalCatalog(store, nil, "/music", nil)
 	} else {
 		store = categoryStore(t, catalog.Spotify, albums)
 		menu = library.SyncedMenu(store, library.SyncedSource{Provider: catalog.Spotify, Title: "Spotify",
@@ -78,6 +78,9 @@ func categoryModel(t *testing.T, source, list string, albums []categoryAlbum) (M
 	m := newLibraryModel(library.Menu("Music", library.Entry{Title: source, Open: menu}))
 	m = resized(t, m, 120, 40)
 	m = libEnter(t, m, source)
+	if source == "Local" && list == "Genres" {
+		m = libEnter(t, m, "Discover")
+	}
 	return libEnter(t, m, list), store
 }
 

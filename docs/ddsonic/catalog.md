@@ -43,17 +43,22 @@ ddsonic keeps its own copy of the [Radio Browser](https://www.radio-browser.info
 - **After a failure:** a retry after 15 minutes, doubling up to once a day, and never sooner than Radio Browser's `Retry-After`. Restarting does not reset the wait. `r` skips the 15-minute-to-a-day wait, but not a `Retry-After`.
 - **Quitting** cancels a check or import under way; the last good copy stays, and the cancelled check is not counted as a failure.
 
-Its status shows with the others as `Radio directory`. Until the first copy has been imported, a failed check reads `sync failed` alone, not `· cached`: Radio is still browsing online. To start over, quit ddsonic and delete `radio-directory.db` with its `-wal` and `-shm` files.
+Its status shows with the others as `Radio`. Until the first copy has been imported, a failed check reads `✗ Sync failed` alone, not `· cached`: Radio is still browsing online. To start over, quit ddsonic and delete `radio-directory.db` with its `-wal` and `-shm` files.
 
 ## Status
 
-The top of the library shows each source's state:
+While a source syncs, a line under the library's heading shows each source that has synced since the line appeared:
 
-- `↻ syncing`
-- `✓ synced 2m ago`
-- `sync failed · cached`: the last attempt failed, and you're browsing what the catalog already holds.
+```text
+Local ✓ Synced · Radio ↻ Syncing… · Spotify ✓ Synced
+```
 
-With both Spotify and Local, each status is prefixed with its source. Details of a failure are in `~/.config/ddsonic/ddsonic.log`.
+- `↻ Syncing…`
+- `✓ Synced`
+- `✗ Sync failed · cached`: the last attempt failed, and you're browsing what the catalog already holds.
+- `Sign-in required`: the source needs you to sign in again.
+
+The line goes 30 seconds after the last sync finishes. A failure or a needed sign-in then stays on that line while you browse that source. The radio directory's status is also in Settings → Music Sources → Radio → Refresh Now. Details of a failure are in `~/.config/ddsonic/ddsonic.log`.
 
 ## Failure safety
 
@@ -80,9 +85,11 @@ refresh = "6h"
 directory_refresh = "168h"
 ```
 
+Settings → Music Sources → Spotify sets `refresh` in `[spotify]`: **Automatic Refresh** saves Every 2 hours (`"2h"`), Every 4 hours (`"4h"`), Every 6 hours (`"6h"`, the default), Every 12 hours (`"12h"`), Daily (`"24h"`) or Manual only (`"off"`), and only into a `[spotify]` section the file already has, as adding one would turn Spotify on. Spotify has no schedule while ddsonic runs, so an interval applies from the next launch; Manual only also applies at once: a failed sync is no longer retried automatically. Changing it sends nothing. A valid period you set by hand shows as it is (`Every 3 hours`), and Enter moves on to the next longer choice. **Refresh Now** shows Spotify's sync status and syncs it now, as `r` on Spotify does: a sync already running serves it, and Spotify's own waits still apply ([navigation.md](navigation.md)).
+
 Durations are strings in Go's format, in quotes: `"30m"`, `"6h"`, `"168h"`. `"off"` and `"0s"` both mean manual: nothing syncs on its own, at startup or later, and a failed sync is not retried; `r` (and, for Spotify, signing in) still syncs, and Spotify's background album fill runs only after such a sync. A value shorter than the minimum, or invalid, keeps the default. A `[spotify]` section turns Spotify on, so add `refresh` only if you use it. These replace `spotify_refresh` and `radio_directory_refresh` in the retired `[ddsonic]` table, which ddsonic no longer reads ([files.md](files.md#the-configtoml-layout)).
 
-Settings → Music Sources → Radio sets `directory_refresh` too: **Automatic Refresh** saves Daily (`"24h"`), Weekly (`"168h"`) or Off (`"off"`), for the next launch, and **Refresh Now** shows the directory's status and checks it now, as `r` does ([navigation.md](navigation.md)).
+Settings → Music Sources → Radio sets `directory_refresh` too: **Automatic Refresh** saves Daily (`"24h"`), Every 3 days (`"72h"`), Weekly (`"168h"`), Every 2 weeks (`"336h"`), Monthly (`"720h"`, a fixed 30 days) or Manual only (`"off"`). The change applies at once and sends nothing: the next check moves to the new period after the last one, never sooner than 15 minutes from the change, and a failure's backoff or the server's Retry-After still holds; Manual only stops automatic checks. A period you set by hand shows as it is (`Every 36 hours`), and Enter moves on to the next longer choice. **Refresh Now** shows the directory's status and checks it now, as `r` does ([navigation.md](navigation.md)).
 
 ## Starting over
 

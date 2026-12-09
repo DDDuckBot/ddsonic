@@ -29,16 +29,16 @@ func newLocalFixture() (*fakeCatalog, Level) {
 		genres:     []catalog.Genre{{Name: "Classical", AlbumCount: 2}},
 		genreAlbs:  map[string][]catalog.Album{"Classical": {mahler, mix}},
 	}
-	return cat, LocalCatalog(cat, &fakeProvider{name: "Local"}, "/m")
+	return cat, LocalCatalog(cat, &fakeProvider{name: "Local"}, "/m", nil)
 }
 
 func TestLocalCatalogMenu(t *testing.T) {
 	_, root := newLocalFixture()
-	if got := titles(load(t, root)); !slices.Equal(got, []string{"Playlists", "Albums", "Artists", "Genres", "Folders"}) {
+	if got := titles(load(t, root)); !slices.Equal(got, []string{"Playlists", "Albums", "Artists", "Discover", "Folders"}) {
 		t.Errorf("local menu = %v", got)
 	}
-	for _, name := range []string{"Albums", "Artists", "Genres"} {
-		if cl, ok := child(t, root, name).(CatalogLevel); !ok || cl.CatalogProvider() != catalog.Local {
+	for name, l := range map[string]Level{"Albums": child(t, root, "Albums"), "Artists": child(t, root, "Artists"), "Genres": localGenresLevel(t, root)} {
+		if cl, ok := l.(CatalogLevel); !ok || cl.CatalogProvider() != catalog.Local {
 			t.Errorf("%s is not a local catalog level", name)
 		}
 	}
@@ -67,7 +67,7 @@ func TestLocalCatalogBrowse(t *testing.T) {
 	if got := titles(load(t, ravel)); !slices.Equal(got, []string{"Mix"}) {
 		t.Errorf("Ravel's albums = %v", got)
 	}
-	genres := load(t, child(t, root, "Genres"))
+	genres := load(t, localGenresLevel(t, root))
 	if len(genres) != 1 || genres[0].Detail != "2 albums" {
 		t.Fatalf("genres = %+v", genres)
 	}
@@ -79,9 +79,9 @@ func TestLocalCatalogBrowse(t *testing.T) {
 func TestLocalCatalogPlaceholders(t *testing.T) {
 	cat, _ := newLocalFixture()
 	cat.albums, cat.artists, cat.genres, cat.synced = nil, nil, nil, false
-	root := LocalCatalog(cat, nil, "/m")
-	for _, name := range []string{"Albums", "Artists", "Genres"} {
-		if got := titles(load(t, child(t, root, name))); len(got) != 1 || got[0] != "Indexing your music… (press r to retry if this persists)" {
+	root := LocalCatalog(cat, nil, "/m", nil)
+	for name, l := range map[string]Level{"Albums": child(t, root, "Albums"), "Artists": child(t, root, "Artists"), "Genres": localGenresLevel(t, root)} {
+		if got := titles(load(t, l)); len(got) != 1 || got[0] != "Indexing your music… (press r to retry if this persists)" {
 			t.Errorf("%s before the first index = %v", name, got)
 		}
 	}
@@ -95,7 +95,7 @@ func TestRootLocalNeedsCatalogForIndex(t *testing.T) {
 	cat, _ := newLocalFixture()
 	var prov playlist.Provider = &fakeProvider{name: "Local"}
 	local := child(t, Root(Sources{Local: prov, MusicDir: "/m", Catalog: cat}), "Local")
-	if got := titles(load(t, local)); !slices.Equal(got, []string{"Playlists", "Albums", "Artists", "Genres", "Folders"}) {
+	if got := titles(load(t, local)); !slices.Equal(got, []string{"Playlists", "Albums", "Artists", "Discover", "Folders"}) {
 		t.Errorf("Local with a catalog = %v", got)
 	}
 	local = child(t, Root(Sources{Local: prov, MusicDir: "/m"}), "Local")

@@ -95,6 +95,7 @@ func newSignInLib(t *testing.T) *signInLib {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { store.Close() })
+	syncTicks(t) // the sync line's 30-second dismissal, not waited for
 	return &signInLib{t: t, store: store, prov: &signInProv{name: "Spotify"}}
 }
 
@@ -240,13 +241,13 @@ func TestSyncedMenuOffersSignInOnEmptyCatalog(t *testing.T) {
 	m := syncEnds(t, l.model(), errSignInNeeded)
 
 	m = pressAll(t, m, "enter") // Music → Spotify
-	wantView(t, "Spotify's menu", m, []string{"Spotify sign-in required", signInRow, "Favorites", "Albums"}, "cached", "sync failed")
+	wantView(t, "Spotify's menu", m, []string{"Spotify Sign-in required", signInRow, "Favorites", "Albums"}, "cached", "✗ Sync failed")
 	if e := m.libTop().entries[0]; e.Intent != library.IntentSignIn || m.libTop().cursor != 0 {
 		t.Errorf("the menu's first row is %+v with the cursor on %d, want the sign-in row under the cursor", e, m.libTop().cursor)
 	}
 	for _, list := range []string{"Favorites", "Playlists", "Albums", "Artists"} {
 		lm := openRow(t, m, list)
-		wantView(t, list, lm, []string{signInPrompt, "Spotify sign-in required"}, syncingRow, "press r to retry")
+		wantView(t, list, lm, []string{signInPrompt, "Spotify Sign-in required"}, syncingRow, "press r to retry")
 	}
 	if l.prov.auths != 0 {
 		t.Errorf("signed in %d times without being asked", l.prov.auths)
@@ -270,12 +271,12 @@ func TestFirstRunSignInSyncsAndRestartsSignedIn(t *testing.T) {
 		t.Fatalf("syncs requested after the sign-in = %q, want one of Spotify at once", l.refreshes)
 	}
 	m = sendAll(t, m, CatalogSyncMsg{Provider: catalog.Spotify, Phase: CatalogSyncStarted})
-	wantView(t, "while the first sync runs", m, []string{"↻ syncing", syncingRow}, signInPrompt, "sign-in required", "press r")
+	wantView(t, "while the first sync runs", m, []string{"↻ Syncing…", syncingRow}, signInPrompt, "Spotify Sign-in required", "press r")
 
 	l.saveAlbum("Kind of Blue")
 	l.synced()
 	m = syncEnds(t, m, nil)
-	wantView(t, "after the sync", m, []string{"Kind of Blue", "✓ synced"}, signInPrompt, syncingRow, "sign-in required")
+	wantView(t, "after the sync", m, []string{"Kind of Blue", "✓ Synced"}, signInPrompt, syncingRow, "Spotify Sign-in required")
 	m = pressAll(t, m, "h")
 	wantView(t, "Spotify's menu after the sync", m, []string{"Albums"}, signInRow)
 	if m.libTop().entries[m.libTop().cursor].Title != "Albums" {
@@ -284,7 +285,7 @@ func TestFirstRunSignInSyncsAndRestartsSignedIn(t *testing.T) {
 
 	// Restart: a new model over the same catalog.
 	r := pressAll(t, l.model(), "enter")
-	wantView(t, "after a restart", r, []string{"Albums", "✓ synced"}, signInRow, "sign-in required")
+	wantView(t, "after a restart", r, []string{"Albums"}, signInRow, "Spotify Sign-in required", "✓ Synced")
 	r = openRow(t, r, "Albums")
 	wantView(t, "Albums after a restart", r, []string{"Kind of Blue"}, signInPrompt)
 	if l.prov.auths != 1 {
@@ -323,16 +324,16 @@ func TestSignInRequiredWithPopulatedCache(t *testing.T) {
 	m := syncEnds(t, l.model(), errSignInNeeded)
 
 	m = pressAll(t, m, "enter")
-	wantView(t, "Spotify's menu", m, []string{"Spotify sign-in required · cached", signInRow})
+	wantView(t, "Spotify's menu", m, []string{"Spotify Sign-in required · cached", signInRow})
 	m = openRow(t, m, "Albums")
-	wantView(t, "Albums", m, []string{"Kind of Blue", "Spotify sign-in required · cached"}, signInPrompt)
+	wantView(t, "Albums", m, []string{"Kind of Blue", "Spotify Sign-in required · cached"}, signInPrompt)
 
 	m = pressAll(t, m, "h", "g", "enter") // back to the sign-in row
 	if l.prov.auths != 1 || len(l.refreshes) != 1 {
 		t.Errorf("sign-ins = %d, syncs requested = %d, want 1 and 1", l.prov.auths, len(l.refreshes))
 	}
 	m = syncEnds(t, m, nil)
-	wantView(t, "after the sync", m, []string{"Albums", "✓ synced"}, signInRow, "sign-in required")
+	wantView(t, "after the sync", m, []string{"Albums"}, signInRow, "Spotify Sign-in required")
 }
 
 // Each state of an empty Spotify list says what it is: an ordinary failure
@@ -347,9 +348,9 @@ func TestSpotifyListStates(t *testing.T) {
 		for _, err := range []error{outage, rateLimited, timeout} {
 			l := newSignInLib(t)
 			m := pressAll(t, syncEnds(t, l.model(), err), "enter")
-			wantView(t, "Spotify's menu", m, []string{"sync failed"}, signInRow, "sign-in required", "cached")
+			wantView(t, "Spotify's menu", m, []string{"✗ Sync failed"}, signInRow, "Spotify Sign-in required", "cached")
 			m = openRow(t, m, "Albums")
-			wantView(t, "Albums", m, []string{failedRow, "sync failed"}, signInPrompt, syncingRow, "cached")
+			wantView(t, "Albums", m, []string{failedRow, "✗ Sync failed"}, signInPrompt, syncingRow, "cached")
 			if _ = pressAll(t, m, "enter"); l.prov.auths != 0 {
 				t.Errorf("Enter on a failed list signed in after %v", err)
 			}
@@ -359,22 +360,22 @@ func TestSpotifyListStates(t *testing.T) {
 		l := newSignInLib(t)
 		m := sendAll(t, l.model(), CatalogSyncMsg{Provider: catalog.Spotify, Phase: CatalogSyncStarted})
 		m = openRow(t, pressAll(t, m, "enter"), "Albums")
-		wantView(t, "Albums", m, []string{"↻ syncing", syncingRow}, signInPrompt, failedRow, "press r")
+		wantView(t, "Albums", m, []string{"↻ Syncing…", syncingRow}, signInPrompt, failedRow, "press r")
 	})
 	t.Run("empty and healthy", func(t *testing.T) {
 		l := newSignInLib(t)
 		l.synced()
 		m := openRow(t, pressAll(t, syncEnds(t, l.model(), nil), "enter"), "Albums")
-		wantView(t, "Albums", m, []string{"Nothing here.", "✓ synced"}, signInPrompt, failedRow, syncingRow)
+		wantView(t, "Albums", m, []string{"Nothing here."}, signInPrompt, failedRow, syncingRow, "Sync failed")
 	})
 	t.Run("cached and offline", func(t *testing.T) {
 		l := newSignInLib(t)
 		l.saveAlbum("Kind of Blue")
 		l.synced()
 		m := pressAll(t, syncEnds(t, l.model(), outage), "enter")
-		wantView(t, "Spotify's menu", m, []string{"sync failed · cached"}, signInRow, "sign-in required")
+		wantView(t, "Spotify's menu", m, []string{"✗ Sync failed · cached"}, signInRow, "Spotify Sign-in required")
 		m = openRow(t, m, "Albums")
-		wantView(t, "Albums", m, []string{"Kind of Blue", "sync failed · cached"}, failedRow, signInPrompt)
+		wantView(t, "Albums", m, []string{"Kind of Blue", "✗ Sync failed · cached"}, failedRow, signInPrompt)
 	})
 }
 
@@ -444,7 +445,7 @@ func TestFailedSignInKeepsPrompt(t *testing.T) {
 	if l.prov.auths != 1 || len(l.refreshes) != 0 {
 		t.Errorf("sign-ins = %d, syncs requested = %d, want 1 and 0", l.prov.auths, len(l.refreshes))
 	}
-	wantView(t, "after a failed sign-in", m, []string{signInRow, "Spotify sign-in required", "access_denied"}, signingIn)
+	wantView(t, "after a failed sign-in", m, []string{signInRow, "Spotify Sign-in required", "access_denied"}, signingIn)
 
 	l.prov.authErr = nil
 	_ = pressAll(t, m, "enter")
@@ -474,7 +475,7 @@ func TestSignInTargetsItsProvider(t *testing.T) {
 		Err: fmt.Errorf("sync beta/liked: %w", playlist.ErrNeedsAuth)})
 
 	m = pressAll(t, m, "j", "enter")
-	wantView(t, "Beta Music's menu", m, []string{"Playlists", "Beta sync failed · cached"}, "Sign in to", "Beta sign-in required")
+	wantView(t, "Beta Music's menu", m, []string{"Playlists", "Beta ✗ Sync failed · cached"}, "Sign in to", "Beta Sign-in required")
 	m = pressAll(t, m, "enter")
 	wantView(t, "a Beta Music list", m, []string{"Syncing your library… (press r to retry if this persists)"}, signInPrompt)
 	if m = pressAll(t, m, "enter"); l.prov.auths != 0 {
@@ -785,9 +786,11 @@ func TestPlaybackAuthFailureOffersSignIn(t *testing.T) {
 
 	m = sendAll(t, m, streamPlayedMsg{path: track.Path, gen: 7,
 		err: fmt.Errorf("spotify: stream auth error, silent reconnect failed: %w", playlist.ErrNeedsAuth)})
-	wantView(t, "after the refused stream", m, []string{"Spotify sign-in required · cached"})
+	// The Music root: the warning says where to sign in, and Spotify's
+	// levels say what they need.
+	wantView(t, "after the refused stream", m, []string{"Spotify sign-in required. Open Spotify in the library to sign in."})
 	m = pressAll(t, m, "enter")
-	wantView(t, "Spotify's menu", m, []string{signInRow})
+	wantView(t, "Spotify's menu", m, []string{signInRow, "Spotify Sign-in required · cached"})
 	_ = pressAll(t, m, "enter")
 	if l.prov.auths != 1 || len(l.refreshes) != 1 {
 		t.Errorf("sign-ins = %d, syncs requested = %d, want 1 and 1", l.prov.auths, len(l.refreshes))
@@ -936,7 +939,7 @@ func TestStaleSyncFailureAfterSignInKeepsSignedInState(t *testing.T) {
 
 	// The older sync ends, refused: it began under the old sign-in.
 	m = sendAll(t, m, CatalogSyncMsg{Provider: catalog.Spotify, Phase: CatalogSyncFinished, Err: errSignInNeeded, Ticket: 0})
-	wantView(t, "after the older sync's refusal", m, []string{"Albums"}, signInRow, "sync failed")
+	wantView(t, "after the older sync's refusal", m, []string{"Albums"}, signInRow, "✗ Sync failed")
 	if st := m.libSyncState(catalog.Spotify); st.needsAuth || st.lastErr != "" {
 		t.Errorf("the older sync's end was believed: needsAuth %t, error %q", st.needsAuth, st.lastErr)
 	}

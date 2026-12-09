@@ -12,6 +12,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/bjarneo/cliamp/favorites"
 	"github.com/bjarneo/cliamp/playlist"
 	"github.com/bjarneo/cliamp/provider"
 )
@@ -155,6 +156,9 @@ type Entry struct {
 	// Channel, set on a cliamp radio channel row that can be a favorite,
 	// names the channel for f. ddsonic: issue #135.
 	Channel *ChannelRef
+	// LocalFavorite, set on a Local track or album row, names what f
+	// favorites in Local → Favorites. ddsonic: #324.
+	LocalFavorite *favorites.LocalItem
 	// Source is the catalog provider (catalog.Spotify, catalog.Radio, …)
 	// whose content the row holds. Rows beneath inherit it, so it is set
 	// only where the source is decided: a source's menu entry, and the rows

@@ -131,6 +131,8 @@ func ddsonicApp() *cli.Command {
 			}
 		}
 	}
+	// "update-check", the manual update check (update_check_ddsonic.go, #274).
+	app.Commands = append(app.Commands, updateCheckCommand())
 	groupHelp(app) // cli_help_ddsonic.go
 	return app
 }

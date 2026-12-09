@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"sync"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -27,6 +28,8 @@ type fakeDirectorySync struct {
 func (f *fakeDirectorySync) Start()   { f.mu.Lock(); f.starts++; f.mu.Unlock() }
 func (f *fakeDirectorySync) Request() { f.mu.Lock(); f.requests++; f.mu.Unlock() }
 func (f *fakeDirectorySync) Close()   { f.mu.Lock(); f.closes++; f.mu.Unlock() }
+
+func (f *fakeDirectorySync) SetPeriod(time.Duration) {}
 
 func (f *fakeDirectorySync) counts() (int, int, int) {
 	f.mu.Lock()
