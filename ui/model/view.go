@@ -2,7 +2,6 @@ package model
 
 import (
 	"fmt"
-	"github.com/bjarneo/cliamp/player"
 	"slices"
 	"strings"
 	"time"
@@ -15,6 +14,7 @@ import (
 	"github.com/bjarneo/cliamp/internal/ambient"
 	"github.com/bjarneo/cliamp/internal/noise"
 	"github.com/bjarneo/cliamp/library"
+	"github.com/bjarneo/cliamp/player"
 	"github.com/bjarneo/cliamp/playlist"
 	"github.com/bjarneo/cliamp/provider"
 	"github.com/bjarneo/cliamp/ui"

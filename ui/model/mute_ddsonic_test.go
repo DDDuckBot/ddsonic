@@ -5,6 +5,7 @@ package model
 // unmutes; the volume indicator reads VOL [Muted] while muted.
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -153,5 +154,46 @@ func TestMuteKeyIsListed(t *testing.T) {
 	}
 	if providerKeyForShortcut("M") != "" {
 		t.Error("M still switches to NetEase")
+	}
+}
+
+// orderEngine records the order of the volume and mute stores.
+type orderEngine struct {
+	*sleepEngine
+	ops []string
+}
+
+func (e *orderEngine) SetVolume(db float64) {
+	e.sleepEngine.SetVolume(db)
+	e.ops = append(e.ops, fmt.Sprintf("volume %v", e.volume))
+}
+func (e *orderEngine) SetMuted(on bool) {
+	e.sleepEngine.SetMuted(on)
+	e.ops = append(e.ops, fmt.Sprintf("muted %v", on))
+}
+
+// A user volume command while muted stores the new level before it
+// releases the mute (N1): the audio thread, which reads the mute first,
+// can never pair the release with the old level, so a large drop right
+// after a mute never plays a buffer at the old loudness.
+func TestUserVolumeStoresTheLevelBeforeTheRelease(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		do   func(r *sleepRig)
+	}{
+		{"key", func(r *sleepRig) { r.key("-") }},
+		{"MPRIS", func(r *sleepRig) { r.send(playback.SetVolumeMsg{VolumeDB: -50}) }},
+		{"IPC set", func(r *sleepRig) { r.send(v2(t, "player.volume.set", `{"value":-50}`)) }},
+		{"IPC adjust", func(r *sleepRig) { r.send(v2(t, "player.volume.adjust", `{"value":-43}`)) }},
+	} {
+		r := muteRig(t)
+		e := &orderEngine{sleepEngine: r.e}
+		r.m.player = e
+		r.key("M")
+		e.ops = nil
+		tc.do(r)
+		if len(e.ops) != 2 || !strings.HasPrefix(e.ops[0], "volume ") || e.ops[1] != "muted false" {
+			t.Errorf("%s while muted: stores %q, want the volume, then muted false", tc.name, e.ops)
+		}
 	}
 }

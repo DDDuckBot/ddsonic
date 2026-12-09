@@ -77,3 +77,29 @@ func TestMuteComposesWithTheFade(t *testing.T) {
 		t.Error("the fade or SetVolume unmuted")
 	}
 }
+
+// N1: a deliberate large drop right after a mute, in the order the user's
+// commands store it (the volume, then the release). Every buffer along
+// the way is silent or at the new level, never at the old loudness.
+func TestDropAfterMuteNeverPlaysTheOldLevel(t *testing.T) {
+	r := newFadeRig(t)
+	r.p.SetVolume(MaxVolume)
+	r.p.SetMuted(true)
+	steps := []struct {
+		name string
+		do   func()
+		want float64
+	}{
+		{"muted at +6", func() {}, 0},
+		{"the drop stored, still muted", func() { r.p.SetVolume(MinVolume) }, 0},
+		{"released", func() { r.p.SetMuted(false) }, math.Pow(10, MinVolume/20)},
+	}
+	for _, s := range steps {
+		s.do()
+		for i, got := range r.play(64, 16) {
+			if got != s.want {
+				t.Fatalf("%s: sample %d = %v, want %v", s.name, i, got, s.want)
+			}
+		}
+	}
+}

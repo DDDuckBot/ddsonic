@@ -26,6 +26,10 @@ func (v *volumeStreamer) Stream(samples [][2]float64) (int, bool) {
 	if n == 0 {
 		return 0, ok
 	}
+	// ddsonic (#274): the mute before the volume. The user's commands store
+	// the volume before releasing the mute (setVolumeByUser), so a buffer
+	// that sees the release also sees the new level, never the old one.
+	muted := v.muted != nil && v.muted.Load()
 	db := math.Float64frombits(v.vol.Load())
 	mono := v.mono.Load()
 	// Recompute gain only when volume changes (rare) instead of every Stream() call.
@@ -34,7 +38,7 @@ func (v *volumeStreamer) Stream(samples [][2]float64) (int, bool) {
 		v.cachedDB = db
 	}
 	gain := v.cachedGain
-	if v.muted != nil && v.muted.Load() { // ddsonic: true silence, whatever the volume
+	if muted { // ddsonic: true silence, whatever the volume
 		gain = 0
 	}
 	for i := range n {

@@ -209,10 +209,13 @@ func (m *Model) sleepCommand() {
 
 // setVolumeByUser is a volume command from the user: a key, MPRIS or IPC.
 // ddsonic (#274): it unmutes and applies db, a step from the pre-mute level.
+// The level is stored before the mute is released, and the volume stage
+// reads the mute first (player/volume.go), so no buffer pairs the release
+// with the old level.
 func (m *Model) setVolumeByUser(db float64) {
 	m.sleepCommand()
-	m.player.SetMuted(false)
 	m.player.SetVolume(db)
+	m.player.SetMuted(false)
 }
 
 // sleepUserPlayback is called where playback starts or stops (playTrack,

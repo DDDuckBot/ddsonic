@@ -2,13 +2,13 @@ package model
 
 import (
 	"fmt"
-	"github.com/bjarneo/cliamp/player"
 	"slices"
 	"strings"
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/bjarneo/cliamp/player"
 	"github.com/bjarneo/cliamp/ui"
 )
 
