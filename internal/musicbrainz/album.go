@@ -5,6 +5,8 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // VerifiedReleaseGroup is an album the resolver has confirmed for a track:
@@ -26,10 +28,13 @@ func (g *VerifiedReleaseGroup) Title() string { return g.title }
 //   - A recording ID names a group only when its complete release list,
 //     narrowed to releases titled q.Album if given, lies in exactly one group.
 //     Editions of one album agree; an album and a compilation do not.
-//   - Otherwise artist, title and album are all required. The album search
-//     must find exactly one release group with that exact title credited to
-//     that artist, in a reply that holds every match; then a recording with
-//     that exact title and artist must be listed on that group.
+//   - Otherwise artist, title and album are all required. In a reply that
+//     holds every match (a count no larger than what it returned), exactly
+//     one release group with that exact title must be one the artist could
+//     be on: credited exactly, credited more widely with the artist,
+//     credited to names the artist line names, or any compilation. That one
+//     must be credited to the artist exactly. Then a recording with that
+//     exact title and artist must be listed on it.
 //
 // It shares Resolve's disabled sources, ID rules, folding, gate and bounds.
 // Resolve itself is unchanged and never sets ReleaseGroup.
@@ -125,30 +130,50 @@ func (c *Client) searchAlbum(ctx context.Context, res Resolution, q Query) (Reso
 		res.Reason = ReasonNoMatch
 		return res, nil
 	}
-	var exact []*VerifiedReleaseGroup
+	// Uniqueness is decided over every same-title group the artist could be
+	// on, not only those credited to the artist exactly: a credit naming the
+	// artist with others (composer and performers, artist & guest), a credit
+	// the artist line names, any compilation, and a group with a malformed
+	// ID all compete. Groups told apart only by disambiguation compete too,
+	// since the title and credit are all the station gives.
+	var plausible []mbReleaseGroup
 	seen := map[string]bool{}
 	for _, g := range groups.ReleaseGroups {
-		id, ok := canonicalID(g.ID)
-		if !ok || id == "" || seen[id] || normalize(g.Title) != album || !creditMatches(g.ArtistCredit, artist) {
+		if normalize(g.Title) != album || !(sharesArtist(g.ArtistCredit, artist) || mayCollect(g)) {
 			continue
 		}
-		seen[id] = true
-		exact = append(exact, &VerifiedReleaseGroup{id: id, title: g.Title})
+		if id, ok := canonicalID(g.ID); ok && id != "" {
+			if seen[id] {
+				continue
+			}
+			seen[id] = true
+		}
+		plausible = append(plausible, g)
 	}
-	res.Candidates = len(exact)
+	res.Candidates = len(plausible)
 	switch {
-	case groups.Count > len(groups.ReleaseGroups):
+	case groups.Count == nil || *groups.Count > len(groups.ReleaseGroups):
 		// An exact match may be among the groups the reply left out.
 		res.Reason = ReasonSearchIncomplete
 		return res, nil
-	case len(exact) == 0:
+	case len(plausible) == 0:
 		res.Reason = ReasonNoMatch
 		return res, nil
-	case len(exact) > 1:
+	case len(plausible) > 1:
 		res.Reason = ReasonAmbiguous
 		return res, nil
+	case !creditMatches(plausible[0].ArtistCredit, artist):
+		// The only group with the title is credited more widely, or is
+		// another artist's compilation: not this artist's album as named.
+		res.Reason = ReasonNoMatch
+		return res, nil
 	}
-	group := exact[0]
+	id, ok := canonicalID(plausible[0].ID)
+	if !ok || id == "" {
+		res.Reason = ReasonGroupUnknown
+		return res, nil
+	}
+	group := &VerifiedReleaseGroup{id: id, title: plausible[0].Title}
 
 	var recs mbRecordingSearch
 	found, err = c.getJSON(ctx, endpoint(c.base, url.Values{
@@ -171,6 +196,71 @@ func (c *Client) searchAlbum(ctx context.Context, res Resolution, q Query) (Reso
 	res.Reason = ReasonNotOnAlbum
 	return res, nil
 }
+
+// variousArtistsID is MusicBrainz's special-purpose "Various Artists" artist.
+const variousArtistsID = "89ad4ac3-39f7-470e-963a-56509c546377"
+
+// sharesArtist reports whether credits could include artist (normalized):
+// the credit matches it exactly, one credited name is it, the artist line
+// names one of the credited names, or the whole credit names the artist. It
+// errs towards yes, since a yes only makes a group compete.
+func sharesArtist(credits []mbArtistCredit, artist string) bool {
+	if creditMatches(credits, artist) || containsPhrase(normalize(creditString(credits)), artist) {
+		return true
+	}
+	for _, ac := range credits {
+		names := []string{ac.Name, ac.Artist.Name, ac.Artist.SortName}
+		for _, al := range ac.Artist.Aliases {
+			names = append(names, al.Name, al.SortName)
+		}
+		for _, n := range names {
+			if n := normalize(n); n != "" && (n == artist || containsPhrase(artist, n)) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// mayCollect reports whether g is a compilation, or credited to Various
+// Artists, so it may hold any artist's track under the same title.
+func mayCollect(g mbReleaseGroup) bool {
+	for _, t := range g.SecondaryTypes {
+		if strings.EqualFold(t, "Compilation") {
+			return true
+		}
+	}
+	for _, ac := range g.ArtistCredit {
+		if strings.EqualFold(ac.Artist.ID, variousArtistsID) || normalize(ac.Artist.Name) == "various artists" {
+			return true
+		}
+	}
+	return false
+}
+
+// containsPhrase reports whether needle occurs in hay as whole words: each
+// end is the end of hay or a character that is not a letter or digit.
+func containsPhrase(hay, needle string) bool {
+	if needle == "" {
+		return false
+	}
+	for i := 0; ; {
+		j := strings.Index(hay[i:], needle)
+		if j < 0 {
+			return false
+		}
+		start, end := i+j, i+j+len(needle)
+		before, _ := utf8.DecodeLastRuneInString(hay[:start])
+		after, _ := utf8.DecodeRuneInString(hay[end:])
+		if (start == 0 || !isWordRune(before)) && (end == len(hay) || !isWordRune(after)) {
+			return true
+		}
+		_, size := utf8.DecodeRuneInString(hay[start:])
+		i = start + size
+	}
+}
+
+func isWordRune(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }
 
 // listsGroup reports whether one of r's listed releases is in group id.
 func listsGroup(r *mbRecording, id string) bool {

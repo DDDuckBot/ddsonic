@@ -55,7 +55,7 @@ type mbRecordingSearch struct {
 }
 
 type mbReleaseGroupSearch struct {
-	Count         int              `json:"count"`
+	Count         *int             `json:"count"` // nil: absent, so completeness is unknown
 	ReleaseGroups []mbReleaseGroup `json:"release-groups"`
 }
 

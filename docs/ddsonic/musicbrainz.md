@@ -95,14 +95,21 @@ It uses the `Client`'s disabled sources, ID rules, [formatting folds](#how-a-tra
 - **Release ID.** A release the service confirms names its own release group (`Match: release`, with `Release` and `ReleaseGroup`). A recording ID given with it must be listed on that release (`unassociated` otherwise), as in `Resolve`.
 - **Recording ID.** The recording's release list must be complete (`release-incomplete` otherwise). Every release in it, or every release titled `Album` when an album is given, must be in the same release group. Editions of one album agree, so they give that album. An album and a compilation do not (`release-ambiguous`), unless the album names one of them. No release with that title gives `release-no-match`. `Match` stays `recording`.
 - **Artist, title and album, all three.** Artist and title alone are `missing-input` and send nothing. Two searches, each through the gate:
-  1. `release-group?query=releasegroup:"<album>" AND artist:"<artist>"`. A group counts only if its title is the album and its artist credit is the artist, both exact after folding. The reply must hold every match: if its `count` is larger than the groups it returned, the result is `search-incomplete`. No exact group gives `no-match`, and several give `ambiguous` (`Candidates` counts them). In both cases the second search is not sent.
+  1. `release-group?query=releasegroup:"<album>" AND artist:"<artist>"`. The reply must hold every match: if its `count` is missing or larger than the groups it returned, the result is `search-incomplete`. Among the groups whose title is the album (exact after folding), every group the artist could be on is a candidate (`Candidates` counts them):
+     - credited to the artist exactly;
+     - credited more widely with the artist among the names, such as a composer with orchestra and conductor, or `Artist & Guest`;
+     - credited to a name that the station's artist line itself names, such as a composer-only group when the line gives composer and performers;
+     - any compilation, or a group credited to Various Artists, since it may hold the artist's track under the same title;
+     - a group with a malformed ID, which still competes but can never be the answer (`group-unknown` when it is the only one).
+
+     Groups told apart only by their disambiguation (a re-recording, another session) compete like any other. No candidate gives `no-match`, and several give `ambiguous`. A lone candidate must be credited to the artist exactly, and otherwise gives `no-match`. In each of these cases the second search is not sent. Another artist's non-compilation album with the same title (a tribute, say) does not compete.
   2. `recording?query=recording:"<title>" AND artist:"<artist>" AND rgid:<group>`. A recording with that exact title, credited to that artist, must list a release in the group. If one does, the result is `Match: release-group`. If none does, it is `not-on-album`. No single recording or release is claimed.
 
 What this rules out:
 
 - **No guessed edition.** A release group stands for all its editions, so an edition is never chosen. A release title shared by two release groups is ambiguous.
 - **No first, popular or arbitrary result.** Score and order are ignored. Uniqueness is decided among the exact matches of a complete reply.
-- **No conflation of a work with a recording.** For classical and jazz, an album title by a composer or leader often names several release groups (different performers or sessions), and that is `ambiguous`. A performer credit that names one album resolves. A composer named as the artist does not match a recording credited to its performers (`not-on-album`).
+- **No conflation of a work with a recording.** For classical and jazz, an album title by a composer or leader often names several release groups (different performers or sessions, credited to the composer alone or with the performers), and that is `ambiguous`. A performer credit that names one album resolves. A composer named as the artist does not match a recording credited to its performers (`not-on-album`). A same-title group credited only to people the station line does not name (the composer, when the line gives only performers) cannot be connected to the line and does not compete. This is a known limit of text evidence.
 - **Fallback.** Every other outcome has no `ReleaseGroup`, and the caller shows station artwork or nothing.
 
 With it wired, the requests would be the album and the track title with the artist to MusicBrainz, and the release group ID to the Cover Art Archive. [Data transmission](#data-transmission) and the Settings question must say so before it is wired.

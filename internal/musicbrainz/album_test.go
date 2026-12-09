@@ -316,3 +316,84 @@ func TestReleaseGroupIsNotARelease(t *testing.T) {
 		t.Fatal("group carries a release ID")
 	}
 }
+
+// TestResolveAlbumSharedCreditVeto: on the text path, uniqueness is decided
+// over every same-title release group the station's artist could be on — a
+// wider credit that names the artist, a credit the artist line names, any
+// compilation, or another group told apart only by disambiguation. Any second
+// plausible group falls back, and the winner still needs the exact credit.
+func TestResolveAlbumSharedCreditVeto(t *testing.T) {
+	const combined = "Gustav Example; Example Philharmonic, Anna Example"
+	cases := []struct {
+		name       string
+		groups     string
+		artist     string
+		title      string
+		album      string
+		reason     Reason
+		candidates int
+	}{
+		{"composer-only group among composer-and-performer groups", "rg-search-classical-shared.json",
+			"Gustav Example", "Adagio", "Symphony No. 2", ReasonAmbiguous, 3},
+		{"full classical credit beside a composer-only group", "rg-search-classical-combined.json",
+			combined, "Adagio", "Symphony No. 2", ReasonAmbiguous, 2},
+		{"artist beside artist & guest", "rg-search-popular-guest.json",
+			"Example Band", "Clock Song", "Dark Example", ReasonAmbiguous, 2},
+		{"only a wider credit names the album", "rg-search-wider-only.json",
+			"Example Band", "Clock Song", "Dark Example", ReasonNoMatch, 1},
+		{"various artists compilation with the title", "rg-search-va-compilation.json",
+			"Example Band", "Clock Song", "Dark Example", ReasonAmbiguous, 2},
+		{"another artist's compilation with the title", "rg-search-other-compilation.json",
+			"Example Band", "Clock Song", "Dark Example", ReasonAmbiguous, 2},
+		{"same artist, told apart only by disambiguation", "rg-search-disambiguation.json",
+			"Example Band", "Clock Song", "Dark Example", ReasonAmbiguous, 2},
+		{"reply without a count", "rg-search-no-count.json",
+			"Example Band", "Clock Song", "Dark Example", ReasonSearchIncomplete, 1},
+		{"a malformed exact group still competes", "rg-search-bad-id.json",
+			"Example Band", "Clock Song", "Dark Example", ReasonAmbiguous, 2},
+		{"a malformed exact group alone is unusable", "rg-search-bad-id-only.json",
+			"Example Band", "Clock Song", "Dark Example", ReasonGroupUnknown, 1},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFakeService(t)
+			albumRoutes(f, tc.groups, "rec-on-group-strong.json")
+			res, err := newTestClient(t, f, nil).ResolveAlbum(context.Background(),
+				Query{Source: "radio", Artist: tc.artist, Title: tc.title, Album: tc.album})
+			if err != nil {
+				t.Fatalf("ResolveAlbum: %v", err)
+			}
+			if res.Match != MatchNone || res.Reason != tc.reason || res.ReleaseGroup != nil || res.Candidates != tc.candidates {
+				t.Fatalf("got %v/%q group=%q candidates=%d, want none/%q candidates=%d",
+					res.Match, res.Reason, groupID(res), res.Candidates, tc.reason, tc.candidates)
+			}
+			if n := len(f.requests()); n != 1 {
+				t.Fatalf("%d requests, want 1: the track search is sent only for one album", n)
+			}
+		})
+	}
+}
+
+// TestResolveAlbumVetoKeepsIDPaths: trusted identifiers never consult the
+// album search, so a shared title elsewhere does not affect them.
+func TestResolveAlbumVetoKeepsIDPaths(t *testing.T) {
+	f := newFakeService(t)
+	albumRoutes(f, "rg-search-popular-guest.json", "")
+	f.route("/ws/2/release/"+relDarkEdition, route{file: "release-dark.json"})
+	f.route("/ws/2/recording/"+recClock, route{file: "recording-one-group.json"})
+	c := newTestClient(t, f, nil)
+	for _, q := range []Query{
+		{ReleaseID: relDarkEdition, Artist: "Example Band", Title: "Clock Song", Album: "Dark Example"},
+		{RecordingID: recClock, Artist: "Example Band", Title: "Clock Song", Album: "Dark Example"},
+	} {
+		res, err := c.ResolveAlbum(context.Background(), q)
+		if err != nil || groupID(res) != groupDark || res.Reason != ReasonNone {
+			t.Fatalf("%+v: %+v %v", q, res, err)
+		}
+	}
+	for _, h := range f.requests() {
+		if h.path == "/ws/2/release-group" {
+			t.Fatal("an ID query sent the album search")
+		}
+	}
+}
