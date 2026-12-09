@@ -244,8 +244,9 @@ func (s *Store) Query(ctx context.Context, q Query) (Page, error) {
 		args = append(args, tag)
 	}
 	if contains != "" {
-		where = append(where, `instr(s.sort_name, ?) > 0`)
-		args = append(args, contains)
+		w, a := containsWhere(contains)
+		where = append(where, w)
+		args = append(args, a...)
 	}
 	if len(anyTags) > 0 {
 		where = append(where, `s.id IN (SELECT station_id FROM station_tags WHERE tag IN (?`+

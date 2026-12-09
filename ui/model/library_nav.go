@@ -864,7 +864,7 @@ func (m *Model) handleLibraryKey(msg tea.KeyPressMsg) (cmd tea.Cmd, handled bool
 // On an error screen it signs in or retries instead.
 func (m *Model) libraryActivate() tea.Cmd {
 	f := m.libTop()
-	if f.loading() || m.libSigningInHere(f) {
+	if f.loading() || m.libSigningInHere(f) || f.libFilterPending() { // ddsonic: rows of an older filter text (#329)
 		return nil
 	}
 	if provider, ok := m.libPending(f); ok {

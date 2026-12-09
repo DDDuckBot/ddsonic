@@ -70,3 +70,45 @@ func TestContainsCursorBelongsToItsQuery(t *testing.T) {
 		t.Fatalf("another filter's cursor: %v, want ErrBadCursor", err)
 	}
 }
+
+// ddsonic (#329, r2): sort_name drops a name's leading punctuation, but
+// the filter matches the name as shown: a text that starts with
+// punctuation finds it there too, accents still folded, in the same order,
+// paged and counted, while a text starting with a letter or digit matches
+// as before.
+func TestContainsMatchesLeadingPunctuationOfTheShownName(t *testing.T) {
+	s, _ := openTemp(t, testOptions())
+	rows := []row{
+		station(uuidN(1), "(Meridian) Jazz"), station(uuidN(2), "#1 Hits Café"), station(uuidN(3), "...Late Night"),
+		station(uuidN(4), "«Ébène» Radio"), station(uuidN(5), "Meridian (Live)"), station(uuidN(6), "1 Radio"),
+		station(uuidN(7), "Plain Station"),
+	}
+	replace(t, s, rows, Source{})
+	for _, c := range []struct {
+		q    Query
+		want []string
+	}{
+		{Query{Contains: "(MERIDIAN"}, []string{"(Meridian) Jazz"}},
+		// sort_name order: "meridian (live)" before "meridian) jazz".
+		{Query{Contains: "("}, []string{"Meridian (Live)", "(Meridian) Jazz"}},
+		{Query{Contains: "(", Order: OrderNameDesc}, []string{"(Meridian) Jazz", "Meridian (Live)"}},
+		{Query{Contains: "#1"}, []string{"#1 Hits Café"}},
+		{Query{Contains: "..."}, []string{"...Late Night"}},
+		{Query{Contains: "«eben"}, []string{"«Ébène» Radio"}},
+		{Query{Contains: ") "}, []string{"(Meridian) Jazz"}},
+		{Query{Contains: "meridian"}, []string{"Meridian (Live)", "(Meridian) Jazz"}},
+		{Query{Contains: "1 "}, []string{"#1 Hits Café", "1 Radio"}},
+		{Query{Contains: "hits cafe"}, []string{"#1 Hits Café"}},
+	} {
+		for _, limit := range []int{1, DefaultLimit} {
+			q := c.q
+			q.Limit = limit
+			if got := stationNames(t, s, q); !slices.Equal(got, c.want) {
+				t.Errorf("Query(%+v) = %q, want %q", q, got, c.want)
+			}
+			if first := query(t, s, q); first.Total != len(c.want) {
+				t.Errorf("Query(%+v).Total = %d, want %d", q, first.Total, len(c.want))
+			}
+		}
+	}
+}

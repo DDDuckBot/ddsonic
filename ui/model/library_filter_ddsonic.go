@@ -43,6 +43,20 @@ type libFilter struct {
 	input bool
 	// whole is how many rows a paged list held as its filter opened.
 	whole int
+	// gen is a paged list's text still settling (its pause, libFilterTickMsg),
+	// 0 when none is; until it settles and its matches land the rows shown
+	// are an older text's, which Enter does not act on (r2).
+	gen uint64
+}
+
+// libFilterPending reports whether f is a paged list whose rows are not
+// yet the matches of its filter's text: the pause before the query, or
+// the query in flight.
+func (f *libFrame) libFilterPending() bool {
+	if _, ok := f.level.(library.NarrowableLevel); !ok || !f.filter.on {
+		return false
+	}
+	return f.filter.gen != 0 || f.loading()
 }
 
 // libFilterKey is / where it filters.
@@ -148,6 +162,7 @@ func (m *Model) libSetFilter(text string) tea.Cmd {
 		f.filter.text = text
 		f.level = nl.Narrowed(text)
 		gen := nextRequest(&m.lib.filterGen)
+		f.filter.gen = gen
 		return tea.Tick(librarySearchDebounce, func(time.Time) tea.Msg { return libFilterTickMsg{gen: gen} })
 	}
 	keep := f.allIndex(f.cursor)
@@ -198,9 +213,10 @@ func (m *Model) handleLibFilterTick(msg libFilterTickMsg) tea.Cmd {
 		return nil
 	}
 	f := m.libTop()
-	if _, ok := f.level.(library.NarrowableLevel); !ok || !f.filter.on {
-		return nil
+	if _, ok := f.level.(library.NarrowableLevel); !ok || !f.filter.on || f.filter.gen != msg.gen {
+		return nil // the list it was typed in is not in front
 	}
+	f.filter.gen = 0 // the query runs: libraryLoad marks the frame loading
 	f.cursor, f.scroll = 0, 0
 	return m.libraryLoad()
 }
@@ -242,7 +258,13 @@ func (m *Model) handleLibFilterInput(msg tea.KeyPressMsg) tea.Cmd {
 		f.filter.input = false
 		return nil
 	case "enter":
-		// A sole match is never opened by typing: only Enter does.
+		// A sole match is never opened by typing: only Enter does, on the
+		// row highlighted among the current text's matches. While a paged
+		// list's matches are still to come, Enter does nothing, and is not
+		// kept for later; the line keeps the keyboard (r2).
+		if f.libFilterPending() {
+			return nil
+		}
 		f.filter.input = false
 		return m.libraryActivate()
 	case "up", "down":

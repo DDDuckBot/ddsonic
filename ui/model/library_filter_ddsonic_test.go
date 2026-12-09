@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
+
 	"github.com/bjarneo/cliamp/catalog"
 	"github.com/bjarneo/cliamp/catalog/sqlite"
 	"github.com/bjarneo/cliamp/library"
@@ -305,5 +307,55 @@ func TestFilterFoldsSortsAndSurvivesARefresh(t *testing.T) {
 	m = sendAll(t, m, CatalogSyncMsg{Provider: catalog.Local, Phase: CatalogSyncFinished})
 	if got := libRowTitles(m); len(got) != 5 || highlighted(m) != "Artist 0008" || !m.libTop().filter.on {
 		t.Fatalf("after a reread: %q at %q", got, highlighted(m))
+	}
+}
+
+// ddsonic (#329, r2): a race held still. While the directory's matches for
+// the text typed are still to come (the pause before the query, then the
+// query in flight), Enter acts on nothing: not on a row of the results
+// the text replaced, nor later on its own. The filter line keeps the
+// keyboard. Once the matches land, Enter opens the highlighted match.
+func TestFilterEnterWaitsForTheDirectorysMatches(t *testing.T) {
+	dir := &pagedDirectory{n: 1000, size: 100, imported: true}
+	m := openAllStations(t, dir)
+	m = libPress(t, m, "/")
+	var tick tea.Cmd
+	for _, k := range []string{"0", "7"} {
+		m, tick = pressKey(m, k) // the query's pause, held
+	}
+	if highlighted(m) != "Station 000" {
+		t.Fatalf("before the matches land, %q is highlighted", highlighted(m))
+	}
+	nothingHappens := func(when string) {
+		t.Helper()
+		var cmd tea.Cmd
+		m, cmd = pressKey(m, "enter")
+		if cmd != nil || m.playlist.Len() != 0 || libCrumb(m) != "Music / Radio / Browse Stations / All Stations" {
+			t.Fatalf("Enter %s acted (cmd %v, queue %d, at %q)", when, cmd != nil, m.playlist.Len(), libCrumb(m))
+		}
+		if !m.libTop().filter.input {
+			t.Fatalf("Enter %s took the keyboard from the filter line", when)
+		}
+	}
+	nothingHappens("during the pause")
+
+	updated, load := m.Update(tick()) // the pause ends: the query starts
+	m = updated.(Model)
+	if load == nil {
+		t.Fatal("the pause started no query")
+	}
+	nothingHappens("while the query runs")
+
+	updated, after := m.Update(load()) // the matches land
+	m = libRun(t, updated.(Model), after)
+	if highlighted(m) != "Station 007" || len(m.libTop().entries) != 20 {
+		t.Fatalf("the matches: %d rows at %q", len(m.libTop().entries), highlighted(m))
+	}
+	if m.playlist.Len() != 0 {
+		t.Fatal("an earlier Enter was acted on when the matches landed")
+	}
+	m = libPress(t, m, "enter")
+	if cur, _ := m.playlist.Current(); m.playlist.Len() != 1 || cur.Title != "Station 007" {
+		t.Fatalf("Enter on the match played %q (%d)", cur.Title, m.playlist.Len())
 	}
 }
