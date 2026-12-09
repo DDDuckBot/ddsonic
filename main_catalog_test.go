@@ -556,6 +556,13 @@ func TestLibrarySourcesSyncedMenus(t *testing.T) {
 		} else if dates, err := src.Synced[0].AlbumDates(context.Background()); err != nil || dates != nil {
 			t.Errorf("unsynced catalog dates = %v, %v; want none", dates, err)
 		}
+		// Its Favorites likewise offer Newest and Oldest First once its
+		// sync qualifies the liked tracks' dates (§11).
+		if src.Synced[0].LikedDates == nil {
+			t.Error("Spotify has no liked date reader")
+		} else if dates, err := src.Synced[0].LikedDates(context.Background()); err != nil || dates != nil {
+			t.Errorf("unsynced catalog liked dates = %v, %v; want none", dates, err)
+		}
 	}
 	if src := librarySources(providers, "", &catalogRuntime{providers: map[string]*providerSync{}}); len(src.Synced) != 0 || src.Catalog != nil {
 		t.Errorf("without a catalog: synced %+v, catalog %v", src.Synced, src.Catalog)

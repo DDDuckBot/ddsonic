@@ -1,7 +1,8 @@
 package model
 
-// ddsonic: S sorts the radio lists (#297) and the catalog Albums, Artists
-// and Local Genres lists (#301). A list opts in by implementing
+// ddsonic: S sorts the radio lists (#297), the catalog Albums, Artists
+// and Local Genres lists (#301), and the Favorite tracks of Local and
+// Spotify (§11). A list opts in by implementing
 // library.SortableLevel. S reorders the rows its last load returned, so it
 // asks nothing and plays nothing, and each new order shows from its top,
 // its first row highlighted. Rows are told apart by where they came in the
@@ -35,12 +36,15 @@ func (f *libFrame) setLoaded(entries []library.Entry) {
 		f.setEntries(entries)
 		return
 	}
-	if _, ok := f.level.(library.SortableLevel); !ok {
+	sl, ok := f.level.(library.SortableLevel)
+	if !ok {
 		f.loaded, f.order = nil, nil
 		f.setEntries(entries)
 		return
 	}
-	f.loaded = entries
+	// An order the rows give nothing to sort by gives way to the next
+	// they do: Favorites with no known time open A–Z (§11).
+	f.loaded, f.sort = entries, library.LoadedSort(sl, f.sort, entries)
 	f.applySort()
 }
 

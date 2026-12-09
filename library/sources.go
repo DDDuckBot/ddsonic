@@ -106,7 +106,10 @@ func Root(src Sources) Level {
 // result distinguished by section. These values mirror
 // external/spotify/provider_shared.go and are pinned by a test there.
 const (
-	SpotifyLikedSongsID             = "YOUR MUSIC"
+	SpotifyLikedSongsID = "YOUR MUSIC"
+	// SpotifyLikedAtMeta is the ProviderMeta key of when a liked track
+	// was liked, as Spotify's response gives it (RFC 3339). ddsonic: §11.
+	SpotifyLikedAtMeta              = "spotify.liked_at"
 	SpotifyOwnPlaylistsSection      = "Your playlists"
 	SpotifyFollowedPlaylistsSection = "Followed playlists"
 )
@@ -116,9 +119,9 @@ const (
 // when the provider advertises them.
 func Spotify(prov playlist.Provider) Level {
 	entries := []Entry{
-		{Title: FavoritesTitle, Open: TrackLevel(FavoritesTitle, prov, func(context.Context) ([]playlist.Track, error) {
+		{Title: FavoritesTitle, Open: favoriteTracksLevel(FavoritesTitle, prov, func(context.Context) ([]playlist.Track, error) {
 			return prov.Tracks(SpotifyLikedSongsID)
-		})},
+		}, spotifyLikedAt)},
 		{Title: "Playlists", Open: playlistsLevel("Playlists", prov, func(info playlist.PlaylistInfo) bool {
 			return info.Section == SpotifyOwnPlaylistsSection || info.Section == SpotifyFollowedPlaylistsSection
 		}, spotifyPlaylistEntry(prov))},
@@ -147,7 +150,7 @@ func spotifyPlaylistEntry(prov playlist.Provider) func(playlist.PlaylistInfo) En
 }
 
 // FavoritesTitle names a source's own liked list in its menu: Spotify's
-// Liked Songs, listed as they are, under ddsonic's one name for what the
+// Liked Songs, under ddsonic's one name for what the
 // listener keeps (Radio has its Favorites too).
 const FavoritesTitle = "Favorites"
 

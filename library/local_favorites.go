@@ -15,6 +15,7 @@ import (
 	"github.com/bjarneo/cliamp/catalog"
 	"github.com/bjarneo/cliamp/favorites"
 	"github.com/bjarneo/cliamp/playlist"
+	"github.com/bjarneo/cliamp/provider"
 )
 
 // NotInLibrary is the detail of a favorite the library does not have now:
@@ -42,13 +43,18 @@ func localAlbumFavorite(a catalog.Album) *favorites.LocalItem {
 // catalog lists of Local, reread when an index lands or f changes them.
 func (b *catalogBrowser) localFavoritesMenu(favs *favorites.Local) Level {
 	return Menu(FavoritesTitle,
-		Entry{Title: "Tracks", Open: b.list("Tracks", b.localFavoriteTracks(favs))},
+		Entry{Title: "Tracks", Open: b.favoritesList("Tracks", b.localFavoriteTracks(favs))},
 		Entry{Title: "Albums", Open: b.albumsList("Albums", b.localFavoriteAlbums(favs))},
 	)
 }
 
 // localFavoriteTracks lists the favorite tracks, the newest favorite first,
-// as Spotify's Favorites list its liked songs.
+// as Spotify's Favorites list its liked songs. The store keeps no times:
+// its saved order, each new favorite added last, is the order they were
+// favorited in, and ranks them for Newest and Oldest First (§11). The
+// favorites.toml entries a startup brings in are saved before the rest,
+// in that file's own order; one the library finds only at a later startup
+// goes before those brought in earlier.
 func (b *catalogBrowser) localFavoriteTracks(favs *favorites.Local) func(context.Context) ([]Entry, error) {
 	return func(ctx context.Context) ([]Entry, error) {
 		items, err := favs.Items(favorites.LocalTrack)
@@ -75,13 +81,16 @@ func (b *catalogBrowser) localFavoriteTracks(favs *favorites.Local) func(context
 		entries := make([]Entry, 0, len(items))
 		for i := len(items) - 1; i >= 0; i-- {
 			it := items[i]
+			e := missingLocalFavorite(it)
 			if t, ok := found[it.ID]; ok {
-				entries = append(entries, catalogTrackEntries([]catalog.Track{t})...)
-				continue
+				e = catalogTrackEntries([]catalog.Track{t})[0]
+			} else {
+				e.SortTitle, e.Artist = it.Title, it.Artist
 			}
-			entries = append(entries, missingLocalFavorite(it))
+			e.Rank = provider.Counted(i + 1)
+			entries = append(entries, e)
 		}
-		return entries, nil
+		return favoriteSortKeys(entries), nil
 	}
 }
 
