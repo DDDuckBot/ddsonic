@@ -20,6 +20,18 @@ var unfoldedLetters = strings.NewReplacer(
 // older keys recomputes them.
 const SortKeyVersion = 2
 
+// Fold folds case and diacritics as SortKey does, and nothing else: no
+// space or punctuation is dropped. ddsonic (#329): the inline filter folds
+// its text and the names it matches with it; a name's SortKey is its Fold
+// less the leading punctuation SortKey drops.
+func Fold(s string) string {
+	folded, _, err := transform.String(transform.Chain(norm.NFD, runes.Remove(runes.In(unicode.Mn)), norm.NFC), s)
+	if err != nil {
+		folded = s
+	}
+	return strings.ToLower(unfoldedLetters.Replace(folded))
+}
+
 // SortKey is the one normalization every catalog writer uses for sort_title,
 // sort_name and sort_artist, so lists from different providers interleave
 // consistently. Names sort as written, except that case and diacritics are

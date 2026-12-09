@@ -222,12 +222,12 @@ func (m *Model) libApplySignInRow(f *libFrame) {
 	switch {
 	case want && !has:
 		row := library.Entry{Title: "Sign in to " + library.SourceLabel(provider), Intent: library.IntentSignIn, Source: provider}
-		f.setEntries(append([]library.Entry{row}, f.entries...))
+		f.setEntries(append([]library.Entry{row}, f.all...))
 		if f.cursor > 0 {
 			f.cursor++
 		}
 	case !want && has:
-		f.setEntries(f.entries[1:])
+		f.setEntries(f.all[1:])
 		f.cursor = max(f.cursor-1, 0)
 	}
 }

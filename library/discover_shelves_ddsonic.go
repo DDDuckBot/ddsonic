@@ -71,7 +71,7 @@ func withDiscoverShelves(before, after []Entry, dir StationDirectory) Level {
 		Entry{Title: "Moods", Open: shelfMenu("Moods", dir, curatedMoods)},
 	)}}
 	with := slices.Concat(before, shelves, after)
-	return &gatedMenu{funcLevel{"Discover", func(ctx context.Context) ([]Entry, error) {
+	return &gatedMenu{funcLevel{"Discover", func(ctx context.Context) ([]Entry, error) { // a navigation menu (IsMenu, #329)
 		if ok, err := dir.Imported(ctx); err != nil || !ok {
 			return slices.Clone(without), nil
 		}
@@ -87,6 +87,8 @@ type tagShelfLevel struct {
 	title string
 	tags  []string
 	note  []string
+	// contains is the inline filter's text (#329).
+	contains string
 }
 
 func (l *tagShelfLevel) Title() string { return l.title }
@@ -112,7 +114,14 @@ func (l *tagShelfLevel) LoadFirstPage(ctx context.Context, s Sort) ([]Entry, str
 }
 
 func (l *tagShelfLevel) query(s Sort, after string) DirectoryQuery {
-	return DirectoryQuery{AnyTags: l.tags, Order: nameOrder(s), After: after}
+	return DirectoryQuery{AnyTags: l.tags, Contains: l.contains, Order: nameOrder(s), After: after}
+}
+
+// Narrowed implements NarrowableLevel.
+func (l *tagShelfLevel) Narrowed(text string) Level {
+	n := *l
+	n.contains = text
+	return &n
 }
 
 // Ranking implements SortableLevel.

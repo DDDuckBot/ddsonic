@@ -228,7 +228,8 @@ func providerLevel(title string, prov playlist.Provider, load func(ctx context.C
 	return NewLevel(title, load)
 }
 
-// Menu returns a Level with fixed rows.
+// Menu returns a navigation menu (IsMenu) with fixed rows. ddsonic
+// (#329): a long list of fixed rows to choose from is a List instead.
 func Menu(title string, entries ...Entry) Level {
 	return &menuLevel{funcLevel{title, func(context.Context) ([]Entry, error) { return entries, nil }}, entries}
 }

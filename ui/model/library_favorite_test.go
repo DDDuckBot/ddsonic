@@ -327,14 +327,16 @@ func TestFavoritesListFollowsTheToggle(t *testing.T) {
 		t.Fatalf("Favorites after starring in the queue = %v, want the station", got)
 	}
 
-	// Unstarred from search results opened over Favorites: the list is
-	// reread on the way back.
+	// Unstarred from search results: Favorites shows it. ddsonic (#329): /
+	// in Favorites filters it, so Search opens from Radio's menu.
+	m = libPress(t, m, "esc") // Radio
 	m = libPress(t, m, "/")
 	m = libPress(t, typeText(t, m, "uno"), "enter")
 	libSelect(t, &m, "Radio Uno")
 	m = libPress(t, m, "f")
 	m = libPress(t, m, "esc") // the query
-	m = libPress(t, m, "esc") // Favorites
+	m = libPress(t, m, "esc") // Radio
+	m = libEnter(t, m, "Favorites")
 	if title := m.libTop().level.Title(); title != "Favorites" {
 		t.Fatalf("back from search: %q, want Favorites", title)
 	}

@@ -45,6 +45,9 @@ func (m Model) textEntry() bool {
 	if m.lib.adding != nil { // the station form (library_add_station.go)
 		return true
 	}
+	if m.libTop().filter.input { // ddsonic: the inline filter (#329)
+		return true
+	}
 	_, searching := m.libSearchLevel()
 	return searching && m.lib.searchInput
 }
