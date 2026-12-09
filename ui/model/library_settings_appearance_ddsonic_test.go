@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/bjarneo/cliamp/config"
+	"github.com/bjarneo/cliamp/ipc"
 	"github.com/bjarneo/cliamp/library"
 	"github.com/bjarneo/cliamp/theme"
 )
@@ -229,5 +230,69 @@ func TestAppearanceSettingsSaveConfigTomlInPlace(t *testing.T) {
 	}
 	if cfg.Theme != "nord" || !cfg.HideHelpBar || cfg.Radio.Country != "NO" || cfg.Volume != -6 {
 		t.Errorf("loaded theme %q, hide_help_bar %v, country %q, volume %v", cfg.Theme, cfg.HideHelpBar, cfg.Radio.Country, cfg.Volume)
+	}
+}
+
+// R1: the Appearance rows, and an open Theme list, show the value in
+// effect however it changed: H, the theme operation (IPC and v2 job), or
+// the t picker's selection and cancellation. Nothing more is saved.
+
+func TestKeyboardHintsRowFollowsH(t *testing.T) {
+	s := &recordingSaves{}
+	m := selectRow(t, appearanceModel(t, s), "Keyboard Hints")
+	for _, want := range []string{"Minimal", "Off", "Full"} {
+		m = libPress(t, m, "H")
+		if got := screenRow(t, m, "Keyboard Hints"); got != "Keyboard Hints "+want || m.keyHints.String() != want {
+			t.Errorf("after H: row %q, hints %v; want %s", got, m.keyHints, want)
+		}
+	}
+	if want := []string{"hide_help_bar=true", "hide_help_bar=false"}; !slices.Equal(s.saved, want) {
+		t.Errorf("saved %q, want %q as H saves", s.saved, want)
+	}
+}
+
+func TestThemeRowFollowsTheThemeOperation(t *testing.T) {
+	m := appearanceModel(t, &recordingSaves{})
+	updated, _ := m.Update(ipc.ThemeMsg{Name: "alucard"})
+	m = updated.(Model)
+	if got := screenRow(t, m, "Theme"); got != "Theme alucard" {
+		t.Errorf("after the theme operation: row %q, want alucard", got)
+	}
+	themeOperation(t, &m, "nord")
+	if got := screenRow(t, m, "Theme"); got != "Theme nord" {
+		t.Errorf("after the v2 theme job: row %q, want nord", got)
+	}
+}
+
+func TestOpenThemeListFollowsTheThemeOperation(t *testing.T) {
+	m := enter(t, selectRow(t, appearanceModel(t, &recordingSaves{}), "Theme"))
+	updated, _ := m.Update(ipc.ThemeMsg{Name: "nord"})
+	m = updated.(Model)
+	if got := screenRow(t, m, "nord"); !strings.HasSuffix(got, "Selected") {
+		t.Errorf("nord row %q, want it Selected", got)
+	}
+	if got := screenRow(t, m, theme.DefaultName); strings.HasSuffix(got, "Selected") {
+		t.Errorf("Default row %q still Selected", got)
+	}
+}
+
+func TestThemeRowFollowsThePicker(t *testing.T) {
+	s := &recordingSaves{}
+	m := appearanceModel(t, s)
+	m.openThemePicker()
+	m.themePicker.cursor = slices.IndexFunc(m.themes, func(th theme.Theme) bool { return th.Name == "nord" }) + 1
+	m.themePickerSelect()
+	if got := screenRow(t, m, "Theme"); got != "Theme nord" {
+		t.Errorf("after the picker's selection: row %q, want nord", got)
+	}
+	m.openThemePicker()
+	m.themePicker.cursor = 0
+	m.themePickerApply() // previews Default
+	m.themePickerCancel()
+	if got := screenRow(t, m, "Theme"); got != "Theme nord" || m.ThemeName() != "nord" {
+		t.Errorf("after the picker's cancellation: row %q, theme %q; want nord", got, m.ThemeName())
+	}
+	if want := []string{`theme="nord"`}; !slices.Equal(s.saved, want) {
+		t.Errorf("saved %q, want %q", s.saved, want)
 	}
 }

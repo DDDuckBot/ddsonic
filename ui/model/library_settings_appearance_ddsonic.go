@@ -40,7 +40,6 @@ func (m *Model) libStepKeyHints() {
 		}
 	}
 	m.setKeyHints(next)
-	m.libShowSettingValues()
 	if next == keyHintsMinimal {
 		m.status.Showf(statusTTLMedium, "Keyboard Hints: %s for this session", next)
 		return
@@ -101,7 +100,6 @@ func (m *Model) libChooseTheme(name string) tea.Cmd {
 	m.themes = themes
 	m.SetTheme(name)
 	m.refreshChrome()
-	m.libShowSettingValues()
 	m.status.Showf(statusTTLMedium, "Theme: %s", m.ThemeName())
 	return m.libraryPop()
 }

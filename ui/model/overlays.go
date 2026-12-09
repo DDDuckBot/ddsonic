@@ -50,6 +50,7 @@ func (m *Model) themePickerApply() bool {
 		m.themeIdx = rawIdx - 1
 		applyThemeAll(m.themes[m.themeIdx])
 	}
+	m.libShowSettingValues() // ddsonic: Settings' Theme row (Omakase V §16 R1)
 	return true
 }
 
@@ -74,6 +75,7 @@ func (m *Model) themePickerCancel() {
 	if !m.SetTheme(m.themePicker.savedName) {
 		m.themeIdx = -1
 		applyThemeAll(theme.Default())
+		m.libShowSettingValues() // ddsonic: Omakase V §16 R1
 	}
 	m.themePicker.visible = false
 	m.themePicker.filtering = false
