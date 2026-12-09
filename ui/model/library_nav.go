@@ -55,6 +55,9 @@ type libraryState struct {
 	// radioRefresh is Settings → Music Sources → Radio → Automatic
 	// Refresh (library_settings_radio_ddsonic.go).
 	radioRefresh libRadioRefreshSetting
+	// spotifyRefresh is Settings → Music Sources → Spotify → Automatic
+	// Refresh (library_settings_spotify_ddsonic.go).
+	spotifyRefresh libSpotifyRefreshSetting
 
 	// ctx is the library's lifetime: foreground work (loads, plays,
 	// artwork) derives its timeouts from it, and quitting cancels it, so
@@ -548,8 +551,9 @@ func (m *Model) handleLibraryMsg(msg tea.Msg) (tea.Cmd, bool) {
 
 	case CatalogSyncMsg:
 		st := m.libSyncState(msg.Provider)
-		if msg.Provider == library.RadioDirectorySource {
-			// ddsonic: Settings' Refresh Now shows it (library_settings_radio_ddsonic.go).
+		if msg.Provider == library.RadioDirectorySource || msg.Provider == catalog.Spotify {
+			// ddsonic: Settings' Refresh Now shows it (library_settings_radio_ddsonic.go,
+			// library_settings_spotify_ddsonic.go).
 			defer m.libShowSettingValues()
 		}
 		switch msg.Phase {

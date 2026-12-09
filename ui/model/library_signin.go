@@ -191,6 +191,7 @@ func (m *Model) libSetNeedsAuth(provider string, needs bool) {
 	for i := range m.lib.stack {
 		m.libApplySignInRow(&m.lib.stack[i])
 	}
+	m.libShowSettingValues() // ddsonic: Spotify's Refresh Now shows it
 	if m.libraryEnabled() {
 		m.libAdjustScroll()
 	}

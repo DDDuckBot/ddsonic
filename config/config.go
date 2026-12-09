@@ -585,9 +585,27 @@ func SaveRadioCountry(code string) error {
 }
 
 func saveSectionValue(section, key, value string) error {
+	return saveSectionEntry(section, key, value, true)
+}
+
+// NoSectionError is a refusal to save a key of a section config.toml does
+// not hold, by a writer that must not add it (SaveSpotifyRefresh: a
+// [spotify] section turns Spotify on). The file is left as it was.
+type NoSectionError struct{ Section string }
+
+func (e *NoSectionError) Error() string {
+	return "config.toml has no [" + e.Section + "] section"
+}
+
+// saveSectionEntry is saveSectionValue; without create, a file or section
+// that is not there is refused (NoSectionError) and nothing is written.
+func saveSectionEntry(section, key, value string, create bool) error {
 	path, err := configPath()
 	if err != nil {
 		return fmt.Errorf("resolve config path: %w", err)
+	}
+	if _, err := os.Stat(path); !create && errors.Is(err, fs.ErrNotExist) {
+		return &NoSectionError{Section: section} // no folder made for it either
 	}
 
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
@@ -605,6 +623,9 @@ func saveSectionValue(section, key, value string) error {
 	if err != nil {
 		if !errors.Is(err, fs.ErrNotExist) {
 			return fmt.Errorf("read config: %w", err)
+		}
+		if !create {
+			return &NoSectionError{Section: section}
 		}
 		// No file: create with section + key.
 		if err := fileutil.WriteFileAtomic(path, []byte("["+section+"]\n"+line+"\n"), 0o600); err != nil {
@@ -656,6 +677,8 @@ func saveSectionValue(section, key, value string) error {
 		}
 		if insertAt >= 0 {
 			lines = slices.Insert(lines, insertAt, line)
+		} else if !create {
+			return &NoSectionError{Section: section}
 		} else {
 			lines = append(lines, "["+section+"]", line)
 		}

@@ -58,6 +58,7 @@ func Settings() Level {
 				setting(SettingRadioRefresh, "Automatic Refresh"),
 				setting(SettingRadioRefreshNow, "Refresh Now"),
 			)},
+			spotifySettings(), // ddsonic: settings_spotify_ddsonic.go
 		)},
 	)
 }

@@ -432,8 +432,10 @@ func (rt *catalogRuntime) request(provider string, kind syncKind) (ticket uint64
 	if rt.engine == nil || rt.closed || ps == nil {
 		return 0
 	}
-	if kind == syncBackground && ps.held {
-		return 0 // ddsonic: a held provider syncs only when asked
+	if kind == syncBackground && (ps.held || ps.manual) {
+		// ddsonic: a held or manual-only provider syncs only when asked; a
+		// retry timer that fired as Manual only was chosen sends nothing.
+		return 0
 	}
 	ps.requests++
 	if kind == syncRequired {
