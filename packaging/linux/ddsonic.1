@@ -328,6 +328,13 @@ Use it when a sign-in keeps failing as unauthorized.
 \fBstatus\fR [\fB\-\-json\fR]
 Show the playback state, as JSON with
 .BR \-\-json .
+While a track plays or is paused, a
+.B Source:
+line names where it comes from (Spotify, Local, Radio or Sounds), as the
+player's SRC row does; stopped, or from a source the player does not know,
+there is no such line.
+.B \-\-json
+adds no source field.
 .TP
 \fBtheme\fR [\fIname\fR|\fBlist\fR]
 Show the UI theme, set one, or list them.

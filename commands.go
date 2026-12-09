@@ -22,6 +22,7 @@ import (
 	"github.com/bjarneo/cliamp/player"
 	"github.com/bjarneo/cliamp/theme"
 	"github.com/bjarneo/cliamp/ui"
+	"github.com/bjarneo/cliamp/ui/model"
 )
 
 func buildApp() *cli.Command {
@@ -578,6 +579,14 @@ func statusCommand() *cli.Command {
 				fmt.Printf("Track: %s\n", resp.Track.Title)
 				if resp.Track.Artist != "" {
 					fmt.Printf("Artist: %s\n", resp.Track.Artist)
+				}
+				// ddsonic (Homeward §17, #274): the source of what is
+				// playing or paused, as the SRC row names it; none when
+				// stopped or unknown. --json stays the snapshot.
+				if state == "playing" || state == "paused" {
+					if source := model.PlaybackSource(*resp.Track); source != "" {
+						fmt.Printf("Source: %s\n", source)
+					}
 				}
 			}
 			if resp.Duration > 0 {

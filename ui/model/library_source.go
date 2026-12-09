@@ -18,6 +18,7 @@ import (
 	"github.com/bjarneo/cliamp/internal/ambient"
 	"github.com/bjarneo/cliamp/internal/appdir"
 	"github.com/bjarneo/cliamp/internal/noise"
+	"github.com/bjarneo/cliamp/ipc"
 	"github.com/bjarneo/cliamp/library"
 	"github.com/bjarneo/cliamp/playlist"
 	"github.com/bjarneo/cliamp/ui"
@@ -65,6 +66,13 @@ func trackSource(t playlist.Track) string {
 		return catalog.Local
 	}
 	return ""
+}
+
+// PlaybackSource names the source of a track the runtime snapshot reports
+// ("Spotify", "Local", "Radio", "Sounds"), by the record and path the SRC
+// row reads, or "" when the player does not know it.
+func PlaybackSource(info ipc.TrackInfo) string {
+	return library.SourceLabel(trackSource(ipcTrackFromInfo(info)))
 }
 
 // isNoise reports whether path plays generated noise.

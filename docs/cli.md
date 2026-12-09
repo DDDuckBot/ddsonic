@@ -232,7 +232,7 @@ Control a running cliamp instance from another terminal:
 ```sh
 cliamp play / pause / toggle / stop    # playback control
 cliamp next / prev                     # track navigation
-cliamp status                          # current state
+cliamp status                          # current state; "Source: Spotify" while playing or paused
 cliamp status --json                   # machine-readable state
 cliamp volume -5                       # adjust volume (dB)
 cliamp seek 30                         # seek relative to current position (seconds)
