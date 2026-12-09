@@ -173,13 +173,11 @@ func TestAutoPlaySettingSavesForTheNextLaunchAndPlaysNothing(t *testing.T) {
 	s := &fakeArtworkSaver{}
 	m, engine := categoriesModel(t, &fakeArtworkSaver{}, s, false)
 	m = openCategory(t, m, "General")
-	if view := stripAnsi(m.View().Content); !strings.Contains(view, "next launch") {
-		t.Errorf("General does not say Auto Play applies from the next launch:\n%s", view)
-	}
 	if got := screenRow(t, m, "Auto Play"); got != "Auto Play Off" {
 		t.Fatalf("setup: row %q, want Off", got)
 	}
-	for i, want := range []string{"On", "Off", "On"} {
+	// The row marks a saved value this launch did not start with (#318).
+	for i, want := range []string{"On at next launch", "Off", "On at next launch"} {
 		updated, cmd := m.Update(libKey("enter"))
 		m = updated.(Model)
 		for _, msg := range msgsOf(cmd) {
@@ -196,7 +194,7 @@ func TestAutoPlaySettingSavesForTheNextLaunchAndPlaysNothing(t *testing.T) {
 	if !slices.Equal(s.saved, []bool{true, false, true}) {
 		t.Errorf("saved %v, want [true false true]", s.saved)
 	}
-	if view := stripAnsi(m.View().Content); !strings.Contains(view, "Auto Play: On") || !strings.Contains(view, "next launch") {
+	if view := stripAnsi(m.View().Content); !strings.Contains(view, "Auto Play: On at next launch") {
 		t.Errorf("the status does not say when it applies:\n%s", view)
 	}
 }

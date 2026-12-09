@@ -185,6 +185,9 @@ const (
 func openCatalog(sp *spotify.SpotifyProvider, rp *radio.Provider, cfg config.Config) *catalogRuntime {
 	rt := &catalogRuntime{providers: map[string]*providerSync{}, retryMin: syncRetryMin, retryMax: syncRetryMax}
 	rt.ctx, rt.cancel = context.WithCancel(context.Background())
+	if !cfg.SourceEnabled(config.SourceRadio) {
+		rp = nil // ddsonic: Radio off, no directory or sync (#318)
+	}
 	if rp != nil {
 		rt.openRadioDirectory(cfg) // ddsonic: #297, whether or not the catalog opens
 	}
@@ -207,7 +210,7 @@ func openCatalog(sp *spotify.SpotifyProvider, rp *radio.Provider, cfg config.Con
 		refresh := cfg.Ddsonic.SpotifyRefresh
 		sources = append(sources, source{Source: src, refresh: refresh, manual: refresh == 0, worker: rt.filler, held: held})
 	}
-	if dir, implicit := local.ResolveMusicDir(cfg.InitialDirectory); dir != "" {
+	if dir, implicit := local.ResolveMusicDir(cfg.InitialDirectory); dir != "" && cfg.SourceEnabled(config.SourceLocal) { // ddsonic: #318
 		// Indexed at every startup: it rereads only changed files and
 		// writes nothing when none changed.
 		src := localsrc.New(dir, rt.store)

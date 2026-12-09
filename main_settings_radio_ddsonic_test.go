@@ -91,7 +91,7 @@ func TestSettingsRadioRefreshesOnlyWhenAsked(t *testing.T) {
 	}
 
 	// Refresh Now is the runtime's refresh of the directory.
-	h.press("j", "j", "enter")
+	h.press("j", "j", "j", "enter") // past Enabled and Home Country
 	if err := h.directoryRefreshEnds(); err != nil {
 		t.Fatalf("the refresh failed: %v", err)
 	}
@@ -145,7 +145,7 @@ func TestSettingsRadioHomeCountrySavesAndAppliesOnly(t *testing.T) {
 		return string(data)
 	}
 
-	h.press("j", "enter")
+	h.press("j", "j", "enter") // past Enabled
 	h.want("Home Country's list", []string{"Not set", "Selected"})
 	for range 300 {
 		if strings.Contains(h.screen(), "> Norway") {

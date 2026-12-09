@@ -52,6 +52,9 @@ type libraryState struct {
 	borderSave func(on bool) error
 	// autoPlay is the Auto Play setting (ddsonic: library_settings.go).
 	autoPlay libAutoPlaySetting
+	// sources are Settings → Music Sources → each source's Enabled, by
+	// source (library_settings_sources_ddsonic.go).
+	sources map[string]*libSourceSetting
 	// radioRefresh is Settings → Music Sources → Radio → Automatic
 	// Refresh (library_settings_radio_ddsonic.go).
 	radioRefresh libRadioRefreshSetting

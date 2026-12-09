@@ -58,5 +58,5 @@ func (m *Model) libToggleNormalization() {
 	}
 	s.mode = next
 	m.libShowSettingValues()
-	m.status.Showf(statusTTLMedium, "Volume Normalization: %s from the next track", normalizationLabel(next))
+	m.status.Showf(statusTTLMedium, "Volume Normalization: %s at next track", normalizationLabel(next))
 }

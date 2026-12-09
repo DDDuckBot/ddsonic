@@ -239,8 +239,9 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 	// both start with the live channel streams instead.
 	// ddsonic: not when config.toml's start provider was YouTube's, retired:
 	// the channels would play in its place.
-	liveChannels := defaultRadio ||
-		(len(positional) == 0 && !sound.chosen() && defaultProvider == "cliamp" && (daemon || cfg.AutoPlay) && !retiredStart) // ddsonic: #274
+	// ddsonic: nor while Radio is off (#318, main_sources_ddsonic.go).
+	defaultRadio = defaultRadio && cfg.SourceEnabled(config.SourceRadio)
+	liveChannels := len(positional) == 0 && !sound.chosen() && startsLiveChannels(cfg, defaultProvider, daemon, retiredStart) // ddsonic: #274
 	resumeState := resume.Load()
 
 	pl := playlist.New()
@@ -386,7 +387,7 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 				}
 			}
 		}
-		return runDaemon(p, pl, localProv, providers, cfg.AutoPlay, cfg.EQPreset)
+		return runDaemon(p, pl, localProv, enabledProviders(providers, cfg), cfg.AutoPlay, cfg.EQPreset) // ddsonic: #318
 	}
 
 	themes := theme.LoadAll()
@@ -394,7 +395,8 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 	pluginBroker := ipc.NewBroker()
 	defer pluginBroker.Close()
 
-	providers = supportedOnly(providers) // ddsonic: providers_ddsonic.go
+	providers = supportedOnly(providers)         // ddsonic: providers_ddsonic.go
+	providers = enabledProviders(providers, cfg) // ddsonic: #318, main_sources_ddsonic.go
 	m := model.New(p, pl, providers, defaultProvider, localProv, themes, config.SaveFunc{})
 	m.SetRadioFavorites(radioFavorites)
 	if defaultProvider == "jellyfin" && jellyProv != nil {
@@ -447,6 +449,7 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 	// ddsonic: Radio → Recently Played, kept in the config directory only.
 	src.RecentlyPlayed = m.SetRecentStations(radio.LoadRecentStations())
 	src.Pins = libraryPins(cfg.Ddsonic.LibraryPins) // ddsonic: #319
+	src = enabledSources(src, cfg)                  // ddsonic: #318, main_sources_ddsonic.go
 	m.SetLibrary(library.Root(src))
 	m.SetLibraryPins(src.Pins, saveLibraryPins)
 	m.SetFrameBorder(cfg.Ddsonic.Border)
@@ -455,6 +458,7 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 	// only (ui/model/library_settings.go).
 	m.SetBorderSetting(config.SaveBorder)
 	m.SetAutoPlaySetting(savedAutoPlay, config.SaveAutoPlay)
+	setSourceSettings(&m, cfg, config.SaveSourceEnabled) // ddsonic: #318, next launch (main_sources_ddsonic.go)
 	// ddsonic: Settings → Music Sources → Radio → Automatic Refresh saves
 	// [radio] directory_refresh and moves the running directory schedule
 	// to it, sending nothing; its Refresh Now is the catalog runtime's

@@ -32,6 +32,9 @@ type libSpotifyRefreshSetting struct {
 	// period is [spotify] refresh as config.toml holds it, then as last
 	// saved; 0 is manual only.
 	period time.Duration
+	// launched is the period this launch read: a different interval
+	// applies at the next launch.
+	launched time.Duration
 	// save persists a new period; nil persists nothing.
 	save func(time.Duration) error
 }
@@ -40,7 +43,7 @@ type libSpotifyRefreshSetting struct {
 // refresh as loaded (0 for manual only), save what persists a change made
 // in Settings, and applies what of it can apply at once.
 func (m *Model) SetSpotifyRefreshSetting(period time.Duration, save func(time.Duration) error) {
-	m.lib.spotifyRefresh = libSpotifyRefreshSetting{period: period, save: save}
+	m.lib.spotifyRefresh = libSpotifyRefreshSetting{period: period, launched: period, save: save}
 }
 
 // spotifyRefreshLabel is a period as Automatic Refresh shows it; a valid
@@ -88,11 +91,15 @@ func (m *Model) libToggleSpotifyRefresh() {
 	}
 	s.period = next
 	m.libShowSettingValues()
-	if next == 0 {
-		m.status.Showf(statusTTLMedium, "Automatic Refresh: %s", spotifyRefreshLabel(next))
-		return
-	}
-	m.status.Showf(statusTTLMedium, "Automatic Refresh: %s from the next launch", spotifyRefreshLabel(next))
+	m.status.Showf(statusTTLMedium, "Automatic Refresh: %s", m.libSpotifyRefreshValue())
+}
+
+// libSpotifyRefreshValue is Automatic Refresh's row value: an interval
+// other than this launch's is marked, as it applies at the next launch;
+// Manual only applies at once.
+func (m Model) libSpotifyRefreshValue() string {
+	s := m.lib.spotifyRefresh
+	return atNextLaunch(spotifyRefreshLabel(s.period), s.period != 0 && s.period != s.launched)
 }
 
 // libSpotifySyncStatus is Refresh Now's value: Spotify's sync as the

@@ -57,27 +57,23 @@ func normalizationRow(t *testing.T, m Model) string {
 }
 
 // Off is the default. Enter steps Off → Track → Album → Off, saving each
-// and saying it applies from the next track; Playback's note says what
-// it reads and what it leaves alone.
+// and saying it applies at the next track; Playback has no note (#318).
 func TestVolumeNormalizationStepsAndSaves(t *testing.T) {
 	s := &fakeModeSaver{}
 	m := normalizationModel(t, "", s)
 	if got := normalizationRow(t, m); got != "Volume Normalization Off" {
 		t.Errorf("default row %q", got)
 	}
-	view := strings.Join(strings.Fields(stripAnsi(m.View().Content)), " ")
-	for _, want := range []string{"ReplayGain", "Local files", "Spotify"} {
-		if !strings.Contains(view, want) {
-			t.Errorf("Playback's note does not mention %q:\n%s", want, view)
-		}
+	if view := stripAnsi(m.View().Content); strings.Contains(view, "ReplayGain") {
+		t.Errorf("Playback still has its note:\n%s", view)
 	}
 	for i, want := range []string{"Track", "Album", "Off"} {
 		m = enter(t, m)
 		if got := normalizationRow(t, m); got != "Volume Normalization "+want {
 			t.Errorf("Enter %d: row %q, want %s", i+1, got, want)
 		}
-		if status := stripAnsi(m.View().Content); !strings.Contains(status, "Volume Normalization: "+want+" from the next track") {
-			t.Errorf("Enter %d: status does not say %s from the next track:\n%s", i+1, want, status)
+		if status := stripAnsi(m.View().Content); !strings.Contains(status, "Volume Normalization: "+want+" at next track") {
+			t.Errorf("Enter %d: status does not say %s at next track:\n%s", i+1, want, status)
 		}
 	}
 	if want := []string{"track", "album", "off"}; !slices.Equal(s.saved, want) {

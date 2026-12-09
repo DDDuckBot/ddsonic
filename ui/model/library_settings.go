@@ -78,6 +78,9 @@ type libAutoPlaySetting struct {
 	// on is auto_play as config.toml holds it: as read before the
 	// command line's flags, then as last saved.
 	on bool
+	// launched is auto_play as this launch read it: on differing from it
+	// is marked as applying at the next launch.
+	launched bool
 	// save persists a new value; nil persists nothing.
 	save func(on bool) error
 }
@@ -93,7 +96,7 @@ func (m *Model) SetBorderSetting(save func(on bool) error) {
 // change made in Settings. It does not touch this launch's auto-play
 // (SetAutoPlay).
 func (m *Model) SetAutoPlaySetting(saved bool, save func(on bool) error) {
-	m.lib.autoPlay = libAutoPlaySetting{on: saved, save: save}
+	m.lib.autoPlay = libAutoPlaySetting{on: saved, launched: saved, save: save}
 }
 
 // artworkLeft returns the artworks whose image the terminal may still hold
@@ -119,7 +122,7 @@ func (m Model) libSettingValue(setting string) string {
 	case library.SettingBorder:
 		return onOff(m.lib.border)
 	case library.SettingAutoPlay:
-		return onOff(m.lib.autoPlay.on)
+		return atNextLaunch(onOff(m.lib.autoPlay.on), m.lib.autoPlay.on != m.lib.autoPlay.launched)
 	case library.SettingMetadata: // ddsonic: library_settings_metadata_ddsonic.go
 		return onOff(m.lib.enrich)
 	case library.SettingRadioRefresh: // ddsonic: library_settings_radio_ddsonic.go
@@ -127,7 +130,7 @@ func (m Model) libSettingValue(setting string) string {
 	case library.SettingRadioRefreshNow:
 		return m.libRadioDirectoryStatus()
 	case library.SettingSpotifyRefresh: // ddsonic: library_settings_spotify_ddsonic.go
-		return spotifyRefreshLabel(m.lib.spotifyRefresh.period)
+		return m.libSpotifyRefreshValue()
 	case library.SettingSpotifyRefreshNow:
 		return m.libSpotifySyncStatus()
 	case library.SettingRadioHomeCountry: // ddsonic: library_settings_home_country_ddsonic.go
@@ -140,6 +143,9 @@ func (m Model) libSettingValue(setting string) string {
 		return m.keyHints.String()
 	case library.SettingTheme:
 		return m.ThemeName()
+	}
+	if source, ok := sourceSettings[setting]; ok { // ddsonic: library_settings_sources_ddsonic.go
+		return m.libSourceValue(source)
 	}
 	if code, ok := homeCountryChoiceCode(setting); ok {
 		return m.libHomeCountryChoiceValue(code)
@@ -236,6 +242,10 @@ func (m *Model) libToggleSetting(setting string) tea.Cmd {
 	case library.SettingTheme:
 		return m.libraryPush(m.libThemeLevel(), "")
 	}
+	if source, ok := sourceSettings[setting]; ok { // ddsonic: library_settings_sources_ddsonic.go
+		m.libToggleSource(source)
+		return nil
+	}
 	if code, ok := homeCountryChoiceCode(setting); ok {
 		return m.libChooseHomeCountry(code)
 	}
@@ -290,7 +300,7 @@ func (m *Model) libToggleAutoPlay() {
 	}
 	s.on = on
 	m.libShowSettingValues()
-	m.status.Showf(statusTTLMedium, "Auto Play: %s from the next launch", onOff(on))
+	m.status.Showf(statusTTLMedium, "Auto Play: %s", m.libSettingValue(library.SettingAutoPlay))
 }
 
 // libShowSettingValues updates the rows that show a setting's value.
