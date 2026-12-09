@@ -10,6 +10,7 @@ package library
 
 import (
 	"context"
+	"time"
 
 	"github.com/bjarneo/cliamp/playlist"
 	"github.com/bjarneo/cliamp/provider"
@@ -119,6 +120,10 @@ type Entry struct {
 	// station's votes, a category's stations, an album's release year.
 	// Unknown where the source gave none. ddsonic: #297, #301.
 	Rank provider.Count
+	// Added, in a SortableLevel, is when the row joined the library: a
+	// saved album's date as its provider gave it, the zero time when
+	// unknown or not genuine. ddsonic: #294.
+	Added time.Time
 	// Artist, in a SortableLevel, is the name the artist orders sort the
 	// row by: an album's artist. ddsonic: #301.
 	Artist string

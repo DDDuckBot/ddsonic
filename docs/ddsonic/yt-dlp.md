@@ -23,7 +23,7 @@ These are the addresses ddsonic handed to yt-dlp, and no others. A direct audio 
 
 ddsonic changes none of them:
 
-- **`config.toml`**: a `[soundcloud]`, `[mixcloud]` or `[netease]` section is read past, as it has been since 1.0, when ddsonic stopped offering those sources. ddsonic never edits the file; delete the sections when you like. `[ddsonic] netease_lyrics` is the lyrics lookup, which does not use yt-dlp, and is unchanged ([lyrics.md](lyrics.md)).
+- **`config.toml`**: a `[soundcloud]`, `[mixcloud]` or `[netease]` section is read past, as it has been since 1.0, when ddsonic stopped offering those sources. ddsonic never edits the file; delete the sections when you like. `netease_lyrics` is the lyrics lookup, which does not use yt-dlp, and is unchanged ([lyrics.md](lyrics.md)).
 - **Playlists**: playlist files, `radios.toml` and ddsonic's own playlists keep these addresses as written. For a station, put its direct stream address in their place if it has one.
 - **Saved tracks**: audio you saved from these sites is an ordinary file in your downloads folder (`~/Music/ddsonic` unless you chose another) and stays yours. It plays like any local file, and shows in Local when it is inside your music folder.
 - **yt-dlp itself**, if you installed it, is yours to keep or remove: ddsonic never installed it and no longer runs it. Earlier versions could leave a `yt_dlp…` folder with a copy of a browser's cookie database in the temporary folder when yt-dlp was killed; ddsonic does not look for these. Delete any you find.

@@ -101,7 +101,7 @@ func TestOpenCatalogOpensTheRadioDirectory(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_MUSIC_DIR", filepath.Join(home, "none"))
-	t.Setenv("CLIAMP_CONFIG_DIR", filepath.Join(home, "config"))
+	t.Setenv("DDSONIC_CONFIG_DIR", filepath.Join(home, "config"))
 	rp := radio.New(radio.Options{Country: radio.CountryDeclined})
 	rt := openCatalog(nil, rp, config.Config{})
 	t.Cleanup(rt.close)

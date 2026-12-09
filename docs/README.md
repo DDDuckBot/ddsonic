@@ -30,7 +30,7 @@ Each describes a part ddsonic shares with cliamp. The key presses they mention a
 | --- | --- |
 | [spotify.md](spotify.md) | Creating your own Spotify Developer app applies. Browsing Spotify is the library's job: see [ddsonic/catalog.md](ddsonic/catalog.md) |
 | [audio-quality.md](audio-quality.md) | The audio settings in `config.toml` apply |
-| [configuration.md](configuration.md) | The player settings, custom radio stations (`radios.toml`) and the WSL2 notes apply. The sections on other providers and plugins do not. ddsonic's own settings are the `[ddsonic]` section: see `config.toml.example` |
+| [configuration.md](configuration.md) | The player settings, custom radio stations (`radios.toml`) and the WSL2 notes apply. The sections on other providers and plugins do not. ddsonic's own settings are root keys plus `[spotify] refresh` and `[radio] directory_refresh`: see `config.toml.example` and [ddsonic/files.md](ddsonic/files.md#the-configtoml-layout) |
 | [themes.md](themes.md) | The theme files and settings apply. Choose a theme with `--start-theme` or `ddsonic theme`; the `t` picker is not in ddsonic |
 | [playlists.md](playlists.md) | The playlist file format and the `ddsonic playlist` commands apply. The playlist-manager keys do not |
 | [lyrics.md](lyrics.md) | Lyrics open with `y` in the queue |

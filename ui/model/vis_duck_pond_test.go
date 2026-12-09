@@ -13,7 +13,7 @@ import (
 // The mode's name has a space; it must survive the picker's save, the config
 // file and the next start's lookup unchanged.
 func TestDuckPondPersistsThroughTheConfigFile(t *testing.T) {
-	t.Setenv("CLIAMP_CONFIG_DIR", t.TempDir())
+	t.Setenv("DDSONIC_CONFIG_DIR", t.TempDir())
 
 	m := visTestModel(config.SaveFunc{})
 	jobs, id := newVisJob(t)

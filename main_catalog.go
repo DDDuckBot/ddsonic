@@ -94,6 +94,10 @@ type source struct {
 	// refresh is how old the last successful sync may get before startup
 	// syncs again; 0 syncs at every startup.
 	refresh time.Duration
+	// manual: the source syncs only when the user asks, with r or by
+	// signing in (ddsonic, [spotify] refresh = "off", #318): not at
+	// startup, with no background work until such a sync and no retry.
+	manual bool
 	// worker runs in the background after each sync and is paused during
 	// one: the Spotify album filler.
 	worker worker
@@ -116,6 +120,7 @@ type worker interface {
 type providerSync struct {
 	worker      worker              // from source.worker
 	quiet       bool                // from source.quiet
+	manual      bool                // from source.manual
 	collections []string            // what a complete sync covers
 	startup     model.CatalogStatus // stored status, read once at startup
 	stale       bool                // startup should sync
@@ -198,7 +203,9 @@ func openCatalog(sp *spotify.SpotifyProvider, rp *radio.Provider, cfg config.Con
 		held := rt.keepRateLimit(sp, rt.store)
 		src := spotifysrc.New(sp)
 		rt.filler = catalogsync.NewFiller(rt.store, src, catalogsync.DefaultPacing)
-		sources = append(sources, source{Source: src, refresh: cfg.Ddsonic.SpotifyRefresh, worker: rt.filler, held: held})
+		// ddsonic: a zero refresh is "off", manual only (#318)
+		refresh := cfg.Ddsonic.SpotifyRefresh
+		sources = append(sources, source{Source: src, refresh: refresh, manual: refresh == 0, worker: rt.filler, held: held})
 	}
 	if dir, implicit := local.ResolveMusicDir(cfg.InitialDirectory); dir != "" {
 		// Indexed at every startup: it rereads only changed files and
@@ -232,7 +239,7 @@ func (rt *catalogRuntime) setSources(sources ...source) {
 	}
 	rt.engine = catalogsync.New(rt.store, rt.notify, engineSources...)
 	for _, src := range sources {
-		ps := &providerSync{worker: src.worker, quiet: src.quiet, collections: src.Collections()}
+		ps := &providerSync{worker: src.worker, quiet: src.quiet, manual: src.manual, collections: src.Collections()}
 		if src.held {
 			rt.holdLocked(ps)
 		}
@@ -240,7 +247,7 @@ func (rt *catalogRuntime) setSources(sources ...source) {
 		ps.startup, complete = rt.status(src.Provider(), len(ps.collections))
 		// A sync that failed last time runs again, whatever its age: its
 		// retry timer did not outlive the process.
-		ps.stale = !complete || ps.startup.LastError != "" || time.Since(ps.startup.LastSuccess) > src.refresh
+		ps.stale = !src.manual && (!complete || ps.startup.LastError != "" || time.Since(ps.startup.LastSuccess) > src.refresh)
 		rt.providers[src.Provider()] = ps
 	}
 }
@@ -364,7 +371,7 @@ func (rt *catalogRuntime) startSyncs() {
 		}
 		if ps.stale {
 			rt.sync(provider)
-		} else if ps.worker != nil {
+		} else if ps.worker != nil && !ps.manual {
 			rt.runWorker(provider, ps.worker)
 		}
 	}
@@ -567,6 +574,10 @@ func (rt *catalogRuntime) scheduleRetryLocked(ps *providerSync, provider string,
 	}
 	if ps.held {
 		applog.Info("catalog sync %s: held (spent quota, rate limit or challenge); not retrying automatically (press r to sync)", provider)
+		return 0
+	}
+	if ps.manual { // ddsonic: refresh = "off" (#318)
+		applog.Info("catalog sync %s: manual only; not retrying automatically (press r to sync)", provider)
 		return 0
 	}
 	ps.retryDelay = catalogsync.NextBackoff(ps.retryDelay, rt.retryMin, rt.retryMax)

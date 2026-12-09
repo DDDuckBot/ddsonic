@@ -543,7 +543,7 @@ func TestSortOnlyWhereItApplies(t *testing.T) {
 	}
 	open := func(t *testing.T, titles ...string) Model {
 		t.Helper()
-		t.Setenv("CLIAMP_CONFIG_DIR", t.TempDir())
+		t.Setenv("DDSONIC_CONFIG_DIR", t.TempDir())
 		m := newLibraryModel(library.Root(library.Sources{
 			Radio: favRadio{sortRadio{tags: tags, asked: tags.asked}}, Channels: snapshotChannels(t),
 			ChannelFavorites: func() []library.ChannelRef {

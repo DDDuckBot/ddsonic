@@ -6,7 +6,7 @@ This runbook holds the procedures of the manual cases in [cases.yaml](cases.yaml
 
 **The binary.** The candidate's own: the binary extracted from the draft release's archive, the same one the scripted cases ran on. Not a local build.
 
-**Your own setup or a scratch one.** The first two sections below are run by following the runbook in an isolated home (a scratch `HOME`, with `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_CACHE_HOME` and `XDG_STATE_HOME` inside it, and `DDSONIC_CONFIG_DIR` and `CLIAMP_CONFIG_DIR` unset). Keep that home's path short: the IPC socket's path has a limit ([../files.md](../files.md)). The human sections are run in your real setup, with your real accounts and a terminal you actually use.
+**Your own setup or a scratch one.** The first two sections below are run by following the runbook in an isolated home (a scratch `HOME`, with `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_CACHE_HOME` and `XDG_STATE_HOME` inside it, and `DDSONIC_CONFIG_DIR` unset). Keep that home's path short: the IPC socket's path has a limit ([../files.md](../files.md)). The human sections are run in your real setup, with your real accounts and a terminal you actually use.
 
 ## Recording what you find
 

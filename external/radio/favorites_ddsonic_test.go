@@ -50,7 +50,7 @@ func holdFavoritesLock(t *testing.T, f *Favorites) (release func()) {
 
 func newTestFavorites(t *testing.T) *Favorites {
 	t.Helper()
-	t.Setenv("CLIAMP_CONFIG_DIR", t.TempDir())
+	t.Setenv("DDSONIC_CONFIG_DIR", t.TempDir())
 	f := LoadFavorites()
 	if f.path == "" {
 		t.Fatal("favorites have no path")

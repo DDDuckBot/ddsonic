@@ -1,10 +1,10 @@
 package model
 
 // ddsonic: the sleep timer (#35). Z cycles Off, 15, 30, 45, 60 and 90
-// minutes, or the presets [ddsonic] sleep_timer_presets_minutes lists
+// minutes, or the presets the root key sleep_timer_presets_minutes lists
 // (#204); each choice counts from the moment it is made. When the time is
 // up, playback pauses: the track, its position and the queue stay, and
-// Space resumes. Before that the player fades out over [ddsonic]
+// Space resumes. Before that the player fades out over the root key
 // sleep_fade_seconds (30 by default; 0 pauses without a fade), reaching
 // silence at the deadline by the clock (player/fade_ddsonic.go). The fade
 // is the player's own gain: the user's volume never changes.
@@ -66,11 +66,11 @@ type playerFader interface {
 	ResetFade()
 }
 
-// SetSleepFade sets the sleep timer's fade-out ([ddsonic]
+// SetSleepFade sets the sleep timer's fade-out (the root
 // sleep_fade_seconds); 0 is no fade.
 func (m *Model) SetSleepFade(d time.Duration) { m.sleep.fade = max(d, 0) }
 
-// SetSleepPresets sets the durations Z steps through ([ddsonic]
+// SetSleepPresets sets the durations Z steps through (the root
 // sleep_timer_presets_minutes, validated by the config); empty keeps the
 // built-in ones.
 func (m *Model) SetSleepPresets(p []time.Duration) { m.sleep.presets = p }

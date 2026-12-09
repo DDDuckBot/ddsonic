@@ -118,7 +118,7 @@ func TestAllStationsPagesAsTheCursorMoves(t *testing.T) {
 	if m.libStationDetailsKeys() == nil {
 		t.Error("a station of All Stations offers no i Details")
 	}
-	t.Setenv("CLIAMP_CONFIG_DIR", t.TempDir())
+	t.Setenv("DDSONIC_CONFIG_DIR", t.TempDir())
 	m.SetRadioFavorites(radio.LoadFavorites())
 	if m.libFavoriteKeys() == nil {
 		t.Error("a station of All Stations offers no f Favorite")

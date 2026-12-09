@@ -17,7 +17,7 @@ No account passwords or tokens are stored in the catalog: Spotify's credentials 
 
 | Source | At startup | On `r` | After a failure |
 |---|---|---|---|
-| Spotify | if the last successful sync is older than `spotify_refresh` (2 hours by default) | yes | retries after 1 minute, doubling up to every 30 minutes |
+| Spotify | if the last successful sync is older than `refresh` in `[spotify]` (6 hours by default); never with `refresh = "off"` | yes | retries after 1 minute, doubling up to every 30 minutes; with `refresh = "off"`, none |
 | Local | always; only files whose size or modification time changed are read again | yes | the same retries |
 
 A Spotify sync first asks for your saved albums' and liked songs' count and newest item (one request each). When both match the catalog, that list is not read again; it is still read in full at least once a day, so renamed titles and new artwork arrive. Playlists are refetched only when Spotify's version marker changed.
@@ -36,9 +36,9 @@ A Spotify sync first asks for your saved albums' and liked songs' count and newe
 
 ddsonic keeps its own copy of the [Radio Browser](https://www.radio-browser.info/) station directory in a separate database, `~/.local/share/ddsonic/radio-directory.db`. It is downloaded from Radio Browser's published daily export (`radiobrowser_stations_latest.json.gz`, about 6 MiB), and nothing else is requested for it. Your favorite stations and `radios.toml` stations are not part of it, and it never changes them. Until the first copy has been imported, browsing Radio stays online as before. Once it has, Radio → Browse Stations lists **All Stations** from this copy, and Radio → Discover adds **Genres & Moods** from it (see [navigation](navigation.md)); Browse Stations → Countries and Genres & Tags are then read from this copy too, and search's "Search the radio directory" row searches it. ddsonic opens the database once, for all of them, and closes it when you quit.
 
-- **When:** a minute after startup when there is no copy yet, then once a week (`radio_directory_refresh`) while ddsonic runs. Each install's week is offset by up to a day, chosen once, so installs don't all ask at the same moment. The schedule is kept in the database, so restarting ddsonic does not check again early.
+- **When:** a minute after startup when there is no copy yet, then once a week (`directory_refresh` in `[radio]`) while ddsonic runs. Each install's week is offset by up to a day, chosen once, so installs don't all ask at the same moment. The schedule is kept in the database, so restarting ddsonic does not check again early.
 - **How:** each check is a conditional request. When the export is unchanged, nothing is downloaded or rewritten. A changed export is checked in full before it replaces the copy; one that fails the checks is rejected, and the last good copy stays.
-- **A much smaller directory:** an export that passes every check but lists more than 25% fewer stations than your copy is held back at first: the copy stays as it was, the status reads `sync failed`, and the next check is a week later as usual (not a retry). It replaces the copy at the third scheduled check that finds a similar export, within 10% of the first one's size, at least a day apart. With the default schedule that is two weeks after it first appeared. Checks you start with `r`, retries after a failed check, and further checks on the same day don't count towards the three. An unchanged export, a rejected one, a much different size, or a normal-sized export starts the count again. A failed or cut-off download changes nothing. An export with fewer than 20,000 stations is always rejected. With `radio_directory_refresh = "off"` nothing is scheduled, so a much smaller directory is never taken.
+- **A much smaller directory:** an export that passes every check but lists more than 25% fewer stations than your copy is held back at first: the copy stays as it was, the status reads `sync failed`, and the next check is a week later as usual (not a retry). It replaces the copy at the third scheduled check that finds a similar export, within 10% of the first one's size, at least a day apart. With the default schedule that is two weeks after it first appeared. Checks you start with `r`, retries after a failed check, and further checks on the same day don't count towards the three. An unchanged export, a rejected one, a much different size, or a normal-sized export starts the count again. A failed or cut-off download changes nothing. An export with fewer than 20,000 stations is always rejected. With `directory_refresh = "off"` nothing is scheduled, so a much smaller directory is never taken.
 - **On `r`:** `r` at the Music root or in Radio also checks the directory, at once. A check already under way is not repeated.
 - **After a failure:** a retry after 15 minutes, doubling up to once a day, and never sooner than Radio Browser's `Retry-After`. Restarting does not reset the wait. `r` skips the 15-minute-to-a-day wait, but not a `Retry-After`.
 - **Quitting** cancels a check or import under way; the last good copy stays, and the cancelled check is not counted as a failure.
@@ -71,14 +71,16 @@ A sync either applies completely or changes nothing:
 In `~/.config/ddsonic/config.toml`:
 
 ```toml
-[ddsonic]
-# sync Spotify at startup if the last sync is older than this; "0s" syncs every time
-spotify_refresh = "2h"
+[spotify]
+# sync Spotify at startup if the last sync is older than this; at least "2h", or "off" (only on r)
+refresh = "6h"
+
+[radio]
 # check the radio directory this often while running; at least "24h", or "off" (only on r)
-radio_directory_refresh = "168h"
+directory_refresh = "168h"
 ```
 
-Durations are strings in Go's format, in quotes: `"90s"`, `"30m"`, `"2h"`. An invalid value keeps the default. `youtube_refresh` and `youtube_playlists`, YouTube Music's, are ignored since its retirement ([youtube.md](youtube.md)).
+Durations are strings in Go's format, in quotes: `"30m"`, `"6h"`, `"168h"`. `"off"` and `"0s"` both mean manual: nothing syncs on its own, at startup or later, and a failed sync is not retried; `r` (and, for Spotify, signing in) still syncs, and Spotify's background album fill runs only after such a sync. A value shorter than the minimum, or invalid, keeps the default. A `[spotify]` section turns Spotify on, so add `refresh` only if you use it. These replace `spotify_refresh` and `radio_directory_refresh` in the retired `[ddsonic]` table, which ddsonic no longer reads ([files.md](files.md#the-configtoml-layout)).
 
 ## Starting over
 

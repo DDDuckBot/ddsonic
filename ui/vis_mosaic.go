@@ -13,6 +13,7 @@ import (
 // speckled, gradually-saturating pattern that tracks the music.
 type mosaicDriver struct {
 	rows, tiles int
+	bandCount   int // band count the cells' bandIdx values were drawn from
 	cells       []mosaicCellState
 	rng         uint64
 }
@@ -84,16 +85,20 @@ func mosaicTileCount(panelWidth int) int {
 	return (panelWidth + mosaicCellGap) / step
 }
 
+// ensureGrid also rebuilds when the band count changes: right after a mode
+// switch the first ticks can still see the previous mode's band slice, and the
+// cells must never index past the slice Tick reads.
 func (d *mosaicDriver) ensureGrid(rows, tiles, bandCount int) {
-	if rows == d.rows && tiles == d.tiles && len(d.cells) == rows*tiles {
+	if bandCount <= 0 {
+		bandCount = DefaultSpectrumBands
+	}
+	if rows == d.rows && tiles == d.tiles && bandCount == d.bandCount && len(d.cells) == rows*tiles {
 		return
 	}
 	d.rows = rows
 	d.tiles = tiles
+	d.bandCount = bandCount
 	d.cells = make([]mosaicCellState, rows*tiles)
-	if bandCount <= 0 {
-		bandCount = DefaultSpectrumBands
-	}
 
 	// Each cell picks a band biased toward its row (top → treble, bottom →
 	// bass) plus a small jitter so neighbors don't share the same band, and a
@@ -217,6 +222,7 @@ func (d *mosaicDriver) OnEnter(*Visualizer) {
 	d.cells = nil
 	d.rows = 0
 	d.tiles = 0
+	d.bandCount = 0
 }
 
 func (*mosaicDriver) OnLeave(*Visualizer) {}

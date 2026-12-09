@@ -17,7 +17,6 @@ import (
 	"github.com/bjarneo/cliamp/player"
 	"github.com/bjarneo/cliamp/playlist"
 	"github.com/bjarneo/cliamp/provider"
-	"github.com/bjarneo/cliamp/theme"
 	"github.com/bjarneo/cliamp/ui"
 )
 
@@ -1051,20 +1050,16 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case ipc.ThemeMsg:
 		// Reload themes from disk to pick up new custom themes.
 		// Same pattern as openThemePicker() — LoadAll is fast (<1ms for local TOML files).
-		m.themes = theme.LoadAll()
-		if m.SetTheme(msg.Name) {
-			// Persist immediately so the setting survives ungraceful exits.
-			themeName := msg.Name
-			if strings.EqualFold(themeName, "default") {
-				themeName = ""
-			}
-			_ = m.configSaver.Save("theme", fmt.Sprintf("%q", themeName))
-			if msg.Reply != nil {
-				msg.Reply <- ipc.Response{OK: true}
-			}
-		} else {
-			if msg.Reply != nil {
+		// Saved when chosen; quitting does not save the theme.
+		found, err := m.chooseTheme(msg.Name)
+		if msg.Reply != nil {
+			switch {
+			case !found:
 				msg.Reply <- ipc.Response{OK: false, Error: fmt.Sprintf("theme %q not found", msg.Name)}
+			case err != nil:
+				msg.Reply <- ipc.Response{OK: false, Error: fmt.Sprintf("theme not saved: %v", err)}
+			default:
+				msg.Reply <- ipc.Response{OK: true}
 			}
 		}
 		return m, nil

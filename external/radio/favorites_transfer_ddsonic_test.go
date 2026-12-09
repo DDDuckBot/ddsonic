@@ -40,7 +40,7 @@ func imported(entries ...[2]string) []playlist.Track {
 // is the stream's host.
 func TestImportStationsAppendsNewStationsOnce(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("CLIAMP_CONFIG_DIR", dir)
+	t.Setenv("DDSONIC_CONFIG_DIR", dir)
 	path := filepath.Join(dir, "radios.toml")
 	original := "# mine\n[[station]]\nname = \"Mine\"\nurl = \"http://127.0.0.1/mine\"\n"
 	writeFile(t, path, original)
@@ -93,7 +93,7 @@ func TestImportStationsAppendsNewStationsOnce(t *testing.T) {
 // even replaced with the same bytes, and nobody is told of a change.
 func TestImportStationsWithNothingNewWritesNothing(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("CLIAMP_CONFIG_DIR", dir)
+	t.Setenv("DDSONIC_CONFIG_DIR", dir)
 	path := filepath.Join(dir, "radios.toml")
 	writeFile(t, path, "[[station]]\nname = \"Mine\"\nurl = \"http://127.0.0.1/mine\"\n")
 	before, err := os.Stat(path)
@@ -124,7 +124,7 @@ func TestImportStationsWithNothingNewWritesNothing(t *testing.T) {
 
 	// An empty config folder stays without a radios.toml.
 	empty := t.TempDir()
-	t.Setenv("CLIAMP_CONFIG_DIR", empty)
+	t.Setenv("DDSONIC_CONFIG_DIR", empty)
 	if _, _, _, err := New(Options{Favorites: starred()}).ImportStations(nil); err != nil {
 		t.Fatal(err)
 	}
@@ -140,7 +140,7 @@ func TestImportStationsFailureAddsNothing(t *testing.T) {
 		t.Skip("root writes into a read-only directory")
 	}
 	dir := t.TempDir()
-	t.Setenv("CLIAMP_CONFIG_DIR", dir)
+	t.Setenv("DDSONIC_CONFIG_DIR", dir)
 	// radios.toml is a link to a file in a directory nobody may write,
 	// so the atomic replace cannot make its temporary file there.
 	locked := t.TempDir()
@@ -225,7 +225,7 @@ func TestExportStationsWritesWithoutCredentials(t *testing.T) {
 	}
 	// The export is a radios.toml: an import of it adds these stations.
 	cfg := t.TempDir()
-	t.Setenv("CLIAMP_CONFIG_DIR", cfg)
+	t.Setenv("DDSONIC_CONFIG_DIR", cfg)
 	writeFile(t, filepath.Join(cfg, "radios.toml"), got)
 	var want []string
 	for i := range wantURLs {
@@ -332,7 +332,7 @@ func TestExportStationsDropsStreamingAndSubsonicCredentials(t *testing.T) {
 // and is read back with the same name.
 func TestImportStationsNormalizesInvalidUTF8Titles(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("CLIAMP_CONFIG_DIR", dir)
+	t.Setenv("DDSONIC_CONFIG_DIR", dir)
 	p := New(Options{Favorites: starred()})
 	added, _, _, err := p.ImportStations(imported([2]string{"Caf\xe9 FM", "https://cafe.example/live"}))
 	if err != nil || added != 1 {

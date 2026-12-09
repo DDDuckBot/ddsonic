@@ -19,7 +19,7 @@ import (
 
 func radioFavoriteTestModel(t *testing.T) (Model, *radio.Provider, []playlist.Track) {
 	t.Helper()
-	t.Setenv("CLIAMP_CONFIG_DIR", t.TempDir())
+	t.Setenv("DDSONIC_CONFIG_DIR", t.TempDir())
 	favorites := radio.LoadFavorites()
 	p := radio.New(radio.Options{Favorites: favorites, Country: radio.CountryDeclined})
 	p.AppendCatalog([]radio.CatalogStation{
@@ -190,7 +190,7 @@ func TestRadioFavoriteWriteFailure(t *testing.T) {
 	before := m.markerColumns()
 	cache := *m.radioMarkers
 	// Prevent the atomic writer from replacing the target with a regular file.
-	if err := os.Mkdir(filepath.Join(os.Getenv("CLIAMP_CONFIG_DIR"), "radio_favorites.toml"), 0o755); err != nil {
+	if err := os.Mkdir(filepath.Join(os.Getenv("DDSONIC_CONFIG_DIR"), "radio_favorites.toml"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if cmd := m.handleKey(tea.KeyPressMsg{Text: "f"}); cmd != nil {
@@ -625,7 +625,7 @@ func TestRadioMarkerCacheTracksInputs(t *testing.T) {
 	// Replacing the store also invalidates derived state.
 	m.playlist = a
 	assertStar(true)
-	t.Setenv("CLIAMP_CONFIG_DIR", t.TempDir())
+	t.Setenv("DDSONIC_CONFIG_DIR", t.TempDir())
 	m.SetRadioFavorites(radio.LoadFavorites())
 	assertStar(false)
 }
@@ -659,7 +659,7 @@ func TestRadioMarkerCacheDoesNotCopyTracksOnRepaint(t *testing.T) {
 // SetIndex near the start of the order so its own lookup does not dominate the
 // cost of recounting the playlist. Fixture construction and disk I/O are untimed.
 func BenchmarkRadioMarkerColumns(b *testing.B) {
-	b.Setenv("CLIAMP_CONFIG_DIR", b.TempDir())
+	b.Setenv("DDSONIC_CONFIG_DIR", b.TempDir())
 	favorites := radio.LoadFavorites()
 	if added, err := favorites.Toggle(radio.CatalogStation{Name: "Station 0", URL: "https://radio.example/0"}); err != nil || !added {
 		b.Fatalf("toggle = %v, %v", added, err)

@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"time"
@@ -145,10 +144,11 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 	defer podcastProv.Close()
 	providers = append(providers, model.ProviderEntry{Key: "podcast", Name: "Podcasts", Provider: podcastProv})
 
+	// ddsonic: config.toml only, which hideProviders blanks. NAVIDROME_* and
+	// LYRION_* no longer build a client (#302): the Lyrion one kept its
+	// lyrion:// resolver registered below (retiredenv_ddsonic_test.go).
 	var navClient *navidrome.NavidromeClient
 	if c := navidrome.NewFromConfig(cfg.Navidrome); c != nil {
-		navClient = c
-	} else if c := navidrome.NewFromEnv(cfg.Navidrome); c != nil {
 		navClient = c
 	}
 	if navClient != nil {
@@ -157,8 +157,6 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 
 	var lyrionClient *lyrion.Client
 	if c := lyrion.NewFromConfig(cfg.Lyrion); c != nil {
-		lyrionClient = c
-	} else if c := lyrion.NewFromEnv(); c != nil {
 		lyrionClient = c
 	}
 	if lyrionClient != nil {
@@ -441,7 +439,7 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 	m.SetLibrary(library.Root(src))
 	m.SetFrameBorder(cfg.Ddsonic.Border)
 	// ddsonic: artwork as configured, changed in Settings and saved to
-	// [ddsonic] artwork alone (main_ddsonic.go, ui/model/library_settings.go)
+	// the root artwork alone (main_ddsonic.go, ui/model/library_settings.go)
 	m.SetArtworkSetting(cfg.Ddsonic.Artwork, artworkLoader(true), config.SaveArtwork)
 	// ddsonic: metadata_enrichment is off by default and routes nothing
 	// anywhere; on, Track Info looks the playing track up on MusicBrainz
@@ -461,8 +459,11 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 	if cfg.EQPreset != "" && cfg.EQPreset != "Custom" {
 		m.SetEQPreset(cfg.EQPreset, nil)
 	}
-	if cfg.Theme != "" {
-		m.SetTheme(cfg.Theme)
+	// ddsonic: applied, not saved (quitting does not save it either), so a
+	// --start-theme override or a theme = "$NAME" stays what config.toml
+	// holds, and so does a configured theme that cannot be found.
+	if cfg.Theme != "" && !m.SetTheme(cfg.Theme) {
+		applog.Info("theme %q is not available; using the default", cfg.Theme)
 	}
 	if cfg.Visualizer != "" && !m.SetVisualizer(cfg.Visualizer) {
 		// ddsonic: say so. A config may name a mode ddsonic does not offer (Logo).
@@ -555,7 +556,7 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 	}
 
 	if fm, ok := finalModel.(model.Model); ok {
-		saveOnQuit(fm, defaultProvider, os.Stderr)
+		saveOnQuit(fm, defaultProvider)
 	}
 
 	return nil
@@ -563,24 +564,17 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 
 // quitState is what the player quit with that is kept for the next start.
 type quitState interface {
-	ThemeName() string
 	ResumeState() (path string, secs int, playlist string)
 	ResumeContext() ([]playlist.Track, int)
 }
 
-// saveOnQuit keeps the theme and the resume point once the player has quit.
-// ddsonic: a theme that could not be saved, config.toml holding theme as a
-// table for one, is reported on stderr and in the log, and quitting goes on.
-func saveOnQuit(fm quitState, defaultProvider string, stderr io.Writer) {
-	themeName := fm.ThemeName()
-	if themeName == theme.DefaultName {
-		themeName = ""
-	}
-	if err := config.Save("theme", fmt.Sprintf("%q", themeName)); err != nil {
-		fmt.Fprintf(stderr, "theme not saved: %v\n", err)
-		applog.Warn("theme not saved: %v", err)
-	}
-
+// saveOnQuit keeps the resume point once the player has quit.
+// ddsonic: it does not save the theme. A theme is saved when it is chosen
+// (the picker, or the theme operation over IPC). The theme showing at quit
+// may be a --start-theme override, an expanded theme = "$NAME", a preview,
+// or Default standing in for a configured theme that could not be found;
+// writing it would replace what config.toml holds.
+func saveOnQuit(fm quitState, defaultProvider string) {
 	if path, secs, playlistName := fm.ResumeState(); path != "" && secs > 0 {
 		if defaultProvider == "jellyfin" && jellyfin.IsStreamURL(path) {
 			context, index := fm.ResumeContext()

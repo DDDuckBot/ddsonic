@@ -5,6 +5,7 @@ package library
 import (
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/bjarneo/cliamp/provider"
 )
@@ -106,5 +107,33 @@ func TestSortedOrderByArtistLatinFirst(t *testing.T) {
 		if got := ids(c.s); !slices.Equal(got, c.want) {
 			t.Errorf("order %d = %q, want %q", c.s, got, c.want)
 		}
+	}
+}
+
+// Recently and Oldest Added list rows by their Entry.Added: rows without a
+// date last both ways, rows of one date and the undated ones in name order
+// both ways. ddsonic: #294.
+func TestSortedOrderByAddedDate(t *testing.T) {
+	at := func(d int) time.Time { return time.Date(2024, 1, d, 0, 0, 0, 0, time.UTC) }
+	entries := []Entry{
+		{ID: "1", Title: "Gamma"},
+		{ID: "2", Title: "delta", Added: at(5)},
+		{ID: "3", Title: "Alpha"},
+		{ID: "4", Title: "Beta", Added: at(5)},
+		{ID: "5", Title: "Echo", Added: at(2)},
+		{ID: "6", Title: "Zulu", Added: time.UnixMilli(0)},
+	}
+	titlesIn := func(order []int) []string {
+		var out []string
+		for _, i := range order {
+			out = append(out, entries[i].Title)
+		}
+		return out
+	}
+	if got, want := titlesIn(SortedOrder(entries, SortRecentlyAdded)), []string{"Beta", "delta", "Echo", "Zulu", "Alpha", "Gamma"}; !slices.Equal(got, want) {
+		t.Errorf("Recently Added = %q, want %q", got, want)
+	}
+	if got, want := titlesIn(SortedOrder(entries, SortOldestAdded)), []string{"Zulu", "Echo", "Beta", "delta", "Alpha", "Gamma"}; !slices.Equal(got, want) {
+		t.Errorf("Oldest Added = %q, want %q", got, want)
 	}
 }

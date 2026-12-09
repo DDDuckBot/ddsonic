@@ -163,7 +163,7 @@ func TestSearchAlbums(t *testing.T) {
 func TestDoRequestRefreshesOn401(t *testing.T) {
 	// The refresh path persists rotated tokens; keep the write away from the
 	// user's real credentials file.
-	t.Setenv("CLIAMP_CONFIG_DIR", t.TempDir())
+	t.Setenv("DDSONIC_CONFIG_DIR", t.TempDir())
 
 	var apiCalls, tokenCalls atomic.Int32
 	mux := http.NewServeMux()
@@ -200,7 +200,7 @@ func TestDoRequestRefreshesOn401(t *testing.T) {
 }
 
 func TestRevokedRefreshTokenDropsClientAndAsksForAuth(t *testing.T) {
-	t.Setenv("CLIAMP_CONFIG_DIR", t.TempDir())
+	t.Setenv("DDSONIC_CONFIG_DIR", t.TempDir())
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/token", func(w http.ResponseWriter, r *http.Request) {

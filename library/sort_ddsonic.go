@@ -29,6 +29,10 @@ const (
 	// artist's rows A–Z by name. ddsonic: #301.
 	SortArtistAZ
 	SortArtistZA
+	// SortRecentlyAdded and SortOldestAdded list rows by their
+	// Entry.Added. ddsonic: #294.
+	SortRecentlyAdded
+	SortOldestAdded
 )
 
 // Ranking is what a sortable list's rows rank by, their Entry.Rank.
@@ -82,8 +86,10 @@ var (
 	// numbers to rank by, and a catalog's Artists (#301).
 	sortsAlphabetical = []Sort{SortAZ, SortZA}
 	// sortsAlbums opens Album A–Z: a catalog Albums list (#301). Newest and
-	// Oldest Release are offered only where a row has a year (NextLoadedSort).
-	sortsAlbums = []Sort{SortAZ, SortZA, SortArtistAZ, SortArtistZA, SortMost, SortLeast}
+	// Oldest Release are offered only where a row has a year, Recently and
+	// Oldest Added only where a row has an added date (#294; NextLoadedSort).
+	sortsAlbums = []Sort{SortAZ, SortZA, SortArtistAZ, SortArtistZA, SortMost, SortLeast,
+		SortRecentlyAdded, SortOldestAdded}
 )
 
 // OpeningSort is the order l opens in.
@@ -144,18 +150,31 @@ var albumSortNames = map[Sort]string{
 	SortAZ: "Album A–Z", SortZA: "Album Z–A",
 	SortArtistAZ: "Artist A–Z", SortArtistZA: "Artist Z–A",
 	SortMost: "Newest Release", SortLeast: "Oldest Release",
+	SortRecentlyAdded: "Recently Added", SortOldestAdded: "Oldest Added",
 }
 
 // NextLoadedSort is NextSort for l's loaded rows, entries: a list ranked
 // by release (Albums) skips Newest and Oldest Release when no row has a
-// year, as the source gave none to sort by. Other lists keep every order.
+// year, and Recently and Oldest Added when no row has an added date
+// (#294), as the source gave none to sort by. Other lists keep every order.
 func NextLoadedSort(l SortableLevel, s Sort, entries []Entry) Sort {
 	next := NextSort(l, s)
-	if l.Ranking() != RankRelease || slices.ContainsFunc(entries, func(e Entry) bool { return e.Rank.Known }) {
+	if l.Ranking() != RankRelease {
 		return next
 	}
+	years := slices.ContainsFunc(entries, func(e Entry) bool { return e.Rank.Known })
+	dates := slices.ContainsFunc(entries, func(e Entry) bool { return !e.Added.IsZero() })
+	offered := func(s Sort) bool {
+		switch s {
+		case SortMost, SortLeast:
+			return years
+		case SortRecentlyAdded, SortOldestAdded:
+			return dates
+		}
+		return true
+	}
 	for range l.Sorts() {
-		if next != SortMost && next != SortLeast {
+		if offered(next) {
 			break
 		}
 		next = NextSort(l, next)
@@ -218,8 +237,10 @@ func LevelOrder(l SortableLevel, entries []Entry, s Sort) []int {
 // rank, are in name order with no Latin-first group: a ranking has no
 // script partition. Artist A–Z and Z–A order rows by their Entry.Artist,
 // Latin artists first both ways, each artist's rows A–Z. Name order breaks
-// a tie of titles by artist (#301). Rows equal in every key keep their
-// loaded order.
+// a tie of titles by artist (#301). Recently and Oldest Added rank rows by
+// their Entry.Added as the ranked orders do by rank: rows without a date
+// last both ways, ties and the undated rows in name order (#294). Rows
+// equal in every key keep their loaded order.
 func SortedOrder(entries []Entry, s Sort) []int {
 	return sortedOrder(entries, s, false)
 }
@@ -306,6 +327,19 @@ func sortedOrder(entries []Entry, s Sort, flat bool) []int {
 					return cmp.Compare(eb.Rank.N, ea.Rank.N)
 				}
 				return cmp.Compare(ea.Rank.N, eb.Rank.N)
+			}
+		case SortRecentlyAdded, SortOldestAdded:
+			if ka, kb := !ea.Added.IsZero(), !eb.Added.IsZero(); ka != kb {
+				if ka {
+					return -1
+				}
+				return 1
+			}
+			if c := ea.Added.Compare(eb.Added); c != 0 {
+				if s == SortRecentlyAdded {
+					return -c
+				}
+				return c
 			}
 		}
 		return byName(a, b)

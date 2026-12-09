@@ -90,7 +90,7 @@ func TestCancelledSignInIsNotInstalled(t *testing.T) {
 	for _, cancelled := range []bool{true, false} {
 		name := map[bool]string{true: "cancelled before the install", false: "not cancelled"}[cancelled]
 		t.Run(name, func(t *testing.T) {
-			t.Setenv("CLIAMP_CONFIG_DIR", t.TempDir())
+			t.Setenv("DDSONIC_CONFIG_DIR", t.TempDir())
 			path, _ := CredsPath()
 			writes := countWrites(t)
 			fresh := builtWith("synthetic-new")

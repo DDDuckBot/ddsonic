@@ -297,7 +297,7 @@ type Config struct {
 	Yandex           YandexConfig         // Yandex Music provider (opt-in via enabled = true)
 	LogLevel         string               // log level: debug, info, warn, error (default "info")
 	LowPower         bool                 // reduce CPU by lowering UI cadence and disabling visualization
-	Ddsonic          DdsonicConfig        // ddsonic: the [ddsonic] section (config/ddsonic.go)
+	Ddsonic          DdsonicConfig        // ddsonic: its own settings (config/ddsonic.go)
 }
 
 // defaultConfig returns a Config with sensible defaults.
@@ -360,10 +360,6 @@ func Load() (Config, error) {
 				cfg.Ddsonic.retired("[" + section + "]") // ddsonic: YouTube was retired (config/ddsonic.go)
 			case "spotify":
 				cfg.Spotify.Enabled = true
-			case "qobuz":
-				cfg.Qobuz.Enabled = true
-			case "tidal":
-				cfg.Tidal.Enabled = true
 			}
 			continue
 		}
@@ -371,35 +367,6 @@ func Load() (Config, error) {
 		key, val := e.key, e.val
 
 		switch section {
-		case appdir.Name: // ddsonic: the [ddsonic] section, fork settings parsed in config/ddsonic.go
-			cfg.Ddsonic.parseKey(e)
-		case "navidrome":
-			switch key {
-			case "url":
-				cfg.Navidrome.URL = parseString(val)
-			case "user":
-				cfg.Navidrome.User = parseString(val)
-			case "password":
-				cfg.Navidrome.Password = parseString(val)
-			case "browse_sort":
-				cfg.Navidrome.BrowseSort = parseString(val)
-			case "format":
-				cfg.Navidrome.Format = parseString(val)
-			case "scrobble":
-				// Opt-out: only mark disabled when the value is explicitly "false".
-				cfg.Navidrome.ScrobbleDisabled = strings.ToLower(val) == "false"
-			}
-		case "lyrion":
-			switch key {
-			case "url":
-				cfg.Lyrion.URL = parseString(val)
-			case "user":
-				cfg.Lyrion.User = parseString(val)
-			case "password":
-				cfg.Lyrion.Password = parseString(val)
-			case "show_unplayable":
-				cfg.Lyrion.ShowUnplayable = strings.ToLower(val) == "true"
-			}
 		case "spotify":
 			switch key {
 			case "enabled":
@@ -410,96 +377,18 @@ func Load() (Config, error) {
 				if v, err := strconv.Atoi(val); err == nil {
 					cfg.Spotify.Bitrate = v
 				}
-			}
-		case "qobuz":
-			switch key {
-			case "enabled":
-				cfg.Qobuz.Disabled = strings.ToLower(val) == "false"
-			case "quality":
-				if v, err := strconv.Atoi(val); err == nil {
-					cfg.Qobuz.Quality = v
-				}
-			}
-		case "tidal":
-			switch key {
-			case "enabled":
-				cfg.Tidal.Disabled = strings.ToLower(val) == "false"
-			case "client_id":
-				cfg.Tidal.ClientID = parseString(val)
-			case "client_secret":
-				cfg.Tidal.ClientSecret = parseString(val)
-			case "quality":
-				cfg.Tidal.Quality = parseString(val)
-			}
-		case "plex":
-			switch key {
-			case "url":
-				cfg.Plex.URL = parseString(val)
-			case "token":
-				cfg.Plex.Token = parseString(val)
-			case "libraries":
-				cfg.Plex.Libraries = e.stringSlice()
+			case "refresh": // ddsonic: the catalog's sync (#318)
+				setRefresh(&cfg.Ddsonic.SpotifyRefresh, val, MinSpotifyRefresh)
 			}
 		case "radio":
 			switch key {
 			case "country":
 				cfg.Radio.Country = strings.TrimSpace(parseString(val))
+			case "directory_refresh": // ddsonic: the Radio Browser directory (#318)
+				setRefresh(&cfg.Ddsonic.RadioDirectoryRefresh, val, MinRadioDirectoryRefresh)
 			}
-		case "podcast":
-			if key == "country" {
-				cfg.Podcast.Country = strings.TrimSpace(parseString(val))
-			}
-		case "yandex":
-			switch key {
-			case "enabled":
-				cfg.Yandex.Enabled = strings.ToLower(val) == "true"
-			case "token":
-				cfg.Yandex.Token = parseString(val)
-			}
-		case "jellyfin":
-			switch key {
-			case "url":
-				cfg.Jellyfin.URL = parseString(val)
-			case "token":
-				cfg.Jellyfin.Token = parseString(val)
-			case "user":
-				cfg.Jellyfin.User = parseString(val)
-			case "password":
-				cfg.Jellyfin.Password = parseString(val)
-			case "user_id":
-				cfg.Jellyfin.UserID = parseString(val)
-			}
-		case "emby":
-			switch key {
-			case "url":
-				cfg.Emby.URL = parseString(val)
-			case "token":
-				cfg.Emby.Token = parseString(val)
-			case "user":
-				cfg.Emby.User = parseString(val)
-			case "password":
-				cfg.Emby.Password = parseString(val)
-			case "user_id":
-				cfg.Emby.UserID = parseString(val)
-			}
-		case "audiobookshelf":
-			switch key {
-			case "url":
-				cfg.Audiobookshelf.URL = parseString(val)
-			case "token":
-				cfg.Audiobookshelf.Token = parseString(val)
-			case "user":
-				cfg.Audiobookshelf.User = parseString(val)
-			case "password":
-				cfg.Audiobookshelf.Password = parseString(val)
-			case "libraries":
-				cfg.Audiobookshelf.Libraries = e.stringSlice()
-			}
-		default:
-			// ddsonic: Lua plugins were retired. Their [plugins] and
-			// [plugins.*] sections stay in the file and are read past, so
-			// none of their keys is taken for a top-level setting.
-			if section == "plugins" || strings.HasPrefix(section, "plugins.") {
+		case "":
+			if cfg.Ddsonic.parseRootKey(e) { // ddsonic: its own root keys (config/ddsonic.go)
 				continue
 			}
 			switch key {
@@ -601,6 +490,16 @@ func Load() (Config, error) {
 			case "low_power":
 				cfg.LowPower = strings.ToLower(val) == "true"
 			}
+		default:
+			// ddsonic: root settings come only from the root table (#318).
+			// Any other table is read past and kept in the file: an unknown
+			// or retired section ([plugins], [ytmusic], [ddmus], the
+			// retired [ddsonic], ...), the sections of the providers
+			// ddsonic does not ship ([navidrome], [qobuz], [podcast], ...),
+			// a subtable of a section read above ([spotify.extra]), a
+			// quoted dotted name (["ddsonic.x"]), and an inline table
+			// under any key.
+			continue
 		}
 	}
 
@@ -620,6 +519,11 @@ func Save(key, value string) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
+	unlock, err := LockConfig(path)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 
 	value = saveValue(key, value) // ddsonic: what is written is TOML (syntax_ddsonic.go)
 	line := fmt.Sprintf("%s = %s", key, value)
@@ -689,6 +593,11 @@ func saveSectionValue(section, key, value string) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return fmt.Errorf("create config directory: %w", err)
 	}
+	unlock, err := LockConfig(path)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 
 	line := fmt.Sprintf("%s = %s", key, value)
 
@@ -817,10 +726,11 @@ func (c Config) ApplyPlayer(p PlayerConfig) {
 	if c.Speed != 0 && c.Speed != 1.0 {
 		p.SetSpeed(c.Speed)
 	}
-	if c.EQPreset == "" || c.EQPreset == "Custom" {
-		for i, gain := range c.EQ {
-			p.SetEQBand(i, gain)
-		}
+	// The saved curve always applies first. The caller applies a built-in
+	// preset's bands over it; any other name labels this curve, so skipping it
+	// here would play, and later save, flat bands instead (D10).
+	for i, gain := range c.EQ {
+		p.SetEQBand(i, gain)
 	}
 	if c.Mono {
 		p.ToggleMono()
@@ -913,23 +823,6 @@ func abs(x int) int {
 		return -x
 	}
 	return x
-}
-
-// parseStringSlice parses a comma-separated list of strings, optionally
-// wrapped in square brackets (e.g. `["Music", "Jazz"]` or `Music, Jazz`).
-// Leading/trailing whitespace and surrounding quotes are stripped from each element.
-func parseStringSlice(val string) []string {
-	val = strings.Trim(val, "[]")
-	parts := strings.Split(val, ",")
-	result := make([]string, 0, len(parts))
-	for _, p := range parts {
-		p = strings.TrimSpace(p)
-		p = strings.Trim(p, `"'`)
-		if p != "" {
-			result = append(result, p)
-		}
-	}
-	return result
 }
 
 // parseEQ parses a TOML-style array like [0, 1.5, -2, ...] into 10 bands.
