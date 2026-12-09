@@ -1,0 +1,436 @@
+.\" ddsonic(1), maintained by hand (#316). manpage_ddsonic_test.go holds it to
+.\" the command line ddsonicApp builds; `ddsonic --help` is the source.
+.TH DDSONIC 1 2026-12-09 ddsonic "User Commands"
+.SH NAME
+ddsonic \- music for your terminal
+.SH SYNOPSIS
+.B ddsonic
+.RI [ options ]
+.RI [ path " | " url " ...]"
+.br
+.B ddsonic
+.RI [ options ]
+.B \-\-
+.IR path " ..."
+.br
+.B ddsonic
+.I command
+.RI [ "command options" ]
+.RI [ arguments ]
+.SH DESCRIPTION
+.B ddsonic
+is a terminal music player for local files, Spotify and internet radio.
+Started without a command, it opens the player; files, folders, playlist
+files and stream addresses given on the command line are queued.
+.PP
+A word that names a command runs the command, even when a file or folder of
+that name is in the current directory.
+To play such a file, write it as a path
+.RB ( ./status )
+or put
+.B \-\-
+before it: every word after a
+.B \-\-
+that comes before the first command word is a path or address, never a
+command.
+.PP
+Most commands control the player that is already running, through its
+control socket.
+With no player running they print that
+.B ddsonic
+is not running and exit with status 1.
+.SH OPTIONS
+These options apply to the player started by this command line, for this
+session only; they override
+.I config.toml
+and are not saved.
+.TP
+.BR \-\-auto\-play ", " \-\-no\-auto\-play
+Start playback immediately, or not.
+.TP
+.BI \-\-bit\-depth " bits"
+PCM bit depth: 16 or 32.
+.TP
+.BI \-\-buffer\-ms " ms"
+Speaker buffer in milliseconds, 50 to 5000.
+.TP
+.BI \-\-device " name"
+Audio output device, by name.
+.B ddsonic device list
+shows the names.
+.TP
+.BI \-\-eq " preset"
+EQ preset: a built-in preset or Custom, in any case.
+.B ddsonic eq list
+shows them.
+.TP
+.BR \-\-help\-bar ", " \-\-no\-help\-bar
+Show the key bar at the bottom of the screen (the default), or hide it.
+.TP
+.BI \-\-log\-level " level"
+Log level: debug, info, warn or error.
+.TP
+.BR \-\-low\-power ", " \-\-no\-low\-power
+Low-power mode: lower the interface's update rate and turn the visualizer
+off.
+.TP
+.BI \-\-playlist " name"
+Load a saved local playlist by name and start playing it.
+.TP
+.BI \-\-provider " key"
+The source to start in:
+.BR cliamp ,
+.B radio
+or
+.BR spotify .
+.B cliamp
+is the legacy key for Internet Radio.
+.TP
+.BI \-\-repeat " mode"
+Repeat mode: off, all or one.
+.TP
+.BI \-\-resample\-quality " n"
+Resample quality factor, 1 to 4.
+.TP
+.BI \-\-sample\-rate " hz"
+Output sample rate in Hz; 0 chooses automatically.
+.TP
+.BR \-\-shuffle ", " \-\-no\-shuffle
+Shuffle playback, or not.
+.TP
+.BI \-\-sleep " minutes"
+Start with the sleep timer set: fade out and pause after this many whole
+minutes, 1 to 1440.
+.TP
+.BI \-\-sound " name"
+Start with a sound from Sounds selected, by its ID or title in any case.
+.B ddsonic sound list
+shows them.
+.TP
+.BI \-\-start\-theme " name"
+UI theme for this session.
+.TP
+.BI \-\-visualizer " mode"
+Visualizer mode.
+.TP
+.B \-\-visualizer\-60fps
+Draw the visualizer at about 60 frames per second (more CPU use).
+.TP
+.BI \-\-volume " dB"
+Startup volume in dB, from \-50 to +6.
+A value outside the range is refused and nothing starts.
+.TP
+.BR \-\-help ", " \-h
+Show help and exit.
+After a command, show that command's help.
+.TP
+.BR \-\-version ", " \-v
+Print the version and exit.
+.SH COMMANDS
+A preference command given no argument prints the running player's setting
+and changes nothing.
+Given a value, it sets the preference and prints what the player then
+reports.
+Names are read in any case, except a device name, which is passed on as
+written.
+A value a command does not take is refused, with the values it does take,
+before anything is sent.
+.PP
+.B help
+.RI [ command ]
+shows the help of
+.B ddsonic
+or of a command.
+.SS "Playback commands"
+.TP
+.B next
+Next track.
+.TP
+.B pause
+Pause playback.
+.TP
+.B play
+Resume playback.
+.TP
+.B prev
+Previous track.
+.TP
+\fBqueue\fR \fIpath\fR
+Queue a file or stream address for playback.
+.TP
+\fBseek\fR \fIseconds\fR
+Seek by a relative offset in seconds; a negative offset seeks back.
+.TP
+.B stop
+Stop playback.
+.TP
+.B toggle
+Play or pause.
+.SS "Listening preferences"
+.TP
+\fBdevice\fR [\fIname\fR|\fBlist\fR]
+Show the audio output device, switch to one, or list them.
+.B list
+works without a running player.
+.TP
+\fBeq\fR [\fIpreset\fR|\fBlist\fR]
+Show the EQ preset, or set a built-in preset or Custom.
+.B list
+works without a running player.
+.TP
+\fBrepeat\fR [\fBoff\fR|\fBall\fR|\fBone\fR|\fBcycle\fR]
+Show the repeat mode, set it, or cycle to the next.
+.TP
+\fBshuffle\fR [\fBon\fR|\fBoff\fR|\fBtoggle\fR]
+Show shuffle, or turn it on, off, or toggle it.
+.TP
+\fBsleep\fR [\fIminutes\fR|\fBoff\fR]
+Show the time left on the sleep timer, set it to whole minutes from 1 to
+1440 (restarting it from now), or turn it off.
+When the time is up, playback fades out
+.RI ( sleep_fade_seconds ,
+30 by default) and pauses.
+A volume or playback command during the fade cancels the timer.
+.TP
+\fBsound\fR [\fIname\fR|\fBlist\fR]
+Show the sound playing, play one from Sounds, or list them.
+.B list
+works without a running player.
+.TP
+\fBspeed\fR [\fImultiplier\fR]
+Show the playback speed, or set it as a multiplier from 0.25 to 2.
+.TP
+\fBvolume\fR [\fIdB\fR]
+Show the volume, or set it in dB, from \-50 to +6.
+A value outside the range is refused, not clamped.
+Changing the volume while muted unmutes.
+.SS "Library commands"
+.TP
+\fBhistory\fR [\fB\-\-limit\fR \fIn\fR] [\fB\-\-json\fR]
+Show recently played tracks, the most recent first: 50 unless
+.B \-\-limit
+says otherwise (0 shows all), as JSON with
+.BR \-\-json .
+A track counts as played once at least half of it has been heard.
+.TP
+.B history clear
+Delete the play history.
+.TP
+\fBplaylist add\fR \fIname\fR [\fIpath\fR ...] [\fB\-\-dir\fR \fIdir\fR ...]
+Append files, or folders' files, to a playlist, skipping duplicate paths;
+.B \-\-dir
+adds a folder as a directory source, read when the playlist loads.
+.TP
+\fBplaylist bookmark\fR \fIname\fR \fB\-\-index\fR \fIn\fR
+Toggle the bookmark on track
+.I n
+(from 1).
+.TP
+.B playlist bookmarks
+List bookmarked tracks.
+.TP
+\fBplaylist create\fR \fIname\fR [\fIpath\fR ...] [\fB\-\-dir\fR \fIdir\fR ...] [\fB\-\-ssh\fR \fIhost\fR]
+Create a playlist, empty or from files and folders;
+.B \-\-dir
+adds directory sources and
+.B \-\-ssh
+reads the folders on another machine over SSH.
+.TP
+\fBplaylist dedupe\fR \fIname\fR
+Remove duplicate paths, keeping the first.
+.TP
+\fBplaylist delete\fR \fIname\fR
+Delete a playlist.
+.TP
+\fBplaylist dirs\fR \fIname\fR
+List a playlist's directory sources.
+.TP
+\fBplaylist doctor\fR [\fIname\fR] [\fB\-\-fix\fR]
+Report missing local files, in one playlist or all;
+.B \-\-fix
+removes them.
+.TP
+\fBplaylist enrich\fR \fIname\fR [\fB\-\-source metadata\fR|\fBpath\fR]
+Fill in durations and albums, from the file path (the default) or the file's
+metadata.
+.TP
+\fBplaylist export\fR \fIname\fR [\fB\-\-format m3u\fR|\fBpls\fR] [\fB\-o\fR \fIfile\fR]
+Export a playlist as M3U (the default) or PLS, to standard output or to
+.I file
+.RB ( \-\-output ).
+.TP
+\fBplaylist import\fR \fIfile\fR [\fB\-\-name\fR \fIname\fR]
+Import a local M3U, M3U8 or PLS file, named after the file unless
+.B \-\-name
+is given.
+.TP
+.B playlist list
+List playlists with their track counts.
+.TP
+\fBplaylist play\fR \fIname\fR
+Play a saved playlist in the running player, in place of its queue.
+A name with no saved playlist is refused before anything is sent.
+.TP
+\fBplaylist remove\fR \fIname\fR \fB\-\-index\fR \fIn\fR
+Remove track
+.I n
+(from 1).
+.TP
+\fBplaylist rename\fR \fIold new\fR
+Rename a playlist.
+.TP
+\fBplaylist show\fR \fIname\fR [\fB\-\-json\fR]
+Show a playlist's tracks.
+.TP
+\fBplaylist sort\fR \fIname\fR [\fB\-\-by\fR \fIkey\fR]
+Sort a playlist in place by track, title (the default), artist, album,
+artist+album or path.
+.SS "Application commands"
+.TP
+.B remote state
+Print the player's complete runtime snapshot as JSON.
+.TP
+.B remote capabilities
+Print the control socket's version 2 operations as JSON.
+.TP
+\fBremote call\fR \fIoperation\fR [\fB\-\-params\fR \fIjson\fR] [\fB\-\-wait\fR]
+Submit a version 2 operation, with its parameters as a JSON object;
+.B \-\-wait
+waits for a job it starts to finish.
+.TP
+\fBremote job\fR \fIid\fR
+Print a version 2 job.
+.TP
+\fBremote cancel\fR \fIid\fR
+Cancel a version 2 job.
+.TP
+\fBremote events\fR \fItopic\fR ...
+Stream runtime events as NDJSON, for the topics
+.B runtime.state
+and
+.BR runtime.job .
+.TP
+.B setup
+Set up Spotify and your Local music folder in a short wizard.
+It writes
+.I config.toml
+and keeps what else is in it.
+.TP
+.B spotify reset
+Remove the stored Spotify credentials, so that Spotify asks you to sign in
+again.
+Use it when a sign-in keeps failing as unauthorized.
+.TP
+\fBstatus\fR [\fB\-\-json\fR]
+Show the playback state, as JSON with
+.BR \-\-json .
+.TP
+\fBtheme\fR [\fIname\fR|\fBlist\fR]
+Show the UI theme, set one, or list them.
+The player resolves the name in any case and saves the theme it chose under
+that theme's own name:
+.B ddsonic theme NORD
+saves
+.BR nord .
+.B ddsonic theme default
+(or the full name, Default \- Terminal colors) uses the terminal's colors.
+A name that is not found leaves the theme as it was.
+.B list
+works without a running player and lists the built-in and your own themes;
+it does not list the terminal colors.
+.TP
+.B update-check
+Ask GitHub once whether a newer stable release is published, and print the
+answer.
+It sends one request, only when you run it, and downloads and installs
+nothing; pre-releases are not offered.
+It exits with status 0 whether or not a newer release is available, and with
+status 1 when it could not check.
+.TP
+\fBvis\fR [\fIname\fR|\fBnext\fR|\fBlist\fR]
+Show the visualizer, set one or the next one, or list them.
+.SH "SHELL COMPLETION"
+.B ddsonic completion
+.I shell
+prints a completion script for
+.BR bash ,
+.BR zsh ,
+.B fish
+or
+.BR pwsh :
+.PP
+.RS
+.nf
+source <(ddsonic completion bash)    # in ~/.bashrc
+source <(ddsonic completion zsh)     # in ~/.zshrc
+ddsonic completion fish > ~/.config/fish/completions/ddsonic.fish
+.fi
+.RE
+.PP
+The script asks the installed
+.B ddsonic
+for the candidates at each position, so it follows the command line of the
+version installed.
+It completes commands and the options' long names; the
+.B \-\-no\-
+forms of options are not offered.
+.SH "EXIT STATUS"
+.TP
+.B 0
+Success.
+.TP
+.B 1
+An error: an unknown or invalid option or argument, no running player, or a
+failed operation.
+The message is printed on standard error.
+.TP
+.B 3
+.B help
+was given a command
+.B ddsonic
+does not have.
+.SH ENVIRONMENT
+.TP
+.B DDSONIC_CONFIG_DIR
+The configuration folder, in place of the default.
+.TP
+.B XDG_CONFIG_HOME
+Without
+.BR DDSONIC_CONFIG_DIR ,
+the configuration folder is
+.IR $XDG_CONFIG_HOME/ddsonic .
+.TP
+.B XDG_CACHE_HOME
+The cache folder is
+.IR $XDG_CACHE_HOME/ddsonic .
+.SH FILES
+.TP
+.I ~/.config/ddsonic/
+Configuration: the first of
+.BR DDSONIC_CONFIG_DIR ,
+.I $XDG_CONFIG_HOME/ddsonic
+and
+.IR ~/.config/ddsonic .
+It holds
+.I config.toml
+(which must be valid TOML), sign-ins, playlists, history, favorites, the
+log
+.I ddsonic.log
+and the control socket
+.IR ddsonic.sock .
+.TP
+.I ~/.local/share/ddsonic/
+The music catalog
+.RI ( library.db )
+and the radio directory
+.RI ( radio\-directory.db ).
+.TP
+.I ~/.cache/ddsonic/
+Downloaded album artwork and Sounds recordings; safe to delete.
+.SH "SEE ALSO"
+The files and folders are described in
+.I docs/ddsonic/files.md
+and the keys in
+.IR docs/ddsonic/navigation.md ,
+in the documentation installed with
+.BR ddsonic .

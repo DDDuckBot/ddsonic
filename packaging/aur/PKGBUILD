@@ -35,4 +35,5 @@ package() {
     cp -r --no-preserve=ownership assets docs "${pkgdir}/usr/share/doc/ddsonic/"
     install -Dm644 share/applications/ddsonic.desktop "${pkgdir}/usr/share/applications/ddsonic.desktop"
     cp -r --no-preserve=ownership share/icons "${pkgdir}/usr/share/icons"
+    install -Dm644 share/man/man1/ddsonic.1 "${pkgdir}/usr/share/man/man1/ddsonic.1"
 }
