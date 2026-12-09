@@ -65,8 +65,8 @@ func TestIcyReaderStripsMetadataAndReportsTitles(t *testing.T) {
 	raw.WriteString("DDDDDDDD") // audio block 4 (partial, no trailing meta)
 
 	var titles []string
-	r := newIcyReader(io.NopCloser(&raw), metaInt, func(s string) {
-		titles = append(titles, s)
+	r := newIcyReader(io.NopCloser(&raw), metaInt, func(m icyMetadata) {
+		titles = append(titles, m.Title)
 	})
 
 	// Read in small chunks to exercise the metaint-boundary clamping.

@@ -234,8 +234,9 @@ func (p *Player) buildPipeline(path string) (tp *trackPipeline, err error) {
 
 	// For HTTP URLs, pass the ICY metadata callback; for local files, nil.
 	var onMeta func(string)
+	var onICY func(icyMetadata) // ddsonic: the ICY block, artwork included
 	if isURL(path) {
-		onMeta = title.set
+		onMeta, onICY = title.set, title.setICY
 	}
 
 	// Buffered HTTP tracks (e.g. Subsonic streams): buffer-while-playing via
@@ -285,7 +286,7 @@ func (p *Player) buildPipeline(path string) (tp *trackPipeline, err error) {
 		}, true), nil
 	}
 
-	src, err := openSource(path, onMeta)
+	src, err := openSource(path, onICY)
 	if err != nil {
 		return nil, fmt.Errorf("open source: %w", err)
 	}

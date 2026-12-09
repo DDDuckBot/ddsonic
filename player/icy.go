@@ -15,12 +15,12 @@ var _ io.ReadCloser = (*icyReader)(nil)
 // This reader transparently removes the metadata so decoders only see audio.
 type icyReader struct {
 	r         io.ReadCloser
-	metaInt   int          // audio bytes between metadata blocks
-	remaining int          // audio bytes left before next metadata block
-	onMeta    func(string) // called with parsed StreamTitle
+	metaInt   int               // audio bytes between metadata blocks
+	remaining int               // audio bytes left before next metadata block
+	onMeta    func(icyMetadata) // ddsonic: called with the parsed block
 }
 
-func newIcyReader(r io.ReadCloser, metaInt int, onMeta func(string)) *icyReader {
+func newIcyReader(r io.ReadCloser, metaInt int, onMeta func(icyMetadata)) *icyReader {
 	return &icyReader{
 		r:         r,
 		metaInt:   metaInt,
@@ -69,8 +69,8 @@ func (ir *icyReader) consumeMeta() error {
 
 	// Metadata is null-padded; trim before parsing.
 	meta := strings.TrimRight(string(buf), "\x00")
-	if title := parseStreamTitle(meta); title != "" && ir.onMeta != nil {
-		ir.onMeta(title)
+	if m := parseICYMetadata(meta); m.Title != "" && ir.onMeta != nil {
+		ir.onMeta(m)
 	}
 	return nil
 }
@@ -78,20 +78,29 @@ func (ir *icyReader) consumeMeta() error {
 // parseStreamTitle extracts the StreamTitle value from ICY metadata.
 // Format: "StreamTitle='Artist - Title';StreamUrl='...';..."
 func parseStreamTitle(meta string) string {
+	raw, ok := rawStreamTitle(meta)
+	if !ok {
+		return ""
+	}
+	return unwrapKeyValueTitle(raw)
+}
+
+// rawStreamTitle is the StreamTitle value as sent, before any unwrapping.
+func rawStreamTitle(meta string) (string, bool) {
 	const prefix = "StreamTitle='"
 	_, after, ok := strings.Cut(meta, prefix)
 	if !ok {
-		return ""
+		return "", false
 	}
 	j := strings.Index(after, "';")
 	if j < 0 {
 		// Tolerate missing semicolon at end of block.
 		j = strings.LastIndex(after, "'")
 		if j < 0 {
-			return ""
+			return "", false
 		}
 	}
-	return unwrapKeyValueTitle(after[:j])
+	return after[:j], true
 }
 
 // unwrapKeyValueTitle returns the title carried by a key=value StreamTitle

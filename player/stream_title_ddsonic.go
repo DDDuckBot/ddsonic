@@ -35,6 +35,10 @@ type StreamTitleEvidence struct {
 	Revision uint64
 	// Title is Pipeline's latest title; "" when it has reported none.
 	Title string
+	// Artwork is the image the station named for Title in the same report,
+	// unretrieved and unverified; zero when it named none. It changes only
+	// with a new Revision, and a report without artwork clears it.
+	Artwork BroadcasterArtwork
 }
 
 // streamTitleSlot holds the latest title one pipeline's source reported.
@@ -45,6 +49,7 @@ type streamTitleSlot struct {
 
 	// guarded by p.titleMu
 	last       string
+	art        BroadcasterArtwork
 	rev        uint64
 	installed  bool
 	generation uint64
@@ -71,7 +76,7 @@ func (s *streamTitleSlot) evidence() StreamTitleEvidence {
 	}
 	return StreamTitleEvidence{
 		Pipeline: s.id, Installed: s.installed, Generation: s.generation,
-		Path: s.path, Revision: s.rev, Title: s.last,
+		Path: s.path, Revision: s.rev, Title: s.last, Artwork: s.art,
 	}
 }
 
@@ -81,18 +86,25 @@ func (p *Player) publishStreamTitleLocked() {
 }
 
 // set records title as the slot's latest, and shows it when the slot is the
-// one shown. It is the ICY reader's callback and the poller's publisher.
+// one shown. It is the chained Ogg callback and the poller's publisher;
+// neither names artwork, so it clears any.
 func (s *streamTitleSlot) set(title string) {
+	s.setICY(icyMetadata{Title: title})
+}
+
+// setICY records one report, title and artwork together; it is the ICY
+// reader's callback. A change of either is a new revision.
+func (s *streamTitleSlot) setICY(m icyMetadata) {
 	if s == nil {
 		return
 	}
 	p := s.p
 	p.titleMu.Lock()
 	defer p.titleMu.Unlock()
-	if title != s.last {
+	if m.Title != s.last || m.Artwork != s.art {
 		s.rev++
 	}
-	s.last = title
+	s.last, s.art = m.Title, m.Artwork
 	if p.titleShown == s {
 		p.publishStreamTitleLocked()
 	}

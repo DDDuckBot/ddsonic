@@ -191,7 +191,7 @@ func (s *stallReader) Close() error {
 
 // openSource opens a ReadCloser for the given path, handling local files,
 // HTTP URLs, and SSH paths.
-func openSource(path string, onMeta func(string)) (sourceResult, error) {
+func openSource(path string, onMeta func(icyMetadata)) (sourceResult, error) {
 	if isSSH(path) {
 		return openSSHSource(path)
 	}
