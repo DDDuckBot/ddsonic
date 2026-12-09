@@ -1,8 +1,8 @@
 package model
 
-// ddsonic: #319. Pinned Library destinations. P pins the selection when it
-// is a destination the Library can pin (library/pins.go): a source's row on
-// the Music root, or an approved row of that source's own menu. P on a pin,
+// ddsonic: #319, Cover Duck §21. Pinned Library destinations. P pins the
+// selection when it is a destination the Library can pin (library/pins.go):
+// a source's row on the Music root, or a list its menus lead to. P on a pin,
 // or on its destination, unpins it. Shift+↑ ↓ on a pin moves it among the
 // pins shown. A change saves the whole list first (config.toml
 // library_pins), as Settings saves its values; a failed save changes
@@ -11,6 +11,7 @@ package model
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/bjarneo/cliamp/library"
 )
@@ -29,8 +30,11 @@ func (m *Model) SetLibraryPins(pins *library.Pins, save func([]library.Pin) erro
 }
 
 // libPinTarget is the destination P would pin or unpin, and its title. ok
-// is false for anything else: an item, a deeper level, Search, Settings,
-// a list loading or failed, the search views.
+// is false for anything else: an item, a list deeper than the Library's
+// destinations, Search, Settings, a list loading or failed, the search
+// views. Below the root, the destination is named by the IDs of the rows
+// opened on the way, after its source's row or after a pin's own path, so
+// a list has one identity whichever way it was reached.
 func (m Model) libPinTarget() (pin library.Pin, title string, ok bool) {
 	if m.lib.pins == nil || !m.libraryVisible() {
 		return pin, "", false
@@ -43,27 +47,35 @@ func (m Model) libPinTarget() (pin library.Pin, title string, ok bool) {
 		return pin, "", false
 	}
 	e := f.entries[f.cursor]
-	switch len(m.lib.stack) {
-	case 1:
+	if len(m.lib.stack) == 1 {
 		if p, ok := library.PinOf(e); ok {
 			return p, e.Title, true
 		}
 		pin = library.Pin{Source: e.Source}
-	case 2:
-		root := &m.lib.stack[0]
-		if root.cursor < 0 || root.cursor >= len(root.entries) {
+	} else {
+		var path []string
+		for i := range m.lib.stack[:len(m.lib.stack)-1] {
+			opened := &m.lib.stack[i]
+			if opened.cursor < 0 || opened.cursor >= len(opened.entries) {
+				return pin, "", false
+			}
+			row := opened.entries[opened.cursor]
+			switch p, isPin := library.PinOf(row); {
+			case i == 0 && isPin:
+				pin.Source = p.Source
+				if p.Dest != "" {
+					path = append(path, p.Dest)
+				}
+			case i == 0:
+				pin.Source = row.Source
+			default:
+				path = append(path, row.ID)
+			}
+		}
+		pin.Dest = strings.Join(append(path, e.ID), "/")
+		if e.ID == "" || !library.PinnableDest(pin.Source, pin.Dest) {
 			return pin, "", false
 		}
-		parent := root.entries[root.cursor]
-		if p, ok := library.PinOf(parent); ok && p.Dest != "" {
-			return pin, "", false // a pinned destination's rows are not destinations
-		}
-		if !library.PinnableDest(e.ID) {
-			return pin, "", false
-		}
-		pin = library.Pin{Source: parent.Source, Dest: e.ID}
-	default:
-		return pin, "", false
 	}
 	if e.Open == nil {
 		return pin, "", false

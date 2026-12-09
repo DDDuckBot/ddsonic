@@ -198,12 +198,12 @@ func withAllStations(entries []Entry, dir StationDirectory) Level {
 		return Menu("Browse Stations", entries...)
 	}
 	all := Entry{Title: "All Stations", Open: &allStationsLevel{dir: dir}}
-	return NewLevel("Browse Stations", func(ctx context.Context) ([]Entry, error) {
+	return &gatedMenu{funcLevel{"Browse Stations", func(ctx context.Context) ([]Entry, error) {
 		if ok, err := dir.Imported(ctx); err != nil || !ok {
 			return entries, nil
 		}
 		return append([]Entry{all}, entries...), nil
-	})
+	}}, entries}
 }
 
 // importedDirectory is the persistent station directory the radio

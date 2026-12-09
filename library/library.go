@@ -230,8 +230,17 @@ func providerLevel(title string, prov playlist.Provider, load func(ctx context.C
 
 // Menu returns a Level with fixed rows.
 func Menu(title string, entries ...Entry) Level {
-	return NewLevel(title, func(context.Context) ([]Entry, error) { return entries, nil })
+	return &menuLevel{funcLevel{title, func(context.Context) ([]Entry, error) { return entries, nil }}, entries}
 }
+
+// menuLevel is a Menu: its rows are known without loading it, so a pin can
+// find its destination in them (pins.go). ddsonic: #319.
+type menuLevel struct {
+	funcLevel
+	rows []Entry
+}
+
+func (m *menuLevel) pinRows() []Entry { return m.rows }
 
 // TrackLevel returns a Level listing tracks, each playable in context.
 func TrackLevel(title string, prov playlist.Provider, load func(ctx context.Context) ([]playlist.Track, error)) Level {

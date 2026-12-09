@@ -71,12 +71,12 @@ func withDiscoverShelves(before, after []Entry, dir StationDirectory) Level {
 		Entry{Title: "Moods", Open: shelfMenu("Moods", dir, curatedMoods)},
 	)}}
 	with := slices.Concat(before, shelves, after)
-	return NewLevel("Discover", func(ctx context.Context) ([]Entry, error) {
+	return &gatedMenu{funcLevel{"Discover", func(ctx context.Context) ([]Entry, error) {
 		if ok, err := dir.Imported(ctx); err != nil || !ok {
 			return slices.Clone(without), nil
 		}
 		return slices.Clone(with), nil
-	})
+	}}, without}
 }
 
 // tagShelfLevel is the directory's stations carrying any of tags, A–Z or

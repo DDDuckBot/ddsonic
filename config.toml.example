@@ -155,8 +155,9 @@ eq = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 # album_sort = "album_az"
 
 # Up to five Library destinations pinned to the top of Music, in order. P in
-# the Library pins and unpins them and saves them here.
-# See docs/ddsonic/navigation.md.
+# the Library pins and unpins them and saves them here, each named by the
+# rows that lead to it, e.g. ["radio", "sounds/generated-noise",
+# "radio/discover/trending-stations"]. See docs/ddsonic/navigation.md.
 # library_pins = []
 
 # --- Spotify (optional; needs a Premium account) ---

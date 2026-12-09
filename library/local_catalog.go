@@ -30,7 +30,7 @@ func LocalCatalog(cat catalog.Catalog, prov playlist.Provider, dir string, favs 
 	return localWith(prov, favorite,
 		Entry{ID: DestAlbums, Title: "Albums", Open: b.albumsList("Albums", b.localAlbums)},
 		Entry{ID: DestArtists, Title: "Artists", Open: b.sortedList("Artists", sortsAlphabetical, b.localArtists)},
-		Entry{Title: "Discover", Open: b.localDiscover(genres, favs)},
+		Entry{ID: DestDiscover, Title: "Discover", Open: b.localDiscover(genres, favs)},
 	)
 }
 
