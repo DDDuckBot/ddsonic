@@ -2,35 +2,17 @@ package radio
 
 import "testing"
 
-// Until the listener answers, the Countries section leads with the offer and
-// no country of theirs appears anywhere.
-func TestPlaylistsOffersLocationBeforeItIsAnswered(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
-	t.Setenv("TZ", "Europe/Oslo")
-	p := New(Options{})
-
-	lists, err := p.Playlists()
-	if err != nil {
-		t.Fatalf("Playlists: %v", err)
-	}
-	if lists[0].ID != locationConsentID || lists[0].Name != "Use my location" {
-		t.Fatalf("first row = %+v, want the location offer", lists[0])
-	}
-	for _, list := range lists {
-		if list.ID == "p:0" {
-			t.Errorf("a country row appeared before the question was answered: %+v", list)
-		}
-	}
-	if p.LocationConsentID() != locationConsentID {
-		t.Errorf("LocationConsentID() = %q, want the offer row", p.LocationConsentID())
-	}
-}
-
-// Once answered, the offer is gone whichever way it was answered.
-func TestPlaylistsDropsTheOfferOnceAnswered(t *testing.T) {
-	for _, country := range []string{"NO", CountryDeclined} {
+// ddsonic (Omakase V §17): Home Country is only what the listener chose
+// in Settings. Unset, or the "none" an earlier location question saved,
+// the pane offers no location question and lists no country of theirs,
+// whatever the system's timezone and locale say, and the provider can no
+// longer work one out.
+func TestPlaylistsNeverOffersLocation(t *testing.T) {
+	for _, country := range []string{"", CountryDeclined} {
 		t.Run(country, func(t *testing.T) {
 			t.Setenv("HOME", t.TempDir())
+			t.Setenv("TZ", "Europe/Oslo")
+			t.Setenv("LANG", "nb_NO.UTF-8")
 			p := New(Options{Country: country})
 
 			lists, err := p.Playlists()
@@ -38,23 +20,17 @@ func TestPlaylistsDropsTheOfferOnceAnswered(t *testing.T) {
 				t.Fatalf("Playlists: %v", err)
 			}
 			for _, list := range lists {
-				if list.ID == locationConsentID {
-					t.Fatalf("the offer is still shown after answering %q", country)
+				if list.Name == "Use my location" || list.ID == "p:0" {
+					t.Errorf("row %+v with no home country chosen", list)
 				}
 			}
-			if p.LocationConsentID() != "" {
-				t.Errorf("LocationConsentID() = %q, want empty", p.LocationConsentID())
+			if p.HasHomeCountry() {
+				t.Errorf("home country %+v, want none", p.HomeCountry())
+			}
+			if _, asks := any(p).(interface{ SetLocationConsent(bool) (string, error) }); asks {
+				t.Error("the provider still asks for the listener's location")
 			}
 		})
-	}
-}
-
-// The offer row is a question; asking for its tracks is a caller error.
-func TestTracksRejectsTheLocationRow(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
-	p := New(Options{})
-	if _, err := p.Tracks(locationConsentID); err == nil {
-		t.Error("Tracks should refuse the location row")
 	}
 }
 
@@ -75,7 +51,7 @@ func TestPlaylistsListsPlacesBeforeStations(t *testing.T) {
 		t.Fatalf("lists = %+v, want two places and the built-in station", lists)
 	}
 	// The home country leads and says why it is there; pins follow, starred.
-	if lists[0].ID != "p:0" || lists[0].Name != "Norway (near you)" {
+	if lists[0].ID != "p:0" || lists[0].Name != "Norway (home country)" {
 		t.Errorf("first row = %+v, want the home country", lists[0])
 	}
 	if lists[1].ID != "p:1" || lists[1].Name != "★ Germany" {

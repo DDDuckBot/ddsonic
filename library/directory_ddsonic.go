@@ -292,7 +292,7 @@ func withDirectoryIndex(online categoriesLevel, prov playlist.Provider, idx prov
 	if !ok || index == provider.NoDirectoryIndex {
 		return online
 	}
-	return categoriesLevel{sorts: online.sorts, Level: providerLevel(online.Title(), prov, func(ctx context.Context) ([]Entry, error) {
+	return categoriesLevel{sorts: online.sorts, home: online.home, Level: providerLevel(online.Title(), prov, func(ctx context.Context) ([]Entry, error) {
 		if ok, err := dir.Imported(ctx); err != nil || !ok {
 			return online.Load(ctx)
 		}
@@ -308,7 +308,7 @@ func withDirectoryIndex(online categoriesLevel, prov playlist.Provider, idx prov
 				q = DirectoryQuery{Tag: g.ID}
 			}
 			entries[i] = Entry{Title: g.Name, Section: g.Group, Favorite: g.Favorite, Rank: g.Stations,
-				Subdivision: g.Subdivision, Open: &categoryStationsLevel{dir: dir, title: g.Name, q: q}}
+				Subdivision: g.Subdivision, Home: g.Home, Open: &categoryStationsLevel{dir: dir, title: g.Name, q: q}}
 		}
 		return groupBySection(entries), nil
 	})}

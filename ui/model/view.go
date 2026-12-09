@@ -918,9 +918,6 @@ func (m Model) renderProviderList() string {
 		}
 		return strings.Join(lines, "\n")
 	}
-	if m.provAskLoc {
-		return m.renderLocationPrompt(visibleBudget)
-	}
 	if len(m.providerLists) == 0 && !m.provSearch.active && !m.catalogBatch.loading {
 		return m.renderProviderEmptyState(visibleBudget)
 	}
@@ -1021,25 +1018,6 @@ func (m Model) renderProviderList() string {
 	}
 
 	return strings.Join(fitLines(lines, visibleBudget), "\n")
-}
-
-// renderLocationPrompt puts the provider's location question to the listener.
-// The wording comes from the provider, which is the only thing that knows what
-// it would do with the answer and where the location would come from.
-func (m Model) renderLocationPrompt(budget int) string {
-	question := "Use your location?"
-	if consenter, ok := m.provider.(provider.LocationConsenter); ok {
-		if prompt := consenter.LocationPrompt(); prompt != "" {
-			question = prompt
-		}
-	}
-
-	lines := []string{""}
-	for _, line := range wrapText(question, ui.PanelWidth-6) {
-		lines = append(lines, "  "+line)
-	}
-	lines = append(lines, "", playlistSelectedStyle.Render("  y  Yes"), dimStyle.Render("  n  No, don't"))
-	return strings.Join(fitLines(lines, budget), "\n")
 }
 
 // providerSectionTitle names a SectionedList pane section. The provider owns

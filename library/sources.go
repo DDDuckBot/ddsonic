@@ -418,6 +418,10 @@ type libraryGenreRouter interface {
 type categoriesLevel struct {
 	Level
 	sorts []Sort
+	// home, when set, reports whether the browser keeps a home country
+	// now: its categories then open Home Country First (homeFirst).
+	// ddsonic: Omakase V §17.
+	home func() bool
 }
 
 // rankedCategories is implemented by a GenreBrowser whose categories open
@@ -434,11 +438,23 @@ func (categoriesLevel) FlatRanking() {}
 // Ranking implements SortableLevel.
 func (categoriesLevel) Ranking() Ranking { return RankStations }
 
-// NaturalSort implements SortableLevel.
-func (categoriesLevel) NaturalSort() string { return "" }
+// NaturalSort implements SortableLevel: Home Country First while the
+// browser keeps a home country (home_country_ddsonic.go).
+func (l categoriesLevel) NaturalSort() string {
+	if l.homeFirst() {
+		return homeCountryFirst
+	}
+	return ""
+}
 
-// Sorts implements SortableLevel.
-func (l categoriesLevel) Sorts() []Sort { return l.sorts }
+// Sorts implements SortableLevel: Home Country First, then the usual
+// orders, while the browser keeps a home country.
+func (l categoriesLevel) Sorts() []Sort {
+	if l.homeFirst() {
+		return sortsHomeFirst
+	}
+	return l.sorts
+}
 
 // genresLevel lists a GenreBrowser's categories, each region's under its
 // heading (for radio: the home country's regions, then countries by
@@ -460,7 +476,7 @@ func genresLevel(prov playlist.Provider, gb provider.GenreBrowser, title string)
 	// ddsonic (#297): a directory browser is given the load's context, so
 	// leaving or reloading the level stops its lookup.
 	dgb, _ := gb.(provider.DirectoryGenreBrowser)
-	return categoriesLevel{sorts: sorts, Level: providerLevel(title, prov, func(ctx context.Context) ([]Entry, error) {
+	return categoriesLevel{sorts: sorts, home: homeOf(gb), Level: providerLevel(title, prov, func(ctx context.Context) ([]Entry, error) {
 		var genres []provider.GenreInfo
 		var err error
 		if dgb != nil {
@@ -473,7 +489,7 @@ func genresLevel(prov playlist.Provider, gb provider.GenreBrowser, title string)
 		}
 		entries := make([]Entry, len(genres))
 		for i, g := range genres {
-			entries[i] = Entry{Title: g.Name, Section: g.Group, Favorite: g.Favorite, Rank: g.Stations, Subdivision: g.Subdivision, Open: directoryStationsLevel(g.Name, prov, categoryLoad(gb, g.ID, sort))}
+			entries[i] = Entry{Title: g.Name, Section: g.Group, Favorite: g.Favorite, Rank: g.Stations, Subdivision: g.Subdivision, Home: g.Home, Open: directoryStationsLevel(g.Name, prov, categoryLoad(gb, g.ID, sort))}
 		}
 		return groupBySection(entries), nil
 	})}

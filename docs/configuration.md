@@ -416,9 +416,9 @@ The Radio provider is always on. The `[radio]` block only tunes it:
 country = "NO"
 ```
 
-`country` is your home country as an ISO 3166-1 alpha-2 code. It puts a "near you" row at the top of the radio pane and offers that country's regions in the country browser.
+`country` is your home country as an ISO 3166-1 alpha-2 code, also chosen and cleared in Settings → Music Sources → Radio → Home Country. The library's Countries opens with it, and its region, first, and the radio pane lists it as your home country.
 
-Leave it unset and cliamp does not work out where you are. It offers instead: the radio pane shows a "Use my location" row, and only if you accept does it read your country from the system timezone, then the locale, with no network call. Your answer is written here either way, so you are asked once. Set it to `"none"` to decline up front. See [radio.md](radio.md#using-your-location).
+It is unset by default. ddsonic never works out where you are: an empty `country`, no `country` line, or the `"none"` an earlier version saved all mean no home country. See [radio.md](radio.md#home-country).
 
 Pinned countries live in `~/.config/cliamp/radio_countries.toml` and are written by pressing `f` in the country browser, so you do not normally edit that file by hand.
 

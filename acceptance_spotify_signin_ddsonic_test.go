@@ -28,6 +28,7 @@ import (
 	"github.com/bjarneo/cliamp/catalogsync"
 	"github.com/bjarneo/cliamp/catalogsync/spotifysrc"
 	"github.com/bjarneo/cliamp/config"
+	"github.com/bjarneo/cliamp/external/radio"
 	"github.com/bjarneo/cliamp/external/spotify"
 	"github.com/bjarneo/cliamp/library"
 	"github.com/bjarneo/cliamp/player"
@@ -90,6 +91,7 @@ type signInHome struct {
 	rt   *catalogRuntime
 	m    model.Model
 	msgs chan tea.Msg
+	rp   *radio.Provider // Settings → Radio's provider (startSettingsHome)
 }
 
 func startSignInHome(t *testing.T, dbPath string, account *spotifyAccount, spotify *signInSpotify) *signInHome {

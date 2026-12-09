@@ -55,6 +55,9 @@ type libraryState struct {
 	// radioRefresh is Settings → Music Sources → Radio → Automatic
 	// Refresh (library_settings_radio_ddsonic.go).
 	radioRefresh libRadioRefreshSetting
+	// homeCountry is Settings → Music Sources → Radio → Home Country
+	// (library_settings_home_country_ddsonic.go).
+	homeCountry libHomeCountrySetting
 	// spotifyRefresh is Settings → Music Sources → Spotify → Automatic
 	// Refresh (library_settings_spotify_ddsonic.go).
 	spotifyRefresh libSpotifyRefreshSetting

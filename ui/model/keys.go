@@ -371,21 +371,6 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 	}
 
 	if m.focus == focusProvider {
-		// The location question owns the keyboard until it is answered: it is
-		// a yes/no about the listener's own data, so it must not be dismissed
-		// by a stray key that happens to mean something else in this pane.
-		if m.provAskLoc {
-			switch msg.String() {
-			case "y", "Y", "enter":
-				return m.answerLocationPrompt(true)
-			case "n", "N", "esc":
-				return m.answerLocationPrompt(false)
-			case "ctrl+c":
-				return m.quit()
-			}
-			return nil
-		}
-
 		switch msg.String() {
 		case "q", "ctrl+c":
 			return m.quit()

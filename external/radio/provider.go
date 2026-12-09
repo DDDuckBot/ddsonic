@@ -33,7 +33,6 @@ var (
 	_ provider.GenreBrowseRouter    = (*Provider)(nil)
 	_ provider.GenreFavoriteToggler = (*Provider)(nil)
 	_ provider.GenreLabeler         = (*Provider)(nil)
-	_ provider.LocationConsenter    = (*Provider)(nil)
 	_ provider.BrowseEntryProvider  = (*Provider)(nil)
 	_ playlist.Refresher            = (*Provider)(nil)
 )
@@ -63,18 +62,17 @@ type Options struct {
 	// Favorites shares the local radio favorites store with the playback UI.
 	// When nil, the provider loads its own store.
 	Favorites *Favorites
-	// Country records what the listener has already said about their location:
-	// an ISO 3166-1 alpha-2 code to use, CountryDeclined to leave it alone, or
-	// empty for "not asked yet". Nothing is detected until this is a code, so
-	// a fresh install works out nobody's location on its own.
+	// Country is the listener's home country, [radio] country: an ISO
+	// 3166-1 alpha-2 code they chose, or anything else (empty, the
+	// CountryDeclined of an earlier version) for none. Nothing works out
+	// where the listener is: ddsonic (Omakase V §17) retired the location
+	// question, and Settings → Radio → Home Country is the one way to set
+	// it (SetHomeCountry).
 	Country string
-	// SaveCountry persists the listener's answer so they are asked once rather
-	// than every launch. A nil SaveCountry keeps the answer for this run only.
-	SaveCountry func(code string) error
 }
 
-// CountryDeclined is the Country value recording that the listener said no to
-// location detection.
+// CountryDeclined is the [radio] country an earlier version saved when the
+// listener said no to its location question. It is no country: unset.
 const CountryDeclined = "none"
 
 // Provider serves radio stations as single-track playlists.
@@ -96,10 +94,6 @@ type Provider struct {
 	tags             []Tag            // cached tag index, nil until first browse
 	tagGeneration    uint64           // incremented when Refresh invalidates a tag fetch
 	fidelity         fidelityCache    // ddsonic: Discover's Lossless and High Quality (fidelity_ddsonic.go)
-	// locationSettled is false only until the listener answers the location
-	// question. It gates whether to ask, not whether p.home may be used.
-	locationSettled bool
-	saveCountry     func(string) error
 }
 
 type station struct {
@@ -123,14 +117,9 @@ func New(opts Options) *Provider {
 	if p.favorites == nil {
 		p.favorites = LoadFavorites()
 	}
-	p.saveCountry = opts.SaveCountry
 
-	answer := strings.TrimSpace(opts.Country)
-	if code := normalizeCountryCode(answer); code != "" {
+	if code := normalizeCountryCode(opts.Country); code != "" {
 		p.home = namedPlace(code)
-		p.locationSettled = true
-	} else if strings.EqualFold(answer, CountryDeclined) {
-		p.locationSettled = true
 	}
 
 	dir, err := appdir.Dir()
@@ -174,20 +163,11 @@ func (p *Provider) Playlists() ([]playlist.PlaylistInfo, error) {
 		return out, nil
 	}
 
-	// The location offer sits at the top of the Countries section, directly
-	// under the browse shortcut, and only until the listener has answered.
-	if !p.locationSettled {
-		out = append(out, playlist.PlaylistInfo{
-			ID:   locationConsentID,
-			Name: "Use my location",
-		})
-	}
-
 	// Places: the listener's own country first, then whatever they pinned.
 	for i, place := range p.placesLocked() {
 		name := place.Name
 		if i == 0 && place.ID() == p.homeLocked().ID() {
-			name += " (near you)"
+			name += " (home country)" // ddsonic: chosen in Settings, not located (Omakase V §17)
 		} else {
 			name = "★ " + name
 		}
@@ -246,13 +226,6 @@ func (p *Provider) Tracks(id string) ([]playlist.Track, error) {
 // TracksContext is Tracks, stopped when ctx ends: only a place's stations
 // come from the directory. ddsonic (#297).
 func (p *Provider) TracksContext(ctx context.Context, id string) ([]playlist.Track, error) {
-	// The location offer is a question, not a playlist. The UI intercepts it
-	// before reaching here; refuse it by name so a caller that does not (an
-	// IPC client, say) gets a useful error rather than "invalid station ID".
-	if id == locationConsentID {
-		return nil, errors.New("radio: the location row is a prompt, not a playlist")
-	}
-
 	if strings.HasPrefix(id, "f:") {
 		station, err := p.favoriteStation(id)
 		if err != nil {
