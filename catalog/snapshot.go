@@ -129,9 +129,15 @@ type Writer interface {
 // joined the library, as stored, with the version of the source's rules
 // that wrote them (CollectionState.Version), read together so the dates are
 // never another version's. ddsonic: #294.
-type AlbumsAdded struct {
+type AlbumsAdded = CollectionAdded
+
+// CollectionAdded is when each member of one of a provider's collections
+// joined the library, as stored, with the version of the source's rules
+// that wrote them (CollectionState.Version), read together so the dates are
+// never another version's: saved albums (#294), liked tracks (§11).
+type CollectionAdded struct {
 	Version int
-	// At is each saved album's stored added time by catalog album ID. An
-	// album whose provider gave no date (stored as unknown) is left out.
+	// At is each member's stored added time by catalog ID. A member whose
+	// provider gave no date (stored as unknown) is left out.
 	At map[int64]time.Time
 }

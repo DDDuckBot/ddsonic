@@ -92,6 +92,11 @@ type SyncedSource struct {
 	// not the provider's own. A nil AlbumDates offers no date orders.
 	// ddsonic: #294.
 	AlbumDates func(ctx context.Context) (map[int64]time.Time, error)
+	// LikedDates reads when each liked track was liked, by catalog track
+	// ID, from the catalog alone; nil dates when they are not the
+	// provider's own. A nil LikedDates offers no date orders: the liked
+	// list then sorts A–Z and Z–A only. ddsonic: §11, #301.
+	LikedDates func(ctx context.Context) (map[int64]time.Time, error)
 }
 
 // SyncedMenu returns a synced source's menu, backed by the catalog. It
@@ -105,7 +110,7 @@ func SyncedMenu(cat catalog.Catalog, src SyncedSource) Level {
 		collection string
 		entry      Entry
 	}{
-		{catalog.CollectionLiked, Entry{Title: liked, Open: b.list(liked, b.liked)}},
+		{catalog.CollectionLiked, Entry{Title: liked, Open: b.favoritesList(liked, b.liked)}},
 		{catalog.CollectionPlaylists, Entry{Title: "Playlists", Open: b.list("Playlists", b.playlists)}},
 		{catalog.CollectionAlbums, Entry{Title: "Albums", Open: b.albumsList("Albums", b.albums)}},
 		{catalog.CollectionArtists, Entry{Title: "Artists", Open: b.sortedList("Artists", sortsAlphabetical, b.artists)}},
@@ -128,7 +133,7 @@ type sourceMenu struct {
 func (m *sourceMenu) SourceProvider() string { return m.provider }
 
 func syncedBrowser(cat catalog.Catalog, src SyncedSource) *catalogBrowser {
-	return &catalogBrowser{cat: cat, prov: src.Player, provider: src.Provider, albumDates: src.AlbumDates,
+	return &catalogBrowser{cat: cat, prov: src.Player, provider: src.Provider, albumDates: src.AlbumDates, likedDates: src.LikedDates,
 		pending: "Syncing your library… (press r to retry if this persists)"}
 }
 
@@ -142,6 +147,8 @@ type catalogBrowser struct {
 	none     string // shown in an empty list after it; "" shows nothing
 	// albumDates reads the saved albums' added dates (SyncedSource).
 	albumDates func(ctx context.Context) (map[int64]time.Time, error)
+	// likedDates reads the liked tracks' dates (SyncedSource).
+	likedDates func(ctx context.Context) (map[int64]time.Time, error)
 }
 
 // albumsList is the albums list, which S sorts.
@@ -449,7 +456,21 @@ func (b *catalogBrowser) liked(ctx context.Context) ([]Entry, error) {
 	if err != nil {
 		return nil, err
 	}
-	return b.syncingPlaceholder(ctx, catalogTrackEntries(tracks))
+	// The dates are read after the tracks, as the albums' are: a track a
+	// sync adds between the two reads is undated until that sync's reload.
+	var liked map[int64]time.Time
+	if b.likedDates != nil {
+		if liked, err = b.likedDates(ctx); err != nil {
+			return nil, err
+		}
+	}
+	entries := catalogTrackEntries(tracks)
+	times := make([]time.Time, len(tracks))
+	for i, t := range tracks {
+		times[i] = liked[t.ID]
+	}
+	rankByTime(entries, times)
+	return b.syncingPlaceholder(ctx, favoriteSortKeys(entries))
 }
 
 func catalogID(id int64) string { return strconv.FormatInt(id, 10) }

@@ -794,16 +794,37 @@ func (s *Store) Sweep(ctx context.Context, provider string) error {
 
 // AlbumsAdded reads provider's saved albums' added times and the version of
 // the rules that wrote them in one read. ddsonic: #294.
-func (s *Store) AlbumsAdded(ctx context.Context, provider string) (out catalog.AlbumsAdded, err error) {
+func (s *Store) AlbumsAdded(ctx context.Context, provider string) (catalog.AlbumsAdded, error) {
+	out, err := s.collectionAdded(ctx, provider, catalog.CollectionAlbums, catalog.KindAlbum)
+	if err != nil {
+		return catalog.AlbumsAdded{}, fmt.Errorf("albums added %s: %w", provider, err)
+	}
+	return out, nil
+}
+
+// LikedAdded reads provider's liked tracks' added times and the version of
+// the rules that wrote them in one read. ddsonic: §11, #301.
+func (s *Store) LikedAdded(ctx context.Context, provider string) (catalog.CollectionAdded, error) {
+	out, err := s.collectionAdded(ctx, provider, catalog.CollectionLiked, catalog.KindTrack)
+	if err != nil {
+		return catalog.CollectionAdded{}, fmt.Errorf("liked added %s: %w", provider, err)
+	}
+	return out, nil
+}
+
+// collectionAdded reads the known added times of provider's members of
+// kind in collection, and the version of the rules that wrote them, in one
+// read.
+func (s *Store) collectionAdded(ctx context.Context, provider, collection string, kind catalog.Kind) (out catalog.CollectionAdded, err error) {
 	err = s.read(ctx, func(tx *sql.Tx) error {
 		err := tx.QueryRowContext(ctx, `SELECT source_version FROM sync_state
-			WHERE provider = ? AND collection = ?`, provider, catalog.CollectionAlbums).Scan(&out.Version)
+			WHERE provider = ? AND collection = ?`, provider, collection).Scan(&out.Version)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
 		rows, err := tx.QueryContext(ctx, `SELECT item_id, added_at FROM library_items
 			WHERE provider = ? AND collection = ? AND kind = ? AND added_at != ?`,
-			provider, catalog.CollectionAlbums, catalog.KindAlbum, int64(unknownAddedAt))
+			provider, collection, kind, int64(unknownAddedAt))
 		if err != nil {
 			return err
 		}
@@ -818,8 +839,5 @@ func (s *Store) AlbumsAdded(ctx context.Context, provider string) (out catalog.A
 		}
 		return rows.Err()
 	})
-	if err != nil {
-		return catalog.AlbumsAdded{}, fmt.Errorf("albums added %s: %w", provider, err)
-	}
-	return out, nil
+	return out, err
 }

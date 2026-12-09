@@ -13,7 +13,7 @@ import (
 )
 
 func TestLibraryContract(t *testing.T) {
-	if library.SpotifyLikedSongsID != savedTracksPlaylistID {
+	if library.SpotifyLikedSongsID != savedTracksPlaylistID || library.SpotifyLikedAtMeta != MetaLikedAt {
 		t.Fatalf("library Spotify IDs drifted from provider constants")
 	}
 

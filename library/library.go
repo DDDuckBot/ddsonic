@@ -126,8 +126,13 @@ type Entry struct {
 	// unknown or not genuine. ddsonic: #294.
 	Added time.Time
 	// Artist, in a SortableLevel, is the name the artist orders sort the
-	// row by: an album's artist. ddsonic: #301.
+	// row by: an album's artist; for a favorite track, its artist, which
+	// breaks a tie of titles. ddsonic: #301.
 	Artist string
+	// SortTitle, in a SortableLevel, is the name A–Z and Z–A sort the row
+	// by when it is not Title: a favorite track's title, where the row
+	// shows "Artist - Title". ddsonic: §11.
+	SortTitle string
 	// Subdivision marks a category that is part of another one listed
 	// beside it (the home country's regions, beside the countries). A
 	// FlatRankedLevel's ranked orders leave it out; its alphabetical ones

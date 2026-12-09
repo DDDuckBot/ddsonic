@@ -1,5 +1,6 @@
-// ddsonic: the orders S lists a radio list's (#297) or a catalog Albums,
-// Artists or Local Genres list's (#301) loaded rows in. Kept in its own
+// ddsonic: the orders S lists a radio list's (#297), a catalog Albums,
+// Artists or Local Genres list's (#301), or a source's favorite tracks'
+// (§11) loaded rows in. Kept in its own
 // file so upstream merges stay conflict-free.
 
 package library
@@ -51,6 +52,10 @@ const (
 	// RankAlbums ranks a catalog's categories (Local Genres) by how many
 	// library albums they hold. ddsonic: #301.
 	RankAlbums
+	// RankFavorited ranks favorite tracks by when they were favorited,
+	// the latest highest; unknown where the source recorded no such time.
+	// Its ranked orders are Newest and Oldest First. ddsonic: §11, #301.
+	RankFavorited
 )
 
 // SortableLevel is implemented by the levels S sorts. It is an explicit
@@ -90,6 +95,10 @@ var (
 	// Oldest Added only where a row has an added date (#294; NextLoadedSort).
 	sortsAlbums = []Sort{SortAZ, SortZA, SortArtistAZ, SortArtistZA, SortMost, SortLeast,
 		SortRecentlyAdded, SortOldestAdded}
+	// sortsFavorites opens Newest First: a source's favorite tracks (§11).
+	// Newest and Oldest First are offered only where a row's chronology is
+	// known (NextLoadedSort, LoadedSort).
+	sortsFavorites = []Sort{SortMost, SortLeast, SortAZ, SortZA}
 )
 
 // OpeningSort is the order l opens in.
@@ -107,12 +116,16 @@ func SortName(l SortableLevel, s Sort) string {
 	}
 	votes := l.Ranking() == RankVotes
 	albums := l.Ranking() == RankAlbums
+	favorited := l.Ranking() == RankFavorited
 	switch s {
 	case SortNatural:
 		return l.NaturalSort()
 	case SortZA:
 		return "Z–A"
 	case SortMost:
+		if favorited {
+			return "Newest First"
+		}
 		if votes {
 			return "Most Popular"
 		}
@@ -121,6 +134,9 @@ func SortName(l SortableLevel, s Sort) string {
 		}
 		return "Most Stations"
 	case SortLeast:
+		if favorited {
+			return "Oldest First"
+		}
 		if votes {
 			return "Least Popular"
 		}
@@ -153,33 +169,52 @@ var albumSortNames = map[Sort]string{
 	SortRecentlyAdded: "Recently Added", SortOldestAdded: "Oldest Added",
 }
 
-// NextLoadedSort is NextSort for l's loaded rows, entries: a list ranked
-// by release (Albums) skips Newest and Oldest Release when no row has a
-// year, and Recently and Oldest Added when no row has an added date
-// (#294), as the source gave none to sort by. Other lists keep every order.
+// NextLoadedSort is NextSort for l's loaded rows, entries: it skips the
+// orders the rows give nothing to sort by (offered). Other lists keep every
+// order.
 func NextLoadedSort(l SortableLevel, s Sort, entries []Entry) Sort {
 	next := NextSort(l, s)
-	if l.Ranking() != RankRelease {
-		return next
-	}
-	years := slices.ContainsFunc(entries, func(e Entry) bool { return e.Rank.Known })
-	dates := slices.ContainsFunc(entries, func(e Entry) bool { return !e.Added.IsZero() })
-	offered := func(s Sort) bool {
-		switch s {
-		case SortMost, SortLeast:
-			return years
-		case SortRecentlyAdded, SortOldestAdded:
-			return dates
-		}
-		return true
-	}
 	for range l.Sorts() {
-		if offered(next) {
+		if offered(l, next, entries) {
 			break
 		}
 		next = NextSort(l, next)
 	}
 	return next
+}
+
+// LoadedSort is the order l's loaded rows, entries, show in when the list
+// is in order s: s itself when the rows offer it, else the next order they
+// do. A list of favorites whose chronology is unknown opens A–Z, as no
+// row has a time to be Newest First by. ddsonic: §11.
+func LoadedSort(l SortableLevel, s Sort, entries []Entry) Sort {
+	if offered(l, s, entries) {
+		return s
+	}
+	return NextLoadedSort(l, s, entries)
+}
+
+// offered reports whether order s of l has something to sort entries by:
+// a list ranked by release (Albums) offers Newest and Oldest Release only
+// where a row has a year, and Recently and Oldest Added only where a row
+// has an added date (#294); favorites offer Newest and Oldest First only
+// where a row's chronology is known (§11). The source gave nothing else.
+func offered(l SortableLevel, s Sort, entries []Entry) bool {
+	ranked := func() bool { return slices.ContainsFunc(entries, func(e Entry) bool { return e.Rank.Known }) }
+	switch l.Ranking() {
+	case RankRelease:
+		switch s {
+		case SortMost, SortLeast:
+			return ranked()
+		case SortRecentlyAdded, SortOldestAdded:
+			return slices.ContainsFunc(entries, func(e Entry) bool { return !e.Added.IsZero() })
+		}
+	case RankFavorited:
+		if s == SortMost || s == SortLeast {
+			return ranked()
+		}
+	}
+	return true
 }
 
 // FlatRankedLevel is a SortableLevel whose ranked orders list its rows in
@@ -264,7 +299,7 @@ func sortedOrder(entries []Entry, s Sort, flat bool) []int {
 	artistKeys := make([]string, len(entries))
 	artistLatin := make([]bool, len(entries))
 	for i, e := range entries {
-		keys[i] = catalog.SortKey(e.Title)
+		keys[i] = catalog.SortKey(cmp.Or(e.SortTitle, e.Title))
 		latin[i] = latinFirst(keys[i])
 		artistKeys[i] = catalog.SortKey(e.Artist)
 		artistLatin[i] = latinFirst(artistKeys[i])

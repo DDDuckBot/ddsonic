@@ -46,11 +46,12 @@ func librarySources(providers []model.ProviderEntry, initialDir string, rt *cata
 	}
 	// A synced provider's menu offers the lists its sync provides; it
 	// needs the provider that plays its tracks. Spotify's saved albums
-	// offer their added dates once its sync qualifies them (#294).
+	// offer their added dates once its sync qualifies them (#294), and its
+	// Favorites the dates its liked tracks were liked (§11).
 	if cols := rt.collections(catalog.Spotify); len(cols) > 0 && src.Spotify != nil {
 		src.Synced = append(src.Synced, library.SyncedSource{
 			Provider: catalog.Spotify, Title: "Spotify", Player: src.Spotify, Collections: cols,
-			AlbumDates: spotifysrc.AlbumDates(rt.store)})
+			AlbumDates: spotifysrc.AlbumDates(rt.store), LikedDates: spotifysrc.LikedDates(rt.store)})
 	}
 	return src
 }
