@@ -92,10 +92,20 @@ func TestServiceCallbacksDoNotWaitForSend(t *testing.T) {
 		},
 		{
 			name:  "out of range volume clamps",
-			calls: []call{setVolume(1.5), setVolume(-0.5)},
+			calls: []call{setVolume(1.5), setVolume(1e-9)},
 			want: []tea.Msg{
-				playback.SetVolumeMsg{VolumeDB: linearToDb(1)},
-				playback.SetVolumeMsg{VolumeDB: linearToDb(0)},
+				playback.SetVolumeMsg{VolumeDB: 6},
+				playback.SetVolumeMsg{VolumeDB: -50},
+			},
+		},
+		{
+			// Homeward §8: 0, and below 0 as the spec reads it, is mute.
+			name:  "zero volume mutes",
+			calls: []call{setVolume(0), setVolume(-0.5), setVolume(0.5)},
+			want: []tea.Msg{
+				playback.MuteMsg{},
+				playback.MuteMsg{},
+				playback.SetVolumeMsg{VolumeDB: linearToDb(0.5)},
 			},
 		},
 		{

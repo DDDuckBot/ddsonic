@@ -3,8 +3,16 @@ package mediactl
 import (
 	"math"
 
+	tea "charm.land/bubbletea/v2"
+
 	"github.com/bjarneo/cliamp/internal/playback"
+	"github.com/bjarneo/cliamp/player"
 )
+
+// MPRIS Volume (Homeward §8) is the amplitude of the level relative to the
+// +6 dB ceiling: 1.0 is +6 dB, 0.5 about 0 dB. It covers the player's whole
+// fixed range, so every level from the -50 dB floor reads above 0, and 0
+// is mute alone. The level is ddsonic's own gain, never the system mixer.
 
 // mprisVolume is the Volume MPRIS reports: 0 while muted (#274), the level
 // otherwise.
@@ -15,26 +23,34 @@ func mprisVolume(state playback.State) float64 {
 	return dbToLinear(state.VolumeDB)
 }
 
+// dbToLinear maps a level, clamped to the fixed range, to its Volume.
 func dbToLinear(db float64) float64 {
-	if db <= -30 {
-		return 0.0
+	db = max(min(db, player.MaxVolume), player.MinVolume)
+	if db == player.MaxVolume {
+		return 1
 	}
-	if db >= 6 {
-		return 1.0
-	}
-	return math.Pow(10, db/20) / math.Pow(10, 6.0/20)
+	return math.Pow(10, (db-player.MaxVolume)/20)
 }
 
+// linearToDb maps a positive Volume to its level, clamped to the fixed
+// range: the least positive Volume is the floor, never silence.
 func linearToDb(v float64) float64 {
-	if v <= 0 {
-		return -30
-	}
 	if v >= 1 {
-		return 6
+		return player.MaxVolume
 	}
-	db := 20*math.Log10(v) + 6
-	if db < -30 {
-		return -30
+	return max(20*math.Log10(v)+player.MaxVolume, player.MinVolume)
+}
+
+// volumeWrite is the command for a Volume a client sets: 0 or below mutes
+// and keeps the level (the MPRIS spec treats below 0 as 0), a positive
+// Volume sets its level, which unmutes. NaN is no volume and changes
+// nothing.
+func volumeWrite(v float64) (tea.Msg, bool) {
+	switch {
+	case math.IsNaN(v):
+		return nil, false
+	case v <= 0:
+		return playback.MuteMsg{}, true
 	}
-	return db
+	return playback.SetVolumeMsg{VolumeDB: linearToDb(v)}, true
 }

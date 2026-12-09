@@ -21,6 +21,7 @@ type daemonPlaybackFake struct {
 	playCalls   []string
 	stopCalls   int
 	toggleCalls int
+	muted       bool // ddsonic: Homeward §8
 }
 
 func (f *daemonPlaybackFake) Play(path string, _ time.Duration) error {

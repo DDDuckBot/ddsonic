@@ -5,6 +5,7 @@ package mediactl
 import (
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -36,6 +37,7 @@ type Service struct {
 	lastStatus  playback.Status
 	lastTrack   playback.Track
 	lastVol     float64
+	volWritten  atomic.Bool // ddsonic: a client set Volume; Update publishes the level it set (Homeward §8)
 	lastCanSeek bool
 	trackSeq    int64           // bumped on each track change
 	trackID     dbus.ObjectPath // current track's MPRIS object path
@@ -173,6 +175,7 @@ func newService(conn *dbus.Conn, send func(tea.Msg)) (*Service, error) {
 		done:     make(chan struct{}),
 		trackSeq: 1,
 		trackID:  trackPath(1),
+		lastVol:  1.0, // ddsonic: the property's initial Value, so a first 0 is published (Homeward §8)
 	}
 	path := dbus.ObjectPath("/org/mpris/MediaPlayer2")
 
@@ -207,18 +210,20 @@ func newService(conn *dbus.Conn, send func(tea.Msg)) (*Service, error) {
 				if !ok {
 					return nil
 				}
-				if v < 0 {
-					v = 0
+				msg, ok := volumeWrite(v) // ddsonic: 0 mutes, positive sets the level (Homeward §8)
+				if !ok {
+					return prop.ErrInvalidArg // NaN: refused, so it is never stored
 				}
-				if v > 1 {
-					v = 1
-				}
+				// godbus stores the client's value as sent: 1.5, or 1e-9
+				// below the floor. The next Update publishes the level's
+				// own Volume even when the level did not change.
+				svc.volWritten.Store(true)
 				// godbus holds the Properties lock while it runs this callback,
 				// and Update needs that lock on the event loop. prog.Send blocks
 				// until the event loop reads the message, so a direct send can
 				// deadlock the TUI. dispatch only queues the message. The queue
 				// is filled under the lock, so it keeps the order of the changes.
-				svc.dispatch(playback.SetVolumeMsg{VolumeDB: linearToDb(v)})
+				svc.dispatch(msg)
 				return nil
 			}},
 			"Position":      {Value: int64(0), Writable: false, Emit: prop.EmitFalse},
@@ -312,7 +317,7 @@ func (s *Service) Update(state playback.State) {
 	}
 
 	vol := mprisVolume(state)
-	if vol != s.lastVol {
+	if s.volWritten.Swap(false) || vol != s.lastVol { // ddsonic: Homeward §8
 		s.publish("Volume", vol)
 		s.lastVol = vol
 	}

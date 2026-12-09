@@ -34,7 +34,7 @@ Settings → Appearance → Keyboard Hints steps through the same levels.
 | `Left` `Right` | Seek -/+5s |
 | `Shift+Left` `Shift+Right` | Seek -/+30s (configurable) |
 | `N` then `j` | Seek to N * 10% of the track (for example, `7j` jumps to 70%, `0j` to the start) |
-| `+` `-` | Volume up/down (unmutes) |
+| `+` `-` | Volume up/down; muted, `+` unmutes at -50 dB and `-` stays muted |
 | `M` | Mute / unmute |
 | `]` `[` | Change speed by 0.25x |
 | `m` | Toggle mono |

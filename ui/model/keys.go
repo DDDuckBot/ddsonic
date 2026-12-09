@@ -766,11 +766,11 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 		}
 
 	case "+", "=":
-		m.setVolumeByUser(m.player.Volume() + 1) // ddsonic: and a command for the sleep timer
+		m.stepVolumeByUser(1) // ddsonic: and a command for the sleep timer; muted, Homeward §7
 		m.notifyPlayback()
 
 	case "-":
-		m.setVolumeByUser(m.player.Volume() - 1) // ddsonic: and a command for the sleep timer
+		m.stepVolumeByUser(-1) // ddsonic: and a command for the sleep timer; muted, Homeward §7
 		m.notifyPlayback()
 
 	case "r":
@@ -1009,10 +1009,10 @@ func (m *Model) handleFullVisualizerKey(msg tea.KeyPressMsg) tea.Cmd {
 	case "shift+right":
 		return m.doSeek(m.seekStepLarge)
 	case "+", "=":
-		m.setVolumeByUser(m.player.Volume() + 1) // ddsonic: and a command for the sleep timer
+		m.stepVolumeByUser(1) // ddsonic: and a command for the sleep timer; muted, Homeward §7
 		m.notifyPlayback()
 	case "-":
-		m.setVolumeByUser(m.player.Volume() - 1) // ddsonic: and a command for the sleep timer
+		m.stepVolumeByUser(-1) // ddsonic: and a command for the sleep timer; muted, Homeward §7
 		m.notifyPlayback()
 	case "M":
 		m.toggleMute() // ddsonic: #274

@@ -59,18 +59,34 @@ func TestMuteKeyIsTextWhereTyping(t *testing.T) {
 	}
 }
 
-// A volume key while muted unmutes and applies the step to the pre-mute
-// level; the sleep fade, its cancel and the timer never unmute.
-func TestUserVolumeUnmutesAndFadeDoesNot(t *testing.T) {
+// Homeward §7: while muted, + unmutes at the -50 dB floor, - stays muted
+// and keeps the pre-mute level, M restores that level; afterwards the
+// volume keys step as usual. The sleep fade, its cancel and the timer
+// never unmute.
+func TestVolumeKeysWhileMuted(t *testing.T) {
 	for _, tc := range []struct {
-		key  string
-		want float64
-	}{{"+", -6}, {"=", -6}, {"-", -8}} {
+		keys      []string
+		wantMuted bool
+		want      float64
+	}{
+		{[]string{"+"}, false, -50},
+		{[]string{"="}, false, -50},
+		{[]string{"+", "+"}, false, -49},
+		{[]string{"-"}, true, -7},
+		{[]string{"-", "-", "-"}, true, -7},
+		{[]string{"-", "M"}, false, -7},
+		{[]string{"-", "+"}, false, -50},
+		{[]string{"+", "M", "M"}, false, -50},
+		{[]string{"M"}, false, -7},
+		{[]string{"M", "-"}, false, -8},
+	} {
 		r := muteRig(t)
 		r.key("M")
-		r.key(tc.key)
-		if r.e.Muted() || r.e.volume != tc.want {
-			t.Errorf("%s while muted: muted %v, volume %v; want unmuted at %v", tc.key, r.e.Muted(), r.e.volume, tc.want)
+		for _, k := range tc.keys {
+			r.key(k)
+		}
+		if r.e.Muted() != tc.wantMuted || r.e.volume != tc.want {
+			t.Errorf("muted, then %q: muted %v, volume %v; want muted %v at %v", tc.keys, r.e.Muted(), r.e.volume, tc.wantMuted, tc.want)
 		}
 	}
 
@@ -181,7 +197,7 @@ func TestUserVolumeStoresTheLevelBeforeTheRelease(t *testing.T) {
 		name string
 		do   func(r *sleepRig)
 	}{
-		{"key", func(r *sleepRig) { r.key("-") }},
+		{"key", func(r *sleepRig) { r.key("+") }},
 		{"MPRIS", func(r *sleepRig) { r.send(playback.SetVolumeMsg{VolumeDB: -50}) }},
 		{"IPC set", func(r *sleepRig) { r.send(v2(t, "player.volume.set", `{"value":-50}`)) }},
 		{"IPC adjust", func(r *sleepRig) { r.send(v2(t, "player.volume.adjust", `{"value":-43}`)) }},
@@ -194,6 +210,51 @@ func TestUserVolumeStoresTheLevelBeforeTheRelease(t *testing.T) {
 		tc.do(r)
 		if len(e.ops) != 2 || !strings.HasPrefix(e.ops[0], "volume ") || e.ops[1] != "muted false" {
 			t.Errorf("%s while muted: stores %q, want the volume, then muted false", tc.name, e.ops)
+		}
+	}
+}
+
+// Homeward §8: MPRIS Volume 0 mutes and keeps the level, as M does, and a
+// positive Volume afterwards unmutes at its own level. Like M, the mute is
+// not a command for the sleep timer.
+func TestMPRISZeroMutes(t *testing.T) {
+	r := muteRig(t)
+	r.send(playback.MuteMsg{})
+	if !r.e.Muted() || r.e.volume != -7 {
+		t.Fatalf("MPRIS 0: muted %v at %v, want muted at -7", r.e.Muted(), r.e.volume)
+	}
+	r.send(playback.MuteMsg{})
+	if !r.e.Muted() || r.e.volume != -7 {
+		t.Fatalf("MPRIS 0 again: muted %v at %v, want muted at -7", r.e.Muted(), r.e.volume)
+	}
+	r.key("M")
+	if r.e.Muted() || r.e.volume != -7 {
+		t.Fatalf("M after MPRIS 0: muted %v at %v, want the -7 level", r.e.Muted(), r.e.volume)
+	}
+	r.send(playback.MuteMsg{})
+	r.send(playback.SetVolumeMsg{VolumeDB: -30})
+	if r.e.Muted() || r.e.volume != -30 {
+		t.Fatalf("MPRIS positive after 0: muted %v at %v, want unmuted at -30", r.e.Muted(), r.e.volume)
+	}
+
+	s := newSleepRig(t, 30*time.Second)
+	s.fading()
+	s.send(playback.MuteMsg{})
+	if !s.e.Muted() || !s.m.sleep.fading {
+		t.Errorf("MPRIS 0 during the fade: muted %v, fading %v; want muted, still fading", s.e.Muted(), s.m.sleep.fading)
+	}
+}
+
+// Homeward §7: an explicit volume from the command line while muted
+// unmutes at that level, whatever the pre-mute level was.
+func TestExplicitVolumeWhileMutedUnmutesAtIt(t *testing.T) {
+	for _, db := range []float64{-50, -20, 6} {
+		r := muteRig(t)
+		r.key("M")
+		r.key("-") // still muted, the level kept
+		r.send(v2(t, "player.volume.set", fmt.Sprintf(`{"value":%v}`, db)))
+		if r.e.Muted() || r.e.volume != db {
+			t.Errorf("volume %v while muted: muted %v at %v, want unmuted at %v", db, r.e.Muted(), r.e.volume, db)
 		}
 	}
 }

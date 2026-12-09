@@ -229,7 +229,13 @@ func (d *daemon) handleMessage(msg any) {
 		}
 
 	case playback.SetVolumeMsg:
+		// ddsonic (Homeward §8): a level unmutes, stored before the
+		// release, so no buffer pairs the release with the old level.
 		d.player.SetVolume(m.VolumeDB)
+		d.player.SetMuted(false)
+
+	case playback.MuteMsg: // ddsonic: MPRIS Volume 0 mutes and keeps the level (Homeward §8)
+		d.player.SetMuted(true)
 
 	case playback.SeekMsg:
 		_ = d.player.Seek(m.Offset)
@@ -353,6 +359,7 @@ func (d *daemon) snapshotState() playback.State {
 			Duration:    d.player.Duration(),
 		},
 		VolumeDB: d.player.Volume(),
+		Muted:    d.player.Muted(), // ddsonic: MPRIS reads 0 (Homeward §8)
 		Position: d.player.Position(),
 		Seekable: d.player.Seekable(),
 	}
