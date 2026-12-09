@@ -2,7 +2,7 @@ package model
 
 // ddsonic (Omakase V §17, #318): Settings → Music Sources → Radio → Home
 // Country, [radio] country. It is unset by default and only ever what the
-// listener chose: nothing works out where they are. Enter lists Not Set,
+// listener chose: nothing works out where they are. Enter lists Not set,
 // then every country A–Z under its region, as the provider names them
 // without the network; Enter on one saves it (main's save also makes it
 // the radio provider's home country at once) and goes back to Radio. A
@@ -36,11 +36,11 @@ type libHomeCountrySetting struct {
 }
 
 // homeCountryChoicePrefix starts the setting of a row of the Home Country
-// list; the code follows, none for Not Set.
+// list; the code follows, none for Not set.
 const homeCountryChoicePrefix = library.SettingRadioHomeCountry + "="
 
 // homeCountryNotSet is Home Country's value while unset.
-const homeCountryNotSet = "Not Set"
+const homeCountryNotSet = "Not set"
 
 // homeCountryOther heads the countries no region is known for.
 const homeCountryOther = "Other"
@@ -48,7 +48,7 @@ const homeCountryOther = "Other"
 // SetRadioHomeCountrySetting sets up Home Country: code is [radio]
 // country as loaded, choices the countries it can be, save what persists
 // a change made in Settings and applies it to the radio provider. A code
-// none of choices has (an old "none") is Not Set.
+// none of choices has (an old "none") is Not set.
 func (m *Model) SetRadioHomeCountrySetting(code string, choices []HomeCountryChoice, save func(code string) error) {
 	choices = slices.Clone(choices)
 	slices.SortStableFunc(choices, func(a, b HomeCountryChoice) int {
@@ -91,7 +91,7 @@ func (m Model) libHomeCountryLabel() string {
 }
 
 // homeCountryChoiceCode is the code a Home Country list row's setting
-// chooses ("" for Not Set), and whether setting is such a row.
+// chooses ("" for Not set), and whether setting is such a row.
 func homeCountryChoiceCode(setting string) (string, bool) {
 	return strings.CutPrefix(setting, homeCountryChoicePrefix)
 }
@@ -104,7 +104,7 @@ func (m Model) libHomeCountryChoiceValue(code string) string {
 	return ""
 }
 
-// libHomeCountryLevel is the Home Country list: Not Set, then every
+// libHomeCountryLevel is the Home Country list: Not set, then every
 // choice under its region.
 func (m Model) libHomeCountryLevel() library.Level {
 	entries := []library.Entry{homeCountryRow("", homeCountryNotSet, "")}

@@ -176,7 +176,7 @@ state = "Oslo"
 ## Home country
 
 Settings → Music Sources → Radio → Home Country is your home country,
-`[radio] country`. It is unset until you choose one: `Enter` lists Not Set and
+`[radio] country`. It is unset until you choose one: `Enter` lists Not set and
 every country under its region, and `Enter` on one saves it, or clears it.
 ddsonic never works out where you are, asks for your location, or makes a
 request when you change it.

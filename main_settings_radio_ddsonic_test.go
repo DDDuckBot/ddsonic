@@ -139,14 +139,14 @@ func TestSettingsRadioHomeCountrySavesAndAppliesOnly(t *testing.T) {
 	export := &fakeExport{t: t}
 	useFakeExport(t, export)
 	h := startSettingsHome(t)
-	h.want("Settings → Radio", []string{"Home Country", "Not Set"})
+	h.want("Settings → Radio", []string{"Home Country", "Not set"})
 	configText := func() string {
 		data, _ := os.ReadFile(filepath.Join(os.Getenv("DDSONIC_CONFIG_DIR"), "config.toml"))
 		return string(data)
 	}
 
 	h.press("j", "enter")
-	h.want("Home Country's list", []string{"Not Set", "Selected"})
+	h.want("Home Country's list", []string{"Not set", "Selected"})
 	for range 300 {
 		if strings.Contains(h.screen(), "> Norway") {
 			break
@@ -163,7 +163,7 @@ func TestSettingsRadioHomeCountrySavesAndAppliesOnly(t *testing.T) {
 	}
 
 	h.press("enter", "g", "enter")
-	h.want("after clearing", []string{"Home Country", "Not Set"})
+	h.want("after clearing", []string{"Home Country", "Not set"})
 	if got := configText(); !strings.Contains(got, "[radio]\ncountry = \"\"") {
 		t.Errorf("config.toml = %q, want [radio] country = \"\"", got)
 	}

@@ -32,7 +32,7 @@ const SettingRadioRefresh = "radio.directory_refresh"
 const SettingRadioRefreshNow = "radio.refresh_now"
 
 // SettingRadioHomeCountry is Music Sources → Radio → Home Country: [radio]
-// country, unset by default. Enter lists Not Set and every country, and
+// country, unset by default. Enter lists Not set and every country, and
 // Enter on one saves it or clears it; Countries then opens with it first.
 // Nothing is detected and nothing is requested. ddsonic: Omakase V §17.
 const SettingRadioHomeCountry = "radio.country"

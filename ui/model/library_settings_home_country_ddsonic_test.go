@@ -1,7 +1,7 @@
 package model
 
 // ddsonic (Omakase V §17, #318): Settings → Music Sources → Radio → Home
-// Country. It starts unset; Enter lists Not Set and every country, under
+// Country. It starts unset; Enter lists Not set and every country, under
 // its region, and Enter on one saves it, or clears it, and goes back to
 // Radio. Nothing is detected or requested.
 
@@ -70,18 +70,18 @@ func pickerRows(m Model) []string {
 func TestHomeCountryIsChosenAndClearedInSettings(t *testing.T) {
 	s, r := &fakeCountrySaver{}, &fakeRefresh{}
 	m := homeCountryModel(t, "", s, r)
-	if got := radioRow(t, m, "Home Country"); got != "Home Country Not Set" {
-		t.Errorf("row %q, want Not Set by default", got)
+	if got := radioRow(t, m, "Home Country"); got != "Home Country Not set" {
+		t.Errorf("row %q, want Not set by default", got)
 	}
 
-	// Enter lists Not Set, then every country A–Z under its region.
+	// Enter lists Not set, then every country A–Z under its region.
 	m = selectRow(t, m, "Home Country")
 	m = enter(t, m)
 	if libCrumb(m) != "Music / Settings / Music Sources / Radio / Home Country" {
 		t.Fatalf("at %q", libCrumb(m))
 	}
 	want := []string{
-		"/ Not Set Selected",
+		"/ Not set Selected",
 		"Americas / Brazil", "Asia / Japan",
 		"Europe / Austria", "Europe / Norway",
 	}
@@ -102,15 +102,15 @@ func TestHomeCountryIsChosenAndClearedInSettings(t *testing.T) {
 		t.Errorf("no status:\n%s", view)
 	}
 
-	// The list marks it; Not Set clears it.
+	// The list marks it; Not set clears it.
 	m = selectRow(t, m, "Home Country")
 	m = enter(t, m)
-	if got := pickerRows(m); !slices.Contains(got, "Europe / Norway Selected") || slices.Contains(got, "/ Not Set Selected") {
+	if got := pickerRows(m); !slices.Contains(got, "Europe / Norway Selected") || slices.Contains(got, "/ Not set Selected") {
 		t.Errorf("Home Country lists %q, want Norway selected", got)
 	}
-	m = selectRow(t, m, "Not Set")
+	m = selectRow(t, m, "Not set")
 	m = enter(t, m)
-	if got := radioRow(t, m, "Home Country"); got != "Home Country Not Set" {
+	if got := radioRow(t, m, "Home Country"); got != "Home Country Not set" {
 		t.Errorf("row %q after clearing", got)
 	}
 	if want := []string{"NO", ""}; !slices.Equal(s.saved, want) {
