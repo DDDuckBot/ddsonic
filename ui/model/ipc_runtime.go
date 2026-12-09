@@ -362,8 +362,18 @@ func (m *Model) handleV2Theme(jobs *ipc.JobStore, jobID string, request ipc.Requ
 		m.failV2Job(jobs, jobID, v2InternalError())
 		return nil
 	}
-	m.completeV2Job(jobs, jobID, ipc.Response{OK: true})
+	m.completeV2Job(jobs, jobID, ipc.Response{OK: true, Theme: m.themeInfo()}) // ddsonic: the theme chosen, by its own name
 	return nil
+}
+
+// themeInfo is the theme showing, as the state snapshot and the theme
+// operation's reply report it.
+func (m *Model) themeInfo() *ipc.ThemeInfo {
+	if m.themeIdx >= 0 && m.themeIdx < len(m.themes) {
+		entry := m.themes[m.themeIdx]
+		return &ipc.ThemeInfo{Name: entry.Name, BG: entry.BG, Accent: entry.Accent, Fg: entry.FG, BrightFg: entry.BrightFG, Green: entry.Green, Yellow: entry.Yellow, Red: entry.Red}
+	}
+	return &ipc.ThemeInfo{Name: theme.DefaultName}
 }
 
 func (m *Model) handleV2Visualizer(jobs *ipc.JobStore, jobID string, request ipc.Request) tea.Cmd {
@@ -610,12 +620,7 @@ func (m *Model) runtimeSnapshot() ipc.RuntimeSnapshot {
 	if m.vis != nil {
 		snapshot.Visualizer = m.vis.ModeName()
 	}
-	if m.themeIdx >= 0 && m.themeIdx < len(m.themes) {
-		entry := m.themes[m.themeIdx]
-		snapshot.Theme = &ipc.ThemeInfo{Name: entry.Name, BG: entry.BG, Accent: entry.Accent, Fg: entry.FG, BrightFg: entry.BrightFG, Green: entry.Green, Yellow: entry.Yellow, Red: entry.Red}
-	} else {
-		snapshot.Theme = &ipc.ThemeInfo{Name: theme.DefaultName}
-	}
+	snapshot.Theme = m.themeInfo()
 	if err := m.player.StreamErr(); err != nil {
 		snapshot.StreamError = err.Error()
 	}

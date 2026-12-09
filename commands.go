@@ -994,6 +994,17 @@ func v2ResponseError(response ipc.V2Response) error {
 	return fmt.Errorf("remote operation failed (%s): %s", response.Error.Code, response.Error.Message)
 }
 
+// v2JobError is a failed job's message, with the job's error for a command
+// to examine (errors.As). ddsonic: the theme command names a theme the
+// player could not find.
+type v2JobError struct {
+	text string
+	err  *ipc.V2Error
+}
+
+func (e v2JobError) Error() string { return e.text }
+func (e v2JobError) Unwrap() error { return e.err }
+
 func waitForV2Job(ctx context.Context, jobID string) (ipc.V2Response, error) {
 	ticker := time.NewTicker(100 * time.Millisecond)
 	defer ticker.Stop()
@@ -1012,9 +1023,9 @@ func waitForV2Job(ctx context.Context, jobID string) (ipc.V2Response, error) {
 			case ipc.JobFailed, ipc.JobCanceled:
 				if response.Job.Error != nil {
 					if response.Job.Error.Detail != "" {
-						return ipc.V2Response{}, fmt.Errorf("job %s (%s): %s (%s)", response.Job.State, response.Job.Error.Code, response.Job.Error.Message, response.Job.Error.Detail)
+						return ipc.V2Response{}, v2JobError{fmt.Sprintf("job %s (%s): %s (%s)", response.Job.State, response.Job.Error.Code, response.Job.Error.Message, response.Job.Error.Detail), response.Job.Error}
 					}
-					return ipc.V2Response{}, fmt.Errorf("job %s (%s): %s", response.Job.State, response.Job.Error.Code, response.Job.Error.Message)
+					return ipc.V2Response{}, v2JobError{fmt.Sprintf("job %s (%s): %s", response.Job.State, response.Job.Error.Code, response.Job.Error.Message), response.Job.Error}
 				}
 				return ipc.V2Response{}, fmt.Errorf("job %s", response.Job.State)
 			}
