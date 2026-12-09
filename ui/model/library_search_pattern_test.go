@@ -81,7 +81,7 @@ func TestSearchPatternIsNoRetiredOperator(t *testing.T) {
 	}
 }
 
-// The query syntax, a /pattern/ with it, is contextual help: Ctrl+K's
+// The query syntax, a /pattern/ with it, is contextual help: ?'s
 // keymap lists it in search, while the screen and its key bar do not.
 func TestSearchSyntaxInKeymapOnly(t *testing.T) {
 	m, _ := newSelectorSearch(t, selectorRows)

@@ -96,7 +96,9 @@ func (m *Model) handleLibrarySearchInput(msg tea.KeyPressMsg, sl library.SearchL
 			f.cursor, f.scroll = 0, 0
 			return m.libraryLoad()
 		}
-		if len(f.entries) > 0 {
+		// A query's error is shown as the results, so its help (?) is a
+		// key away there too (#325).
+		if len(f.entries) > 0 || f.err != nil {
 			m.lib.searchInput = false
 			f.cursor, f.scroll = 0, 0
 			m.libAdjustScroll()

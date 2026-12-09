@@ -9,12 +9,17 @@ package model
 //
 // Shift+Up and Shift+Down step to the previous and next source, Shift+Left
 // and Shift+Right to the previous and next type, wrapping at both ends, from
-// the query or the results. Every source is reachable; a type with nothing
-// to show is skipped. The query, its text cursor and the focus stay. A
-// new source starts at All. Each source keeps its cursor across switches and refreshes. A
-// single source has no source selector, and a source with a single type
-// no type selector. The selectors only show rows already loaded: they
-// never load anything.
+// the query or the results. Every source and every type the source can
+// return is reachable, matched or not: the options are capabilities, not
+// matches, so they never change while the user types (#325, owner
+// 2026-12-08). The query, its text cursor and the focus stay. A new
+// source starts at All. Each source keeps its cursor across switches and
+// refreshes. A single source has no source selector, and a source with a
+// single type no type selector. The selectors only show rows already
+// loaded: they never load anything.
+//
+// Search is three rows: the source selector, the query, then the type
+// selector (libSearchSelectorRows).
 
 import (
 	"slices"
@@ -219,24 +224,22 @@ func libSearchRowsKnown(f *libFrame) bool {
 	return f.tabs != nil && !f.tabs.newQuery
 }
 
-// libSearchTypeEnabled reports whether source has a result of typ. All
-// ("") always has something to show.
-func libSearchTypeEnabled(f *libFrame, source, typ string) bool {
+// libSearchTypeMatched reports whether source has a result of typ, for its
+// option's styling: an option without one is dim, and still chosen as any
+// other. All ("") always has something to show.
+func libSearchTypeMatched(f *libFrame, source, typ string) bool {
 	return typ == "" || !libSearchRowsKnown(f) || slices.ContainsFunc(f.tabs.rows[source], func(e library.Entry) bool { return e.Section == typ })
 }
 
 // libStepOption is the option step places on from cur among opts (-1 the
-// previous, 1 the next), wrapping at both ends and passing over the ones
-// not enabled; cur when no other is.
-func libStepOption(opts []string, cur string, step int, enabled func(string) bool) string {
+// previous, 1 the next), wrapping at both ends.
+func libStepOption(opts []string, cur string, step int) string {
 	n := len(opts)
-	i := max(slices.Index(opts, cur), 0)
-	for k := 1; k < n; k++ {
-		if o := opts[((i+step*k)%n+n)%n]; enabled(o) {
-			return o
-		}
+	if n == 0 {
+		return cur
 	}
-	return cur
+	i := max(slices.Index(opts, cur), 0)
+	return opts[((i+step)%n+n)%n]
 }
 
 // libSearchStepSource shows the source step places on from the shown one,
@@ -251,7 +254,7 @@ func (m *Model) libSearchStepSource(step int) bool {
 	shown := m.libSearchShown(f)
 	// Every source is a step away, matched or not: the next query may want
 	// it, and the selector is the only way to choose it (#325).
-	next := libStepOption(sources, shown, step, func(string) bool { return true })
+	next := libStepOption(sources, shown, step)
 	if next == shown {
 		return true
 	}
@@ -276,10 +279,10 @@ func (m *Model) libSearchStepType(step int) bool {
 	if types == nil {
 		return false
 	}
+	// A type with no match is a step away too: it says it has none
+	// (libSearchRows), and the next query may have some (#325).
 	cur := m.libSearchShownType(f, shown)
-	next := libStepOption(slices.Concat([]string{""}, types), cur, step, func(typ string) bool {
-		return libSearchTypeEnabled(f, shown, typ)
-	})
+	next := libStepOption(slices.Concat([]string{""}, types), cur, step)
 	if next == cur {
 		return true
 	}
@@ -365,82 +368,73 @@ func (s *libSelector) add(label string, chosen, lit bool) {
 	s.plain, s.styled = append(s.plain, label), append(s.styled, style.Render(label))
 }
 
-// full is every option: "[Local]  Spotify  Radio".
-func (s libSelector) full() (plain, styled string) {
-	return strings.Join(s.plain, "  "), strings.Join(s.styled, "  ")
+// row is the selector on a row of its own within width: every option,
+// "  [Local]  Spotify  Radio", or on a row too narrow for them, the chosen
+// one alone between the step arrows, "  ◂ Spotify ▸". An empty selector
+// is no row.
+func (s libSelector) row(width int) (plain, styled string) {
+	if len(s.plain) == 0 {
+		return "", ""
+	}
+	plain = "  " + strings.Join(s.plain, "  ")
+	if lipgloss.Width(plain) <= width {
+		return plain, "  " + strings.Join(s.styled, "  ")
+	}
+	plain = truncate("  ◂ "+s.shown+" ▸", width)
+	return plain, playlistSelectedStyle.Render(plain)
 }
 
-// compact is the chosen option alone between the step arrows, for a panel
-// too narrow for every option: "◂ Spotify ▸".
-func (s libSelector) compact(width int) string {
-	return playlistSelectedStyle.Render(truncate("  ◂ "+s.shown+" ▸", width))
-}
-
-// libSearchSelectorLines are the selectors under the search input, or none:
-// the sources, then the shown source's types, each where it applies. On a
-// wide panel they share a line, "  [Local]  Spotify  Radio  │  [All]
-// Artists  Albums"; otherwise each has its own, and a selector too wide
-// for its line shows its chosen option alone. A source or a type with no
-// matches is dim.
-func (m *Model) libSearchSelectorLines() []string {
+// libSearchSelectors are the top frame's selectors: the sources, and the
+// shown source's types, each empty where it does not apply. A source or a
+// type with no matches is dim, and as choosable as any other.
+func (m *Model) libSearchSelectors() (sources, types libSelector) {
 	f := m.libTop()
-	sources := libSearchSources(f)
-	if sources == nil {
-		return nil
+	all := libSearchSources(f)
+	if all == nil {
+		return
 	}
 	shown := m.libSearchShown(f)
-	var selectors []libSelector
-	if len(sources) > 1 {
-		var s libSelector
-		for _, src := range sources {
-			s.add(library.SourceLabel(src), src == shown, f.tabs != nil && f.tabs.matched[src])
+	if len(all) > 1 {
+		for _, src := range all {
+			sources.add(library.SourceLabel(src), src == shown, f.tabs != nil && f.tabs.matched[src])
 		}
-		selectors = append(selectors, s)
 	}
-	if types := libSearchTypes(f, shown); types != nil {
-		var s libSelector
+	if ts := libSearchTypes(f, shown); ts != nil {
 		typ := m.libSearchShownType(f, shown)
-		s.add("All", typ == "", true)
-		for _, t := range types {
-			s.add(t, t == typ, libSearchTypeEnabled(f, shown, t))
-		}
-		selectors = append(selectors, s)
-	}
-	width := ui.PanelWidth
-	if len(selectors) == 2 {
-		p0, s0 := selectors[0].full()
-		p1, s1 := selectors[1].full()
-		const sep = "  │  "
-		if lipgloss.Width("  "+p0+sep+p1) <= width {
-			return []string{"  " + s0 + dimStyle.Render(sep) + s1}
+		types.add("All", typ == "", true)
+		for _, t := range ts {
+			types.add(t, t == typ, libSearchTypeMatched(f, shown, t))
 		}
 	}
-	lines := make([]string, len(selectors))
-	for i, s := range selectors {
-		plain, styled := s.full()
-		if lipgloss.Width("  "+plain) <= width {
-			lines[i] = "  " + styled
-		} else {
-			lines[i] = s.compact(width)
-		}
-	}
-	return lines
+	return
 }
 
-// libSearchHintLines are shown under an empty query: what is searched. They
-// teach no query syntax and no keys: the selector keys are the key bar's
-// and the keymap's, under the hint policy (key_hints.go).
-func (m *Model) libSearchHintLines(sl library.SearchLevel) []string {
-	var labels []string
-	for _, s := range sl.Sources() {
-		labels = append(labels, library.SourceLabel(s))
-	}
-	what := "your library"
-	if n := len(labels); n > 0 {
-		what = labels[n-1]
-		if n > 1 {
-			what = strings.Join(labels[:n-1], ", ") + " and " + what
+// libSearchSelectorRows are search's selector rows, styled: the source
+// row, shown above the query, and the type row, shown below it (#325).
+// Each is "" where its selector does not apply.
+func (m *Model) libSearchSelectorRows() (sourceRow, typeRow string) {
+	sources, types := m.libSearchSelectors()
+	_, sourceRow = sources.row(ui.PanelWidth)
+	_, typeRow = types.row(ui.PanelWidth)
+	return
+}
+
+// libSearchSelectorPlain is libSearchSelectorRows unstyled.
+func (m *Model) libSearchSelectorPlain() (sourceRow, typeRow string) {
+	sources, types := m.libSearchSelectors()
+	sourceRow, _ = sources.row(ui.PanelWidth)
+	typeRow, _ = types.row(ui.PanelWidth)
+	return
+}
+
+// libSearchSelectorCount is how many rows the selectors take.
+func (m *Model) libSearchSelectorCount() int {
+	n := 0
+	src, typ := m.libSearchSelectorPlain()
+	for _, row := range []string{src, typ} {
+		if row != "" {
+			n++
 		}
 	}
-	return []string{"  Type to search " + what + "."}
+	return n
 }

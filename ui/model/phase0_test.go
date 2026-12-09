@@ -67,12 +67,12 @@ func TestFullVisualizerBlocksHiddenPlaylistMutations(t *testing.T) {
 		t.Fatalf("playlist length after hidden remove = %d, want 1", got)
 	}
 
-	m.handleKey(tea.KeyPressMsg{Code: 'k', Mod: tea.ModCtrl})
+	m.handleKey(tea.KeyPressMsg{Code: '?', Text: "?"})
 	if m.fullVis {
-		t.Fatal("fullVis = true after Ctrl+K, want false")
+		t.Fatal("fullVis = true after ?, want false")
 	}
 	if !m.keymap.visible {
-		t.Fatal("keymap.visible = false after Ctrl+K, want true")
+		t.Fatal("keymap.visible = false after ?, want true")
 	}
 }
 

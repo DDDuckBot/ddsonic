@@ -7,29 +7,32 @@ Press `/` anywhere in the library to search everything the catalog holds: your S
 | Key | Where | Action |
 |---|---|---|
 | `/` | Anywhere in the library | Open search, or return to it, with your last query |
-| Typing | Query | Search as you type; every key is text, including `j`, `q` and space |
-| `Enter` `↓` `Tab` | Query | Move into the results |
+| Typing | Query | Search as you type; every key is text, including `j`, `q`, `s`, `?`, `H` and space |
+| `Backspace` `Shift+Backspace` | Query | Delete the character before the cursor |
+| `Enter` `↓` `Tab` | Query | Move into the results (or to the query's error) |
 | `Esc` | Query | Close search |
 | `Ctrl+U` | Query | Clear the query |
 | `/` `Esc` `h` | Results | Back to the query |
 | `Enter` | Results | Open or play the highlighted result |
 | `Shift+↑` `Shift+↓` | Query, results | Show the previous or next source, wrapping around at either end |
 | `Shift+←` `Shift+→` | Query, results | Show the previous or next result type of the source, wrapping around at either end |
+| `?` | Results | Search's help: these keys and the query language; `Esc` or `?` closes it, leaving search as it was |
 
 ## Results
 
-Results show one source at a time, narrowed to one type of result or All. Two selectors sit under the query, on one line when the window is wide enough and on a line each when it is not:
+Results show one source at a time, narrowed to one type of result or All. Search is three rows: the source selector, the query, then the type selector, each on a row of its own at any window width:
 
 ```
+  Spotify  [Local]  Radio  Sounds
   Search: beethoven sym
-  Spotify  [Local]  Radio  Sounds  │  [All]  Artists  Albums  Tracks
+  [All]  Artists  Albums  Tracks
 ```
 
 The source selector lists every source you have set up, in the order the Music root lists them: Spotify and your other synced music sources, then Local, Radio and Sounds. The sources stay put while you type: a source with no matches is dimmed, not hidden. The first time you search, the first source with matches is shown; after that, search keeps showing the source you are on, whatever you type, until you choose another with `Shift+↑` or `Shift+↓`. Choosing a source starts it at All types.
 
-The type selector lists All, then the types of result the shown source can really have: Artists, Albums and Tracks for Local; those and Playlists for Spotify. Radio has only Stations, and Sounds only sounds, so they show no type selector. `Shift+←` and `Shift+→` choose the type. A type shows only its own results, then the rows that search beyond your library (below); the result under the cursor stays when it is of the new type. A type with no matches is dimmed, and the type you chose stays while you type: when the query has none of it, the tab says so. A type you choose before your first search's results arrive stays when they come, if the source they show has that type.
+The type selector lists All, then the types of result the shown source can really have: Artists, Albums and Tracks for Local; those and Playlists for Spotify. Radio has only Stations, and Sounds only sounds, so they show no type selector, and the results follow the query. `Shift+←` and `Shift+→` choose the type. A type shows only its own results, then the rows that search beyond your library (below); the result under the cursor stays when it is of the new type. The types are what the source can have, not what the query matched, so they stay the same while you type. A type with no matches is dimmed but can be chosen like any other, and the type you chose stays while you type: when the query has none of it, the tab says so, for example "No tracks match in your library". A type you choose before your first search's results arrive stays when they come, if the source they show has that type.
 
-Both selectors work from the query and the results alike: the query, its text cursor and where the focus is stay as they are, and choosing never loads anything. Stepping wraps around at either end. Every source you have set up can be chosen, even one with no matches for the current query, so you can choose it for the next; a type with no matches is passed over. Digits are always text in the query and choose nothing. Each source remembers its cursor while you look at another, and keeps it on the same result when the library syncs; a new query starts every source at the top. On a window too narrow for a selector's options, its line shows the chosen one alone, such as `◂ Spotify ▸`. With a single source set up there is no source selector, and with a single type no type selector; when there is neither, search looks as it always has. `Shift+←` `Shift+→` and `Shift+↑` `Shift+↓` keep their usual meaning (seek far, reorder) in the queue.
+Both selectors work from the query and the results alike: the query, its text cursor and where the focus is stay as they are, and choosing never loads anything. Stepping wraps around at either end. Every source you have set up, and every type the shown source can have, can be chosen, even one with no matches for the current query, so you can choose it for the next. Digits are always text in the query and choose nothing. Each source remembers its cursor while you look at another, and keeps it on the same result when the library syncs; a new query starts every source at the top. On a window too narrow for a selector's options, its row shows the chosen one alone, such as `◂ Spotify ▸`. With a single source set up there is no source selector, and with a single type no type selector; when there is neither, search looks as it always has. `Shift+←` `Shift+→` and `Shift+↑` `Shift+↓` keep their usual meaning (seek far, reorder) in the queue.
 
 `source:` and `type:` are retired from search: typed in the query, such as `source:local` or `type:albums`, they choose nothing and are ignored, and the status line says so and names the selector to use. They stay in the query as you typed them. Inside quotes they are ordinary text.
 
@@ -85,11 +88,18 @@ In Spotify's own search (`Ctrl+F`, or **Search Spotify for "…"** above), selec
 | `/Mahler.*Symphony No\. [1-9]\b/` | A regular expression, in any case: "Mahler: Symphony No. 5" |
 | `artist:/Mozart\|Haydn/` | A regular expression in one field |
 
-Everything must match. A single letter on its own matches only a whole word: prefix matching starts at the second letter, where the results become useful. Beside a longer word, a single letter is a prefix too, so `ozzy o` finds Ozzy Osbourne as `ozzy` and `ozzy os` do. An operator you type half-way (`artist:`) is ignored until it has a value, and anything that isn't an operator is searched as text. The empty search screen names the sources searched and nothing more: it lists neither this syntax nor keys. The selector keys are in the key bar, as hint mode allows, and in the keymap (`Ctrl+K`), which in search also lists this syntax. To narrow to a source or a type, use the selectors ([above](#results)); `source:` and `type:` typed in the query are ignored.
+Everything must match. A single letter on its own matches only a whole word: prefix matching starts at the second letter, where the results become useful. Beside a longer word, a single letter is a prefix too, so `ozzy o` finds Ozzy Osbourne as `ozzy` and `ozzy os` do. An operator you type half-way (`artist:`) is ignored until it has a value, and anything that isn't an operator is searched as text. The empty search screen shows the selectors and the query and nothing more: no sentence about what is searched (the chosen source says where), no syntax and no keys. The selector keys are in the key bar, as hint mode allows, and in Search's help (`?` in the results), which starts with the selector keys and this syntax. To narrow to a source or a type, use the selectors ([above](#results)); `source:` and `type:` typed in the query are ignored.
 
 ### Regular expressions
 
 A query word that starts with `/` is a regular expression up to the next `/`: `/^(Mahler|Bruckner)/`, `/Symphony No\. (5|6|7)\b/`. It may hold spaces; write `\/` for a slash inside it. A slash inside a word (`AC/DC`) is ordinary text, and so is a pattern in quotes. The syntax is Go's [regexp](https://pkg.go.dev/regexp/syntax) (RE2): no backreferences or lookaround, and no pattern can take exponential time. Matching ignores case unless the pattern starts with `(?-i)`; accents count (`/dvorak/` does not find "Dvořák", while the word `dvorak` does).
+
+Alternation is a plain `|`, typed as it is; the table above escapes it only for Markdown. These work as typed:
+
+```
+/Symphony No\. (5|6|7)\b/
+artist:/Mozart|Haydn/
+```
 
 - **What it matches.** Without a field, any field a result has: an artist's name; an album's title or artist; a track's title, artist, album or genre; a playlist's name; a station's name or tags. With `title:`, `artist:`, `album:` or `genre:` before it, that field alone, as for words. Each pattern and word must match, not necessarily in the same field; ordinary words beside a pattern keep their usual meaning.
 - **While you type.** Nothing is searched for a pattern until its closing `/`. A malformed pattern says why in place of the results, for example `invalid pattern /(5|6/: missing closing )`; the rest of the query waits for it too.

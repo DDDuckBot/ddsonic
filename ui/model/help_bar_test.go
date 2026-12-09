@@ -82,10 +82,10 @@ func TestHideHelpBarOmitsHelpSection(t *testing.T) {
 	}
 }
 
-// TestCtrlGCyclesKeyHints checks that Ctrl+G, through the main key path,
+// TestHCyclesKeyHints checks that H (#325; it was Ctrl+G), through the main key path,
 // steps the hint bar Full, Minimal, Off and back to Full, and that only Off
 // returns the bar's row to the body.
-func TestCtrlGCyclesKeyHints(t *testing.T) {
+func TestHCyclesKeyHints(t *testing.T) {
 	m := newLayoutTestModel(80, 24)
 	rows := m.layout.bodyRows
 	steps := []struct {
@@ -100,9 +100,9 @@ func TestCtrlGCyclesKeyHints(t *testing.T) {
 		t.Fatalf("default key hints = %v, want Full", m.keyHints)
 	}
 	for _, step := range steps {
-		m.handleKey(tea.KeyPressMsg{Code: 'g', Mod: tea.ModCtrl})
+		m.handleKey(tea.KeyPressMsg{Code: 'H', Text: "H"})
 		if m.keyHints != step.want {
-			t.Fatalf("ctrl+g gave %v, want %v", m.keyHints, step.want)
+			t.Fatalf("H gave %v, want %v", m.keyHints, step.want)
 		}
 		if m.layout.bodyRows != step.bodyRows {
 			t.Fatalf("%v: body rows = %d, want %d", step.want, m.layout.bodyRows, step.bodyRows)
@@ -110,17 +110,17 @@ func TestCtrlGCyclesKeyHints(t *testing.T) {
 	}
 }
 
-// TestCtrlGRestoresLegacyHiddenBar checks that a bar hidden by hide_help_bar
+// TestHRestoresLegacyHiddenBar checks that a bar hidden by hide_help_bar
 // or --no-help-bar comes back whole with one press, as before.
-func TestCtrlGRestoresLegacyHiddenBar(t *testing.T) {
+func TestHRestoresLegacyHiddenBar(t *testing.T) {
 	m := newLayoutTestModel(80, 24)
 	m.SetHideHelpBar(true)
 	if m.keyHints != keyHintsOff {
 		t.Fatalf("hide_help_bar gave %v, want Off", m.keyHints)
 	}
-	m.handleKey(tea.KeyPressMsg{Code: 'g', Mod: tea.ModCtrl})
+	m.handleKey(tea.KeyPressMsg{Code: 'H', Text: "H"})
 	if m.keyHints != keyHintsFull {
-		t.Fatalf("ctrl+g from a hidden bar gave %v, want Full", m.keyHints)
+		t.Fatalf("H from a hidden bar gave %v, want Full", m.keyHints)
 	}
 }
 
@@ -151,7 +151,7 @@ func TestKeyHintsPersistOnlyOff(t *testing.T) {
 
 // TestMinimalHintsKeepTaggedCommands checks that Minimal on a cliamp screen
 // keeps the hints the registry tags Cancel, Primary, Help and Prominent, and
-// drops the rest, which the keymap (Ctrl+K) still lists.
+// drops the rest, which the keymap (?) still lists.
 func TestMinimalHintsKeepTaggedCommands(t *testing.T) {
 	space := regexp.MustCompile(`\s+`)
 	tests := []struct {
@@ -160,11 +160,11 @@ func TestMinimalHintsKeepTaggedCommands(t *testing.T) {
 		full, want string
 	}{
 		{"player", focusPlaylist,
-			"Esc Back to provider Space Play / Pause Ctrl+K Help a Toggle queue (play next) i Track info / metadata Ctrl+I Metadata / Filter/search list",
-			"Esc Back to provider Space Play / Pause Ctrl+K Help"},
+			"Esc Back to provider Space Play / Pause ? Help a Toggle queue (play next) i Track info / metadata Ctrl+I Metadata / Filter/search list",
+			"Esc Back to provider Space Play / Pause ? Help"},
 		{"provider", focusProvider,
-			"Esc Back Enter Load Ctrl+K Help Tab/Shift+Tab Focus Ctrl+R Refresh provider",
-			"Esc Back Enter Load Ctrl+K Help"},
+			"Esc Back Enter Load ? Help Tab/Shift+Tab Focus Ctrl+R Refresh provider",
+			"Esc Back Enter Load ? Help"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

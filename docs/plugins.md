@@ -247,14 +247,14 @@ local p = plugin.register({
     permissions = {"keymap"},
 })
 
--- Listed in the Ctrl+K overlay under "— plugins —":
+-- Listed in the keymap overlay (?) under "— plugins —":
 p:bind("x", "Extract chapters", function(key) ... end)
 
 -- Not listed (hidden binding):
 p:bind("ctrl+e", function(key) ... end)
 ```
 
-Returns `true` on success. Returns `false, reason` when cliamp's core UI owns the key or the plugin lacks the `keymap` permission. Pass a description as the middle argument to show the binding in the `Ctrl+K` keymap overlay. Omit it for an internal-only binding.
+Returns `true` on success. Returns `false, reason` when cliamp's core UI owns the key or the plugin lacks the `keymap` permission. Pass a description as the middle argument to show the binding in the keymap overlay (`?`). Omit it for an internal-only binding.
 
 Use Bubbletea's `msg.String()` form for key strings: lowercase letters and the `ctrl+`, `shift+`, or `alt+` prefixes. For example: `"x"`, `"ctrl+e"`, and `"shift+f1"`. Key strings are case-insensitive.
 

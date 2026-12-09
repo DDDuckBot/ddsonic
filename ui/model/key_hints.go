@@ -1,10 +1,11 @@
 package model
 
-// ddsonic (#50): the hint bar's three levels. Ctrl+G cycles Full, Minimal,
-// Off. Full is the bar as it always was; Minimal keeps each view's essential
-// keys; Off gives the bar's row back to the body. The complete key reference
-// stays one key away in every level: Ctrl+K (and ? in the player) opens the
-// keymap, which never filters.
+// ddsonic (#50): the hint bar's three levels. H cycles Full, Minimal, Off
+// (#325; it was Ctrl+G). Full is the bar as it always was; Minimal keeps each
+// view's essential keys; Off gives the bar's row back to the body. The
+// complete key reference stays one key away in every level: ? opens the
+// keymap, which never filters. In a text input both keys are text
+// (keys_text_ddsonic.go).
 //
 // Only Off is remembered, through the existing hide_help_bar key: the cycle
 // writes it when it enters or leaves Off. Minimal lasts for the session and

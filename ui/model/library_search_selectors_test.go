@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	uv "github.com/charmbracelet/ultraviolet"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/bjarneo/cliamp/catalog"
 	"github.com/bjarneo/cliamp/library"
@@ -189,7 +190,7 @@ func TestSearchSourceSelector(t *testing.T) {
 	if got := libRowTitles(m); !slices.Equal(got, []string{"No matches in your library"}) {
 		t.Errorf("Spotify rows %v", got)
 	}
-	if tabs := strings.Join(m.libSearchSelectorLines(), "\n"); !strings.Contains(tabs, "Spotify") {
+	if tabs := strings.Join(libSearchSelectorLines(m), "\n"); !strings.Contains(tabs, "Spotify") {
 		t.Errorf("selector %q hides Spotify, want it shown, dim", tabs)
 	}
 }
@@ -197,8 +198,9 @@ func TestSearchSourceSelector(t *testing.T) {
 // Shift+Left and Shift+Right step through the shown source's types, All
 // first, wrapping and skipping a type with no results. A type shows its
 // own rows and the rows that search beyond the catalog; the row under the
-// cursor stays when it is of the new type. A source with a single type
-// has no type selector, and the keys change nothing there.
+// cursor stays when it is of the new type. A type with no match is a step
+// like any other (#325, owner 2026-12-08). A source with a single type has
+// no type selector, and the keys change nothing there.
 func TestSearchTypeSelector(t *testing.T) {
 	m, loads := newSelectorSearch(t, selectorRows)
 	m = libPress(t, m, "/")
@@ -206,7 +208,14 @@ func TestSearchTypeSelector(t *testing.T) {
 	m = libPress(t, m, "enter")
 	libSelect(t, &m, "Bolero")
 	before := len(*loads)
-	m = libPress(t, m, "shift+left") // wraps from All to the last type with results: Albums (Tracks has none)
+	m = libPress(t, m, "shift+left") // wraps from All to the last type: Tracks, which has no match
+	if m.lib.searchType != "Tracks" || !slices.Equal(libRowTitles(m), []string{"No tracks match in your library"}) {
+		t.Fatalf("Shift+Left from All: type %q rows %v, want Tracks and its no-match row", m.lib.searchType, libRowTitles(m))
+	}
+	m = libPress(t, m, "shift+right") // Tracks wraps to All
+	libSelect(t, &m, "Bolero")
+	m = libPress(t, m, "shift+left")
+	m = libPress(t, m, "shift+left") // All, Tracks, then Albums
 	if m.lib.searchType != "Albums" || m.lib.searchInput {
 		t.Fatalf("Shift+Left from All: type %q (input %v), want Albums, results focused", m.lib.searchType, m.lib.searchInput)
 	}
@@ -216,9 +225,10 @@ func TestSearchTypeSelector(t *testing.T) {
 	if f := m.libTop(); f.entries[f.cursor].Title != "Bolero" {
 		t.Errorf("cursor on %q, want Bolero still", f.entries[f.cursor].Title)
 	}
-	m = libPress(t, m, "shift+right") // wraps to All, skipping Tracks
+	m = libPress(t, m, "shift+right") // Tracks
+	m = libPress(t, m, "shift+right") // wraps to All
 	if m.lib.searchType != "" || len(libRowTitles(m)) != 3 {
-		t.Errorf("Shift+Right from Albums: type %q rows %v, want All", m.lib.searchType, libRowTitles(m))
+		t.Errorf("Shift+Right twice from Albums: type %q rows %v, want All", m.lib.searchType, libRowTitles(m))
 	}
 	m = libPress(t, m, "shift+right")
 	if m.lib.searchType != "Artists" || !slices.Equal(libRowTitles(m), []string{"Berg"}) {
@@ -227,7 +237,7 @@ func TestSearchTypeSelector(t *testing.T) {
 	if f := m.libTop(); f.cursor != 0 {
 		t.Errorf("cursor %d, want the top: Bolero is no artist", f.cursor)
 	}
-	lines := strings.Join(m.libSearchSelectorLines(), "\n")
+	lines := strings.Join(libSearchSelectorLines(m), "\n")
 	for _, want := range []string{"All", "[Artists]", "Albums", "Tracks"} {
 		if !strings.Contains(lines, want) {
 			t.Errorf("type selector %q lacks %q", lines, want)
@@ -252,7 +262,7 @@ func TestSearchTypeSelector(t *testing.T) {
 			t.Errorf("%s on Radio: type %q rows %v", key, m.lib.searchType, libRowTitles(m))
 		}
 	}
-	if lines := strings.Join(m.libSearchSelectorLines(), "\n"); strings.Contains(lines, "All") || strings.Contains(lines, "Stations") {
+	if lines := strings.Join(libSearchSelectorLines(m), "\n"); strings.Contains(lines, "All") || strings.Contains(lines, "Stations") {
 		t.Errorf("Radio shows a type selector: %q", lines)
 	}
 	if len(*loads) != before {
@@ -268,16 +278,17 @@ func TestSearchTypeSelector(t *testing.T) {
 	})
 	m = libPress(t, m, "/")
 	m = typeText(t, m, "b")
-	m = libPress(t, m, "shift+left") // Albums
+	m = libPress(t, m, "shift+left")
+	m = libPress(t, m, "shift+left") // Tracks, then Albums
 	m = typeText(t, m, "x")
 	if got := libRowTitles(m); m.lib.searchType != "Albums" || len(got) != 1 || !strings.Contains(got[0], "No albums") {
 		t.Errorf("Albums for bx: type %q rows %v, want a no-albums row", m.lib.searchType, got)
 	}
 }
 
-// The selectors fit the panel: both on one line when there is room, a
-// line each when not, and the shown option alone between arrows when even
-// that is too narrow. The list gives up a row for each selector line.
+// The selectors fit the panel: a row each, at any width (#325), and the
+// shown option alone between arrows when the row is too narrow. The list
+// gives up a row for each selector row.
 func TestSearchSelectorLayout(t *testing.T) {
 	m, _ := newSelectorSearch(t, selectorRows)
 	m = libPress(t, m, "/")
@@ -287,12 +298,12 @@ func TestSearchSelectorLayout(t *testing.T) {
 		lines int
 		want  []string
 	}{
-		{120, 1, []string{"[Local]", "Spotify", "Radio", "[All]", "Artists", "Albums", "Tracks"}},
+		{120, 2, []string{"[Local]", "Spotify", "Radio", "[All]", "Artists", "Albums", "Tracks"}},
 		{50, 2, []string{"[Local]", "Spotify", "Radio", "[All]", "Artists", "Albums", "Tracks"}},
 		{24, 2, []string{"◂ Local ▸", "◂ All ▸"}},
 	} {
 		restore := ui.WithPanelWidth(c.width)
-		lines := m.libSearchSelectorLines()
+		lines := libSearchSelectorLines(m)
 		joined := strings.Join(lines, "\n")
 		if len(lines) != c.lines {
 			t.Errorf("width %d: %d selector lines %q, want %d", c.width, len(lines), joined, c.lines)
@@ -307,22 +318,25 @@ func TestSearchSelectorLayout(t *testing.T) {
 				t.Errorf("width %d: selector line %q is %d wide", c.width, l, w)
 			}
 		}
-		body := m.renderLibraryBody()
-		if !strings.Contains(body, lines[0]) {
-			t.Errorf("width %d: body lacks the selectors", c.width)
+		body := ansi.Strip(m.renderLibraryBody())
+		for _, l := range lines {
+			if !strings.Contains(body, l) {
+				t.Errorf("width %d: body lacks the selector row %q", c.width, l)
+			}
 		}
 		restore()
 	}
 }
 
-// The empty query names the sources searched and teaches no syntax; the
-// key bar names the selectors where they are, and only there.
+// The empty query says nothing of what is searched, nor any syntax: the
+// chosen source says where (#325). The key bar names the selectors where
+// they are, and only there.
 func TestSearchContextualHints(t *testing.T) {
 	m, _ := newSelectorSearch(t, selectorRows)
 	m = libPress(t, m, "/")
 	body := m.renderLibraryBody()
-	if !strings.Contains(body, "Local, Spotify and Radio") {
-		t.Errorf("empty search body %q, want the sources named", body)
+	if strings.Contains(body, "Local, Spotify and Radio") || strings.Contains(body, "Type to search") {
+		t.Errorf("empty search body %q, want no sentence naming the sources", body)
 	}
 	for _, crib := range []string{"source:", "type:", "artist:", "album:", "genre:", "\"exact phrase\""} {
 		if strings.Contains(body, crib) {
@@ -432,7 +446,7 @@ func TestSearchSelectorsLeaveGlobalKeys(t *testing.T) {
 		}
 	}
 	m.lib.visible = true
-	m.keymap.visible = true // Ctrl+K's keymap over search
+	m.keymap.visible = true // ?'s keymap over search
 	m = libPress(t, m, "shift+down")
 	if m.lib.searchTab != catalog.Local {
 		t.Errorf("Shift+Down under the keymap chose %q", m.lib.searchTab)
