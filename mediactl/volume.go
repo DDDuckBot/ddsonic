@@ -41,6 +41,19 @@ func linearToDb(v float64) float64 {
 	return max(20*math.Log10(v)+player.MaxVolume, player.MinVolume)
 }
 
+// noWrite is no Volume write waiting to be published: NaN, which equals
+// no Volume.
+var noWrite = math.Float64bits(math.NaN())
+
+// writtenVolume is the Volume the command from volumeWrite reads as once
+// the model applies it: 0 for mute, the level's own Volume otherwise.
+func writtenVolume(msg tea.Msg) float64 {
+	if sv, ok := msg.(playback.SetVolumeMsg); ok {
+		return dbToLinear(sv.VolumeDB)
+	}
+	return 0
+}
+
 // volumeWrite is the command for a Volume a client sets: 0 or below mutes
 // and keeps the level (the MPRIS spec treats below 0 as 0), a positive
 // Volume sets its level, which unmutes. NaN is no volume and changes
