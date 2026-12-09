@@ -64,6 +64,10 @@ const (
 type DirectoryPage struct {
 	Stations []DirectoryStation
 	Next     string
+	// Total, on a first page (a query without After), is how many
+	// stations the whole query selects: every station its pages list,
+	// each once (#297).
+	Total int
 }
 
 // DirectoryStation is one station of a StationDirectory: ID is its
@@ -95,6 +99,17 @@ type PagedLevel interface {
 	LoadPage(ctx context.Context, s Sort, after string) (entries []Entry, next string, err error)
 }
 
+// CountedLevel is a PagedLevel that knows how many rows its whole list
+// holds without loading them: the persistent directory's lists, which
+// count their query where they read it (#297). The UI shows that total in
+// the header's position/total in place of the rows loaded.
+type CountedLevel interface {
+	PagedLevel
+	// LoadFirstPage is LoadPage's first page in order s, with how many
+	// rows the whole list holds in it.
+	LoadFirstPage(ctx context.Context, s Sort) (entries []Entry, next string, total int, err error)
+}
+
 // directoryEntryPrefix makes a directory station's Entry.ID, which keeps
 // the cursor on the station across reloads.
 const directoryEntryPrefix = "radio-directory:"
@@ -114,11 +129,24 @@ func (l *allStationsLevel) Load(ctx context.Context) ([]Entry, error) {
 
 // LoadPage implements PagedLevel.
 func (l *allStationsLevel) LoadPage(ctx context.Context, s Sort, after string) ([]Entry, string, error) {
-	order := DirectoryByName
+	return directoryPage(ctx, l.dir, l.query(s, after))
+}
+
+// LoadFirstPage implements CountedLevel.
+func (l *allStationsLevel) LoadFirstPage(ctx context.Context, s Sort) ([]Entry, string, int, error) {
+	return directoryCountedPage(ctx, l.dir, l.query(s, ""))
+}
+
+func (*allStationsLevel) query(s Sort, after string) DirectoryQuery {
+	return DirectoryQuery{Order: nameOrder(s), After: after}
+}
+
+// nameOrder is the directory's order of a list's S order A–Z or Z–A.
+func nameOrder(s Sort) DirectoryOrder {
 	if s == SortZA {
-		order = DirectoryByNameDesc
+		return DirectoryByNameDesc
 	}
-	return directoryPage(ctx, l.dir, DirectoryQuery{Order: order, After: after})
+	return DirectoryByName
 }
 
 // directoryPage is the rows of the page of dir that q selects, and the
@@ -126,9 +154,16 @@ func (l *allStationsLevel) LoadPage(ctx context.Context, s Sort, after string) (
 // the rows loaded are wherever the list was scrolled to, not a queue
 // anyone chose.
 func directoryPage(ctx context.Context, dir StationDirectory, q DirectoryQuery) ([]Entry, string, error) {
+	entries, next, _, err := directoryCountedPage(ctx, dir, q)
+	return entries, next, err
+}
+
+// directoryCountedPage is directoryPage with the page's Total: on a first
+// page, how many stations the whole query selects.
+func directoryCountedPage(ctx context.Context, dir StationDirectory, q DirectoryQuery) ([]Entry, string, int, error) {
 	page, err := dir.Stations(ctx, q)
 	if err != nil {
-		return nil, "", err
+		return nil, "", 0, err
 	}
 	entries := make([]Entry, len(page.Stations))
 	for i := range page.Stations {
@@ -141,7 +176,7 @@ func directoryPage(ctx context.Context, dir StationDirectory, q DirectoryQuery) 
 			},
 		}
 	}
-	return entries, page.Next, nil
+	return entries, page.Next, page.Total, nil
 }
 
 // Ranking implements SortableLevel.
@@ -206,14 +241,20 @@ func (l *directorySearchLevel) Load(ctx context.Context) ([]Entry, error) {
 
 // LoadPage implements PagedLevel.
 func (l *directorySearchLevel) LoadPage(ctx context.Context, s Sort, after string) ([]Entry, string, error) {
+	return directoryPage(ctx, l.dir, l.query(s, after))
+}
+
+// LoadFirstPage implements CountedLevel: every match, in any order.
+func (l *directorySearchLevel) LoadFirstPage(ctx context.Context, s Sort) ([]Entry, string, int, error) {
+	return directoryCountedPage(ctx, l.dir, l.query(s, ""))
+}
+
+func (l *directorySearchLevel) query(s Sort, after string) DirectoryQuery {
 	order := DirectoryByRelevance
-	switch s {
-	case SortAZ:
-		order = DirectoryByName
-	case SortZA:
-		order = DirectoryByNameDesc
+	if s == SortAZ || s == SortZA {
+		order = nameOrder(s)
 	}
-	return directoryPage(ctx, l.dir, DirectoryQuery{Text: l.text, Order: order, After: after})
+	return DirectoryQuery{Text: l.text, Order: order, After: after}
 }
 
 // Ranking implements SortableLevel.
@@ -293,12 +334,18 @@ func (l *categoryStationsLevel) Load(ctx context.Context) ([]Entry, error) {
 
 // LoadPage implements PagedLevel.
 func (l *categoryStationsLevel) LoadPage(ctx context.Context, s Sort, after string) ([]Entry, string, error) {
+	return directoryPage(ctx, l.dir, l.query(s, after))
+}
+
+// LoadFirstPage implements CountedLevel: the category's stations.
+func (l *categoryStationsLevel) LoadFirstPage(ctx context.Context, s Sort) ([]Entry, string, int, error) {
+	return directoryCountedPage(ctx, l.dir, l.query(s, ""))
+}
+
+func (l *categoryStationsLevel) query(s Sort, after string) DirectoryQuery {
 	q := l.q
-	q.Order, q.After = DirectoryByName, after
-	if s == SortZA {
-		q.Order = DirectoryByNameDesc
-	}
-	return directoryPage(ctx, l.dir, q)
+	q.Order, q.After = nameOrder(s), after
+	return q
 }
 
 // Ranking implements SortableLevel.

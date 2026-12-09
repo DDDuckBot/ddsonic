@@ -128,6 +128,10 @@ type Entry struct {
 	// Artist, in a SortableLevel, is the name the artist orders sort the
 	// row by: an album's artist. ddsonic: #301.
 	Artist string
+	// Bitrate, in a SortableLevel, is a station's bitrate in kbps as its
+	// directory reports it, which Highest Bitrate ranks by; unknown where
+	// it reported none. ddsonic: Omakase V.
+	Bitrate provider.Count
 	// Subdivision marks a category that is part of another one listed
 	// beside it (the home country's regions, beside the countries). A
 	// FlatRankedLevel's ranked orders leave it out; its alphabetical ones

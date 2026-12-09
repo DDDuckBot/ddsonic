@@ -166,7 +166,7 @@ func (m *Model) libHeaderLine() string {
 	if _, pending := m.libPending(f); (f.loading() && len(f.entries) == 0) || f.err != nil || pending {
 		return m.sleepSepHeader(label) // with the sleep timer's countdown kept whole (sleep_ddsonic.go)
 	}
-	return m.sleepSepHeader(sepLabelN(label, f.cursor+1, len(f.entries)))
+	return m.sleepSepHeader(sepLabelN(label, f.cursor+1, f.libTotal())) // ddsonic: a paged list's whole size (#297)
 }
 
 func syncAge(d time.Duration) string {

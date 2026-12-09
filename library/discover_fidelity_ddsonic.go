@@ -42,8 +42,8 @@ var (
 func fidelityEntries(prov playlist.Provider, f fidelityDiscovery) []Entry {
 	limit := f.FidelityLimit()
 	return []Entry{
-		{Title: "Lossless", Open: fidelityLevel("Lossless", prov, losslessNote, limitNote(limit, ""), f.LosslessStations)},
-		{Title: "High Quality", Open: fidelityLevel("High Quality", prov, highQualityNote, limitNote(limit, " per codec"), f.HighQualityStations)},
+		{Title: "Lossless", Open: fidelityLevel("Lossless", prov, losslessNote, limitNote(limit, ""), sortsLossless, f.LosslessStations)},
+		{Title: "High Quality", Open: fidelityLevel("High Quality", prov, highQualityNote, limitNote(limit, " per codec"), sortsHighQuality, f.HighQualityStations)},
 	}
 }
 
@@ -73,8 +73,8 @@ func (l *fidelityShelf) Note(cut bool) []string {
 	return append(append([]string{}, l.note...), l.limited)
 }
 
-func fidelityLevel(title string, prov playlist.Provider, note []string, limited string, load stationsLoad) Level {
-	sl := &stationsLevel{}
+func fidelityLevel(title string, prov playlist.Provider, note []string, limited string, sorts []Sort, load stationsLoad) Level {
+	sl := &stationsLevel{sorts: sorts}
 	sl.load = func(ctx context.Context) ([]Entry, bool, error) {
 		ranked, cut, err := load(ctx)
 		if err != nil {
