@@ -96,7 +96,9 @@ func Root(src Sources) Level {
 	} else if searchEntry.Provider == nil {
 		searchEntry.Provider = src.Local
 	}
-	entries = append(entries, searchEntry)
+	if searchEntry.Open != nil || searchEntry.Provider != nil { // ddsonic: nothing to search with every source off (#318)
+		entries = append(entries, searchEntry)
+	}
 	if src.Settings {
 		entries = append(entries, Entry{Title: "Settings", Open: Settings()})
 	}

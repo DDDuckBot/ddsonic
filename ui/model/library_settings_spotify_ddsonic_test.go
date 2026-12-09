@@ -49,12 +49,11 @@ func spotifySettingsModel(t *testing.T, period time.Duration, s *fakePeriodSaver
 	return m
 }
 
-// spotifyRow is the row titled title as the screen shows it, past
-// Spotify's note, which names Automatic Refresh too.
+// spotifyRow is the row titled title as the screen shows it.
 func spotifyRow(t *testing.T, m Model, title string) string {
 	t.Helper()
 	for line := range strings.SplitSeq(stripAnsi(m.View().Content), "\n") {
-		if row := strings.Join(strings.Fields(strings.Trim(line, "│> ")), " "); strings.HasPrefix(row, title+" ") && !strings.Contains(row, "launch") {
+		if row := strings.Join(strings.Fields(strings.Trim(line, "│> ")), " "); strings.HasPrefix(row, title+" ") {
 			return row
 		}
 	}
@@ -62,8 +61,8 @@ func spotifyRow(t *testing.T, m Model, title string) string {
 	return ""
 }
 
-// Opening Spotify shows the configured period and the sync status, says
-// that Automatic Refresh is read at launch, and asks for no sync.
+// Opening Spotify shows the configured period and the sync status, with
+// no note above them, and asks for no sync.
 func TestSpotifySettingsShowValuesAndRequestNothing(t *testing.T) {
 	r := &fakeRefresh{}
 	m := spotifySettingsModel(t, 6*time.Hour, &fakePeriodSaver{}, r, CatalogStatus{LastSuccess: time.Now().Add(-3 * time.Hour)})
@@ -73,8 +72,8 @@ func TestSpotifySettingsShowValuesAndRequestNothing(t *testing.T) {
 	if got := spotifyRow(t, m, "Refresh Now"); got != "Refresh Now Synced 3h ago" {
 		t.Errorf("row %q", got)
 	}
-	if view := stripAnsi(m.View().Content); !strings.Contains(view, "Spotify syncs at launch when its last sync is older than Automatic Refresh.") {
-		t.Errorf("no launch note:\n%s", view)
+	if view := stripAnsi(m.View().Content); strings.Contains(view, "Spotify syncs at launch") {
+		t.Errorf("Spotify still has its note:\n%s", view)
 	}
 	if len(r.asked) != 0 {
 		t.Errorf("opening Settings asked for syncs %q", r.asked)
@@ -83,22 +82,20 @@ func TestSpotifySettingsShowValuesAndRequestNothing(t *testing.T) {
 
 // Enter on Automatic Refresh steps through the approved choices, 2h to
 // daily and then Manual only, saving each and asking for no sync. An
-// interval says it applies from the next launch; Manual only applies now.
+// interval other than this launch's is marked as applying at the next
+// launch; Manual only applies now (#318).
 func TestSpotifyAutomaticRefreshStepsAndSavesOnly(t *testing.T) {
 	s, r := &fakePeriodSaver{}, &fakeRefresh{}
 	m := spotifySettingsModel(t, 6*time.Hour, s, r, CatalogStatus{})
 	m = selectRow(t, m, "Automatic Refresh")
-	for i, want := range []string{"Every 12 hours", "Daily", "Manual only", "Every 2 hours", "Every 4 hours", "Every 6 hours"} {
+	for i, want := range []string{"Every 12 hours at next launch", "Daily at next launch", "Manual only", "Every 2 hours at next launch", "Every 4 hours at next launch", "Every 6 hours"} {
 		m = enter(t, m)
 		if got := spotifyRow(t, m, "Automatic Refresh"); got != "Automatic Refresh "+want {
 			t.Errorf("Enter %d: row %q, want %s", i+1, got, want)
 		}
 		status := stripAnsi(m.View().Content)
-		wantStatus := "Automatic Refresh: " + want + " from the next launch"
-		if want == "Manual only" {
-			wantStatus = "Automatic Refresh: Manual only"
-		}
-		if !strings.Contains(status, wantStatus) || (want == "Manual only" && strings.Contains(status, "Manual only from")) {
+		wantStatus := "Automatic Refresh: " + want
+		if !strings.Contains(status, wantStatus) || (want == "Manual only" && strings.Contains(status, "Manual only at")) {
 			t.Errorf("Enter %d: status does not say %q:\n%s", i+1, wantStatus, status)
 		}
 	}
@@ -121,9 +118,9 @@ func TestSpotifyAutomaticRefreshKeepsAConfiguredPeriod(t *testing.T) {
 		period     time.Duration
 		show, next string
 	}{
-		{3 * time.Hour, "Every 3 hours", "Every 4 hours"},
-		{2*time.Hour + 30*time.Minute, "Every 2h30m", "Every 4 hours"},
-		{18 * time.Hour, "Every 18 hours", "Daily"},
+		{3 * time.Hour, "Every 3 hours", "Every 4 hours at next launch"},
+		{2*time.Hour + 30*time.Minute, "Every 2h30m", "Every 4 hours at next launch"},
+		{18 * time.Hour, "Every 18 hours", "Daily at next launch"},
 		{48 * time.Hour, "Every 2 days", "Manual only"},
 	} {
 		m := selectRow(t, spotifySettingsModel(t, tt.period, &fakePeriodSaver{}, &fakeRefresh{}, CatalogStatus{}), "Automatic Refresh")

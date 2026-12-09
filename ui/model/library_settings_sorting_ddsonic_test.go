@@ -56,8 +56,7 @@ func albumsRow(t *testing.T, m Model) string {
 	return ""
 }
 
-// Albums shows Album A–Z by default, and Sorting's note says it is every
-// source's and that S is not saved. Enter lists the eight Albums orders in
+// Albums shows Album A–Z by default, with no note above it (#318). Enter lists the eight Albums orders in
 // S's cycle, the one in effect marked; Enter on one saves it, goes back to
 // Sorting, which shows it, and says so.
 func TestSortingAlbumsIsChosenInSettings(t *testing.T) {
@@ -66,11 +65,8 @@ func TestSortingAlbumsIsChosenInSettings(t *testing.T) {
 	if got := albumsRow(t, m); got != "Albums Album A–Z" {
 		t.Errorf("row %q, want Albums Album A–Z", got)
 	}
-	view := strings.Join(strings.Fields(stripAnsi(m.View().Content)), " ")
-	for _, want := range []string{"every source", "S "} {
-		if !strings.Contains(view, want) {
-			t.Errorf("Sorting's note does not mention %q:\n%s", want, view)
-		}
+	if view := stripAnsi(m.View().Content); strings.Contains(view, "every source") {
+		t.Errorf("Sorting still has its note:\n%s", view)
 	}
 
 	m = selectRow(t, m, "Albums")

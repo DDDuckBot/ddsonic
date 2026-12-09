@@ -4,7 +4,6 @@ package library
 
 import (
 	"slices"
-	"strings"
 	"testing"
 )
 
@@ -38,30 +37,52 @@ func TestRootListsSettingsLast(t *testing.T) {
 			t.Errorf("%s = %v, want %v", tt.category, got, tt.settings)
 		}
 	}
-	if n, ok := child(t, settings, "General").(NotedLevel); !ok || !strings.Contains(strings.Join(n.Note(false), " "), "next launch") {
-		t.Error("General does not say Auto Play applies from the next launch")
-	}
 }
 
-// Settings → Music Sources holds Radio, whose rows are Automatic Refresh,
-// Home Country and Refresh Now, A–Z. Automatic Refresh applies at once, so Radio has no
-// next-launch note.
+// Settings carries no standing prose: no level of it has a note above its
+// rows; what a setting does is in docs/ddsonic/navigation.md (#318).
+func TestSettingsHaveNoNotes(t *testing.T) {
+	var walk func(l Level, path string)
+	walk = func(l Level, path string) {
+		if n, ok := l.(NotedLevel); ok && (len(n.Note(false)) > 0 || len(n.Note(true)) > 0) {
+			t.Errorf("%s has a note: %q", path, n.Note(false))
+		}
+		for _, e := range load(t, l) {
+			if e.Open != nil {
+				walk(e.Open, path+" → "+e.Title)
+			}
+		}
+	}
+	walk(Settings(), "Settings")
+}
+
+// Settings → Music Sources holds Local, Radio and Spotify, A–Z, each with
+// its Enabled row (#318). Radio's rows are Automatic Refresh, Enabled,
+// Home Country and Refresh Now, A–Z.
 func TestSettingsMusicSourcesRadio(t *testing.T) {
 	sources := child(t, Settings(), "Music Sources")
-	if got := titles(load(t, sources)); !slices.Equal(got, []string{"Radio", "Spotify"}) {
-		t.Fatalf("Music Sources = %v, want [Radio Spotify]", got)
+	if got := titles(load(t, sources)); !slices.Equal(got, []string{"Local", "Radio", "Spotify"}) {
+		t.Fatalf("Music Sources = %v, want [Local Radio Spotify]", got)
+	}
+	if rows := load(t, child(t, sources, "Local")); len(rows) != 1 || rows[0].Title != "Enabled" || rows[0].Setting != SettingLocalEnabled {
+		t.Errorf("Local = %+v, want Enabled alone", rows)
 	}
 	radio := child(t, sources, "Radio")
 	rows := load(t, radio)
-	if got := titles(rows); !slices.Equal(got, []string{"Automatic Refresh", "Home Country", "Refresh Now"}) {
+	if got := titles(rows); !slices.Equal(got, []string{"Automatic Refresh", "Enabled", "Home Country", "Refresh Now"}) {
 		t.Fatalf("Radio = %v", got)
 	}
-	for i, want := range []string{SettingRadioRefresh, SettingRadioHomeCountry, SettingRadioRefreshNow} {
+	for i, want := range []string{SettingRadioRefresh, SettingRadioEnabled, SettingRadioHomeCountry, SettingRadioRefreshNow} {
 		if rows[i].Intent != IntentSetting || rows[i].Setting != want {
 			t.Errorf("row %d = %+v, want setting %q", i, rows[i], want)
 		}
 	}
-	if n, ok := radio.(NotedLevel); ok && strings.Contains(strings.Join(n.Note(false), " "), "next launch") {
-		t.Error("Radio still says Automatic Refresh applies from the next launch")
+}
+
+// With every source off and no catalog, Music lists Settings and no
+// Search, which would have nothing to search.
+func TestRootWithEverySourceOff(t *testing.T) {
+	if got, want := titles(load(t, Root(Sources{Settings: true}))), []string{"Settings"}; !slices.Equal(got, want) {
+		t.Fatalf("root = %v, want %v", got, want)
 	}
 }

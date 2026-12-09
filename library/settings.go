@@ -2,7 +2,8 @@ package library
 
 // ddsonic: Settings, the Library's last root entry (#318). Its categories,
 // and the settings in each, are A–Z, and a category with no setting is not
-// listed. Each setting row is a preference Enter turns on and off
+// listed. Settings carries no standing explanation above its rows: what
+// each setting does is in docs/ddsonic/navigation.md. Each setting row is a preference Enter turns on and off
 // (IntentSetting); the UI shows its value and saves the change.
 
 // SettingArtwork is Artwork in Track Info: the root artwork.
@@ -51,32 +52,25 @@ const SettingRadioHomeCountry = "radio.country"
 // applies from the next track (#261).
 const SettingVolumeNormalization = "volume_normalization"
 
+// SettingLocalEnabled, SettingRadioEnabled and SettingSpotifyEnabled are
+// Music Sources → Local, Radio and Spotify → Enabled: the section's
+// enabled, applied at the next launch (#318). Enter turns it over and
+// saves it; nothing starts or stops before then.
+const (
+	SettingLocalEnabled   = "local.enabled"
+	SettingRadioEnabled   = "radio.enabled"
+	SettingSpotifyEnabled = "spotify.enabled"
+)
+
 // SettingAlbumSort is Sorting → Albums: the root album_sort, the order
 // every source's Albums list opens in. Enter lists the orders an Albums
 // list offers, and Enter on one saves it; Albums opened from then on open
 // in it. ddsonic: Homeward §16, #301.
 const SettingAlbumSort = "album_sort"
 
-// sortingNote says what Sorting's default is and what S still does, above
-// its rows.
-var sortingNote = []string{
-	"Albums lists open in this order on every source; without the dates or years it needs, a list opens Album A–Z.",
-	"S still changes the order of the list you are in until you leave it; that is not saved.",
-}
-
-// playbackNote says what Volume Normalization reads and leaves alone,
-// above Playback's rows.
-var playbackNote = []string{
-	"Local files play with the ReplayGain tags they already have; nothing is scanned or changed.",
-	"Album keeps an album's tracks at their relative levels. Spotify keeps its own normalization; radio is not normalized.",
-}
-
 // RadioDirectorySource is the radio directory's name in the library's sync
 // status and in refresh (SetCatalogSync); it is not a catalog provider.
 const RadioDirectorySource = "radio directory"
-
-// autoPlayNote says when Auto Play applies, above General's rows.
-var autoPlayNote = []string{"Applies from the next launch; --auto-play and --no-auto-play still decide over it."}
 
 // Settings returns the Settings menu: Appearance, General, Metadata &
 // Lyrics, Music Sources, Playback and Sorting.
@@ -88,29 +82,22 @@ func Settings() Level {
 			setting(SettingKeyHints, "Keyboard Hints"), // ddsonic: Omakase V §16
 			setting(SettingTheme, "Theme"),
 		)},
-		Entry{Title: "General", Open: &notedMenu{
-			Level: Menu("General", setting(SettingAutoPlay, "Auto Play")),
-			note:  autoPlayNote,
-		}},
+		Entry{Title: "General", Open: Menu("General", setting(SettingAutoPlay, "Auto Play"))},
 		Entry{Title: "Metadata & Lyrics", Open: Menu("Metadata & Lyrics",
 			setting(SettingMetadata, "Metadata Enrichment"),
 		)},
 		Entry{Title: "Music Sources", Open: Menu("Music Sources",
+			Entry{Title: "Local", Open: Menu("Local", setting(SettingLocalEnabled, "Enabled"))}, // ddsonic: #318
 			Entry{Title: "Radio", Open: Menu("Radio",
 				setting(SettingRadioRefresh, "Automatic Refresh"),
+				setting(SettingRadioEnabled, "Enabled"),
 				setting(SettingRadioHomeCountry, "Home Country"), // ddsonic: Omakase V §17
 				setting(SettingRadioRefreshNow, "Refresh Now"),
 			)},
 			spotifySettings(), // ddsonic: settings_spotify_ddsonic.go
 		)},
-		Entry{Title: "Playback", Open: &notedMenu{ // ddsonic (#261)
-			Level: Menu("Playback", setting(SettingVolumeNormalization, "Volume Normalization")),
-			note:  playbackNote,
-		}},
-		Entry{Title: "Sorting", Open: &notedMenu{ // ddsonic: Homeward §16
-			Level: Menu("Sorting", setting(SettingAlbumSort, "Albums")),
-			note:  sortingNote,
-		}},
+		Entry{Title: "Playback", Open: Menu("Playback", setting(SettingVolumeNormalization, "Volume Normalization"))}, // ddsonic (#261)
+		Entry{Title: "Sorting", Open: Menu("Sorting", setting(SettingAlbumSort, "Albums"))},                           // ddsonic: Homeward §16
 	)
 }
 
@@ -118,11 +105,3 @@ func Settings() Level {
 func setting(key, title string) Entry {
 	return Entry{ID: "setting:" + key, Title: title, Intent: IntentSetting, Setting: key}
 }
-
-// notedMenu is a menu with a fixed note above its rows (NotedLevel).
-type notedMenu struct {
-	Level
-	note []string
-}
-
-func (l *notedMenu) Note(bool) []string { return l.note }

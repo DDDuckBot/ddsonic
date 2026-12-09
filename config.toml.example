@@ -177,6 +177,12 @@ eq = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 # `r` in the library or sign in. Settings → Music Sources → Spotify →
 # Automatic Refresh saves it, sending nothing. See docs/ddsonic/catalog.md.
 # refresh = "6h"
+#
+# false turns Spotify off from the next launch: it is left out of the
+# library and Search and does not sign in or sync. Its sign-in, settings,
+# favorites and pins are kept. Settings → Music Sources → Spotify → Enabled
+# saves it.
+# enabled = true
 
 # YouTube Music was retired: a [ytmusic] section left in your file is
 # ignored, and you may delete it.
@@ -194,3 +200,19 @@ eq = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 # on `r`. Settings → Music Sources → Radio → Automatic Refresh saves it and
 # applies it at once, sending nothing. See docs/ddsonic/catalog.md.
 # directory_refresh = "168h"
+#
+# false turns Radio off from the next launch, as [spotify] enabled does
+# Spotify: no Radio in the library or Search, no directory checks, and the
+# cliamp radio channels never start on their own. Favorites, Recently
+# Played, your stations and pins are kept. Settings → Music Sources →
+# Radio → Enabled saves it.
+# enabled = true
+
+# --- Local music, on or off ---
+#
+# [local]
+# false turns Local off from the next launch: no Local in the library or
+# Search, and your music folder is not indexed. Files and playlists given
+# on the command line still play. Settings → Music Sources → Local →
+# Enabled saves it.
+# enabled = true

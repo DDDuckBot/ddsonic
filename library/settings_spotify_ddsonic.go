@@ -13,17 +13,11 @@ const SettingSpotifyRefresh = "spotify.refresh"
 // on Spotify.
 const SettingSpotifyRefreshNow = "spotify.refresh_now"
 
-// spotifyNote says when Automatic Refresh applies, above Spotify's rows:
-// Spotify has no schedule while ddsonic runs, only a check at launch.
-var spotifyNote = []string{"Spotify syncs at launch when its last sync is older than Automatic Refresh."}
-
 // spotifySettings is Music Sources → Spotify.
 func spotifySettings() Entry {
-	return Entry{Title: "Spotify", Open: &notedMenu{
-		Level: Menu("Spotify",
-			setting(SettingSpotifyRefresh, "Automatic Refresh"),
-			setting(SettingSpotifyRefreshNow, "Refresh Now"),
-		),
-		note: spotifyNote,
-	}}
+	return Entry{Title: "Spotify", Open: Menu("Spotify",
+		setting(SettingSpotifyRefresh, "Automatic Refresh"),
+		setting(SettingSpotifyEnabled, "Enabled"),
+		setting(SettingSpotifyRefreshNow, "Refresh Now"),
+	)}
 }
