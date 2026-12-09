@@ -11,6 +11,7 @@ import (
 
 	"github.com/bjarneo/cliamp/catalog"
 	"github.com/bjarneo/cliamp/internal/ambient"
+	"github.com/bjarneo/cliamp/internal/appdir"
 	"github.com/bjarneo/cliamp/internal/noise"
 	"github.com/bjarneo/cliamp/playlist"
 )
@@ -188,8 +189,24 @@ func PickSound(name string, recordings []ambient.Recording) ([]playlist.Track, i
 	case 1:
 		return found, at, nil
 	case 0:
-		return nil, 0, fmt.Errorf("no sound is called %q; --sound list shows them", want)
+		return nil, 0, fmt.Errorf("no sound is called %q; \"%s sound list\" shows them", want, appdir.Name)
 	default:
-		return nil, 0, fmt.Errorf("%q names more than one sound; --sound list shows them", want)
+		return nil, 0, fmt.Errorf("%q names more than one sound; \"%s sound list\" shows them", want, appdir.Name)
 	}
+}
+
+// SoundAt is the sound whose track has path, as SoundNames names it: what
+// "ddsonic sound" reports when that track is playing.
+func SoundAt(path string, recordings []ambient.Recording) (SoundName, bool) {
+	if path == "" {
+		return SoundName{}, false
+	}
+	for _, l := range soundLists(recordings) {
+		for _, e := range l.rows {
+			if e.Track != nil && e.Track.Path == path {
+				return SoundName{List: l.title, ID: e.ID, Title: e.Title}, true
+			}
+		}
+	}
+	return SoundName{}, false
 }
