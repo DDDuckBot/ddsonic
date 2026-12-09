@@ -141,7 +141,7 @@ func TestFreshStartWithNoProviders(t *testing.T) {
 	for start := 1; start <= 2; start++ {
 		e.Start(cols, rows)
 		v := at(e, levelMusic)
-		if want := []string{"Local", "Radio", "Sounds", "Search"}; !slices.Equal(v.Rows, want) {
+		if want := []string{"Local", "Radio", "Sounds", "Search", "Settings"}; !slices.Equal(v.Rows, want) {
 			t.Fatalf("start %d: the Music level lists %q, want %q", start, v.Rows, want)
 		}
 		if v.NowPlaying != "♫ No track loaded" {

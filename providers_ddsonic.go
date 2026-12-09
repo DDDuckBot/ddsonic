@@ -60,8 +60,7 @@ func retiredProvider(v string) bool {
 }
 
 // supportedOnly drops the providers main builds whatever the config says:
-// the podcast directory, and servers named by environment variables
-// (NAVIDROME_*, LYRION_*).
+// the podcast directory. NAVIDROME_* and LYRION_* build nothing (#302).
 func supportedOnly(providers []model.ProviderEntry) []model.ProviderEntry {
 	return slices.DeleteFunc(providers, func(p model.ProviderEntry) bool {
 		return !slices.Contains(supportedProviders, p.Key)
@@ -69,10 +68,12 @@ func supportedOnly(providers []model.ProviderEntry) []model.ProviderEntry {
 }
 
 // ddsonicOperations is the IPC registry without what 1.0 removed: mono (the
-// UI dropped it in M8). The plugin operations left with Lua plugins.
+// UI dropped it in M8). The plugin operations left with Lua plugins. It adds
+// the sleep timer, which only the TUI has.
 func ddsonicOperations() *ipc.OperationRegistry {
 	ops := ipc.DefaultOperationRegistry()
 	ops.Unregister("mono")
+	ops.Register(sleepOperation) // the sleep timer (sleep_cli_ddsonic.go)
 	return ops
 }
 

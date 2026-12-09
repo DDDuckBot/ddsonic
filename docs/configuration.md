@@ -10,12 +10,14 @@ The wizard writes the required TOML block and leaves the rest of your config unc
 
 ## Config directory
 
-cliamp searches for its config directory in this order:
+ddsonic searches for its config directory in this order ([ddsonic/files.md](ddsonic/files.md)):
 
-- `CLIAMP_CONFIG_DIR`
-- `XDG_CONFIG_HOME/cliamp`
-- `HOME/.config/cliamp`
-- on Windows, `%APPDATA%\cliamp` when `HOME` is not set
+- `DDSONIC_CONFIG_DIR`
+- `XDG_CONFIG_HOME/ddsonic`
+- `HOME/.config/ddsonic`
+- on Windows, `%APPDATA%\ddsonic` when `HOME` is not set
+
+ddsonic does not read cliamp's `CLIAMP_CONFIG_DIR`.
 
 The examples below use `~/.config/cliamp`. On Windows without `HOME`, use `%APPDATA%\cliamp` instead.
 
@@ -58,7 +60,7 @@ eq_preset = "Flat"
 
 # 10-band EQ gains in dB (range: -12 to 12)
 # Bands: 70Hz, 180Hz, 320Hz, 600Hz, 1kHz, 3kHz, 6kHz, 12kHz, 14kHz, 16kHz
-# Saved Custom curve; applied when eq_preset is "Custom" or empty
+# Saved Custom curve; applied when eq_preset is "Custom", empty or not a built-in preset
 eq = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 
 # Manual EQ changes update this curve automatically. Cycling presets with e
@@ -171,8 +173,10 @@ layout. Start one session with `cliamp --simplified`.
 
 `hide_help_bar = true` removes the key-binding hint bar above the status line
 and gives that row back to the playlist. The full keymap stays available with
-`?`. `Ctrl+G` toggles the bar and writes the new value back to this key, so the
-bar comes back the way you left it. Use `cliamp --no-help-bar` to hide it for
+`Ctrl+K`. `Ctrl+G` cycles the bar through Full, Minimal and Off, and writes
+this key when the bar enters or leaves Off, so a hidden bar stays hidden at
+the next start. Minimal lasts for the session: the next start shows Full,
+unless the bar was left Off. Use `cliamp --no-help-bar` to hide it for
 one session, or `cliamp --help-bar` to show it despite this setting. Simplified
 mode draws neither the hint bar nor a playlist, so it is unaffected by this
 setting.

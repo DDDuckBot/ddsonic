@@ -23,7 +23,7 @@ func shortConfigDir(t *testing.T) string {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
-	setConfigDirEnv(t, map[string]string{"CLIAMP_CONFIG_DIR": dir})
+	setConfigDirEnv(t, map[string]string{"DDSONIC_CONFIG_DIR": dir})
 	return dir
 }
 
@@ -52,7 +52,7 @@ func TestRunRefusesAMalformedConfig(t *testing.T) {
 			if err := os.WriteFile(path, []byte(tt.toml), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			err := run(config.Overrides{}, nil, false, false)
+			err := run(config.Overrides{}, nil, false, false, soundStart{})
 			var syntax *config.SyntaxError
 			if !errors.As(err, &syntax) {
 				t.Fatalf("run = %v, want the config refused", err)

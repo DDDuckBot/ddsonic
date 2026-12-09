@@ -2,7 +2,18 @@
 
 Press `Ctrl+K` in any mode, or `?` in the player, to view keybindings. The
 keymap first shows commands for the active screen. It then shows player and
-library commands.
+library commands. In the Library, Search Results and the queue it lists that
+view's keys. The keymap is always complete, whatever the hint bar shows.
+
+The hint bar above the status line has three levels, cycled with `Ctrl+G`:
+
+- **Full** lists the screen's keys, wrapping over several rows in the Library
+  views. This is the default.
+- **Minimal** keeps the essentials: moving, opening or playing, back, search
+  or filter, pause, the queue, quit, `Ctrl+G` and `Ctrl+K`. In other screens
+  it keeps back, the main action, help and the screen's highlighted action.
+  Questions and forms keep all their keys.
+- **Off** hides the bar and gives its rows to the list.
 
 ## Playback
 
@@ -84,7 +95,7 @@ The Metadata shortcut is inactive while a text input is active.
 | `Ctrl+V` | Pick visualizer from a list (live preview) |
 | `V` | Full screen visualizer. Inside it, `v` cycles modes, `<`/`>` change track, `+`/`-` change volume, and `t` hides the episode name, leaving only the bracketed source. |
 | `Ctrl+H` | Toggle album headers |
-| `Ctrl+G` | Toggle the key-binding hint bar (remembered in `hide_help_bar`) |
+| `Ctrl+G` | Cycle the key-binding hint bar: Full, Minimal, Off (Off is remembered in `hide_help_bar`) |
 | `Ctrl+B` | Open/close the settings pane (remembered in `hide_settings_pane`) |
 
 Theme and visualizer pickers support `/` filtering. While you browse, arrow

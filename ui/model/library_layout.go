@@ -41,7 +41,7 @@ func (m *Model) libVisualizerYield(width, body, visRows int) int {
 		return 0
 	}
 	bar := 0
-	if !m.hideHelpBar && m.libraryOnScreen() {
+	if !m.hintsOff() && m.libraryOnScreen() {
 		bar = max(0, len(m.libKeyBarLines(width))-1) // the rows beyond the one counted
 	}
 	return min(max(0, libPlaybackMinRows+bar-body), visRows-1)

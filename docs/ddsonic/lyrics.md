@@ -3,9 +3,11 @@
 ddsonic looks lyrics up on LRCLIB, over HTTPS (see [docs/lyrics.md](../lyrics.md) for the rest). Upstream cliamp also tries NetEase Cloud Music whenever the LRCLIB lookup fails, with an error or with no result. ddsonic does not, unless you turn it on in `config.toml`:
 
 ```toml
-[ddsonic]
+# at the top of the file, before any [section]
 netease_lyrics = true
 ```
+
+Earlier versions read it from a `[ddsonic]` table, which is no longer read: a `netease_lyrics = true` left there has no effect, and the lookup stays off until the key is at the top of the file ([files.md](files.md#the-configtoml-layout)).
 
 With it on, ddsonic asks NetEase after any LRCLIB lookup that fails: when LRCLIB answers with an error, cannot be reached, or has no lyrics for the track.
 

@@ -1,5 +1,6 @@
-// ddsonic: the orders S lists a radio list's loaded rows in (#297). Kept in
-// its own file so upstream merges stay conflict-free.
+// ddsonic: the orders S lists a radio list's (#297) or a catalog Albums,
+// Artists or Local Genres list's (#301) loaded rows in. Kept in its own
+// file so upstream merges stay conflict-free.
 
 package library
 
@@ -24,6 +25,14 @@ const (
 	// SortMost and SortLeast rank rows by their Entry.Rank.
 	SortMost
 	SortLeast
+	// SortArtistAZ and SortArtistZA list rows by their Entry.Artist, each
+	// artist's rows A–Z by name. ddsonic: #301.
+	SortArtistAZ
+	SortArtistZA
+	// SortRecentlyAdded and SortOldestAdded list rows by their
+	// Entry.Added. ddsonic: #294.
+	SortRecentlyAdded
+	SortOldestAdded
 )
 
 // Ranking is what a sortable list's rows rank by, their Entry.Rank.
@@ -35,6 +44,13 @@ const (
 	// RankStations ranks categories (countries, tags) by how many
 	// stations the directory lists in them.
 	RankStations
+	// RankRelease ranks albums by the release year their source gave.
+	// Its alphabetical orders name what they sort ("Album A–Z"). ddsonic:
+	// #301.
+	RankRelease
+	// RankAlbums ranks a catalog's categories (Local Genres) by how many
+	// library albums they hold. ddsonic: #301.
+	RankAlbums
 )
 
 // SortableLevel is implemented by the levels S sorts. It is an explicit
@@ -57,7 +73,8 @@ type SortableLevel interface {
 // Opening orders and cycles of the radio lists (#297). Each starts with the
 // order its list opens in.
 var (
-	// sortsByName opens A–Z: Countries, under their headings.
+	// sortsByName opens A–Z: Countries, under their headings, and Local
+	// Genres (#301).
 	sortsByName = []Sort{SortAZ, SortZA, SortMost, SortLeast}
 	// sortsByRank opens ranked, largest first: directory station lists
 	// (Most Popular), Genres & Tags (Most Stations).
@@ -66,8 +83,13 @@ var (
 	// trending first), then cycles as sortsByName does.
 	sortsNaturalFirst = []Sort{SortNatural, SortAZ, SortZA, SortMost, SortLeast}
 	// sortsAlphabetical is A–Z and Z–A only: Favorites, which keep no
-	// numbers to rank by.
+	// numbers to rank by, and a catalog's Artists (#301).
 	sortsAlphabetical = []Sort{SortAZ, SortZA}
+	// sortsAlbums opens Album A–Z: a catalog Albums list (#301). Newest and
+	// Oldest Release are offered only where a row has a year, Recently and
+	// Oldest Added only where a row has an added date (#294; NextLoadedSort).
+	sortsAlbums = []Sort{SortAZ, SortZA, SortArtistAZ, SortArtistZA, SortMost, SortLeast,
+		SortRecentlyAdded, SortOldestAdded}
 )
 
 // OpeningSort is the order l opens in.
@@ -80,7 +102,11 @@ func OpeningSort(l SortableLevel) Sort {
 
 // SortName names order s of l, as the header shows it.
 func SortName(l SortableLevel, s Sort) string {
+	if l.Ranking() == RankRelease {
+		return albumSortNames[s]
+	}
 	votes := l.Ranking() == RankVotes
+	albums := l.Ranking() == RankAlbums
 	switch s {
 	case SortNatural:
 		return l.NaturalSort()
@@ -90,10 +116,16 @@ func SortName(l SortableLevel, s Sort) string {
 		if votes {
 			return "Most Popular"
 		}
+		if albums {
+			return "Most Albums"
+		}
 		return "Most Stations"
 	case SortLeast:
 		if votes {
 			return "Least Popular"
+		}
+		if albums {
+			return "Fewest Albums"
 		}
 		return "Fewest Stations"
 	}
@@ -111,6 +143,43 @@ func NextSort(l SortableLevel, s Sort) Sort {
 	}
 	i := slices.Index(sorts, s)
 	return sorts[(i+1)%len(sorts)]
+}
+
+// albumSortNames names an Albums list's orders (#301).
+var albumSortNames = map[Sort]string{
+	SortAZ: "Album A–Z", SortZA: "Album Z–A",
+	SortArtistAZ: "Artist A–Z", SortArtistZA: "Artist Z–A",
+	SortMost: "Newest Release", SortLeast: "Oldest Release",
+	SortRecentlyAdded: "Recently Added", SortOldestAdded: "Oldest Added",
+}
+
+// NextLoadedSort is NextSort for l's loaded rows, entries: a list ranked
+// by release (Albums) skips Newest and Oldest Release when no row has a
+// year, and Recently and Oldest Added when no row has an added date
+// (#294), as the source gave none to sort by. Other lists keep every order.
+func NextLoadedSort(l SortableLevel, s Sort, entries []Entry) Sort {
+	next := NextSort(l, s)
+	if l.Ranking() != RankRelease {
+		return next
+	}
+	years := slices.ContainsFunc(entries, func(e Entry) bool { return e.Rank.Known })
+	dates := slices.ContainsFunc(entries, func(e Entry) bool { return !e.Added.IsZero() })
+	offered := func(s Sort) bool {
+		switch s {
+		case SortMost, SortLeast:
+			return years
+		case SortRecentlyAdded, SortOldestAdded:
+			return dates
+		}
+		return true
+	}
+	for range l.Sorts() {
+		if offered(next) {
+			break
+		}
+		next = NextSort(l, next)
+	}
+	return next
 }
 
 // FlatRankedLevel is a SortableLevel whose ranked orders list its rows in
@@ -166,8 +235,12 @@ func LevelOrder(l SortableLevel, entries []Entry, s Sort) []int {
 // keeps the Latin names first. The ranked orders put rows with a known rank
 // first, by rank; rows without a rank follow. Ties, and the rows without a
 // rank, are in name order with no Latin-first group: a ranking has no
-// script partition. Rows equal in every key keep their loaded
-// order.
+// script partition. Artist A–Z and Z–A order rows by their Entry.Artist,
+// Latin artists first both ways, each artist's rows A–Z. Name order breaks
+// a tie of titles by artist (#301). Recently and Oldest Added rank rows by
+// their Entry.Added as the ranked orders do by rank: rows without a date
+// last both ways, ties and the undated rows in name order (#294). Rows
+// equal in every key keep their loaded order.
 func SortedOrder(entries []Entry, s Sort) []int {
 	return sortedOrder(entries, s, false)
 }
@@ -188,18 +261,23 @@ func sortedOrder(entries []Entry, s Sort, flat bool) []int {
 	}
 	keys := make([]string, len(entries))
 	latin := make([]bool, len(entries))
+	artistKeys := make([]string, len(entries))
+	artistLatin := make([]bool, len(entries))
 	for i, e := range entries {
 		keys[i] = catalog.SortKey(e.Title)
 		latin[i] = latinFirst(keys[i])
+		artistKeys[i] = catalog.SortKey(e.Artist)
+		artistLatin[i] = latinFirst(artistKeys[i])
 	}
 	byName := func(a, b int) int {
 		return cmp.Or(
 			strings.Compare(keys[a], keys[b]),
+			strings.Compare(artistKeys[a], artistKeys[b]),
 			strings.Compare(entries[a].Title, entries[b].Title),
 			strings.Compare(rowID(entries[a]), rowID(entries[b])),
 		)
 	}
-	latinGroup := func(a, b int) int {
+	group := func(latin []bool, a, b int) int {
 		if latin[a] == latin[b] {
 			return 0
 		}
@@ -207,6 +285,17 @@ func sortedOrder(entries []Entry, s Sort, flat bool) []int {
 			return -1
 		}
 		return 1
+	}
+	latinGroup := func(a, b int) int { return group(latin, a, b) }
+	// byArtist is artist name order, reversed for Z–A; Latin names come
+	// first both ways.
+	byArtist := func(a, b int, reverse bool) int {
+		x, y := a, b
+		if reverse {
+			x, y = b, a
+		}
+		return cmp.Or(group(artistLatin, a, b), strings.Compare(artistKeys[x], artistKeys[y]),
+			strings.Compare(entries[x].Artist, entries[y].Artist))
 	}
 	order := make([]int, len(entries))
 	for i := range order {
@@ -222,6 +311,10 @@ func sortedOrder(entries []Entry, s Sort, flat bool) []int {
 			return cmp.Or(latinGroup(a, b), byName(a, b))
 		case SortZA:
 			return cmp.Or(latinGroup(a, b), byName(b, a))
+		case SortArtistAZ:
+			return cmp.Or(byArtist(a, b, false), latinGroup(a, b), byName(a, b))
+		case SortArtistZA:
+			return cmp.Or(byArtist(a, b, true), latinGroup(a, b), byName(a, b))
 		case SortMost, SortLeast:
 			if ea.Rank.Known != eb.Rank.Known {
 				if ea.Rank.Known {
@@ -234,6 +327,19 @@ func sortedOrder(entries []Entry, s Sort, flat bool) []int {
 					return cmp.Compare(eb.Rank.N, ea.Rank.N)
 				}
 				return cmp.Compare(ea.Rank.N, eb.Rank.N)
+			}
+		case SortRecentlyAdded, SortOldestAdded:
+			if ka, kb := !ea.Added.IsZero(), !eb.Added.IsZero(); ka != kb {
+				if ka {
+					return -1
+				}
+				return 1
+			}
+			if c := ea.Added.Compare(eb.Added); c != 0 {
+				if s == SortRecentlyAdded {
+					return -c
+				}
+				return c
 			}
 		}
 		return byName(a, b)

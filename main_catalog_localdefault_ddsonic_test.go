@@ -22,7 +22,7 @@ func isolatedHome(t *testing.T) string {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_MUSIC_DIR", "")
-	t.Setenv("CLIAMP_CONFIG_DIR", filepath.Join(home, "config"))
+	t.Setenv("DDSONIC_CONFIG_DIR", filepath.Join(home, "config"))
 	return home
 }
 

@@ -1,18 +1,15 @@
 package ipc
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 )
 
 func shortTempDir(t *testing.T) string {
@@ -35,9 +32,6 @@ func TestV2EntryPointsReportErrNotRunning(t *testing.T) {
 	}
 	if _, err := SubscribeV2(sock, json.RawMessage(`"events"`), []string{"runtime.state"}); !errors.Is(err, ErrNotRunning) {
 		t.Errorf("SubscribeV2 error = %v, want ErrNotRunning", err)
-	}
-	if err := StreamBands(context.Background(), sock, time.Millisecond, io.Discard); !errors.Is(err, ErrNotRunning) {
-		t.Errorf("StreamBands error = %v, want ErrNotRunning", err)
 	}
 }
 
@@ -90,7 +84,9 @@ func TestV2ServerRejectsUnversionedRequest(t *testing.T) {
 	}
 }
 
-func TestStreamBandsUsesV2SpectrumMethod(t *testing.T) {
+// ddsonic: spectrum.get stays an IPC method after the visstream command
+// and its StreamBands client were retired (#302).
+func TestServerAnswersV2SpectrumMethod(t *testing.T) {
 	sock := filepath.Join(shortTempDir(t), "cliamp.sock")
 	server, err := NewServer(sock)
 	if err != nil {
@@ -99,7 +95,7 @@ func TestStreamBandsUsesV2SpectrumMethod(t *testing.T) {
 	t.Cleanup(func() { _ = server.Close() })
 	server.SetV2Dispatcher(V2DispatcherFunc(func(_ context.Context, request V2Request) (V2Result, *V2Error) {
 		if request.Method != "spectrum.get" {
-			t.Fatalf("method = %q", request.Method)
+			t.Errorf("method = %q", request.Method)
 		}
 		result, err := json.Marshal(Response{OK: true, Visualizer: "Bars", Bands: []float64{0.5}})
 		if err != nil {
@@ -108,17 +104,11 @@ func TestStreamBandsUsesV2SpectrumMethod(t *testing.T) {
 		return V2Result{Result: result}, nil
 	}))
 
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	var output bytes.Buffer
-	done := make(chan error, 1)
-	go func() { done <- StreamBands(ctx, sock, time.Millisecond, &output) }()
-	time.Sleep(20 * time.Millisecond)
-	cancel()
-	if err := <-done; err != nil {
+	response, err := SendV2(sock, V2Request{ID: json.RawMessage(`"t"`), Method: "spectrum.get"})
+	if err != nil {
 		t.Fatal(err)
 	}
-	if got := output.String(); !strings.Contains(got, `"visualizer":"Bars"`) || !strings.Contains(got, `"bands":[0.5]`) {
-		t.Fatalf("stream output = %q", got)
+	if got := string(response.Result); !response.OK || !strings.Contains(got, `"visualizer":"Bars"`) || !strings.Contains(got, `"bands":[0.5]`) {
+		t.Fatalf("response = %#v (%s)", response, got)
 	}
 }

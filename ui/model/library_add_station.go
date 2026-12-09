@@ -41,11 +41,14 @@ type libAddStation struct {
 	// stream of the station it edits. editing is "" in the add form.
 	editor  library.StationEditor
 	editing string
-	step    int
-	url     string
-	name    string
-	err     string // why the last Enter was refused, until the next edit
-	saving  bool   // the save is running; the form takes no keys but Esc
+	// transfer is the import or export prompt I and E open
+	// (library_transfer_station.go), with the file's path; nil in the forms.
+	transfer *libTransfer
+	step     int
+	url      string
+	name     string
+	err      string // why the last Enter was refused, until the next edit
+	saving   bool   // the save is running; the form takes no keys but Esc
 }
 
 var (
@@ -86,6 +89,9 @@ func (m Model) libAddStationKeys() []libKeyHelp {
 
 // libAddFormKeyView is the form's key table.
 func (m Model) libAddFormKeyView() libKeyView {
+	if m.lib.adding.transfer != nil {
+		return m.libTransferKeyView()
+	}
 	title := "Add Station"
 	if m.lib.adding.editing != "" {
 		title = "Edit Station"
@@ -105,6 +111,9 @@ func (m *Model) libOpenAddStation() {
 
 // field is the field the form is on, by its editor name.
 func (a *libAddStation) field() (name string, value *string) {
+	if a.transfer != nil {
+		return libTransferField, &a.transfer.path
+	}
 	if a.step == addStepName {
 		return libAddNameField, &a.name
 	}
@@ -128,6 +137,9 @@ func (m *Model) handleLibAddStationKey(msg tea.KeyPressMsg) tea.Cmd {
 			a.err = ""
 		}
 		return nil
+	}
+	if a.transfer != nil {
+		return m.libStartTransfer(a)
 	}
 	if a.step == addStepURL {
 		if err := radio.CheckStationURL(a.url); err != nil {
@@ -216,7 +228,10 @@ func libAddStationError(err error) string {
 func (m Model) libAddStationLines() []string {
 	a := m.lib.adding
 	if a == nil {
-		return m.libRemoveStationLines()
+		return append(m.libRemoveStationLines(), m.libMetadataAskLines()...) // ddsonic: library_settings_metadata_ddsonic.go
+	}
+	if a.transfer != nil {
+		return m.libTransferLines(a)
 	}
 	var lines []string
 	if a.step == addStepURL {

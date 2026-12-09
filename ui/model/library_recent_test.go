@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/charmbracelet/x/ansi"
+
 	"github.com/bjarneo/cliamp/catalog"
 	"github.com/bjarneo/cliamp/external/radio"
 	"github.com/bjarneo/cliamp/library"
@@ -22,7 +24,7 @@ import (
 //	Mixed   a list of no source holding a live stream
 func newRecentModel(t *testing.T) (Model, *radio.RecentStations) {
 	t.Helper()
-	t.Setenv("CLIAMP_CONFIG_DIR", t.TempDir())
+	t.Setenv("DDSONIC_CONFIG_DIR", t.TempDir())
 	favs := radio.LoadFavorites()
 	prov := radio.New(radio.Options{Favorites: favs, Country: radio.CountryDeclined})
 	prov.AppendCatalog([]radio.CatalogStation{
@@ -190,5 +192,29 @@ func TestRecentlyPlayedClearsOnSecondX(t *testing.T) {
 	m = libEnter(t, libBackToRoot(t, m), "Chile")
 	if libKeyLabel(m, "X") != "" {
 		t.Error("X offered in a station list")
+	}
+}
+
+// In Minimal, Recently Played's bar leaves X out until X asks; then it shows
+// X Confirm clear, the key that answers, as a question keeps its keys.
+func TestRecentlyPlayedMinimalBarShowsConfirmClear(t *testing.T) {
+	m, _ := newRecentModel(t)
+	m = libEnter(t, libEnter(t, m, "Chile"), "Radio Dos [Chile]")
+	m = libEnter(t, libEnter(t, libBackToRoot(t, m), "Radio"), "Recently Played")
+	m.keyHints = keyHintsMinimal
+	bar := func(m Model) string {
+		b, _ := m.libKeyBar(200)
+		return strings.Join(strings.Fields(ansi.Strip(b)), " ")
+	}
+	if got := bar(m); strings.Contains(got, "Clear") {
+		t.Errorf("minimal bar before X offers clearing: %q", got)
+	}
+	m = libPress(t, m, "X")
+	if got := bar(m); !strings.Contains(got, "X Confirm clear") {
+		t.Errorf("minimal bar after one X lacks X Confirm clear: %q", got)
+	}
+	m = libPress(t, m, "j") // cancels
+	if got := bar(m); strings.Contains(got, "Clear") {
+		t.Errorf("minimal bar after cancelling still offers clearing: %q", got)
 	}
 }

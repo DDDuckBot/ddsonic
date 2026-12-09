@@ -202,14 +202,14 @@ func (m *Model) recomputeLayout() {
 	}
 	// The simplified view never draws the hint bar, so its fixedRows budget
 	// does not include that row and must not be reduced here.
-	if m.hideHelpBar && !simplified {
+	if m.hintsOff() && !simplified {
 		layout.fixedRows = max(0, layout.fixedRows-1)
 	}
 	if y := m.libVisualizerYield(layout.panelWidth, height-2*paddingV-layout.fixedRows-layout.footerRows, layout.visualizerRows); y > 0 { // ddsonic: the list before the visualizer
 		layout.visualizerRows -= y
 		layout.fixedRows -= y
 	}
-	if !m.hideHelpBar && !simplified { // ddsonic: the library's key bar wraps
+	if !m.hintsOff() && !simplified { // ddsonic: the library's key bar wraps
 		layout.fixedRows += m.libFitKeyBar(layout.panelWidth, height-2*paddingV-layout.fixedRows-layout.footerRows)
 	}
 	if layout.twoColumn && m.showMetadata && !m.visualizerDisabled() {

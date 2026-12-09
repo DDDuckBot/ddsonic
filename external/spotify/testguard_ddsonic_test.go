@@ -40,7 +40,7 @@ func TestSignInFailsClosedUnderTest(t *testing.T) {
 	t.Cleanup(func() { interactiveTokens, newLibrespotSession = origTokens, origSess })
 
 	t.Run("first sign-in", func(t *testing.T) {
-		t.Setenv("CLIAMP_CONFIG_DIR", t.TempDir())
+		t.Setenv("DDSONIC_CONFIG_DIR", t.TempDir())
 		p := New(nil, "client", 320)
 		done := make(chan error, 1)
 		go func() { done <- p.Authenticate() }()
@@ -377,7 +377,7 @@ func TestCredentialGuardRefusesAnythingButAPlainPathInside(t *testing.T) {
 		for _, op := range guardOps {
 			t.Run(tc.name+": "+op, func(t *testing.T) {
 				base, inside, outside := guardDirs(t)
-				t.Setenv("CLIAMP_CONFIG_DIR", tc.build(t, inside, outside))
+				t.Setenv("DDSONIC_CONFIG_DIR", tc.build(t, inside, outside))
 				before := treeState(t, base)
 
 				done := make(chan error, 1)
@@ -429,7 +429,7 @@ func TestCredentialGuardPermitsAPlainPathInside(t *testing.T) {
 		if err := os.Mkdir(config, 0o755); err != nil {
 			t.Fatal(err)
 		}
-		t.Setenv("CLIAMP_CONFIG_DIR", config)
+		t.Setenv("DDSONIC_CONFIG_DIR", config)
 		if _, err := loadCreds(); !errors.Is(err, os.ErrNotExist) {
 			t.Errorf("loadCreds() with no file yet = %v, want not-exist", err)
 		}
@@ -438,7 +438,7 @@ func TestCredentialGuardPermitsAPlainPathInside(t *testing.T) {
 	t.Run("a config directory two levels down that does not exist yet", func(t *testing.T) {
 		_, inside, _ := guardDirs(t)
 		config := filepath.Join(inside, "not", "yet")
-		t.Setenv("CLIAMP_CONFIG_DIR", config)
+		t.Setenv("DDSONIC_CONFIG_DIR", config)
 		roundTrip(t, config)
 	})
 	t.Run("a temporary directory reached through a link", func(t *testing.T) {
@@ -448,7 +448,7 @@ func TestCredentialGuardPermitsAPlainPathInside(t *testing.T) {
 			t.Fatal(err)
 		}
 		t.Setenv("TMPDIR", alias)
-		t.Setenv("CLIAMP_CONFIG_DIR", filepath.Join(alias, "config"))
+		t.Setenv("DDSONIC_CONFIG_DIR", filepath.Join(alias, "config"))
 		// The resolved spelling of inside: t.TempDir may itself be reached
 		// through a link (macOS's /var is /private/var).
 		resolved, err := filepath.EvalSymlinks(inside)
@@ -461,7 +461,7 @@ func TestCredentialGuardPermitsAPlainPathInside(t *testing.T) {
 		}
 		roundTrip(t, filepath.Join(inside, "config"))
 		// Its sibling is still outside.
-		t.Setenv("CLIAMP_CONFIG_DIR", outside)
+		t.Setenv("DDSONIC_CONFIG_DIR", outside)
 		if _, err := credsFile(); !errors.Is(err, errNoStandIn) {
 			t.Errorf("credsFile() beside a linked temporary directory = %v, want the guard's refusal", err)
 		}
@@ -477,19 +477,19 @@ func TestCredentialGuardPermitsAPlainPathInside(t *testing.T) {
 		t.Chdir(base)
 		t.Setenv("TMPDIR", "alias")
 		config := filepath.Join(inside, "config")
-		t.Setenv("CLIAMP_CONFIG_DIR", config)
+		t.Setenv("DDSONIC_CONFIG_DIR", config)
 		path, err := credsFile()
 		if want := filepath.Join(config, "spotify_credentials.json"); err != nil || path != want {
 			t.Errorf("credsFile() = %q, %v, want %q", path, err, want)
 		}
 		roundTrip(t, config)
 		// The aliased spelling is the same place, and the sibling is outside.
-		t.Setenv("CLIAMP_CONFIG_DIR", filepath.Join("alias", "config"))
+		t.Setenv("DDSONIC_CONFIG_DIR", filepath.Join("alias", "config"))
 		if path, err := credsFile(); err != nil || path != filepath.Join(config, "spotify_credentials.json") {
 			t.Errorf("credsFile() by the aliased spelling = %q, %v", path, err)
 		}
 		roundTrip(t, config)
-		t.Setenv("CLIAMP_CONFIG_DIR", outside)
+		t.Setenv("DDSONIC_CONFIG_DIR", outside)
 		if _, err := credsFile(); !errors.Is(err, errNoStandIn) {
 			t.Errorf("credsFile() beside a relative temporary directory = %v, want the guard's refusal", err)
 		}

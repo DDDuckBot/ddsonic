@@ -17,7 +17,7 @@ package model
 // result can never land on another track. One hook at the end of Update
 // sends the image to the terminal, gives it a new size when the view's room
 // changes, and frees it before ddsonic quits. Without an image-capable
-// terminal, or with [ddsonic] artwork = false, lib.art is nil and none of
+// terminal, or with the root artwork = false, lib.art is nil and none of
 // this runs.
 
 import (
@@ -171,8 +171,10 @@ func (m Model) libInfoHint() string {
 // or "". main writes it after the program ends, for the ways out (a signal)
 // that never reach Update's quit.
 func (m Model) ArtworkCleanup() string {
-	if a := m.lib.art; a != nil && a.sent != "" {
-		return kittyimg.Delete(a.id)
+	for _, a := range m.artworkLeft() { // ddsonic: and Settings' (library_settings.go)
+		if a != nil && a.sent != "" {
+			return kittyimg.Delete(a.id)
+		}
 	}
 	return ""
 }

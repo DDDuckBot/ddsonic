@@ -161,7 +161,7 @@ var commandRegistry = []commandSpec{
 		return m.isActiveProvider("Local") && m.localProvider != nil
 	}},
 	{Mode: commandModeMain, Keys: []string{"ctrl+h"}, KeyLabel: "Ctrl+H", Label: "Toggle album headers", Keymap: true},
-	{Mode: commandModeMain, Keys: []string{"ctrl+g"}, KeyLabel: "Ctrl+G", Label: "Toggle key-binding hint bar", Keymap: true},
+	{Mode: commandModeMain, Keys: []string{"ctrl+g"}, KeyLabel: "Ctrl+G", Label: "Key hints: Full, Minimal, Off", Keymap: true},
 	{Mode: commandModeMain, Keys: []string{"ctrl+b"}, KeyLabel: "Ctrl+B", Label: "Open/close the settings pane", Enabled: func(m Model) bool {
 		return !m.simplified && m.layout.tier == layoutFull
 	}, Keymap: true},
@@ -346,7 +346,9 @@ func (m Model) commandHelp(mode commandMode) string {
 		ordered = append(ordered, help[0])
 	}
 	ordered = append(ordered, prominent...)
-	ordered = append(ordered, optional...)
+	if m.keyHints != keyHintsMinimal { // ddsonic (#50): Minimal keeps the tagged hints
+		ordered = append(ordered, optional...)
+	}
 	return renderCommandHelp(ordered, m.helpWidth(), m)
 }
 

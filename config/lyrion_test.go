@@ -44,63 +44,6 @@ func writeLyrionConfig(t *testing.T, data string) Config {
 	return cfg
 }
 
-func TestLoadLyrionSection(t *testing.T) {
-	t.Setenv("CLIAMP_TEST_LYRION_PASS", "s3cret!")
-
-	cfg := writeLyrionConfig(t, `
-[lyrion]
-url = "http://nas.local:9000"
-user = "bob"
-password = "${CLIAMP_TEST_LYRION_PASS}"
-`)
-
-	if cfg.Lyrion.URL != "http://nas.local:9000" {
-		t.Errorf("URL = %q", cfg.Lyrion.URL)
-	}
-	if cfg.Lyrion.User != "bob" {
-		t.Errorf("User = %q", cfg.Lyrion.User)
-	}
-	// The shared $VAR interpolation keeps the password out of the file.
-	if cfg.Lyrion.Password != "s3cret!" {
-		t.Errorf("Password = %q, want interpolated value", cfg.Lyrion.Password)
-	}
-	if !cfg.Lyrion.IsSet() {
-		t.Error("IsSet() = false for a fully configured section")
-	}
-}
-
-func TestLoadLyrionShowUnplayable(t *testing.T) {
-	tests := []struct {
-		name string
-		toml string
-		want bool
-	}{
-		{
-			name: "omitted defaults to hidden",
-			toml: "[lyrion]\nurl = \"http://nas.local:9000\"\n",
-			want: false,
-		},
-		{
-			name: "explicitly enabled",
-			toml: "[lyrion]\nurl = \"http://nas.local:9000\"\nshow_unplayable = true\n",
-			want: true,
-		},
-		{
-			name: "explicitly disabled",
-			toml: "[lyrion]\nurl = \"http://nas.local:9000\"\nshow_unplayable = false\n",
-			want: false,
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			cfg := writeLyrionConfig(t, tt.toml)
-			if cfg.Lyrion.ShowUnplayable != tt.want {
-				t.Errorf("ShowUnplayable = %v, want %v", cfg.Lyrion.ShowUnplayable, tt.want)
-			}
-		})
-	}
-}
-
 func TestLoadLyrionAbsent(t *testing.T) {
 	cfg := writeLyrionConfig(t, "theme = \"\"\n")
 	if cfg.Lyrion.IsSet() {

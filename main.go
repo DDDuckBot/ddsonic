@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"time"
@@ -99,7 +98,7 @@ func restoreJellyfinContext(state resume.State, prov *jellyfin.Provider) ([]play
 	return tracks, index, tracks[index].Path, true
 }
 
-func run(overrides config.Overrides, positional []string, daemon, visualizer60FPS bool) error {
+func run(overrides config.Overrides, positional []string, daemon, visualizer60FPS bool, sound soundStart) error {
 	// ddsonic: no player without a usable IPC socket or with a config.toml
 	// that cannot be read as written (configcheck_ddsonic.go).
 	if err := startupChecks(); err != nil {
@@ -145,10 +144,11 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 	defer podcastProv.Close()
 	providers = append(providers, model.ProviderEntry{Key: "podcast", Name: "Podcasts", Provider: podcastProv})
 
+	// ddsonic: config.toml only, which hideProviders blanks. NAVIDROME_* and
+	// LYRION_* no longer build a client (#302): the Lyrion one kept its
+	// lyrion:// resolver registered below (retiredenv_ddsonic_test.go).
 	var navClient *navidrome.NavidromeClient
 	if c := navidrome.NewFromConfig(cfg.Navidrome); c != nil {
-		navClient = c
-	} else if c := navidrome.NewFromEnv(cfg.Navidrome); c != nil {
 		navClient = c
 	}
 	if navClient != nil {
@@ -157,8 +157,6 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 
 	var lyrionClient *lyrion.Client
 	if c := lyrion.NewFromConfig(cfg.Lyrion); c != nil {
-		lyrionClient = c
-	} else if c := lyrion.NewFromEnv(); c != nil {
 		lyrionClient = c
 	}
 	if lyrionClient != nil {
@@ -235,18 +233,24 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 	if defaultProvider == "" {
 		defaultProvider = "cliamp"
 	}
-	defaultRadio := len(positional) == 0 && defaultProvider == "radio"
+	defaultRadio := len(positional) == 0 && !sound.chosen() && defaultProvider == "radio" // ddsonic: a --sound is chosen too (#274)
 	// The cliamp radio view waits for the listener to pick a channel. The
 	// daemon has no view, and auto-play expects sound without a keypress, so
 	// both start with the live channel streams instead.
 	// ddsonic: not when config.toml's start provider was YouTube's, retired:
 	// the channels would play in its place.
 	liveChannels := defaultRadio ||
-		(len(positional) == 0 && defaultProvider == "cliamp" && (daemon || cfg.AutoPlay) && !retiredStart)
+		(len(positional) == 0 && !sound.chosen() && defaultProvider == "cliamp" && (daemon || cfg.AutoPlay) && !retiredStart) // ddsonic: #274
 	resumeState := resume.Load()
 
 	pl := playlist.New()
-	if cfg.Playlist != "" && localProv != nil {
+	if sound.chosen() {
+		// ddsonic: --sound (#274) plays in place of config.toml's playlist,
+		// as its list, from the sound chosen.
+		cfg.Playlist = ""
+		pl.Add(sound.tracks...)
+		pl.SetIndex(sound.index)
+	} else if cfg.Playlist != "" && localProv != nil {
 		tracks, err := localProv.Tracks(cfg.Playlist)
 		if err != nil {
 			return fmt.Errorf("playlist %q: %w", cfg.Playlist, err)
@@ -399,11 +403,17 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 	if restoredJellyfinChoice {
 		m.SetInitialTrack(restoredJellyfinIndex)
 	}
+	if sound.chosen() {
+		m.SetInitialTrack(sound.index) // ddsonic: --sound (#274)
+	}
 	m.SetIPCBroker(pluginBroker)
 	m.SetCustomEQBands(cfg.EQ)
 	m.SetVisVolumeLinked(cfg.VisVolumeLinked)
 	m.SetSleepFade(cfg.Ddsonic.SleepFade)       // ddsonic: the sleep timer
 	m.SetSleepPresets(cfg.Ddsonic.SleepPresets) // ddsonic: its presets (#204)
+	if overrides.Sleep != nil {
+		m.StartSleepTimer(*overrides.Sleep) // ddsonic: --sleep (sleep_cli_ddsonic.go)
+	}
 	m.SetVisRows(cfg.VisRows)
 	m.SetVisualizer60FPS(visualizer60FPS)
 
@@ -423,17 +433,22 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 	defer cat.close()
 	src := librarySources(providers, cfg.InitialDirectory, cat) // ddsonic: #135
 	src.ChannelFavorites = channelFavorites(&m)                 // ddsonic: #135
+	src.RadioDirectory = cat.radioDirectory()                   // ddsonic: #297, the runtime's store
 	// ddsonic: Radio → Recently Played, kept in the config directory only.
 	src.RecentlyPlayed = m.SetRecentStations(radio.LoadRecentStations())
 	m.SetLibrary(library.Root(src))
 	m.SetFrameBorder(cfg.Ddsonic.Border)
-	m.SetArtwork(artworkLoader(cfg.Ddsonic.Artwork)) // ddsonic: main_ddsonic.go
+	// ddsonic: artwork as configured, changed in Settings and saved to
+	// the root artwork alone (main_ddsonic.go, ui/model/library_settings.go)
+	m.SetArtworkSetting(cfg.Ddsonic.Artwork, artworkLoader(true), config.SaveArtwork)
 	// ddsonic: metadata_enrichment is off by default and routes nothing
 	// anywhere; on, Track Info looks the playing track up on MusicBrainz
-	// (main_metadata_ddsonic.go).
+	// (main_metadata_ddsonic.go). Settings turns it on, after asking, and
+	// off, saved to that line alone (ui/model/library_settings_metadata_ddsonic.go).
 	m.SetMetadataEnrichment(cfg.Ddsonic.MetadataEnrichment)
+	m.SetMetadataSetting(config.SaveMetadataEnrichment)
 	lookupSend := &programSend{}
-	if err := wireMetadataLookup(&m, cfg.Ddsonic.MetadataEnrichment, lookupSend); err != nil {
+	if err := wireMetadataLookup(&m, lookupSend.send, nil); err != nil {
 		applog.Warn("metadata lookup unavailable: %v", err)
 	}
 	defer m.CloseMetadataLookup() // ddsonic: after the program ends: cancels and waits, bounded
@@ -444,8 +459,11 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 	if cfg.EQPreset != "" && cfg.EQPreset != "Custom" {
 		m.SetEQPreset(cfg.EQPreset, nil)
 	}
-	if cfg.Theme != "" {
-		m.SetTheme(cfg.Theme)
+	// ddsonic: applied, not saved (quitting does not save it either), so a
+	// --start-theme override or a theme = "$NAME" stays what config.toml
+	// holds, and so does a configured theme that cannot be found.
+	if cfg.Theme != "" && !m.SetTheme(cfg.Theme) {
+		applog.Info("theme %q is not available; using the default", cfg.Theme)
 	}
 	if cfg.Visualizer != "" && !m.SetVisualizer(cfg.Visualizer) {
 		// ddsonic: say so. A config may name a mode ddsonic does not offer (Logo).
@@ -538,7 +556,7 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 	}
 
 	if fm, ok := finalModel.(model.Model); ok {
-		saveOnQuit(fm, defaultProvider, os.Stderr)
+		saveOnQuit(fm, defaultProvider)
 	}
 
 	return nil
@@ -546,24 +564,17 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 
 // quitState is what the player quit with that is kept for the next start.
 type quitState interface {
-	ThemeName() string
 	ResumeState() (path string, secs int, playlist string)
 	ResumeContext() ([]playlist.Track, int)
 }
 
-// saveOnQuit keeps the theme and the resume point once the player has quit.
-// ddsonic: a theme that could not be saved, config.toml holding theme as a
-// table for one, is reported on stderr and in the log, and quitting goes on.
-func saveOnQuit(fm quitState, defaultProvider string, stderr io.Writer) {
-	themeName := fm.ThemeName()
-	if themeName == theme.DefaultName {
-		themeName = ""
-	}
-	if err := config.Save("theme", fmt.Sprintf("%q", themeName)); err != nil {
-		fmt.Fprintf(stderr, "theme not saved: %v\n", err)
-		applog.Warn("theme not saved: %v", err)
-	}
-
+// saveOnQuit keeps the resume point once the player has quit.
+// ddsonic: it does not save the theme. A theme is saved when it is chosen
+// (the picker, or the theme operation over IPC). The theme showing at quit
+// may be a --start-theme override, an expanded theme = "$NAME", a preview,
+// or Default standing in for a configured theme that could not be found;
+// writing it would replace what config.toml holds.
+func saveOnQuit(fm quitState, defaultProvider string) {
 	if path, secs, playlistName := fm.ResumeState(); path != "" && secs > 0 {
 		if defaultProvider == "jellyfin" && jellyfin.IsStreamURL(path) {
 			context, index := fm.ResumeContext()

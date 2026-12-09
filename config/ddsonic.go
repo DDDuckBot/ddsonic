@@ -1,6 +1,8 @@
-// ddsonic: settings for ddsonic' own features, from the [ddsonic] section of
-// config.toml. Load hands the section's keys to parseKey through one tagged
-// hook, so upstream merges of config.go stay cheap.
+// ddsonic: settings for ddsonic's own features. config.toml holds them in
+// its canonical layout (#318): the preferences are root keys, and
+// synchronization is [spotify] refresh and [radio] directory_refresh. Load
+// hands those keys to the parsers here through tagged hooks, so upstream
+// merges of config.go stay cheap. The retired [ddsonic] table is not read.
 
 package config
 
@@ -12,10 +14,19 @@ import (
 	"time"
 )
 
-// Defaults for how old a source's last sync may get before startup syncs
-// again: Spotify rate-limits development-mode apps; `r` syncs on demand.
+// How often a source is synchronized automatically, and the shortest
+// period accepted. "off" (or zero) syncs only when asked, with r.
 const (
-	DefaultSpotifyRefresh = 2 * time.Hour
+	// DefaultSpotifyRefresh is how old the last Spotify sync may get
+	// before startup syncs again: Spotify rate-limits development-mode
+	// apps, and r syncs on demand.
+	DefaultSpotifyRefresh = 6 * time.Hour
+	MinSpotifyRefresh     = 2 * time.Hour
+	// DefaultRadioDirectoryRefresh is how often the Radio Browser directory
+	// is checked for a new export; MinRadioDirectoryRefresh, the shortest
+	// period accepted, matches the export's daily publication.
+	DefaultRadioDirectoryRefresh = 7 * 24 * time.Hour
+	MinRadioDirectoryRefresh     = 24 * time.Hour
 	// DefaultSleepFade is the sleep timer's fade-out unless the config
 	// says otherwise.
 	DefaultSleepFade = 30 * time.Second
@@ -28,11 +39,16 @@ const (
 	MaxSleepPresetMinutes = 1440
 )
 
-// DdsonicConfig is the [ddsonic] section.
+// DdsonicConfig is ddsonic's own settings, wherever config.toml keeps them.
 type DdsonicConfig struct {
 	// SpotifyRefresh is how old the last successful Spotify sync may get
-	// before startup syncs again; 0 syncs at every startup.
+	// before startup syncs again ([spotify] refresh); 0 ("off") syncs only
+	// when asked with r.
 	SpotifyRefresh time.Duration
+	// RadioDirectoryRefresh is how often the Radio Browser directory is
+	// checked for a new export while ddsonic runs ([radio]
+	// directory_refresh); 0 ("off") checks only when asked with r.
+	RadioDirectoryRefresh time.Duration
 	// Border draws a border around the screen and rules between its parts.
 	Border bool
 	// Artwork shows album artwork in the track info view, in terminals
@@ -58,40 +74,39 @@ type DdsonicConfig struct {
 	// built-in 15, 30, 45, 60 and 90 minutes.
 	SleepPresets []time.Duration
 	// RetiredYouTube names the YouTube settings the file still has, as
-	// written ("[ytmusic]", "youtube_refresh", `provider = "ytmusic"`).
+	// written ("[ytmusic]", `provider = "ytmusic"`).
 	// YouTube was retired: they are read past, never removed, and startup
 	// says once that they are ignored.
 	RetiredYouTube []string
 }
 
 func defaultDdsonicConfig() DdsonicConfig {
-	return DdsonicConfig{SpotifyRefresh: DefaultSpotifyRefresh, Border: true, Artwork: true, SleepFade: DefaultSleepFade}
+	return DdsonicConfig{SpotifyRefresh: DefaultSpotifyRefresh, RadioDirectoryRefresh: DefaultRadioDirectoryRefresh, Border: true, Artwork: true, SleepFade: DefaultSleepFade}
 }
 
-// parseKey applies one key of the [ddsonic] section. Invalid values keep
-// the default.
-func (c *DdsonicConfig) parseKey(e configEntry) {
-	key, val := e.key, e.val
-	switch key {
-	case "spotify_refresh":
-		setDuration(&c.SpotifyRefresh, val)
-	case "youtube_refresh", "youtube_playlists":
-		c.retired(key)
+// parseRootKey applies one of ddsonic's root keys, and reports whether key
+// is one. Invalid values keep the default; quoted values are read as before
+// (setBool, setSeconds).
+func (c *DdsonicConfig) parseRootKey(e configEntry) bool {
+	switch e.key {
 	case "border":
-		setBool(&c.Border, val)
+		setBool(&c.Border, e.val)
 	case "artwork":
-		setBool(&c.Artwork, val)
+		setBool(&c.Artwork, e.val)
 	case "netease_lyrics":
-		setBool(&c.NetEaseLyrics, val)
+		setBool(&c.NetEaseLyrics, e.val)
 	case "metadata_enrichment":
-		setBool(&c.MetadataEnrichment, val)
+		setBool(&c.MetadataEnrichment, e.val)
 	case "sleep_fade_seconds":
-		setSeconds(&c.SleepFade, val, MaxSleepFadeSeconds)
+		setSeconds(&c.SleepFade, e.val, MaxSleepFadeSeconds)
 	case "sleep_timer_presets_minutes":
-		if p, ok := parseSleepPresets(val); ok {
+		if p, ok := parseSleepPresets(e.val); ok {
 			c.SleepPresets = p
 		}
+	default:
+		return false
 	}
+	return true
 }
 
 // retired records a YouTube setting found in the file, once.
@@ -136,10 +151,15 @@ func parseSleepPresets(val string) ([]time.Duration, bool) {
 	return out, len(out) > 0
 }
 
-// setDuration sets d from a duration value, keeping d when it is invalid
-// or negative.
-func setDuration(d *time.Duration, val string) {
-	if v, err := time.ParseDuration(parseString(val)); err == nil && v >= 0 {
+// setRefresh sets d from "off" or a duration: zero is off, and anything
+// else under minimum is invalid and keeps d.
+func setRefresh(d *time.Duration, val string, minimum time.Duration) {
+	val = parseString(val)
+	if val == "off" {
+		*d = 0
+		return
+	}
+	if v, err := time.ParseDuration(val); err == nil && (v == 0 || v >= minimum) {
 		*d = v
 	}
 }

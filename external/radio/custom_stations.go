@@ -25,7 +25,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"unicode"
 
@@ -140,25 +139,52 @@ func CheckStationURL(rawURL string) error {
 // order. A stream the file already has is ErrStationExists, and the file
 // is left alone.
 func appendStation(path string, s station, saved func([]station)) error {
+	added, _, err := appendStations(path, []station{s}, nil, saved)
+	if err == nil && added == 0 {
+		return ErrStationExists
+	}
+	return err
+}
+
+// appendStations writes those of ss whose stream neither the file nor an
+// earlier one of ss has, nor known reports, after radios.toml's current
+// bytes, in one atomic replace under the file's lock, and gives saved the
+// file's stations as they are then, as appendStation. It returns how many
+// it wrote and how many it left out as duplicates. With none to write the
+// file is left alone and saved is not called.
+func appendStations(path string, ss []station, known func(url string) bool, saved func([]station)) (added, duplicate int, err error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return fmt.Errorf("create radio stations directory: %w", err)
+		return 0, 0, fmt.Errorf("create radio stations directory: %w", err)
 	}
 	unlock, err := fileutil.LockFile(path + ".lock")
 	if err != nil {
-		return fmt.Errorf("lock radio stations: %w", err)
+		return 0, 0, fmt.Errorf("lock radio stations: %w", err)
 	}
 	defer func() { _ = unlock() }()
 
 	data, err := os.ReadFile(path)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return fmt.Errorf("read radio stations: %w", err)
+		return 0, 0, fmt.Errorf("read radio stations: %w", err)
 	}
 	stations, err := loadStations(path)
 	if err != nil {
-		return fmt.Errorf("read radio stations: %w", err)
+		return 0, 0, fmt.Errorf("read radio stations: %w", err)
 	}
-	if slices.ContainsFunc(stations, func(x station) bool { return x.url == s.url }) {
-		return ErrStationExists
+	have := make(map[string]bool, len(stations)+len(ss))
+	for _, x := range stations {
+		have[x.url] = true
+	}
+	var fresh []station
+	for _, s := range ss {
+		if have[s.url] || known != nil && known(s.url) {
+			duplicate++
+			continue
+		}
+		have[s.url] = true
+		fresh = append(fresh, s)
+	}
+	if len(fresh) == 0 {
+		return 0, duplicate, nil
 	}
 	var b strings.Builder
 	b.Write(data)
@@ -168,12 +194,17 @@ func appendStation(path string, s station, saved func([]station)) error {
 		}
 		b.WriteString("\n")
 	}
-	fmt.Fprintf(&b, "[[station]]\nname = %q\nurl = %q\n", s.name, s.url)
-	if err := fileutil.WriteFileAtomic(path, []byte(b.String()), 0o644); err != nil {
-		return fmt.Errorf("save radio stations: %w", err)
+	for i, s := range fresh {
+		if i > 0 {
+			b.WriteString("\n")
+		}
+		fmt.Fprintf(&b, "[[station]]\nname = %q\nurl = %q\n", s.name, s.url)
 	}
-	saved(append(stations, s))
-	return nil
+	if err := fileutil.WriteFileAtomic(path, []byte(b.String()), 0o644); err != nil {
+		return 0, 0, fmt.Errorf("save radio stations: %w", err)
+	}
+	saved(append(stations, fresh...))
+	return len(fresh), duplicate, nil
 }
 
 // RemoveStation removes the listener's station playing the stream at

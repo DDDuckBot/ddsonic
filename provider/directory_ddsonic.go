@@ -46,3 +46,35 @@ type DirectoryGenreBrowser interface {
 type DirectoryCappedGenreBrowser interface {
 	GenreStationsCappedContext(ctx context.Context, genreID, sortType string) (stations []RankedTrack, cut bool, err error)
 }
+
+// DirectoryIndex is a category index the persistent station directory keeps
+// locally: once a directory is imported, a provider's category route lists
+// it from there instead of asking the directory online.
+type DirectoryIndex int
+
+const (
+	// NoDirectoryIndex is a route the persistent directory has no index of.
+	NoDirectoryIndex DirectoryIndex = iota
+	// DirectoryCountries is the stations' countries, by ISO 3166-1 code.
+	DirectoryCountries
+	// DirectoryTags is the stations' tags, each as the directory stores it.
+	DirectoryTags
+)
+
+// DirectoryFacet is one category of a DirectoryIndex and how many stations
+// of the persistent directory it holds.
+type DirectoryFacet struct {
+	Value    string
+	Stations int
+}
+
+// DirectoryIndexer is a provider whose category routes (BrowseEntries) the
+// persistent station directory indexes locally. DirectoryIndexFor names
+// the index of a browse entry's route; DirectoryGenres is that index's
+// facets as the route's categories, named, grouped and marked as the
+// route's online categories are, without asking anything online. A
+// category's ID is its facet's Value, which selects its stations.
+type DirectoryIndexer interface {
+	DirectoryIndexFor(entryID string) DirectoryIndex
+	DirectoryGenres(index DirectoryIndex, facets []DirectoryFacet) []GenreInfo
+}

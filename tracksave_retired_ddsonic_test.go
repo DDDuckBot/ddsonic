@@ -30,7 +30,7 @@ func saveRetiredConfigDir(t *testing.T) string {
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
 	home := t.TempDir()
-	setConfigDirEnv(t, map[string]string{"CLIAMP_CONFIG_DIR": dir, "HOME": home})
+	setConfigDirEnv(t, map[string]string{"DDSONIC_CONFIG_DIR": dir, "HOME": home})
 	return home
 }
 

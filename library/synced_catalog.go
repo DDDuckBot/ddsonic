@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"sync/atomic"
+	"time"
 
 	"github.com/bjarneo/cliamp/catalog"
 	"github.com/bjarneo/cliamp/playlist"
@@ -29,26 +30,47 @@ func (l *catalogLevel) CatalogProvider() string { return l.provider }
 // Note implements NotedLevel; most lists have none.
 func (l *catalogLevel) Note(bool) []string { return l.note }
 
-// catalogAlbumsLevel is a catalog Albums list, sorted by title or by artist. The
-// order is the browser's, so it holds while the list is reopened.
+// catalogAlbumsLevel is a catalog Albums list. S sorts it (SortableLevel):
+// it opens Album A–Z, and its order is the open list's alone. ddsonic: #301.
 type catalogAlbumsLevel struct {
 	catalogLevel
-	order *atomic.Int32 // a catalog.AlbumOrder
 }
 
-var albumOrderNames = map[catalog.AlbumOrder]string{catalog.ByTitle: "by title", catalog.ByArtist: "by artist"}
+// Ranking implements SortableLevel: albums rank by release year.
+func (*catalogAlbumsLevel) Ranking() Ranking { return RankRelease }
 
-func (l *catalogAlbumsLevel) OrderName() string {
-	return albumOrderNames[catalog.AlbumOrder(l.order.Load())]
+// Sorts implements SortableLevel.
+func (*catalogAlbumsLevel) Sorts() []Sort { return sortsAlbums }
+
+// NaturalSort implements SortableLevel: the catalog's own order is Album
+// A–Z, which S names itself.
+func (*catalogAlbumsLevel) NaturalSort() string { return "" }
+
+// catalogSortedLevel is a catalog list of categories S sorts: Artists
+// (A–Z and Z–A) and Local Genres (by name and by how many albums). It opens
+// A–Z. ddsonic: #301.
+type catalogSortedLevel struct {
+	catalogLevel
+	sorts []Sort
 }
 
-func (l *catalogAlbumsLevel) NextOrder() string {
-	next := catalog.ByArtist
-	if catalog.AlbumOrder(l.order.Load()) == catalog.ByArtist {
-		next = catalog.ByTitle
+// Ranking implements SortableLevel: categories rank by their albums.
+func (*catalogSortedLevel) Ranking() Ranking { return RankAlbums }
+
+// Sorts implements SortableLevel.
+func (l *catalogSortedLevel) Sorts() []Sort { return l.sorts }
+
+// NaturalSort implements SortableLevel: the list opens A–Z.
+func (*catalogSortedLevel) NaturalSort() string { return "" }
+
+// albumSortKeys sets what S sorts album row e by: its artist and the
+// release year its source gave, unknown when none.
+func albumSortKeys(e Entry, a catalog.Album) Entry {
+	e.Artist = a.Artist
+	if a.Year > 0 {
+		e.Rank = provider.Counted(a.Year)
 	}
-	l.order.Store(int32(next))
-	return albumOrderNames[next]
+	return e
 }
 
 // SyncedSource is a provider the catalog syncs, as its menu needs it.
@@ -65,6 +87,11 @@ type SyncedSource struct {
 	Player playlist.Provider
 	// LikedTitle names the liked list; "Liked Songs" when empty.
 	LikedTitle string
+	// AlbumDates reads when each saved album joined the library, by
+	// catalog album ID, from the catalog alone; nil dates when they are
+	// not the provider's own. A nil AlbumDates offers no date orders.
+	// ddsonic: #294.
+	AlbumDates func(ctx context.Context) (map[int64]time.Time, error)
 }
 
 // SyncedMenu returns a synced source's menu, backed by the catalog. It
@@ -78,7 +105,7 @@ func SyncedMenu(cat catalog.Catalog, src SyncedSource) Level {
 		entry      Entry
 	}{
 		{catalog.CollectionAlbums, Entry{Title: "Albums", Open: b.albumsList("Albums", b.albums)}},
-		{catalog.CollectionArtists, Entry{Title: "Artists", Open: b.list("Artists", b.artists)}},
+		{catalog.CollectionArtists, Entry{Title: "Artists", Open: b.sortedList("Artists", sortsAlphabetical, b.artists)}},
 		{catalog.CollectionPlaylists, Entry{Title: "Playlists", Open: b.list("Playlists", b.playlists)}},
 		{catalog.CollectionLiked, Entry{Title: liked, Open: b.list(liked, b.liked)}},
 	}
@@ -100,7 +127,7 @@ type sourceMenu struct {
 func (m *sourceMenu) SourceProvider() string { return m.provider }
 
 func syncedBrowser(cat catalog.Catalog, src SyncedSource) *catalogBrowser {
-	return &catalogBrowser{cat: cat, prov: src.Player, provider: src.Provider,
+	return &catalogBrowser{cat: cat, prov: src.Player, provider: src.Provider, albumDates: src.AlbumDates,
 		pending: "Syncing your library… (press r to retry if this persists)"}
 }
 
@@ -112,13 +139,19 @@ type catalogBrowser struct {
 	provider string
 	pending  string // shown in an empty list before the first sync
 	none     string // shown in an empty list after it; "" shows nothing
-	// albumOrder is the Albums list's order, a catalog.AlbumOrder.
-	albumOrder atomic.Int32
+	// albumDates reads the saved albums' added dates (SyncedSource).
+	albumDates func(ctx context.Context) (map[int64]time.Time, error)
 }
 
-// albumsList is the albums list, which the UI can reorder.
+// albumsList is the albums list, which S sorts.
 func (b *catalogBrowser) albumsList(title string, load func(ctx context.Context) ([]Entry, error)) Level {
-	return &catalogAlbumsLevel{catalogLevel{funcLevel{title, load}, b.provider, nil}, &b.albumOrder}
+	return &catalogAlbumsLevel{catalogLevel{funcLevel{title, load}, b.provider, nil}}
+}
+
+// sortedList is a top-level catalog list S sorts in sorts, refreshed after
+// syncs. ddsonic: #301.
+func (b *catalogBrowser) sortedList(title string, sorts []Sort, load func(ctx context.Context) ([]Entry, error)) Level {
+	return &catalogSortedLevel{catalogLevel{funcLevel{title, load}, b.provider, nil}, sorts}
 }
 
 // list is a top-level catalog list, refreshed after syncs.
@@ -200,13 +233,24 @@ func (b *catalogBrowser) syncingPlaceholder(ctx context.Context, entries []Entry
 }
 
 func (b *catalogBrowser) albums(ctx context.Context) ([]Entry, error) {
-	albums, err := b.cat.Albums(ctx, b.provider, catalog.AlbumOrder(b.albumOrder.Load()))
+	albums, err := b.cat.Albums(ctx, b.provider, catalog.ByTitle)
 	if err != nil {
 		return nil, err
 	}
+	// The dates are read after the albums, with the version that wrote
+	// them (spotifysrc.AlbumDates): a sync landing between the two reads
+	// can only bring dates of this build's rules, and an album it added is
+	// undated until the reload that sync brings.
+	var added map[int64]time.Time
+	if b.albumDates != nil {
+		if added, err = b.albumDates(ctx); err != nil {
+			return nil, err
+		}
+	}
 	entries := make([]Entry, len(albums))
 	for i, a := range albums {
-		entries[i] = b.albumEntry(a, a.Artist)
+		entries[i] = albumSortKeys(b.albumEntry(a, a.Artist), a)
+		entries[i].Added = added[a.ID]
 	}
 	return b.syncingPlaceholder(ctx, entries)
 }

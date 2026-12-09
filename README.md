@@ -157,7 +157,7 @@ In the library:
 | `Z` | Sleep timer: 15, 30, 45, 60, 90 minutes (configurable), off |
 | `q` | Quit, from any screen |
 
-Choosing a track plays its album or playlist from that track. `Tab` shows the queue, where you can shuffle, repeat, reorder, open track info (`i`) and lyrics (`y`), and change the equalizer, visualizer and speed. In the queue, Enter plays the selected track, `/` filters, `r` cycles repeat, `x` removes a track and `X` clears the whole queue; `Ctrl+Z` brings it back until the queue next changes. The sleep timer (`Z`) shows the time left in the header, fades the music out (30 seconds by default; `sleep_fade_seconds` in the `[ddsonic]` table sets it) and then pauses; `Space` resumes. In Local > Folders, `f` switches between audio files only and every file. Where you are typing (search, the queue filter), letters such as `q` are text. Every screen lists its keys at the bottom; the complete tables are in [docs/ddsonic/navigation.md](docs/ddsonic/navigation.md).
+Choosing a track plays its album or playlist from that track. `Tab` shows the queue, where you can shuffle, repeat, reorder, open track info (`i`) and lyrics (`y`), and change the equalizer, visualizer and speed. In the queue, Enter plays the selected track, `/` filters, `r` cycles repeat, `x` removes a track and `X` clears the whole queue; `Ctrl+Z` brings it back until the queue next changes. The sleep timer (`Z`) shows the time left in the header, fades the music out (30 seconds by default; `sleep_fade_seconds` in `config.toml` sets it) and then pauses; `Space` resumes. In Local > Folders, `f` switches between audio files only and every file. Where you are typing (search, the queue filter), letters such as `q` are text. Every screen lists its keys at the bottom; the complete tables are in [docs/ddsonic/navigation.md](docs/ddsonic/navigation.md).
 
 ## Configuration
 
@@ -167,20 +167,25 @@ ddsonic reads `~/.config/ddsonic/config.toml`. `ddsonic setup` writes the parts 
 - **YouTube Music** was retired: its settings are ignored, and [docs/ddsonic/youtube.md](docs/ddsonic/youtube.md) says what happens to them.
 - **Local music:** one folder is indexed: `initial_directory` in `config.toml`, else `$XDG_MUSIC_DIR`, else `~/Music`. Only changed files are reread at each start.
 - **Radio:** add your own stations with `a` in Radio → Favorites, and edit or remove them there with `e` and `x`, or in `~/.config/ddsonic/radios.toml`; see [Custom Radio Stations](docs/configuration.md#custom-radio-stations).
-- **Lyrics:** looked up on LRCLIB over HTTPS. The NetEase fallback is off by default because it sends the artist and title over unencrypted HTTP; `netease_lyrics = true` in the `[ddsonic]` table turns it on. Without it, "No lyrics found" can mean a song's lyrics are only on NetEase; "Lyrics service unavailable" means LRCLIB could not be reached, and `r` in the lyrics view tries again ([lyrics](docs/ddsonic/lyrics.md)).
-- **Metadata enrichment:** off by default. `metadata_enrichment = true` in the `[ddsonic]` table has Track Info look up the track playing on MusicBrainz and show a verified release's Cover Art Archive front cover, in memory only; Spotify tracks are never sent ([what is sent](docs/ddsonic/musicbrainz.md#data-transmission)).
-- **How often sources sync, artwork and the border:**
+- **Lyrics:** looked up on LRCLIB over HTTPS. The NetEase fallback is off by default because it sends the artist and title over unencrypted HTTP; `netease_lyrics = true` at the top of `config.toml` turns it on. Without it, "No lyrics found" can mean a song's lyrics are only on NetEase; "Lyrics service unavailable" means LRCLIB could not be reached, and `r` in the lyrics view tries again ([lyrics](docs/ddsonic/lyrics.md)).
+- **Metadata enrichment:** off by default. `metadata_enrichment = true` at the top of `config.toml` has Track Info look up the track playing on MusicBrainz and show a verified release's Cover Art Archive front cover, in memory only; Spotify tracks are never sent ([what is sent](docs/ddsonic/musicbrainz.md#data-transmission)).
+- **Artwork, the border, and how often sources sync:**
 
   ```toml
-  [ddsonic]
-  # how old the last sync may get before the next start syncs again; "0s" is every start
-  spotify_refresh = "2h"
-  # youtube_refresh, YouTube Music's, is ignored since its retirement
+  # at the top of the file, before any [section]
   artwork = true
   border = true
+
+  [spotify]
+  # how old the last sync may get before the next start syncs again; at least "2h", or "off" (only on r)
+  refresh = "6h"
+
+  [radio]
+  # how often the station directory is checked; at least "24h", or "off" (only on r)
+  directory_refresh = "168h"
   ```
 
-  The file is TOML: a comment may follow a value on its line (`border = true # framed`).
+  The file is TOML: a comment may follow a value on its line (`border = true # framed`). The `[ddsonic]` table of earlier versions is no longer read; [docs/ddsonic/files.md](docs/ddsonic/files.md#the-configtoml-layout) maps its settings to these keys and says what changes until you move them.
 
 ## Documentation
 

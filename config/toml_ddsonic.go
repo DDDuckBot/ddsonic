@@ -56,37 +56,6 @@ type configEntry struct {
 	section string // lower case; "" is the top level
 	key     string
 	val     string // the value as text (renderValue)
-	// list is the decoded entries of an array of strings, as written (#211);
-	// nil for any other value.
-	list []string
-}
-
-// stringSlice is a list setting's entries: a TOML array of strings as
-// decoded, so a comma or quote inside an entry is part of it (#211); any
-// other value is split at commas, as before.
-func (e configEntry) stringSlice() []string {
-	if e.list != nil {
-		return e.list
-	}
-	return parseStringSlice(e.val)
-}
-
-// stringList is v's entries when v is an array of strings, else nil. An
-// empty array gives an empty, non-nil list.
-func stringList(v any) []string {
-	a, ok := v.([]any)
-	if !ok {
-		return nil
-	}
-	out := make([]string, 0, len(a))
-	for _, e := range a {
-		s, ok := e.(string)
-		if !ok {
-			return nil
-		}
-		out = append(out, s)
-	}
-	return out
 }
 
 // configEntries is the decoded file as the sequence of headers and keys a
@@ -115,7 +84,7 @@ func configEntries(data map[string]any, md toml.MetaData) []configEntry {
 			current = section
 			out = append(out, configEntry{header: true, section: current})
 		}
-		out = append(out, configEntry{section: section, key: key[len(key)-1], val: renderValue(v), list: stringList(v)})
+		out = append(out, configEntry{section: section, key: key[len(key)-1], val: renderValue(v)})
 	}
 	return out
 }

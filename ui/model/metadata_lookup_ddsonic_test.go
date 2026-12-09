@@ -55,6 +55,7 @@ type fxService struct {
 	cover   []byte // the front cover the Cover Art Archive serves for fxRelease, as PNG; nil: none (404)
 	mu      sync.Mutex
 	queries []string // each request's path and query, in order
+	cancels int      // held requests cancelled by the client
 }
 
 func newFxService(t *testing.T) *fxService {
@@ -69,6 +70,9 @@ func newFxService(t *testing.T) *fxService {
 			select {
 			case <-hold:
 			case <-r.Context().Done():
+				f.mu.Lock()
+				f.cancels++
+				f.mu.Unlock()
 				return
 			}
 		}
@@ -118,6 +122,24 @@ func (f *fxService) waitHits(t *testing.T, n int) {
 	for len(f.hits()) < n {
 		if time.Now().After(deadline) {
 			t.Fatalf("%d requests arrived, want %d: %q", len(f.hits()), n, f.hits())
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
+// waitCancelled waits until the client has cancelled n held requests.
+func (f *fxService) waitCancelled(t *testing.T, n int) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		f.mu.Lock()
+		c := f.cancels
+		f.mu.Unlock()
+		if c >= n {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%d held requests cancelled, want %d", c, n)
 		}
 		time.Sleep(time.Millisecond)
 	}

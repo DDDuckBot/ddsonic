@@ -41,30 +41,22 @@ func TestParseStringEnvInterpolation(t *testing.T) {
 	}
 }
 
+// ddsonic: shown on the supported sections; the sections of providers
+// ddsonic does not ship are no longer read (#318).
 func TestLoadInterpolatesSecretsFromEnv(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
-	t.Setenv("CLIAMP_TEST_NAVI_PASS", "s3cret!")
-	t.Setenv("CLIAMP_TEST_PLEX_TOKEN", "tok-abc")
-	t.Setenv("CLIAMP_TEST_JELLY_TOKEN", "jelly-tok")
+	t.Setenv("CLIAMP_TEST_SPOTIFY_ID", "id-abc")
+	t.Setenv("CLIAMP_TEST_THEME", "Nord")
 
 	path := filepath.Join(os.Getenv("HOME"), ".config", "ddsonic", "config.toml")
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatalf("MkdirAll: %v", err)
 	}
 	data := []byte(`
-[navidrome]
-url = "https://music.example.com"
-user = "alice"
-password = "${CLIAMP_TEST_NAVI_PASS}"
+theme = "$CLIAMP_TEST_THEME"
 
-[plex]
-url = "http://plex.local:32400"
-token = "$CLIAMP_TEST_PLEX_TOKEN"
-
-[jellyfin]
-url = "https://jelly.example.com"
-token = "${CLIAMP_TEST_JELLY_TOKEN}"
-
+[spotify]
+client_id = "${CLIAMP_TEST_SPOTIFY_ID}"
 `)
 	if err := os.WriteFile(path, data, 0o644); err != nil {
 		t.Fatalf("WriteFile: %v", err)
@@ -75,18 +67,15 @@ token = "${CLIAMP_TEST_JELLY_TOKEN}"
 		t.Fatalf("Load() error = %v", err)
 	}
 
-	if cfg.Navidrome.Password != "s3cret!" {
-		t.Errorf("Navidrome.Password = %q, want %q", cfg.Navidrome.Password, "s3cret!")
+	if cfg.Spotify.ClientID != "id-abc" {
+		t.Errorf("Spotify.ClientID = %q, want %q", cfg.Spotify.ClientID, "id-abc")
 	}
-	if cfg.Plex.Token != "tok-abc" {
-		t.Errorf("Plex.Token = %q, want %q", cfg.Plex.Token, "tok-abc")
-	}
-	if cfg.Jellyfin.Token != "jelly-tok" {
-		t.Errorf("Jellyfin.Token = %q, want %q", cfg.Jellyfin.Token, "jelly-tok")
+	if cfg.Theme != "Nord" {
+		t.Errorf("Theme = %q, want %q", cfg.Theme, "Nord")
 	}
 }
 
-func TestLoadPreservesLiteralDollarInPassword(t *testing.T) {
+func TestLoadPreservesLiteralDollarInValue(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 
 	path := filepath.Join(os.Getenv("HOME"), ".config", "ddsonic", "config.toml")
@@ -94,10 +83,8 @@ func TestLoadPreservesLiteralDollarInPassword(t *testing.T) {
 		t.Fatalf("MkdirAll: %v", err)
 	}
 	data := []byte(`
-[navidrome]
-url = "https://music.example.com"
-user = "alice"
-password = "p@$$w0rd"
+[spotify]
+client_id = "p@$$w0rd"
 `)
 	if err := os.WriteFile(path, data, 0o644); err != nil {
 		t.Fatalf("WriteFile: %v", err)
@@ -107,7 +94,7 @@ password = "p@$$w0rd"
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)
 	}
-	if cfg.Navidrome.Password != "p@$$w0rd" {
-		t.Errorf("Navidrome.Password = %q, want literal %q", cfg.Navidrome.Password, "p@$$w0rd")
+	if cfg.Spotify.ClientID != "p@$$w0rd" {
+		t.Errorf("Spotify.ClientID = %q, want literal %q", cfg.Spotify.ClientID, "p@$$w0rd")
 	}
 }

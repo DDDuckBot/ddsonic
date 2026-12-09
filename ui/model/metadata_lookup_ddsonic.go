@@ -17,9 +17,10 @@ package model
 // release, and refused when it arrives for any other. A station's title is
 // never given a release's cover: it carries no edition to verify.
 //
-// main injects the production service only when metadata_enrichment is on
-// (main_metadata_ddsonic.go); nothing here names a host or starts a request
-// until a service is injected.
+// main injects the production service at start, whatever
+// metadata_enrichment says (main_metadata_ddsonic.go), so Settings can turn
+// it on and off (library_settings_metadata_ddsonic.go); nothing here names
+// a host, and nothing is requested while metadata_enrichment is off.
 //
 // What is looked up follows the playback, not the text. The playback
 // identity is the stream generation of the start (and, on a station, the
@@ -79,6 +80,10 @@ type lookupState struct {
 	// cover fetches a verified release's front cover, or is nil when the
 	// service cannot.
 	cover func(context.Context, *musicbrainz.VerifiedRelease) (musicbrainz.CoverImage, error)
+	// covers ends with the opt-in it was made under: a cover load still on
+	// its way when enrichment goes off is cancelled with it.
+	covers     context.Context
+	stopCovers context.CancelFunc
 }
 
 // frontCoverer is a service that fetches covers: *musicbrainz.Client.
@@ -105,6 +110,7 @@ func (m *Model) SetMetadataLookup(svc MetadataService, send func(tea.Msg)) error
 		st.cover = c.FrontCover
 	}
 	st.enabled.Store(m.lib.enrich)
+	st.covers, st.stopCovers = context.WithCancel(context.Background())
 	s, err := musicbrainz.NewSession(musicbrainz.SessionConfig{
 		Resolver: svc,
 		Deliver:  func(r musicbrainz.Result) { send(metadataLookupMsg{r}) },
@@ -123,6 +129,7 @@ func (m *Model) SetMetadataLookup(svc MetadataService, send func(tea.Msg)) error
 func (m Model) CloseMetadataLookup() {
 	if st := m.lib.lookup; st != nil {
 		st.forget()
+		st.stopCovers()
 		st.session.Close()
 	}
 }
@@ -138,6 +145,8 @@ func (m *Model) lookupEnable(on bool) {
 	if !on {
 		st.forget()
 		st.session.Request(musicbrainz.Query{}) // opted out: stops and empties the cache
+		st.stopCovers()                         // and cancels the covers on their way
+		st.covers, st.stopCovers = context.WithCancel(context.Background())
 	}
 }
 
@@ -304,13 +313,16 @@ func (m Model) lookupCoverRef(track playlist.Track) artwork.Ref {
 
 // lookupCoverLoad returns the load for the cover under key, the cover
 // wanted now: it fetches the release's front cover and decodes it in
-// memory. A release without one has no artwork (artwork.ErrNone).
+// memory, cancelled if enrichment goes off first. A release without one has no artwork (artwork.ErrNone).
 func (m Model) lookupCoverLoad(key string) func(context.Context, artwork.Ref) (image.Image, error) {
 	if key == "" || key != m.lookupCoverKey() {
 		return nil
 	}
-	fetch, rel := m.lib.lookup.cover, m.lib.lookup.found.Release
+	fetch, rel, optedIn := m.lib.lookup.cover, m.lib.lookup.found.Release, m.lib.lookup.covers
 	return func(ctx context.Context, _ artwork.Ref) (image.Image, error) {
+		ctx, cancel := context.WithCancel(ctx)
+		defer cancel()
+		defer context.AfterFunc(optedIn, cancel)() // enrichment off cancels it
 		img, err := fetch(ctx, rel)
 		if errors.Is(err, musicbrainz.ErrNoFrontCover) {
 			return nil, artwork.ErrNone

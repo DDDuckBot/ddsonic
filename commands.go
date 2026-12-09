@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"strconv"
@@ -48,6 +47,7 @@ func buildApp() *cli.Command {
 		&cli.StringFlag{Name: "log-level", Usage: "log level: debug, info, warn, error"},
 		&cli.BoolWithInverseFlag{Name: "low-power", Usage: "low-power mode: reduce CPU by lowering UI cadence and disabling visualization"},
 		&cli.BoolFlag{Name: "daemon", Aliases: []string{"d"}, Usage: "run headless (no TUI), serving IPC for scripts/Waybar"},
+		sleepFlag(), // ddsonic: the sleep timer at startup (sleep_cli_ddsonic.go)
 	}
 
 	return &cli.Command{
@@ -64,16 +64,16 @@ func buildApp() *cli.Command {
 			if err != nil {
 				return err
 			}
-			return run(ov, c.Args().Slice(), c.Bool("daemon"), c.Bool("visualizer-60fps"))
+			sound, err := chosenSound(c) // ddsonic: --sound (sounds_ddsonic.go, #274)
+			if err != nil {
+				return err
+			}
+			return run(ov, c.Args().Slice(), c.Bool("daemon"), c.Bool("visualizer-60fps"), sound)
 		},
 		Commands: []*cli.Command{
-			upgradeCommand(),
-			removedCommand("plugins"), // ddsonic: Lua plugins were retired (cli_ddsonic.go)
 			playlistCommand(),
 			historyCommand(),
-			removedCommand("radio"), // ddsonic: the listener globe was retired (cli_ddsonic.go)
 			setupCommand(),
-			youtubeCommand(), // ddsonic: says YouTube Music was retired (commands_ddsonic.go)
 			spotifyCommand(),
 			qobuzCommand(),
 			tidalCommand(),
@@ -90,16 +90,13 @@ func buildApp() *cli.Command {
 			queueCommand(),
 			themeCommand(),
 			visCommand(),
-			visStreamCommand(),
 			shuffleCommand(),
 			repeatCommand(),
-			removedCommand("mono"), // ddsonic: mono left the command line (cli_ddsonic.go)
 			speedCommand(),
 			eqCommand(),
 			deviceCommand(),
+			sleepCommand(), // ddsonic: the sleep timer (sleep_cli_ddsonic.go)
 			remoteCommand(),
-			removedCommand("open"),     // ddsonic: cliamp:// links were retired (cli_ddsonic.go)
-			removedCommand("protocol"), // ddsonic: and their desktop registration
 		},
 	}
 }
@@ -217,26 +214,8 @@ func overridesFromFlags(c *cli.Command) (config.Overrides, error) {
 		v := c.Bool("low-power")
 		ov.LowPower = &v
 	}
+	ov.Sleep = sleepOverride(c) // ddsonic (sleep_cli_ddsonic.go)
 	return ov, nil
-}
-
-// ddsonic: the self-updater downloads cliamp's releases, which would replace
-// ddsonic with cliamp. It stays registered (hidden) so `ddsonic upgrade`
-// explains itself instead of failing as an unknown command.
-var errUpgradeDisabled = errors.New(appmeta.ClientName() + " doesn't update itself: download the latest release from " + appmeta.ProjectURL() + "/releases and install it as before, or rebuild from source (see Install in the README)") // ddsonic: no package to name yet (#102)
-
-func upgradeCommand() *cli.Command {
-	return &cli.Command{
-		Name:   "upgrade",
-		Usage:  "disabled in " + appmeta.ClientName() + "; update by pulling and rebuilding",
-		Hidden: true,
-		Flags: []cli.Flag{
-			&cli.BoolFlag{Name: "prerelease", Usage: "upgrade to the latest prerelease"},
-		},
-		Action: func(ctx context.Context, c *cli.Command) error {
-			return errUpgradeDisabled
-		},
-	}
 }
 
 func setupCommand() *cli.Command {
@@ -718,26 +697,6 @@ func themeCommand() *cli.Command {
 	}
 }
 
-func visStreamCommand() *cli.Command {
-	return &cli.Command{
-		Name:  "visstream",
-		Usage: "stream visualizer bands as NDJSON (one frame per line)",
-		Flags: []cli.Flag{
-			&cli.IntFlag{Name: "fps", Value: 30, Usage: "frames per second (1-60)"},
-		},
-		Action: func(ctx context.Context, c *cli.Command) error {
-			fps := c.Int("fps")
-			if fps < 1 {
-				fps = 1
-			}
-			if fps > 60 {
-				fps = 60
-			}
-			return userIPCError(ipc.StreamBands(ctx, ipc.DefaultSocketPath(), time.Second/time.Duration(fps), os.Stdout))
-		},
-	}
-}
-
 func visCommand() *cli.Command {
 	return &cli.Command{
 		Name:      "vis",
@@ -848,34 +807,16 @@ func speedCommand() *cli.Command {
 	}
 }
 
+// ddsonic: presets only. The individual-band control (--band) was retired
+// from the command line (#302), and a blank name is refused here because the
+// player reads an eq request without a name as "set band 0".
 func eqCommand() *cli.Command {
 	return &cli.Command{
 		Name:      "eq",
-		Usage:     "set EQ preset or individual band",
-		ArgsUsage: "<preset|band> [dB]",
-		Flags: []cli.Flag{
-			&cli.IntFlag{Name: "band", Usage: "EQ band index (0-9)", Value: -1, HideDefault: true},
-		},
+		Usage:     "set EQ preset",
+		ArgsUsage: "<preset>",
 		Action: func(ctx context.Context, c *cli.Command) error {
-			band := int(c.Int("band"))
-			if band >= 0 {
-				// Set a specific band.
-				if c.Args().Len() == 0 {
-					return fmt.Errorf("usage: cliamp eq --band N <dB>")
-				}
-				db, err := strconv.ParseFloat(c.Args().First(), 64)
-				if err != nil {
-					return fmt.Errorf("invalid dB value %q", c.Args().First())
-				}
-				resp, err := ipcSend("eq", ipc.Request{Band: band, Value: db})
-				if err != nil {
-					return err
-				}
-				fmt.Printf("EQ band %d: %.1f dB (preset: %s)\n", band, db, resp.EQPreset)
-				return nil
-			}
-			// Apply a preset by name.
-			if c.Args().Len() == 0 {
+			if strings.TrimSpace(c.Args().First()) == "" {
 				return fmt.Errorf("usage: cliamp eq <preset>  (e.g. Flat, Rock, Pop, Jazz)")
 			}
 			resp, err := ipcSend("eq", ipc.Request{Name: c.Args().First()})

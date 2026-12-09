@@ -34,11 +34,18 @@ type libraryState struct {
 	border bool
 	// art is the info view's artwork, nil when off (ddsonic: library_info.go).
 	art *libArt
+	// artwork is the Artwork in Track Info setting (library_settings.go).
+	artwork *libArtworkSetting
 	// enrich is the metadata_enrichment setting (ddsonic: library_info.go).
 	enrich bool
 	// lookup is Track Info's metadata lookup, nil when no service is wired
 	// in (ddsonic: metadata_lookup_ddsonic.go).
 	lookup *lookupState
+	// enrichSave persists Metadata Enrichment changed in Settings, nil
+	// persists nothing; enrichAsking is its question, open before it is
+	// turned on (ddsonic: library_settings_metadata_ddsonic.go).
+	enrichSave   func(on bool) error
+	enrichAsking bool
 
 	// ctx is the library's lifetime: foreground work (loads, plays,
 	// artwork) derives its timeouts from it, and quitting cancels it, so
@@ -115,6 +122,9 @@ type libSync struct {
 	// sync has ended: a sync that ends with an older ticket began before the
 	// sign-in, and says nothing about it (librarySignedIn).
 	authTicket uint64
+	// emptyUntilSuccess: the source has nothing to browse before its first
+	// success (CatalogStatus.EmptyUntilSuccess).
+	emptyUntilSuccess bool
 }
 
 // CatalogSyncPhase is the stage a CatalogSyncMsg reports.
@@ -149,6 +159,10 @@ type CatalogChangedMsg struct {
 type CatalogStatus struct {
 	LastSuccess time.Time
 	LastError   string
+	// EmptyUntilSuccess marks a source with nothing to browse until it
+	// has synced once, such as the radio directory before its first
+	// import: until then the library does not call it cached.
+	EmptyUntilSuccess bool
 }
 
 // SetCatalogSync gives the library each provider's stored sync status and
@@ -157,7 +171,8 @@ type CatalogStatus struct {
 func (m *Model) SetCatalogSync(status map[string]CatalogStatus, refresh func(provider string)) {
 	m.lib.sync = make(map[string]*libSync, len(status))
 	for provider, st := range status {
-		m.lib.sync[provider] = &libSync{lastSuccess: st.LastSuccess, lastErr: st.LastError}
+		m.lib.sync[provider] = &libSync{lastSuccess: st.LastSuccess, lastErr: st.LastError,
+			emptyUntilSuccess: st.EmptyUntilSuccess}
 	}
 	m.lib.refresh = refresh
 }
@@ -236,6 +251,11 @@ type libFrame struct {
 	// cut is what the load whose rows the frame shows said about a limit
 	// cutting them (library.CappedLevel), for its note.
 	cut bool
+	// In a paged list (library_paging.go): the next page's token, "" once
+	// every row is loaded, and the load of that page in flight.
+	next     string
+	moreGen  uint64
+	moreStop context.CancelFunc
 }
 
 func (f *libFrame) loading() bool { return f.cancel != nil }
@@ -245,6 +265,8 @@ type libraryLoadedMsg struct {
 	entries []library.Entry
 	err     error
 	cut     bool // library.CappedLevel's, kept only with the entries
+	// next is a paged list's next page token (library_paging.go).
+	next string
 	// unchanged: a catalog reread found the rows came from the provider,
 	// so they stay (library.CachedLevel).
 	unchanged bool
@@ -326,13 +348,17 @@ func (m *Model) libraryLoad() tea.Cmd {
 	if f.cancel != nil {
 		f.cancel()
 	}
+	f.stopMore()
 	ctx, cancel := context.WithTimeout(m.libContext(), libraryLoadTimeout)
 	f.gen = nextRequest(&m.lib.gen)
 	f.cancel = cancel
 	f.err = nil
-	level, gen := f.level, f.gen
+	level, gen, sort := f.level, f.gen, f.sort
 	return func() tea.Msg {
 		defer cancel()
+		if pl, ok := level.(library.PagedLevel); ok { // ddsonic: library_paging.go
+			return libFirstPage(ctx, pl, sort, gen)
+		}
 		if cl, ok := level.(library.CappedLevel); ok {
 			entries, cut, err := cl.LoadCapped(ctx)
 			return libraryLoadedMsg{gen: gen, entries: entries, err: err, cut: cut}
@@ -349,6 +375,7 @@ func (m *Model) libraryPop() tea.Cmd {
 	if f := m.libTop(); f.cancel != nil {
 		f.cancel()
 	}
+	m.libTop().stopMore()
 	m.lib.stack = m.lib.stack[:len(m.lib.stack)-1]
 	if f := m.libTop(); f.stale {
 		return m.libraryRefreshTop()
@@ -472,8 +499,10 @@ func (m *Model) handleLibraryMsg(msg tea.Msg) (tea.Cmd, bool) {
 		}
 		f.err = msg.err
 		if msg.err == nil {
-			f.cut = msg.cut                         // a failed load keeps what the rows shown said
-			if !m.libSearchLoaded(f, msg.entries) { // search's tabs keep their own cursors
+			msg.entries = m.libSettingValues(msg.entries) // a setting row shows its value (library_settings.go)
+			f.next = msg.next                             // a paged list's next page (library_paging.go)
+			f.cut = msg.cut                               // a failed load keeps what the rows shown said
+			if !m.libSearchLoaded(f, msg.entries) {       // search's tabs keep their own cursors
 				f.setLoaded(msg.entries) // in its order, where S sorts it (library_sort.go)
 				f.cursor = min(f.cursor, max(len(f.entries)-1, 0))
 				if f.keepID != "" {
@@ -528,6 +557,9 @@ func (m *Model) handleLibraryMsg(msg tea.Msg) (tea.Cmd, bool) {
 	case CatalogChangedMsg:
 		return m.libraryCatalogChanged(msg.Provider), true
 
+	case libraryMoreMsg: // ddsonic: library_paging.go
+		return m.libraryMoreLoaded(msg), true
+
 	case libFavoriteSavedMsg:
 		return m.libFavoriteSaved(msg), true
 
@@ -536,6 +568,9 @@ func (m *Model) handleLibraryMsg(msg tea.Msg) (tea.Cmd, bool) {
 
 	case libStationRemovedMsg: // ddsonic: library_edit_station.go
 		return m.libStationRemoved(msg), true
+
+	case libStationsTransferredMsg: // ddsonic: library_transfer_station.go
+		return m.libStationsTransferred(msg), true
 
 	case libChannelFavoriteSavedMsg: // ddsonic: #135
 		return m.libChannelFavoriteSaved(msg), true
@@ -609,6 +644,10 @@ func (m *Model) handleLibraryKey(msg tea.KeyPressMsg) (cmd tea.Cmd, handled bool
 	if m.lib.removing != nil { // ddsonic: the question takes the keys (library_edit_station.go)
 		return m.handleLibRemoveStationKey(msg), true
 	}
+	if m.lib.enrichAsking { // ddsonic: the question takes the keys (library_settings_metadata_ddsonic.go)
+		m.handleLibMetadataAskKey(msg)
+		return nil, true
+	}
 
 	if sl, ok := m.libSearchLevel(); ok {
 		// Shift+Left/Right step through the source tabs, from the query too,
@@ -639,11 +678,15 @@ func (m *Model) handleLibraryKey(msg tea.KeyPressMsg) (cmd tea.Cmd, handled bool
 	case "X":
 		return m.libClearRecent(), true
 	case "up", "k":
-		if n > 0 {
+		if f.hasMore() { // a paged list does not wrap to a row in its middle
+			f.cursor = max(f.cursor-1, 0)
+		} else if n > 0 {
 			f.cursor = (f.cursor - 1 + n) % n
 		}
 	case "down", "j":
-		if n > 0 {
+		if f.hasMore() {
+			f.cursor = max(min(f.cursor+1, n-1), 0)
+		} else if n > 0 {
 			f.cursor = (f.cursor + 1) % n
 		}
 	case "g", "home":
@@ -668,14 +711,6 @@ func (m *Model) handleLibraryKey(msg tea.KeyPressMsg) (cmd tea.Cmd, handled bool
 			m.lib.refresh(m.libCatalogProvider()) // starts the sync in the background
 			return nil, true
 		}
-	case "o":
-		// Reorder a list that has more than one order (Albums), keeping
-		// the cursor on the same row.
-		if ol, ok := f.level.(library.OrderedLevel); ok {
-			m.status.Showf(statusTTLDefault, "%s %s", f.level.Title(), ol.NextOrder())
-			return m.libraryRefresh(), true
-		}
-		return nil, true
 	case "tab":
 		m.lib.visible = false
 		m.focus = focusPlaylist
@@ -695,18 +730,24 @@ func (m *Model) handleLibraryKey(msg tea.KeyPressMsg) (cmd tea.Cmd, handled bool
 	case "x":
 		m.libAskRemoveStation()
 		return nil, true
+	case "I", "E": // ddsonic: library_transfer_station.go
+		m.libOpenTransfer(key == "E")
+		return nil, true
 	case "i":
 		return m.libOpenStationDetails(), true
 	case "z":
 		m.libSurprise()
 	case "S":
-		// Sort the list S sorts; elsewhere S does nothing, as before.
-		m.libSort()
+		// Sort the list S sorts; elsewhere S does nothing, as before. o,
+		// which reordered Albums, is retired with no alias (#301).
+		cmd := m.libSort()
+		m.libAdjustScroll()
+		return cmd, true
 	default:
 		return nil, !libraryPassthroughKeys[key]
 	}
 	m.libAdjustScroll()
-	return nil, true
+	return m.libMore(), true // a paged list's next page, near its end
 }
 
 // libraryActivate acts on the highlighted row: open, play, or run its intent.
@@ -763,6 +804,8 @@ func (m *Model) libraryActivate() tea.Cmd {
 		return m.librarySignInProvider(e.Source)
 	case e.Intent == library.IntentFolders:
 		m.openFileBrowser()
+	case e.Intent == library.IntentSetting:
+		return m.libToggleSetting(e.Setting) // library_settings.go
 	case e.Intent == library.IntentSearch:
 		if e.Query != "" {
 			return m.openProviderSearchQuery(e.Provider, e.Query)

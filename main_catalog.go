@@ -2,7 +2,8 @@ package main
 
 // ddsonic: the catalog runtime. It opens the SQLite catalog, runs the
 // background Spotify sync (with its album-track fill), the local folder index
-// and the radio stations' sync, and reports them to the library UI. Kept out of main.go so upstream merges
+// and the radio stations' sync, and reports them to the library UI, with the
+// Radio Browser directory's own synchronization (main_radiodirectory.go). Kept out of main.go so upstream merges
 // there stay conflict-free.
 
 import (
@@ -25,6 +26,7 @@ import (
 	"github.com/bjarneo/cliamp/config"
 	"github.com/bjarneo/cliamp/external/local"
 	"github.com/bjarneo/cliamp/external/radio"
+	"github.com/bjarneo/cliamp/external/radio/directory"
 	"github.com/bjarneo/cliamp/external/spotify"
 	"github.com/bjarneo/cliamp/internal/appdir"
 	"github.com/bjarneo/cliamp/ui/model"
@@ -77,6 +79,13 @@ type catalogRuntime struct {
 	// have ended (spotify.SpotifyProvider.StopRequests); set by
 	// keepRateLimit.
 	stopRequests func() <-chan struct{}
+
+	// dir keeps the Radio Browser directory (dirStore) current, apart from
+	// the catalog; dirStatus is its stored status, read at open
+	// (main_radiodirectory.go). nil without radio, or when it cannot open.
+	dir       directorySync
+	dirStore  *directory.Store
+	dirStatus model.CatalogStatus
 }
 
 // source is a sync source and how the runtime schedules it.
@@ -85,6 +94,10 @@ type source struct {
 	// refresh is how old the last successful sync may get before startup
 	// syncs again; 0 syncs at every startup.
 	refresh time.Duration
+	// manual: the source syncs only when the user asks, with r or by
+	// signing in (ddsonic, [spotify] refresh = "off", #318): not at
+	// startup, with no background work until such a sync and no retry.
+	manual bool
 	// worker runs in the background after each sync and is paused during
 	// one: the Spotify album filler.
 	worker worker
@@ -107,6 +120,7 @@ type worker interface {
 type providerSync struct {
 	worker      worker              // from source.worker
 	quiet       bool                // from source.quiet
+	manual      bool                // from source.manual
 	collections []string            // what a complete sync covers
 	startup     model.CatalogStatus // stored status, read once at startup
 	stale       bool                // startup should sync
@@ -171,6 +185,9 @@ const (
 func openCatalog(sp *spotify.SpotifyProvider, rp *radio.Provider, cfg config.Config) *catalogRuntime {
 	rt := &catalogRuntime{providers: map[string]*providerSync{}, retryMin: syncRetryMin, retryMax: syncRetryMax}
 	rt.ctx, rt.cancel = context.WithCancel(context.Background())
+	if rp != nil {
+		rt.openRadioDirectory(cfg) // ddsonic: #297, whether or not the catalog opens
+	}
 	path, err := appdir.LibraryDBPath()
 	if err == nil {
 		ctx, cancel := context.WithTimeout(rt.ctx, catalogOpenTimeout)
@@ -186,7 +203,9 @@ func openCatalog(sp *spotify.SpotifyProvider, rp *radio.Provider, cfg config.Con
 		held := rt.keepRateLimit(sp, rt.store)
 		src := spotifysrc.New(sp)
 		rt.filler = catalogsync.NewFiller(rt.store, src, catalogsync.DefaultPacing)
-		sources = append(sources, source{Source: src, refresh: cfg.Ddsonic.SpotifyRefresh, worker: rt.filler, held: held})
+		// ddsonic: a zero refresh is "off", manual only (#318)
+		refresh := cfg.Ddsonic.SpotifyRefresh
+		sources = append(sources, source{Source: src, refresh: refresh, manual: refresh == 0, worker: rt.filler, held: held})
 	}
 	if dir, implicit := local.ResolveMusicDir(cfg.InitialDirectory); dir != "" {
 		// Indexed at every startup: it rereads only changed files and
@@ -220,7 +239,7 @@ func (rt *catalogRuntime) setSources(sources ...source) {
 	}
 	rt.engine = catalogsync.New(rt.store, rt.notify, engineSources...)
 	for _, src := range sources {
-		ps := &providerSync{worker: src.worker, quiet: src.quiet, collections: src.Collections()}
+		ps := &providerSync{worker: src.worker, quiet: src.quiet, manual: src.manual, collections: src.Collections()}
 		if src.held {
 			rt.holdLocked(ps)
 		}
@@ -228,7 +247,7 @@ func (rt *catalogRuntime) setSources(sources ...source) {
 		ps.startup, complete = rt.status(src.Provider(), len(ps.collections))
 		// A sync that failed last time runs again, whatever its age: its
 		// retry timer did not outlive the process.
-		ps.stale = !complete || ps.startup.LastError != "" || time.Since(ps.startup.LastSuccess) > src.refresh
+		ps.stale = !src.manual && (!complete || ps.startup.LastError != "" || time.Since(ps.startup.LastSuccess) > src.refresh)
 		rt.providers[src.Provider()] = ps
 	}
 }
@@ -271,17 +290,26 @@ func (c fillingCatalog) FetchAlbumTracks(ctx context.Context, album catalog.Albu
 
 // configure gives the UI the stored sync status and the refresh action.
 func (rt *catalogRuntime) configure(m *model.Model) {
-	if rt.engine == nil {
+	if rt.engine == nil && rt.dir == nil {
 		return
 	}
-	status := make(map[string]model.CatalogStatus, len(rt.providers))
+	m.SetCatalogSync(rt.syncStatus(), rt.refresh)
+	m.SetCatalogSyncRequired(rt.refreshRequired)
+}
+
+// syncStatus is each source's stored sync status for the library, the
+// radio directory's included; quiet sources show none.
+func (rt *catalogRuntime) syncStatus() map[string]model.CatalogStatus {
+	status := make(map[string]model.CatalogStatus, len(rt.providers)+1)
 	for provider, ps := range rt.providers {
 		if !ps.quiet {
 			status[provider] = ps.startup
 		}
 	}
-	m.SetCatalogSync(status, rt.refresh)
-	m.SetCatalogSyncRequired(rt.refreshRequired)
+	if rt.dir != nil {
+		status[radioDirectoryProvider] = rt.dirStatus
+	}
+	return status
 }
 
 // status sums up a provider's collections: the oldest success (zero unless
@@ -313,11 +341,22 @@ func (rt *catalogRuntime) status(provider string, collections int) (st model.Cat
 // needs it. Uncached Spotify albums are filled after its sync, or at once
 // when none is due.
 func (rt *catalogRuntime) start(prog *tea.Program) {
-	if rt.engine == nil {
+	if rt.engine == nil && rt.dir == nil {
 		return
 	}
 	rt.send = prog.Send
-	rt.startSyncs()
+	rt.startRuns()
+}
+
+// startRuns is start's work once events have somewhere to go: the radio
+// directory's schedule, and the catalog's syncs.
+func (rt *catalogRuntime) startRuns() {
+	if rt.dir != nil {
+		rt.dir.Start()
+	}
+	if rt.engine != nil {
+		rt.startSyncs()
+	}
 }
 
 // startSyncs is start's work once events have somewhere to go.
@@ -332,15 +371,22 @@ func (rt *catalogRuntime) startSyncs() {
 		}
 		if ps.stale {
 			rt.sync(provider)
-		} else if ps.worker != nil {
+		} else if ps.worker != nil && !ps.manual {
 			rt.runWorker(provider, ps.worker)
 		}
 	}
 }
 
 // refresh syncs provider now, or every provider when it is "". It is what
-// "r" in the library calls.
+// "r" in the library calls. Every provider's r and radio's also refresh
+// the radio directory, once.
 func (rt *catalogRuntime) refresh(provider string) {
+	if rt.dir != nil && refreshesDirectory(provider) {
+		rt.dir.Request()
+	}
+	if provider == radioDirectoryProvider {
+		return
+	}
 	if provider != "" {
 		rt.request(provider, syncExplicit)
 		return
@@ -528,6 +574,10 @@ func (rt *catalogRuntime) scheduleRetryLocked(ps *providerSync, provider string,
 	}
 	if ps.held {
 		applog.Info("catalog sync %s: held (spent quota, rate limit or challenge); not retrying automatically (press r to sync)", provider)
+		return 0
+	}
+	if ps.manual { // ddsonic: refresh = "off" (#318)
+		applog.Info("catalog sync %s: manual only; not retrying automatically (press r to sync)", provider)
 		return 0
 	}
 	ps.retryDelay = catalogsync.NextBackoff(ps.retryDelay, rt.retryMin, rt.retryMax)
@@ -812,6 +862,7 @@ func (rt *catalogRuntime) close() {
 	}
 	rt.mu.Unlock()
 	rt.cancel()
+	dirDone := rt.closeRadioDirectory() // ddsonic: #297, within the same bound
 	var requests <-chan struct{}
 	if rt.stopRequests != nil {
 		requests = rt.stopRequests()
@@ -820,7 +871,7 @@ func (rt *catalogRuntime) close() {
 	go func() { rt.wg.Wait(); close(done) }()
 	limit := time.NewTimer(catalogStopTimeout)
 	defer limit.Stop()
-	for _, ch := range []<-chan struct{}{done, requests} {
+	for _, ch := range []<-chan struct{}{done, requests, dirDone} {
 		if ch == nil {
 			continue
 		}

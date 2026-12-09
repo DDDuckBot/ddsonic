@@ -190,6 +190,11 @@ func mergeSection(name, body string, managed map[string]bool) (string, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return "", err
 	}
+	unlock, err := config.LockConfig(path)
+	if err != nil {
+		return "", err
+	}
+	defer unlock()
 	bodyLines := strings.Split(strings.TrimRight(body, "\n"), "\n")
 
 	data, err := os.ReadFile(path)
@@ -278,6 +283,11 @@ func setTopLevelKey(key, value string) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
+	unlock, err := config.LockConfig(path)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	data, err := os.ReadFile(path)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err

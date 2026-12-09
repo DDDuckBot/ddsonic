@@ -42,7 +42,7 @@ func detailedStation() playlist.Track {
 // openTrending opens Radio → Discover → Trending Stations on stations.
 func openTrending(t *testing.T, stations ...playlist.Track) Model {
 	t.Helper()
-	t.Setenv("CLIAMP_CONFIG_DIR", t.TempDir())
+	t.Setenv("DDSONIC_CONFIG_DIR", t.TempDir())
 	m := Model{player: &playbackFakeEngine{}, playlist: playlist.New(), plVisible: 10}
 	m.SetRadioFavorites(radio.LoadFavorites())
 	m.SetLibrary(library.Root(library.Sources{Radio: &stationsRadio{stations: stations}}))

@@ -10,6 +10,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/bjarneo/cliamp/applog"
 	"github.com/bjarneo/cliamp/ipc"
 	"github.com/bjarneo/cliamp/player"
 	"github.com/bjarneo/cliamp/playlist"
@@ -212,6 +213,9 @@ func (m *Model) handleV2Request(msg V2RequestMsg) tea.Cmd {
 		return m.handleV2Mode(msg.Jobs, msg.JobID, request)
 	case "repeat":
 		return m.handleV2Mode(msg.Jobs, msg.JobID, request)
+	case "sleep": // ddsonic: the sleep timer (sleep_ddsonic.go)
+		m.handleV2Sleep(msg.Jobs, msg.JobID, request)
+		return nil
 	case "load":
 		request.Cmd = "provider.load"
 		request.Provider = "local"
@@ -348,16 +352,13 @@ func (m *Model) handleV2Theme(jobs *ipc.JobStore, jobID string, request ipc.Requ
 		m.completeV2Job(jobs, jobID, ipc.Response{OK: true, Items: items})
 		return nil
 	}
-	m.themes = theme.LoadAll()
-	if !m.SetTheme(request.Name) {
+	found, err := m.chooseTheme(request.Name)
+	if !found {
 		m.failV2Job(jobs, jobID, v2NotFoundError())
 		return nil
 	}
-	themeName := request.Name
-	if strings.EqualFold(themeName, theme.DefaultName) {
-		themeName = ""
-	}
-	if err := m.configSaver.Save("theme", fmt.Sprintf("%q", themeName)); err != nil {
+	if err != nil {
+		applog.Warn("theme not saved: %v", err) // ddsonic: the job's error is generic
 		m.failV2Job(jobs, jobID, v2InternalError())
 		return nil
 	}

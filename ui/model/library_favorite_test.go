@@ -48,7 +48,7 @@ type favFixture struct {
 //	Search         results holding a station row and a directory search
 func newFavModel(t *testing.T) (Model, favFixture) {
 	t.Helper()
-	t.Setenv("CLIAMP_CONFIG_DIR", t.TempDir())
+	t.Setenv("DDSONIC_CONFIG_DIR", t.TempDir())
 	fx := favFixture{
 		favs:  radio.LoadFavorites(),
 		chans: radio.LoadChannelFavorites(),
@@ -489,7 +489,7 @@ func TestFavoriteKeyReportsAFailedSave(t *testing.T) {
 	m, _ := newFavModel(t)
 	m = libEnter(t, m, "Chile")
 	// A store whose directory cannot be made: /dev/null is not a directory.
-	t.Setenv("CLIAMP_CONFIG_DIR", "/dev/null/nowhere")
+	t.Setenv("DDSONIC_CONFIG_DIR", "/dev/null/nowhere")
 	blocked := radio.LoadFavorites()
 	m.SetRadioFavorites(blocked)
 	m = libPress(t, m, "f")
@@ -632,7 +632,7 @@ func favPromptly[T any](t *testing.T, what string, fn func() T) T {
 // own toggle holds it.
 func favHoldFile(t *testing.T) (release func()) {
 	t.Helper()
-	unlock, err := fileutil.LockFile(filepath.Join(os.Getenv("CLIAMP_CONFIG_DIR"), "radio_favorites.toml.lock"))
+	unlock, err := fileutil.LockFile(filepath.Join(os.Getenv("DDSONIC_CONFIG_DIR"), "radio_favorites.toml.lock"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -755,7 +755,7 @@ func TestFavoriteKeyIgnoresARepeatWhileSaving(t *testing.T) {
 	}
 
 	// A save that fails frees the key too.
-	t.Setenv("CLIAMP_CONFIG_DIR", "/dev/null/nowhere")
+	t.Setenv("DDSONIC_CONFIG_DIR", "/dev/null/nowhere")
 	m.SetRadioFavorites(radio.LoadFavorites())
 	failed := favKey(m, "f")
 	if m = failed.m; failed.cmd == nil {
