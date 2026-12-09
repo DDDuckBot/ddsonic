@@ -117,6 +117,39 @@ func OpeningSort(l SortableLevel) Sort {
 	return SortAZ
 }
 
+// AlbumSorts are the orders an Albums list offers, in S's cycle:
+// Settings → Sorting → Albums lists them. ddsonic: Homeward §16.
+func AlbumSorts() []Sort { return slices.Clone(sortsAlbums) }
+
+// AlbumSortName names album order s as an Albums list's header does
+// ("Album A–Z"); "" for an order Albums do not offer.
+func AlbumSortName(s Sort) string { return albumSortNames[s] }
+
+// DefaultSort is the order l opens in when albums is Albums' default
+// order (Settings → Sorting → Albums): albums for an Albums list that
+// offers it, else l's own opening order. Only Albums lists have a
+// default; every other list opens as it always has. ddsonic: Homeward
+// §16.
+func DefaultSort(l SortableLevel, albums Sort) Sort {
+	if l.Ranking() == RankRelease && slices.Contains(l.Sorts(), albums) {
+		return albums
+	}
+	return OpeningSort(l)
+}
+
+// FirstLoadedSort is the order l's first loaded rows, entries, show in
+// when the list opened in s: s itself when the rows offer it, else the
+// list's own opening order as LoadedSort gives it. A default the rows give
+// nothing to sort by (Newest Release without a year) so opens Album A–Z,
+// not the next order of S's cycle. Later loads keep the list's order
+// (LoadedSort). ddsonic: Homeward §16.
+func FirstLoadedSort(l SortableLevel, s Sort, entries []Entry) Sort {
+	if offered(l, s, entries) {
+		return s
+	}
+	return LoadedSort(l, OpeningSort(l), entries)
+}
+
 // SortName names order s of l, as the header shows it.
 func SortName(l SortableLevel, s Sort) string {
 	if l.Ranking() == RankRelease {

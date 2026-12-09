@@ -44,6 +44,8 @@ ddsonic's own settings are root keys, at the top of the file before any `[sectio
 
 `volume_normalization` (root, default `"off"`; `"track"` or `"album"`) came after this layout. Settings → Playback → Volume Normalization writes it ([normalization.md](normalization.md)).
 
+`album_sort` (root, default `"album_az"`; `"album_za"`, `"artist_az"`, `"artist_za"`, `"newest_release"`, `"oldest_release"`, `"recently_added"` or `"oldest_added"`) came after this layout too. Settings → Sorting → Albums writes it ([navigation.md](navigation.md)).
+
 Values are read as before: a boolean or a number may also be written in quotes (`border = "false"`), and an invalid value keeps the default. `[radio] country` is unchanged. Written under `[spotify]`, `refresh` turns Spotify on like any `[spotify]` section does, so leave it out if you don't use Spotify.
 
 Until you move them, these settings are at their defaults, with these consequences:

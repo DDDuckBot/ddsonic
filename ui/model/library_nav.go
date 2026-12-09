@@ -64,6 +64,9 @@ type libraryState struct {
 	// normalization is Settings → Playback → Volume Normalization
 	// (library_settings_normalization_ddsonic.go).
 	normalization libNormalizationSetting
+	// albumSort is Settings → Sorting → Albums
+	// (library_settings_sorting_ddsonic.go).
+	albumSort libAlbumSortSetting
 
 	// ctx is the library's lifetime: foreground work (loads, plays,
 	// artwork) derives its timeouts from it, and quitting cancels it, so
@@ -298,6 +301,9 @@ type libFrame struct {
 	loaded []library.Entry
 	sort   library.Sort
 	order  []int
+	// fresh is set until the frame's first rows land: they show in the
+	// order it opened in (library_sort.go).
+	fresh bool
 	// cut is what the load whose rows the frame shows said about a limit
 	// cutting them (library.CappedLevel), for its note.
 	cut bool
@@ -392,7 +398,7 @@ func (m *Model) libFrameByGen(gen uint64) *libFrame {
 }
 
 func (m *Model) libraryPush(level library.Level, source string) tea.Cmd {
-	m.lib.stack = append(m.lib.stack, libFrame{level: level, source: source, sort: libOpeningSort(level)})
+	m.lib.stack = append(m.lib.stack, libFrame{level: level, source: source, sort: m.libOpeningSort(level), fresh: true})
 	return m.libraryLoad()
 }
 

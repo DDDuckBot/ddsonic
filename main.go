@@ -486,6 +486,9 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 	// volume_normalization and hands the mode to the player for the next
 	// track (main_normalization_ddsonic.go).
 	m.SetNormalizationSetting(cfg.Ddsonic.VolumeNormalization, normalizationSaver(p, config.SaveVolumeNormalization))
+	// ddsonic: Settings → Sorting → Albums saves the root album_sort, the
+	// order Albums lists open in from then on (main_sorting_ddsonic.go).
+	m.SetAlbumSortSetting(albumSort(cfg.Ddsonic.AlbumSort), albumSortSaver(config.SaveAlbumSort))
 	if spotifyProv != nil {
 		librarySignIn(&m, spotifyProv) // ddsonic: main_ddsonic.go
 	}

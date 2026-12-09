@@ -146,6 +146,14 @@ eq = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 # See docs/ddsonic/normalization.md.
 # volume_normalization = "off"
 
+# The order every source's Albums list opens in: "album_az" (default),
+# "album_za", "artist_az", "artist_za", "newest_release", "oldest_release",
+# "recently_added" or "oldest_added". A list without the years or dates an
+# order needs opens Album A–Z. S still changes the order of an open list
+# until you leave it, without saving it. Library → Settings → Sorting →
+# Albums changes it.
+# album_sort = "album_az"
+
 # Up to five Library destinations pinned to the top of Music, in order. P in
 # the Library pins and unpins them and saves them here.
 # See docs/ddsonic/navigation.md.

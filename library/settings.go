@@ -51,6 +51,19 @@ const SettingRadioHomeCountry = "radio.country"
 // applies from the next track (#261).
 const SettingVolumeNormalization = "volume_normalization"
 
+// SettingAlbumSort is Sorting → Albums: the root album_sort, the order
+// every source's Albums list opens in. Enter lists the orders an Albums
+// list offers, and Enter on one saves it; Albums opened from then on open
+// in it. ddsonic: Homeward §16, #301.
+const SettingAlbumSort = "album_sort"
+
+// sortingNote says what Sorting's default is and what S still does, above
+// its rows.
+var sortingNote = []string{
+	"Albums lists open in this order on every source; without the dates or years it needs, a list opens Album A–Z.",
+	"S still changes the order of the list you are in until you leave it; that is not saved.",
+}
+
 // playbackNote says what Volume Normalization reads and leaves alone,
 // above Playback's rows.
 var playbackNote = []string{
@@ -66,7 +79,7 @@ const RadioDirectorySource = "radio directory"
 var autoPlayNote = []string{"Applies from the next launch; --auto-play and --no-auto-play still decide over it."}
 
 // Settings returns the Settings menu: Appearance, General, Metadata &
-// Lyrics, Music Sources, and Playback.
+// Lyrics, Music Sources, Playback and Sorting.
 func Settings() Level {
 	return Menu("Settings",
 		Entry{Title: "Appearance", Open: Menu("Appearance",
@@ -93,6 +106,10 @@ func Settings() Level {
 		Entry{Title: "Playback", Open: &notedMenu{ // ddsonic (#261)
 			Level: Menu("Playback", setting(SettingVolumeNormalization, "Volume Normalization")),
 			note:  playbackNote,
+		}},
+		Entry{Title: "Sorting", Open: &notedMenu{ // ddsonic: Homeward §16
+			Level: Menu("Sorting", setting(SettingAlbumSort, "Albums")),
+			note:  sortingNote,
 		}},
 	)
 }

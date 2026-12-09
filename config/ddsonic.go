@@ -77,6 +77,10 @@ type DdsonicConfig struct {
 	// #261): NormalizationOff, the default, NormalizationTrack or
 	// NormalizationAlbum, the ReplayGain a local track plays with.
 	VolumeNormalization string
+	// AlbumSort is Settings → Sorting → Albums (album_sort, Homeward §16):
+	// the order every source's Albums list opens in, one of the
+	// AlbumSort* values; AlbumSortAlbumAZ by default.
+	AlbumSort string
 
 	// LibraryPins are the Library's pinned destinations, in order, as
 	// library.Pin keys (library_pins, #319); nil for none. The library
@@ -90,7 +94,7 @@ type DdsonicConfig struct {
 }
 
 func defaultDdsonicConfig() DdsonicConfig {
-	return DdsonicConfig{SpotifyRefresh: DefaultSpotifyRefresh, RadioDirectoryRefresh: DefaultRadioDirectoryRefresh, Border: true, Artwork: true, SleepFade: DefaultSleepFade, VolumeNormalization: NormalizationOff}
+	return DdsonicConfig{SpotifyRefresh: DefaultSpotifyRefresh, RadioDirectoryRefresh: DefaultRadioDirectoryRefresh, Border: true, Artwork: true, SleepFade: DefaultSleepFade, VolumeNormalization: NormalizationOff, AlbumSort: AlbumSortAlbumAZ}
 }
 
 // parseRootKey applies one of ddsonic's root keys, and reports whether key
@@ -117,6 +121,10 @@ func (c *DdsonicConfig) parseRootKey(e configEntry) bool {
 	case "volume_normalization": // ddsonic (#261)
 		if mode, ok := normalizationMode(parseString(e.val)); ok {
 			c.VolumeNormalization = mode
+		}
+	case "album_sort": // ddsonic (Homeward §16)
+		if order, ok := albumSortOrder(parseString(e.val)); ok {
+			c.AlbumSort = order
 		}
 	default:
 		return false
@@ -235,4 +243,26 @@ func normalizationMode(s string) (string, bool) {
 		return mode, true
 	}
 	return "", false
+}
+
+// Albums' default orders, as album_sort holds them (Homeward §16).
+const (
+	AlbumSortAlbumAZ       = "album_az"
+	AlbumSortAlbumZA       = "album_za"
+	AlbumSortArtistAZ      = "artist_az"
+	AlbumSortArtistZA      = "artist_za"
+	AlbumSortNewestRelease = "newest_release"
+	AlbumSortOldestRelease = "oldest_release"
+	AlbumSortRecentlyAdded = "recently_added"
+	AlbumSortOldestAdded   = "oldest_added"
+)
+
+// AlbumSorts are album_sort's values, in an Albums list's S cycle.
+var AlbumSorts = []string{AlbumSortAlbumAZ, AlbumSortAlbumZA, AlbumSortArtistAZ, AlbumSortArtistZA,
+	AlbumSortNewestRelease, AlbumSortOldestRelease, AlbumSortRecentlyAdded, AlbumSortOldestAdded}
+
+// albumSortOrder reads an album_sort value, without regard to case.
+func albumSortOrder(s string) (string, bool) {
+	order := strings.ToLower(s)
+	return order, slices.Contains(AlbumSorts, order)
 }

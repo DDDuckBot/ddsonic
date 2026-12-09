@@ -33,9 +33,8 @@ func metadataSettingsModel(t *testing.T, fx *fxService, s *fakeArtworkSaver, on 
 	t.Cleanup(m.CloseMetadataLookup)
 	m.SetMetadataSetting(s.save)
 	m = resized(t, m, 120, 40)
-	for _, k := range []string{"l", "G", "k", "k", "l"} { // Settings, the category before Music Sources and Playback
-		m = libPress(t, m, k)
-	}
+	m = libPress(t, m, "l") // Settings
+	m = openCategory(t, m, "Metadata & Lyrics")
 	if libCrumb(m) != "Music / Settings / Metadata & Lyrics" || m.libTop().entries[m.libTop().cursor].Setting != library.SettingMetadata {
 		t.Fatalf("setup: at %q, want Settings → Metadata & Lyrics on Metadata Enrichment", libCrumb(m))
 	}

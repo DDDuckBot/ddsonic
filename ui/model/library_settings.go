@@ -134,6 +134,8 @@ func (m Model) libSettingValue(setting string) string {
 		return m.libHomeCountryLabel()
 	case library.SettingVolumeNormalization: // ddsonic: library_settings_normalization_ddsonic.go
 		return normalizationLabel(m.lib.normalization.mode)
+	case library.SettingAlbumSort: // ddsonic: library_settings_sorting_ddsonic.go
+		return m.libAlbumSortLabel()
 	case library.SettingKeyHints: // ddsonic: library_settings_appearance_ddsonic.go
 		return m.keyHints.String()
 	case library.SettingTheme:
@@ -144,6 +146,9 @@ func (m Model) libSettingValue(setting string) string {
 	}
 	if name, ok := themeChoiceName(setting); ok {
 		return m.libThemeChoiceValue(name)
+	}
+	if s, ok := albumSortChoice(setting); ok {
+		return m.libAlbumSortChoiceValue(s)
 	}
 	return ""
 }
@@ -223,6 +228,8 @@ func (m *Model) libToggleSetting(setting string) tea.Cmd {
 	case library.SettingVolumeNormalization: // ddsonic: library_settings_normalization_ddsonic.go
 		m.libToggleNormalization()
 		return nil
+	case library.SettingAlbumSort: // ddsonic: library_settings_sorting_ddsonic.go
+		return m.libraryPush(m.libAlbumSortLevel(), "")
 	case library.SettingKeyHints: // ddsonic: library_settings_appearance_ddsonic.go
 		m.libStepKeyHints()
 		return nil
@@ -234,6 +241,9 @@ func (m *Model) libToggleSetting(setting string) tea.Cmd {
 	}
 	if name, ok := themeChoiceName(setting); ok {
 		return m.libChooseTheme(name)
+	}
+	if s, ok := albumSortChoice(setting); ok {
+		return m.libChooseAlbumSort(s)
 	}
 	a := m.lib.artwork
 	if setting != library.SettingArtwork || a == nil {

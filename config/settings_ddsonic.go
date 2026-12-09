@@ -49,6 +49,17 @@ func SaveVolumeNormalization(mode string) error {
 	return Save("volume_normalization", strconv.Quote(m))
 }
 
+// SaveAlbumSort writes the root album_sort key, Settings → Sorting →
+// Albums, and nothing else, as SaveArtwork writes artwork. An order other
+// than AlbumSorts' is refused unwritten (Homeward §16).
+func SaveAlbumSort(order string) error {
+	o, ok := albumSortOrder(order)
+	if !ok {
+		return fmt.Errorf("album_sort: %q is not one of %s", order, strings.Join(AlbumSorts, ", "))
+	}
+	return Save("album_sort", strconv.Quote(o))
+}
+
 // SaveLibraryPins writes the root library_pins key, the Library's pinned
 // destinations in order (#319), and nothing else, as SaveArtwork writes
 // artwork. No pins writes an empty array.

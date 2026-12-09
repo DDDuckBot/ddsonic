@@ -14,7 +14,7 @@ func TestRootListsSettingsLast(t *testing.T) {
 		t.Fatalf("root = %v, want %v", got, want)
 	}
 	settings := child(t, root, "Settings")
-	if got, want := titles(load(t, settings)), []string{"Appearance", "General", "Metadata & Lyrics", "Music Sources", "Playback"}; !slices.Equal(got, want) {
+	if got, want := titles(load(t, settings)), []string{"Appearance", "General", "Metadata & Lyrics", "Music Sources", "Playback", "Sorting"}; !slices.Equal(got, want) {
 		t.Fatalf("Settings = %v, want %v", got, want)
 	}
 	for _, tt := range []struct {
@@ -25,6 +25,7 @@ func TestRootListsSettingsLast(t *testing.T) {
 		{"General", []string{SettingAutoPlay}},
 		{"Metadata & Lyrics", []string{SettingMetadata}},
 		{"Playback", []string{SettingVolumeNormalization}},
+		{"Sorting", []string{SettingAlbumSort}}, // Homeward §16
 	} {
 		var got []string
 		for _, r := range load(t, child(t, settings, tt.category)) {

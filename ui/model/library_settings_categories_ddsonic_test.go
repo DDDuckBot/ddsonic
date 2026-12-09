@@ -98,7 +98,7 @@ func titlesOf(entries []library.Entry) []string {
 func TestSettingsCategoriesAreAlphabetizedAndReachable(t *testing.T) {
 	m, _ := categoriesModel(t, &fakeArtworkSaver{}, &fakeArtworkSaver{}, false)
 	cats := titlesOf(m.libTop().entries)
-	if want := []string{"Appearance", "General", "Metadata & Lyrics", "Music Sources", "Playback"}; !slices.Equal(cats, want) {
+	if want := []string{"Appearance", "General", "Metadata & Lyrics", "Music Sources", "Playback", "Sorting"}; !slices.Equal(cats, want) {
 		t.Fatalf("categories = %q, want %q", cats, want)
 	}
 	for _, tt := range []struct {
@@ -109,6 +109,7 @@ func TestSettingsCategoriesAreAlphabetizedAndReachable(t *testing.T) {
 		{"General", []string{"Auto Play"}},
 		{"Metadata & Lyrics", []string{"Metadata Enrichment"}},
 		{"Playback", []string{"Volume Normalization"}},
+		{"Sorting", []string{"Albums"}}, // Homeward §16
 	} {
 		m = openCategory(t, m, tt.category)
 		entries := m.libTop().entries

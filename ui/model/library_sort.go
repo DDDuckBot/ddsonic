@@ -9,7 +9,9 @@ package model
 // load, so two stations of one name stay two, and a reload keeps the
 // highlighted row (keepID). The order lasts as long as the list is on the stack: a
 // reload (a retry, a reread) lands in it, Back and Enter on another row
-// starts the next list in its opening order. Nothing is saved.
+// starts the next list in its opening order. Nothing is saved. An Albums
+// list opens in Albums' default order, the one order Settings saves
+// (library_settings_sorting_ddsonic.go).
 
 import (
 	tea "charm.land/bubbletea/v2"
@@ -20,10 +22,12 @@ import (
 // libSortKey is S in a list it sorts.
 var libSortKey = libKeyHelp{[]string{"S"}, "S", "Sort"}
 
-// libOpeningSort is the order a frame for level opens in.
-func libOpeningSort(level library.Level) library.Sort {
+// libOpeningSort is the order a frame for level opens in: an Albums list's
+// in Albums' default order (Settings → Sorting → Albums), any other in its
+// own. ddsonic: Homeward §16.
+func (m *Model) libOpeningSort(level library.Level) library.Sort {
 	if sl, ok := level.(library.SortableLevel); ok {
-		return library.OpeningSort(sl)
+		return library.DefaultSort(sl, m.lib.albumSort.sort)
 	}
 	return library.SortAZ
 }
@@ -44,7 +48,14 @@ func (f *libFrame) setLoaded(entries []library.Entry) {
 	}
 	// An order the rows give nothing to sort by gives way to the next
 	// they do: Favorites with no known time open A–Z (§11).
-	f.loaded, f.sort = entries, library.LoadedSort(sl, f.sort, entries)
+	// The first rows show in the order the list opened in where they offer
+	// it, else in its own opening order; later loads keep the order shown,
+	// so a sync never reshuffles an open list (Homeward §16).
+	if f.fresh {
+		f.loaded, f.sort, f.fresh = entries, library.FirstLoadedSort(sl, f.sort, entries), false
+	} else {
+		f.loaded, f.sort = entries, library.LoadedSort(sl, f.sort, entries)
+	}
 	f.applySort()
 }
 
