@@ -297,3 +297,13 @@ func dialWithDecision(ctx context.Context, network, addr string) (net.Conn, erro
 	}
 	return conn, nil
 }
+
+// EnvProxy returns the proxy the environment configures for u, or nil when
+// none applies: HTTP_PROXY/HTTPS_PROXY, else ALL_PROXY, with NO_PROXY's
+// bypass, exactly as Streaming resolves it (resolveEnvProxy).
+//
+// ddsonic: for callers that must know whether a request would be proxied
+// (artwork.Guard refuses a proxied fetch rather than lose its address check).
+func EnvProxy(u *url.URL) (*url.URL, error) {
+	return resolveEnvProxy(u.Scheme, canonicalAddr(u))
+}

@@ -45,9 +45,14 @@ const (
 var coverNames = []string{"cover", "folder", "front", "album", "albumart"}
 
 // Loader loads artwork. Remote images are cached in Dir.
+//
+// With Guard set, a remote image is fetched only as Guard allows, with
+// Guard's own client (Client is not used), and a URL Guard refuses is not
+// read from the cache either.
 type Loader struct {
 	Dir    string
 	Client *http.Client
+	Guard  *Guard
 }
 
 // Load returns r's image, scaled to at most maxSide, or ErrNone when there
@@ -132,6 +137,11 @@ func (l *Loader) cachePath(rawURL string) string {
 // remote returns the image at rawURL, from the cache when it is there (and
 // the cache file's path), else downloaded and cached.
 func (l *Loader) remote(ctx context.Context, rawURL string) (data []byte, cached string, err error) {
+	if l.Guard != nil {
+		if err := l.Guard.checkRaw(rawURL); err != nil {
+			return nil, "", err
+		}
+	}
 	path := l.cachePath(rawURL)
 	if l.Dir != "" {
 		if data, err := readCapped(path); err == nil {
@@ -157,7 +167,9 @@ func (l *Loader) fetch(ctx context.Context, rawURL string) ([]byte, error) {
 		return nil, fmt.Errorf("artwork: %w", err)
 	}
 	client := l.Client
-	if client == nil {
+	if l.Guard != nil {
+		client = l.Guard.httpClient()
+	} else if client == nil {
 		client = http.DefaultClient
 	}
 	resp, err := client.Do(req)
