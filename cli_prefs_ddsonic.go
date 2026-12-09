@@ -29,6 +29,7 @@ import (
 	"github.com/bjarneo/cliamp/ipc"
 	"github.com/bjarneo/cliamp/library"
 	"github.com/bjarneo/cliamp/player"
+	"github.com/bjarneo/cliamp/theme"
 	"github.com/bjarneo/cliamp/ui"
 	"github.com/bjarneo/cliamp/ui/model"
 )
@@ -310,6 +311,10 @@ func themeCmd() *cli.Command {
 	upstream.Action = func(ctx context.Context, c *cli.Command) error {
 		name := c.Args().First()
 		if strings.EqualFold(name, "list") {
+			// Default first, as the t picker, Settings and the theme
+			// operation list it: choosing it is the reset to the
+			// terminal's colors (Homeward §12).
+			fmt.Printf("  %s\n", theme.DefaultName)
 			return list(ctx, c)
 		}
 		resp, err := ipcSend("theme", ipc.Request{Name: name})

@@ -108,7 +108,9 @@ Start with a sound from Sounds selected, by its ID or title in any case.
 shows them.
 .TP
 .BI \-\-start\-theme " name"
-UI theme for this session.
+UI theme for this session only; it is not saved, and
+.I config.toml
+keeps its theme.
 .TP
 .BI \-\-visualizer " mode"
 Visualizer mode.
@@ -333,11 +335,19 @@ that theme's own name:
 saves
 .BR nord .
 .B ddsonic theme default
-(or the full name, Default \- Terminal colors) uses the terminal's colors.
+(or the full name, Default \- Terminal colors) uses the terminal's colors,
+so the player follows the terminal's own theme, and saves
+.B "theme = \(dq\(dq"
+in place of a saved theme name or a
+.B "theme = \(dq$NAME\(dq"
+line.
+Choosing Default \- Terminal colors in the
+.B t
+picker or in Settings \(-> Appearance \(-> Theme does the same.
 A name that is not found leaves the theme as it was.
 .B list
-works without a running player and lists the built-in and your own themes;
-it does not list the terminal colors.
+works without a running player and lists Default \- Terminal colors first,
+then the built-in and your own themes.
 .TP
 .B update-check
 Ask GitHub once whether a newer stable release is published, and print the

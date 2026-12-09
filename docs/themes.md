@@ -72,3 +72,34 @@ theme = "catppuccin"
 
 Use the file name without `.toml`. Leave the value empty or omit it to use
 terminal default colors.
+
+## Which theme shows
+
+- **A saved theme.** `theme = "nord"` is the theme you chose. Choosing a theme
+  in the `t` picker, in Settings → Appearance → Theme, or with
+  `ddsonic theme NAME` saves its name here.
+- **Default - Terminal colors.** `theme = ""`, or no `theme` line, uses the
+  terminal's 16 ANSI colors and its background. The colors follow whatever
+  theme the terminal itself shows, including a light or dark system theme
+  that the terminal follows.
+- **A theme from the environment.** `theme = "$NAME"` (or `"${NAME}"`) uses
+  the theme named by that environment variable when ddsonic starts. ddsonic
+  never writes this form, so choosing a theme replaces it. To return to it,
+  put the line back in `config.toml`.
+- **For one session.** `--start-theme NAME` shows that theme until you quit
+  or choose another. It is not saved.
+
+A theme name that cannot be found shows Default and leaves `config.toml` as
+it is.
+
+### Returning to the terminal's colors
+
+Choose **Default - Terminal colors** first in the `t` picker, or in Settings →
+Appearance → Theme, or run:
+
+```sh
+ddsonic theme default
+```
+
+Each one applies the terminal's colors at once and saves `theme = ""`.
+`ddsonic theme list` lists Default - Terminal colors first.

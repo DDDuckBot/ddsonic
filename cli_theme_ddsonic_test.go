@@ -56,14 +56,21 @@ type themePlayer struct {
 
 func startThemePlayer(t *testing.T) *themePlayer {
 	t.Helper()
+	p := &themePlayer{saves: &themeSaves{}}
+	return startThemePlayerSaving(t, p, p.saves)
+}
+
+// startThemePlayerSaving starts p's player saving through saver.
+func startThemePlayerSaving(t *testing.T, p *themePlayer, saver model.ConfigSaver) *themePlayer {
+	t.Helper()
 	dir, err := os.MkdirTemp("/tmp", "dd")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
 	setConfigDirEnv(t, map[string]string{appdir.ConfigDirEnv: dir, "HOME": t.TempDir()})
-	p := &themePlayer{dir: dir, saves: &themeSaves{}}
-	p.m = model.New(idleEngine{}, playlist.New(), nil, "", nil, theme.LoadAll(), p.saves)
+	p.dir = dir
+	p.m = model.New(idleEngine{}, playlist.New(), nil, "", nil, theme.LoadAll(), saver)
 	p.m.SetTheme("dracula")
 
 	srv, err := ipc.NewServer(ipc.DefaultSocketPath())
