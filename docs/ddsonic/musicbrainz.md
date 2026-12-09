@@ -78,7 +78,34 @@ A track that doesn't resolve is not an error. Errors are reserved for network an
 
 ## Cover Art Archive
 
-`FrontCover` asks for `<CoverArtBaseURL>/release/<verified release ID>/front-500`. It follows at most 5 redirects, the way the archive redirects to its image host, and refuses any redirect from https to http. It requires an `image/*` reply of at most 10 MB, the same bound `artwork/` uses. It returns the bytes and the content type. A 404 is `ErrNoFrontCover`. Release-group art, back covers and other images are out of scope.
+`FrontCover` asks for `<CoverArtBaseURL>/release/<verified release ID>/front-500`. It follows at most 5 redirects, the way the archive redirects to its image host, and refuses any redirect from https to http. It requires an `image/*` reply of at most 10 MB, the same bound `artwork/` uses. It returns the bytes and the content type. A 404 is `ErrNoFrontCover`. `ReleaseGroupFrontCover` does the same for a [verified album](#album-resolution-for-representative-art) at `<CoverArtBaseURL>/release-group/<verified release group ID>/front-500`, the cover the archive chooses to represent the release group. Back covers and other images are out of scope.
+
+## Album resolution for representative art
+
+`ResolveAlbum` identifies the album (MusicBrainz release group) that a track is on, so the album's representative cover can stand for the track without naming a pressing, remaster or edition. **Nothing in the app calls it yet.** Track Info, Local covers and radio are unchanged: they use `Resolve` and `FrontCover` as described above, and `Resolve` never sets `ReleaseGroup`. It is a resolver foundation for radio artwork (#38), to be wired only together with the station's admitted current-playback evidence and the existing controls. Until then it sends nothing in production.
+
+```go
+res, err := c.ResolveAlbum(ctx, musicbrainz.Query{Source: "radio", Artist: a, Title: t, Album: al})
+img, err := c.ReleaseGroupFrontCover(ctx, res.ReleaseGroup) // res.ReleaseGroup is nil unless verified
+s, err := musicbrainz.NewSession(musicbrainz.SessionConfig{Resolver: c.AlbumResolver(), /* … */}) // its own Session
+```
+
+It uses the `Client`'s disabled sources, ID rules, [formatting folds](#how-a-track-resolves), gate, timeouts and size bounds. `AlbumResolver` lets a `Session` follow album lookups with the usual identity, admission and cache rules; it needs its own `Session`, because a `Session`'s cache is keyed by `Query` alone. The evidence it accepts:
+
+- **Release ID.** A release the service confirms names its own release group (`Match: release`, with `Release` and `ReleaseGroup`). A recording ID given with it must be listed on that release (`unassociated` otherwise), as in `Resolve`.
+- **Recording ID.** The recording's release list must be complete (`release-incomplete` otherwise). Every release in it, or every release titled `Album` when an album is given, must be in the same release group. Editions of one album agree, so they give that album. An album and a compilation do not (`release-ambiguous`), unless the album names one of them. No release with that title gives `release-no-match`. `Match` stays `recording`.
+- **Artist, title and album, all three.** Artist and title alone are `missing-input` and send nothing. Two searches, each through the gate:
+  1. `release-group?query=releasegroup:"<album>" AND artist:"<artist>"`. A group counts only if its title is the album and its artist credit is the artist, both exact after folding. The reply must hold every match: if its `count` is larger than the groups it returned, the result is `search-incomplete`. No exact group gives `no-match`, and several give `ambiguous` (`Candidates` counts them). In both cases the second search is not sent.
+  2. `recording?query=recording:"<title>" AND artist:"<artist>" AND rgid:<group>`. A recording with that exact title, credited to that artist, must list a release in the group. If one does, the result is `Match: release-group`. If none does, it is `not-on-album`. No single recording or release is claimed.
+
+What this rules out:
+
+- **No guessed edition.** A release group stands for all its editions, so an edition is never chosen. A release title shared by two release groups is ambiguous.
+- **No first, popular or arbitrary result.** Score and order are ignored. Uniqueness is decided among the exact matches of a complete reply.
+- **No conflation of a work with a recording.** For classical and jazz, an album title by a composer or leader often names several release groups (different performers or sessions), and that is `ambiguous`. A performer credit that names one album resolves. A composer named as the artist does not match a recording credited to its performers (`not-on-album`).
+- **Fallback.** Every other outcome has no `ReleaseGroup`, and the caller shows station artwork or nothing.
+
+With it wired, the requests would be the album and the track title with the artist to MusicBrainz, and the release group ID to the Cover Art Archive. [Data transmission](#data-transmission) and the Settings question must say so before it is wired.
 
 ## Bounds, identity, rate
 
@@ -189,4 +216,4 @@ These are deliberately not in this slice.
   `artwork/`'s disk cache is not appropriate as it stands. It names files by a SHA-256 of the image URL, and for Cover Art Archive art that URL contains the release ID, so the names can be recomputed from a list of releases. Other open questions: persist vs. cache vs. resolve dynamically (POST-1.0 catalog P-14), and whether a `stale-id` should be reported to the user.
 - **Release.** The production wiring above is on a local branch. Publishing it, and whether a release turns it on for anyone (it stays off unless `config.toml` says otherwise), are the owner's decisions.
 - **Cover art beyond the above.** A local track's own artwork always wins over the verified cover. Radio never gets a release cover. A failed cover fetch is not retried until Track Info opens again. The cover's bytes go nowhere but memory: persisting them waits on the Persistent cache decision.
-- **Out of scope:** release-group art, classical work/movement metadata, tag writing, and a general enrichment framework.
+- **Out of scope:** classical work/movement metadata, tag writing, and a general enrichment framework.

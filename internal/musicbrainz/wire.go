@@ -24,9 +24,11 @@ type mbAlias struct {
 }
 
 type mbReleaseGroup struct {
-	ID             string   `json:"id"`
-	PrimaryType    string   `json:"primary-type"`
-	SecondaryTypes []string `json:"secondary-types"`
+	ID             string           `json:"id"`
+	Title          string           `json:"title"`
+	PrimaryType    string           `json:"primary-type"`
+	SecondaryTypes []string         `json:"secondary-types"`
+	ArtistCredit   []mbArtistCredit `json:"artist-credit"` // in release-group search replies
 }
 
 type mbRelease struct {
@@ -52,6 +54,11 @@ type mbRecordingSearch struct {
 	Recordings []mbRecording `json:"recordings"`
 }
 
+type mbReleaseGroupSearch struct {
+	Count         int              `json:"count"`
+	ReleaseGroups []mbReleaseGroup `json:"release-groups"`
+}
+
 func (r *mbRelease) entityID() string   { return r.ID }
 func (r *mbRecording) entityID() string { return r.ID }
 
@@ -65,6 +72,7 @@ func (r *mbRecording) recording() *Recording {
 		rec.Releases = append(rec.Releases, ReleaseRef{
 			ID: rel.ID, Title: rel.Title, Status: rel.Status,
 			PrimaryType: rel.ReleaseGroup.PrimaryType, SecondaryTypes: rel.ReleaseGroup.SecondaryTypes,
+			groupID: rel.ReleaseGroup.ID, groupTitle: rel.ReleaseGroup.Title,
 		})
 	}
 	return rec
