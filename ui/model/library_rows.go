@@ -181,10 +181,20 @@ func libRowWidth(panel, need int) int {
 // setEntries sets the frame's rows and measures them for libRowWidth: the
 // fields of its browsable rows and of its track rows, each row's need (its
 // kind's table), and the list's column, the widest need.
-func (f *libFrame) setEntries(entries []library.Entry) {
+func (f *libFrame) setEntries(all []library.Entry) {
+	// ddsonic (#329): the rows are all the list's; the filter keeps some.
+	// The columns are measured on all of them, so they hold still as the
+	// filter narrows, and a track keeps its number in the whole list.
+	f.all, f.allNumbers, f.folded = all, libTrackNumbers(all), nil
+	f.cols, f.trackCols = measureLibCols(all), measureTrackCols(all, f.allNumbers)
+	f.refilter()
+}
+
+// refilter shows the rows of f.all the filter keeps, as they are measured:
+// a change of the filter alone costs the narrowing, not the measuring.
+func (f *libFrame) refilter() {
+	entries, numbers := f.narrow()
 	f.entries = entries
-	numbers := libTrackNumbers(entries)
-	f.cols, f.trackCols = measureLibCols(entries), measureTrackCols(entries, numbers)
 	f.rows, f.numbers = libraryRows(entries), numbers
 	f.rowOf = libRowOf(f.rows, len(entries))
 	f.needs = make([]int, len(entries))

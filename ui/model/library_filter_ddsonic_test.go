@@ -1,0 +1,309 @@
+package model
+
+// ddsonic (#329): the contextual inline filter, / in a list, driven through
+// the library's own keys over real catalog files and a recording station
+// directory. Every fixture is synthetic.
+
+import (
+	"context"
+	"fmt"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/bjarneo/cliamp/catalog"
+	"github.com/bjarneo/cliamp/catalog/sqlite"
+	"github.com/bjarneo/cliamp/library"
+	"github.com/bjarneo/cliamp/playlist"
+)
+
+// filterArtistCount is how many artists the large Local catalog holds.
+const filterArtistCount = 3000
+
+// filterAlbums is a large Local collection: filterArtistCount artists of one
+// album each, named "Artist 0000"…, with Meridian Vale, Meridian Valley and
+// a few non-ASCII names among them.
+func filterAlbums() []sortAlbum {
+	albums := make([]sortAlbum, 0, filterArtistCount)
+	special := []sortAlbum{
+		{"Harbour Lights", "Meridian Vale", 2001},
+		{"Second Tide", "Meridian Valley", 2004},
+		{"Kurzweil", "Dvořák Ensemble", 1990},
+		{"Северный ветер", "Оркестр Севера", 1985},
+		{"Midnight Ramen", "東京 Quartet", 2015},
+	}
+	albums = append(albums, special...)
+	for i := len(special); i < filterArtistCount; i++ {
+		albums = append(albums, sortAlbum{fmt.Sprintf("Record %04d", i), fmt.Sprintf("Artist %04d", i), 2000 + i%20})
+	}
+	return albums
+}
+
+// filterStore is a Local catalog file holding albums and their artists,
+// each a member of the collection, as an index holds them.
+func filterStore(t *testing.T, albums []sortAlbum) *sqlite.Store {
+	t.Helper()
+	store, err := sqlite.Open(context.Background(), filepath.Join(t.TempDir(), "library.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { store.Close() })
+	ref := func(id string) catalog.Ref { return catalog.Ref{Provider: catalog.Local, ProviderID: id} }
+	snap := catalog.Snapshot{Provider: catalog.Local, Collection: catalog.CollectionAlbums}
+	for _, a := range albums {
+		artist := catalog.ArtistRecord{Ref: ref("ar-" + a.artist), Name: a.artist}
+		snap.Albums = append(snap.Albums, catalog.AlbumRecord{Ref: ref("al-" + a.title), Title: a.title, Year: a.year,
+			Artists: []catalog.ArtistRecord{artist}})
+		snap.Artists = append(snap.Artists, artist)
+	}
+	if err := store.ApplySnapshot(context.Background(), snap); err != nil {
+		t.Fatal(err)
+	}
+	return store
+}
+
+// localArtistsModel opens Local → Artists over the large catalog.
+func localArtistsModel(t *testing.T) Model {
+	t.Helper()
+	menu := library.LocalCatalog(filterStore(t, filterAlbums()), nil, "/music", nil)
+	m := newLibraryModel(library.Menu("Music", library.Entry{Title: "Local", Open: menu}))
+	m = resized(t, m, 120, 40)
+	m = libEnter(t, m, "Local")
+	m = libEnter(t, m, "Artists")
+	if n := len(m.libTop().entries); n != filterArtistCount {
+		t.Fatalf("Artists lists %d rows %q, want %d", n, libRowTitles(m), filterArtistCount)
+	}
+	return m
+}
+
+func highlighted(m Model) string {
+	f := m.libTop()
+	if f.cursor < 0 || f.cursor >= len(f.entries) {
+		return ""
+	}
+	return f.entries[f.cursor].Title
+}
+
+// The owner's example: / and Meridian Va narrow Local's thousands of
+// Artists at once, with the count of matches; Enter opens the artist as
+// from the full list, Back returns to the filtered list on the same row,
+// and Esc restores the full list with that artist still highlighted.
+func TestFilterLocalArtistsEnterBackEsc(t *testing.T) {
+	m := localArtistsModel(t)
+	m = libPress(t, m, "/")
+	m = typeText(t, m, "Meridian Va")
+	if got := libRowTitles(m); strings.Join(got, ",") != "Meridian Vale,Meridian Valley" {
+		t.Fatalf("filtered rows = %q, want the two Meridian artists", got)
+	}
+	wantInView(t, viewText(m), []string{"/ Meridian Va", "2 matches of 3000 total"}, []string{"Artist 0001"})
+	if h := headerOf(m); !strings.Contains(h, "1/2") {
+		t.Errorf("header %q does not count the matches", h)
+	}
+
+	m = libPress(t, m, "enter")
+	if got := libCrumb(m); got != "Music / Local / Artists / Meridian Vale" {
+		t.Fatalf("Enter opened %q, want Meridian Vale's albums", got)
+	}
+	if got := libRowTitles(m); len(got) != 1 || got[0] != "Harbour Lights" {
+		t.Fatalf("Meridian Vale's albums = %q", got)
+	}
+
+	m = libPress(t, m, "esc")
+	if got := libCrumb(m); got != "Music / Local / Artists" {
+		t.Fatalf("Back went to %q", got)
+	}
+	if got := libRowTitles(m); len(got) != 2 || highlighted(m) != "Meridian Vale" {
+		t.Fatalf("Back restored rows %q at %q, want the filtered list at Meridian Vale", got, highlighted(m))
+	}
+	wantInView(t, viewText(m), []string{"/ Meridian Va"}, nil)
+
+	m = libPress(t, m, "esc")
+	if got := libCrumb(m); got != "Music / Local / Artists" {
+		t.Fatalf("Esc on the filtered list left it for %q", got)
+	}
+	if n := len(m.libTop().entries); n != filterArtistCount || highlighted(m) != "Meridian Vale" {
+		t.Fatalf("Esc restored %d rows at %q, want all %d at Meridian Vale", n, highlighted(m), filterArtistCount)
+	}
+	wantInView(t, viewText(m), []string{"Meridian Vale"}, []string{"/ Meridian Va", "matches of"})
+}
+
+// albumModel opens an album of five tracks, a list the filter narrows.
+func albumModel(t *testing.T) Model {
+	t.Helper()
+	album := library.TrackLevel("Seasons", nil, func(context.Context) ([]playlist.Track, error) {
+		return tracksOf("Spring Rain", "Summer Haze", "Autumn Rain", "Winter Light", "Spring Again"), nil
+	})
+	m := newLibraryModel(library.Menu("Music", library.Entry{Title: "Seasons", Open: album}))
+	m = resized(t, m, 120, 40)
+	return libEnter(t, m, "Seasons")
+}
+
+// Enter on a filtered album track plays the whole album, in its order,
+// from that track: the filter only chose the row. The rows keep their
+// numbers in the album, and the album itself is unchanged after.
+func TestFilterAlbumTrackPlaysTheWholeAlbum(t *testing.T) {
+	m := albumModel(t)
+	m = typeText(t, libPress(t, m, "/"), "rain")
+	if got := libRowTitles(m); strings.Join(got, ",") != "Spring Rain,Autumn Rain" {
+		t.Fatalf("filtered rows = %q", got)
+	}
+	wantInView(t, viewText(m), []string{"1. Spring Rain", "3. Autumn Rain", "2 matches of 5 total"}, []string{"Summer Haze"})
+	m = libPress(t, m, "down")
+	m = libPress(t, m, "enter")
+	var queue []string
+	for _, tr := range m.playlist.Tracks() {
+		queue = append(queue, tr.Title)
+	}
+	if strings.Join(queue, ",") != "Spring Rain,Summer Haze,Autumn Rain,Winter Light,Spring Again" {
+		t.Fatalf("queue = %q, want the whole album in order", queue)
+	}
+	if cur, _ := m.playlist.Current(); cur.Title != "Autumn Rain" {
+		t.Fatalf("playing %q, want Autumn Rain", cur.Title)
+	}
+	if got := libRowTitles(m); len(got) != 2 {
+		t.Fatalf("after Enter the list shows %q, want the filtered rows still", got)
+	}
+}
+
+// While the filter's line has the keyboard every printable key is text,
+// as the terminal sends it: q does not quit, ? and H open nothing, space
+// and / are characters, Backspace edits. A sole match is not opened by
+// typing. Tab hands the keyboard to the list, where / gives it back to the
+// same filter; with no match the list says so.
+func TestFilterTextIsLiteralFromTheTerminal(t *testing.T) {
+	m := albumModel(t)
+	m = pressSeq(t, m, "/")
+	if !m.textEntry() || m.libraryQuitsOnQ() {
+		t.Fatal("the filter's line does not have the keyboard")
+	}
+	for _, seq := range []string{"q", "?", "H", " ", "/", "\x7f", "\x7f", "\x7f", "\x7f", "\x7f"} {
+		m = pressSeq(t, m, seq)
+		if m.quitting || m.keymap.visible {
+			t.Fatalf("%q acted instead of typing", seq)
+		}
+	}
+	if got := m.libTop().filter.text; got != "" {
+		t.Fatalf("after typing and erasing, filter = %q", got)
+	}
+	for _, seq := range []string{"w", "i", "n", "t"} {
+		m = pressSeq(t, m, seq)
+	}
+	if got := libCrumb(m); got != "Music / Seasons" || len(m.libTop().entries) != 1 {
+		t.Fatalf("a sole match: %q showing %q", got, libRowTitles(m))
+	}
+	if m.playlist.Len() != 0 {
+		t.Fatal("typing played the sole match")
+	}
+
+	m = pressSeq(t, m, "\t") // the list's keys
+	if m.textEntry() || m.libTop().filter.input {
+		t.Fatal("Tab left the line the keyboard")
+	}
+	m = pressSeq(t, m, "/") // back to the same filter
+	if !m.libTop().filter.input || m.libTop().filter.text != "wint" {
+		t.Fatalf("/ from the list: input %v, text %q", m.libTop().filter.input, m.libTop().filter.text)
+	}
+	m = pressSeq(t, m, "x")
+	wantInView(t, viewText(m), []string{"No matches.", "0 matches of 5 total"}, []string{"Winter Light"})
+}
+
+// In All Stations, read a page at a time, the filter asks the directory for
+// its matches: every one of the whole list, counted by the directory, and
+// never the rows loaded alone. S keeps the filter. Esc reads the whole list
+// again, on until the station highlighted, and highlights it there.
+func TestFilterAllStationsAsksTheDirectory(t *testing.T) {
+	dir := &pagedDirectory{n: 1000, size: 100, imported: true}
+	m := openAllStations(t, dir)
+	m = typeText(t, libPress(t, m, "/"), "07")
+	if got := len(m.libTop().entries); got != 20 {
+		t.Fatalf("filtered to %d rows, want the 20 stations holding 07", got)
+	}
+	wantInView(t, viewText(m), []string{"/ 07", "20 matches of 1000 total", "Station 007", "Station 070"}, []string{"Station 001"})
+	if h := headerOf(m); !strings.Contains(h, "1/20") {
+		t.Errorf("header %q does not count the matches", h)
+	}
+	for _, call := range dir.callLog() {
+		if strings.HasPrefix(call, "az:") && call != "az:" {
+			t.Errorf("filtering read the whole list on: %q", call)
+		}
+	}
+
+	m = libPress(t, m, "tab")
+	m = libPress(t, m, "S")
+	if f := m.libTop(); len(f.entries) != 20 || f.entries[0].Title != "Station 907" {
+		t.Fatalf("S showed %d rows from %q, want the matches Z–A", len(f.entries), highlighted(m))
+	}
+	libSelect(t, &m, "Station 707")
+	m = libPress(t, m, "esc")
+	f := m.libTop()
+	if f.filter.on || f.libTotal() != 1000 || highlighted(m) != "Station 707" {
+		t.Fatalf("Esc: filter %v, %d rows in all, at %q; want the whole list at Station 707", f.filter.on, f.libTotal(), highlighted(m))
+	}
+	if !f.hasMore() {
+		t.Error("Esc read the whole directory, not on until the station")
+	}
+	wantInView(t, viewText(m), []string{"Station 707", "/1000"}, []string{"matches of"})
+}
+
+// / filters a list, and opens Search in a navigation menu, as it did; the
+// key bar says which. In the queue, / is the queue's own filter, as it was.
+func TestSlashFiltersListsAndSearchesFromMenus(t *testing.T) {
+	m, _ := newSearchModel(t)
+	if got := libKeyLabel(m, "/"); got != "Search" {
+		t.Errorf("/ at the root is %q, want Search", got)
+	}
+	m = libPress(t, m, "/")
+	if _, ok := m.libSearchLevel(); !ok || m.libTop().filter.on {
+		t.Fatal("/ in a menu did not open Search")
+	}
+
+	m = albumModel(t)
+	if got := libKeyLabel(m, "/"); got != "Filter" {
+		t.Errorf("/ in an album is %q, want Filter", got)
+	}
+	m = libPress(t, m, "/")
+	if _, ok := m.libSearchLevel(); ok || !m.libTop().filter.on {
+		t.Fatal("/ in a list did not filter it")
+	}
+	m = libPress(t, m, "tab") // the list's keys
+	m = libPress(t, m, "tab") // the queue
+	if m.lib.visible {
+		t.Fatal("Tab from the list did not show the queue")
+	}
+	m = libPress(t, m, "/")
+	if !m.search.active || !m.libTop().filter.on || m.libTop().filter.input {
+		t.Fatalf("/ in the queue: queue filter %v, list filter input %v", m.search.active, m.libTop().filter.input)
+	}
+}
+
+// The filter folds case and accents, and matches any script; S reorders
+// the matches as it would the list; a reread of the catalog keeps the
+// filter and the highlighted artist.
+func TestFilterFoldsSortsAndSurvivesARefresh(t *testing.T) {
+	m := localArtistsModel(t)
+	m = typeText(t, libPress(t, m, "/"), "DVORAK")
+	if got := libRowTitles(m); strings.Join(got, ",") != "Dvořák Ensemble" {
+		t.Fatalf("DVORAK = %q", got)
+	}
+	m = libPress(t, m, "esc")
+	m = typeText(t, libPress(t, m, "/"), "оркестр")
+	if got := libRowTitles(m); strings.Join(got, ",") != "Оркестр Севера" {
+		t.Fatalf("оркестр = %q", got)
+	}
+	m = libPress(t, m, "esc")
+
+	m = typeText(t, libPress(t, m, "/"), "artist 000")
+	if got := libRowTitles(m); len(got) != 5 || got[0] != "Artist 0005" {
+		t.Fatalf("artist 000 = %q", got)
+	}
+	m = libPress(t, m, "tab")
+	m = libPress(t, m, "S") // Z–A
+	if got := libRowTitles(m); strings.Join(got, ",") != "Artist 0009,Artist 0008,Artist 0007,Artist 0006,Artist 0005" {
+		t.Fatalf("S on the filter = %q", got)
+	}
+	m = libPress(t, m, "j")
+	m = sendAll(t, m, CatalogSyncMsg{Provider: catalog.Local, Phase: CatalogSyncFinished})
+	if got := libRowTitles(m); len(got) != 5 || highlighted(m) != "Artist 0008" || !m.libTop().filter.on {
+		t.Fatalf("after a reread: %q at %q", got, highlighted(m))
+	}
+}

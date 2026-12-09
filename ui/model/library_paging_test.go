@@ -42,6 +42,9 @@ func (d *pagedDirectory) Stations(ctx context.Context, q library.DirectoryQuery)
 	if q.Text != "" {
 		order += "[" + q.Text + "]"
 	}
+	if q.Contains != "" { // ddsonic: the inline filter (#329)
+		order += "{" + q.Contains + "}"
+	}
 	d.calls = append(d.calls, order+":"+after)
 	if err := ctx.Err(); err != nil {
 		d.cancelled++
@@ -51,14 +54,21 @@ func (d *pagedDirectory) Stations(ctx context.Context, q library.DirectoryQuery)
 		d.expire = false
 		return library.DirectoryPage{}, library.ErrPageExpired
 	}
-	from, _ := strconv.Atoi(cmpOr(after, "0"))
-	to := min(from+d.size, d.n)
-	var page library.DirectoryPage
-	for i := from; i < to; i++ {
+	var ks []int // the stations the query selects, in its order
+	for i := range d.n {
 		k := i
 		if desc {
 			k = d.n - 1 - i
 		}
+		if strings.TrimSpace(q.Contains) == "" || strings.Contains(strings.ToLower(fmt.Sprintf("Station %03d", k)), strings.ToLower(q.Contains)) {
+			ks = append(ks, k)
+		}
+	}
+	from, _ := strconv.Atoi(cmpOr(after, "0"))
+	to := min(from+d.size, len(ks))
+	var page library.DirectoryPage
+	for i := from; i < to; i++ {
+		k := ks[i]
 		name := fmt.Sprintf("Station %03d", k)
 		url := fmt.Sprintf("https://%03d.example/live", k)
 		page.Stations = append(page.Stations, library.DirectoryStation{ID: strconv.Itoa(k), Track: playlist.Track{
@@ -66,11 +76,11 @@ func (d *pagedDirectory) Stations(ctx context.Context, q library.DirectoryQuery)
 			ProviderMeta: map[string]string{"radio.name": name, "radio.url": url},
 		}})
 	}
-	if to < d.n {
+	if to < len(ks) {
 		page.Next = strconv.Itoa(to)
 	}
 	if after == "" {
-		page.Total = d.n // as the store: a first page counts the query
+		page.Total = len(ks) // as the store: a first page counts the query
 	}
 	return page, nil
 }

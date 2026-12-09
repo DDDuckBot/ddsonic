@@ -26,6 +26,17 @@ const SortKeyVersion = 2
 // folded ("Dvořák" → "dvorak") and leading punctuation is dropped; "The
 // Planets" files under T. A title that is all punctuation keeps it rather
 // than sorting as empty.
+// Fold folds case and diacritics as SortKey does, and nothing else: no
+// space or punctuation is dropped. ddsonic (#329): the inline filter
+// matches folded names with it, as sort_name holds them.
+func Fold(s string) string {
+	folded, _, err := transform.String(transform.Chain(norm.NFD, runes.Remove(runes.In(unicode.Mn)), norm.NFC), s)
+	if err != nil {
+		folded = s
+	}
+	return strings.ToLower(unfoldedLetters.Replace(folded))
+}
+
 func SortKey(s string) string {
 	folded, _, err := transform.String(transform.Chain(norm.NFD, runes.Remove(runes.In(unicode.Mn)), norm.NFC), s)
 	if err != nil {

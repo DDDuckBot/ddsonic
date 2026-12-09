@@ -103,7 +103,7 @@ func Root(src Sources) Level {
 	if src.Pins == nil {
 		return Menu("Music", entries...)
 	}
-	return NewLevel("Music", func(ctx context.Context) ([]Entry, error) { // ddsonic: #319
+	return navMenu("Music", func(ctx context.Context) ([]Entry, error) { // ddsonic: #319
 		return withPins(ctx, src.Pins, entries), nil
 	})
 }

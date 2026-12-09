@@ -155,10 +155,23 @@ func (m Model) libraryKeyView() libKeyView {
 		}
 		return libKeyView{title: "Search Results", own: slices.Concat(own, m.libSearchTabsKey(), libResultBackKeys), pass: libPlayerKeys}
 	}
-	if len(m.lib.stack) > 1 {
-		own = append(own, libBackKey)
+	if f := m.libTop(); f.filter.input { // ddsonic: the filter's line takes every other key as text (#329)
+		return libKeyView{title: "Filter", own: libFilterInputKeys}
 	}
-	own = append(own, libSearchKey)
+	if m.libTop().filter.on {
+		own = append(own, libFilterClearKey)
+	}
+	if back := libBackKey; len(m.lib.stack) > 1 {
+		if m.libTop().filter.on { // Esc clears the filter first
+			back = libKeyHelp{[]string{"h", "left", "backspace"}, "h", "Back"}
+		}
+		own = append(own, back)
+	}
+	if m.libFilterable() {
+		own = append(own, libFilterKey)
+	} else {
+		own = append(own, libSearchKey)
+	}
 	own = append(own, m.libSortKeys()...) // ddsonic: #297
 	// ddsonic: X clears Recently Played (library_recent.go).
 	own = append(own, m.libClearKeys()...)
@@ -204,6 +217,9 @@ func (m Model) libraryQuitsOnQ() bool {
 	}
 	if m.lib.visible && (m.lib.adding != nil || m.lib.removing != nil || m.lib.enrichAsking) {
 		return false // the add-station form takes q as text, the question as No
+	}
+	if m.lib.visible && m.libTop().filter.input { // ddsonic: the filter's text (#329)
+		return false
 	}
 	_, searching := m.libSearchLevel()
 	return !(m.lib.visible && searching && m.lib.searchInput)

@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+
+	"github.com/bjarneo/cliamp/catalog"
 )
 
 // Station is one directory station. Name may be empty: the export carries
@@ -94,8 +96,13 @@ type Query struct {
 	// match nothing, so a set without a usable tag selects no station.
 	// At most maxTags are read.
 	AnyTags []string
-	Order   Order
-	Limit   int // DefaultLimit when <= 0, at most MaxLimit
+	// Contains, when it holds more than spaces, keeps the stations whose
+	// display name holds it anywhere, case and accents folded as sort_name
+	// is (catalog.Fold): the library's inline filter (ddsonic #329). Every
+	// character is literal.
+	Contains string
+	Order    Order
+	Limit    int // DefaultLimit when <= 0, at most MaxLimit
 	// After continues from a previous page's Next, for the same query.
 	After Cursor
 }
@@ -173,7 +180,14 @@ func (s *Store) Query(ctx context.Context, q Query) (Page, error) {
 	tag := strings.ToLower(cleanText(q.Tag))
 	anyTags := shelfTags(q.AnyTags)
 	none = none || (len(q.AnyTags) > 0 && len(anyTags) == 0)
+	contains := ""
+	if strings.TrimSpace(q.Contains) != "" {
+		contains = catalog.Fold(q.Contains)
+	}
 	fingerprint := fmt.Sprintf("%d\x00%s\x00%s\x00%s\x00%s", order, match, country, tag, strings.Join(anyTags, ","))
+	if contains != "" { // a cursor of the whole list stays valid as it was
+		fingerprint += "\x00" + contains
+	}
 
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
@@ -228,6 +242,10 @@ func (s *Store) Query(ctx context.Context, q Query) (Page, error) {
 	default:
 		where = append(where, `s.id IN (SELECT station_id FROM station_tags WHERE tag = ?)`)
 		args = append(args, tag)
+	}
+	if contains != "" {
+		where = append(where, `instr(s.sort_name, ?) > 0`)
+		args = append(args, contains)
 	}
 	if len(anyTags) > 0 {
 		where = append(where, `s.id IN (SELECT station_id FROM station_tags WHERE tag IN (?`+

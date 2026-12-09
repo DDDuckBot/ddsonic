@@ -111,7 +111,7 @@ func (m Model) libHomeCountryLevel() library.Level {
 	for _, c := range m.lib.homeCountry.choices {
 		entries = append(entries, homeCountryRow(c.Code, c.Name, cmp.Or(c.Region, homeCountryOther)))
 	}
-	return library.Menu("Home Country", entries...)
+	return library.List("Home Country", entries...) // filters (#329)
 }
 
 // homeCountryRow is the Home Country list's row choosing code.

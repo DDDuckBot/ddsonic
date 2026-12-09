@@ -297,7 +297,7 @@ func (m *Model) libToggleAutoPlay() {
 func (m *Model) libShowSettingValues() {
 	for i := range m.lib.stack {
 		f := &m.lib.stack[i]
-		if rows := m.libSettingValues(f.entries); !slices.Equal(detailsOf(rows), detailsOf(f.entries)) {
+		if rows := m.libSettingValues(f.all); !slices.Equal(detailsOf(rows), detailsOf(f.all)) { // every row, not the filter's (#329)
 			f.setEntries(rows)
 		}
 	}

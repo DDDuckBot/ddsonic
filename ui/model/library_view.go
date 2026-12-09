@@ -110,6 +110,9 @@ func (m *Model) libListBudget() int {
 	budget -= len(m.libSyncLine()) // ddsonic: #297
 	budget -= len(m.libNote())
 	budget -= len(m.libAddStationLines())
+	if m.libTop().filter.on { // ddsonic: the filter's line (#329)
+		budget--
+	}
 	return max(budget, 1)
 }
 
@@ -217,6 +220,9 @@ func (m *Model) renderLibraryBody() string {
 	for _, line := range m.libNote() {
 		b.WriteString(dimStyle.Render(libNoteIndent+line) + "\n")
 	}
+	if line := m.libFilterLine(); line != "" { // ddsonic: #329
+		b.WriteString(line + "\n")
+	}
 	return b.String() + m.renderLibraryList(m.libListBudget())
 }
 
@@ -236,6 +242,8 @@ func (m *Model) renderLibraryList(budget int) string {
 			dimStyle.Render("  " + truncate(f.err.Error(), ui.PanelWidth-4)),
 			dimStyle.Render("  Press Enter to retry."),
 		}, budget)
+	case len(f.entries) == 0 && f.narrowing():
+		return bodyMessage("No matches.", budget) // ddsonic: #329
 	case len(f.entries) == 0:
 		return bodyMessage("Nothing here.", budget)
 	}

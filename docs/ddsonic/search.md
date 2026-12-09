@@ -1,12 +1,12 @@
 # Search
 
-Press `/` anywhere in the library to search everything the catalog holds: your Spotify library, your local music and your radio stations, and with them the Sounds. Results appear as you type, and search works offline. On a library of 26,000 local tracks and 4,800 albums, typing a query took about 2 ms per keystroke typically and under 30 ms at worst (for two-letter prefixes such as "th").
+Press `/` at Music or in any other menu, or open **Search** at Music, to search everything the catalog holds: your Spotify library, your local music and your radio stations, and with them the Sounds. Results appear as you type, and search works offline. On a library of 26,000 local tracks and 4,800 albums, typing a query took about 2 ms per keystroke typically and under 30 ms at worst (for two-letter prefixes such as "th").
 
 ## Keys
 
 | Key | Where | Action |
 |---|---|---|
-| `/` | Anywhere in the library | Open search, or return to it, with your last query |
+| `/` | At Music or in another menu | Open search, or return to it, with your last query (in a list, `/` filters the list: [navigation.md](navigation.md#filtering-a-list)) |
 | Typing | Query | Search as you type; every key is text, including `j`, `q`, `s`, `?`, `H` and space (`?` in an empty query opens Search's help) |
 | `Backspace` `Shift+Backspace` | Query | Delete the character before the cursor |
 | `Enter` `↓` `Tab` | Query | Move into the results (or to the query's error) |
