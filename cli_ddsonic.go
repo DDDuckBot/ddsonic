@@ -25,7 +25,8 @@ import (
 // to the player as any other word does, a FILE argument, so a file or
 // folder of that name plays and a missing one gets the path diagnostic.
 // buildApp no longer lists the commands whose code ddsonic removed (mono,
-// open, plugins, protocol, radio, upgrade, youtube); qobuz and tidal are
+// open, plugins, protocol, radio, upgrade, youtube, and load, which
+// "playlist play" replaced with no alias); qobuz and tidal are
 // upstream's and are taken out here. --mono is gone from buildApp too.
 var (
 	removedCommands = []string{"qobuz", "tidal"}
@@ -94,6 +95,11 @@ func ddsonicApp() *cli.Command {
 			}
 		}
 		r.Commands = append(r.Commands, remoteSoundCommand()) // ddsonic: #274 (sounds_ddsonic.go)
+	}
+	// "playlist play NAME" plays a saved playlist in the running player, in
+	// place of "load" (cli_paths_ddsonic.go, #274).
+	if pl := app.Command("playlist"); pl != nil {
+		pl.Commands = append(pl.Commands, playlistPlayCommand())
 	}
 	// history's options are for listing; "history clear" takes none.
 	if h := app.Command("history"); h != nil {

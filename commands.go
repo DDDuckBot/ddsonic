@@ -26,7 +26,7 @@ import (
 
 func buildApp() *cli.Command {
 	rootFlags := []cli.Flag{
-		&cli.Float64Flag{Name: "vol", Usage: "startup volume in dB [-30, +6]"},
+		&cli.Float64Flag{Name: "volume", Usage: "startup volume in dB [-30, +6]"}, // ddsonic: was --vol (#274)
 		&cli.BoolWithInverseFlag{Name: "shuffle", Usage: "shuffle playback"},
 		&cli.StringFlag{Name: "repeat", Usage: "repeat mode: off, all, one"},
 		&cli.BoolWithInverseFlag{Name: "auto-play", Usage: "start playback immediately"},
@@ -37,12 +37,12 @@ func buildApp() *cli.Command {
 		&cli.StringFlag{Name: "start-theme", Usage: "UI theme name"},
 		&cli.StringFlag{Name: "visualizer", Usage: "visualizer mode"},
 		&cli.BoolFlag{Name: "visualizer-60fps", Usage: "render visualizer at 60 FPS (higher CPU use)"},
-		&cli.StringFlag{Name: "eq-preset", Usage: "EQ preset name"},
+		&cli.StringFlag{Name: "eq", Usage: "EQ preset name"}, // ddsonic: was --eq-preset (#274)
 		&cli.IntFlag{Name: "sample-rate", Usage: "output sample rate in Hz (0=auto)", HideDefault: true},
 		&cli.IntFlag{Name: "buffer-ms", Usage: "speaker buffer in milliseconds (50-5000)", HideDefault: true},
 		&cli.IntFlag{Name: "resample-quality", Usage: "resample quality factor (1-4)", HideDefault: true},
 		&cli.IntFlag{Name: "bit-depth", Usage: "PCM bit depth: 16 or 32", HideDefault: true},
-		&cli.StringFlag{Name: "audio-device", Usage: "audio output device (use 'list' to show)"},
+		&cli.StringFlag{Name: "device", Usage: "audio output device (use 'list' to show)"}, // ddsonic: was --audio-device (#274)
 		&cli.StringFlag{Name: "playlist", Usage: "load a local TOML playlist by name and start playing"},
 		&cli.StringFlag{Name: "log-level", Usage: "log level: debug, info, warn, error"},
 		&cli.BoolWithInverseFlag{Name: "low-power", Usage: "low-power mode: reduce CPU by lowering UI cadence and disabling visualization"},
@@ -57,7 +57,7 @@ func buildApp() *cli.Command {
 		EnableShellCompletion: true,
 		Flags:                 rootFlags,
 		Action: func(ctx context.Context, c *cli.Command) error {
-			if strings.EqualFold(c.String("audio-device"), "list") {
+			if strings.EqualFold(c.String("device"), "list") {
 				return listAudioDevices()
 			}
 			ov, err := overridesFromFlags(c)
@@ -86,7 +86,6 @@ func buildApp() *cli.Command {
 			statusCommand(),
 			volumeCommand(),
 			seekCommand(),
-			loadCommand(),
 			queueCommand(),
 			themeCommand(),
 			visCommand(),
@@ -122,8 +121,8 @@ func listAudioDevices() error {
 
 func overridesFromFlags(c *cli.Command) (config.Overrides, error) {
 	var ov config.Overrides
-	if c.IsSet("vol") {
-		v := c.Float64("vol")
+	if c.IsSet("volume") {
+		v := c.Float64("volume")
 		ov.Volume = &v
 	}
 	if c.IsSet("shuffle") {
@@ -175,8 +174,8 @@ func overridesFromFlags(c *cli.Command) (config.Overrides, error) {
 		v := c.String("visualizer")
 		ov.Visualizer = &v
 	}
-	if c.IsSet("eq-preset") {
-		v := c.String("eq-preset")
+	if c.IsSet("eq") {
+		v := c.String("eq")
 		ov.EQPreset = &v
 	}
 	if c.IsSet("sample-rate") {
@@ -195,8 +194,8 @@ func overridesFromFlags(c *cli.Command) (config.Overrides, error) {
 		v := int(c.Int("bit-depth"))
 		ov.BitDepth = &v
 	}
-	if c.IsSet("audio-device") {
-		v := c.String("audio-device")
+	if c.IsSet("device") {
+		v := c.String("device")
 		ov.AudioDevice = &v
 	}
 	if c.IsSet("playlist") {
@@ -636,21 +635,6 @@ func seekCommand() *cli.Command {
 				return fmt.Errorf("invalid seek value %q", c.Args().First())
 			}
 			_, err = ipcSend("seek", ipc.Request{Value: secs})
-			return err
-		},
-	}
-}
-
-func loadCommand() *cli.Command {
-	return &cli.Command{
-		Name:      "load",
-		Usage:     "load a playlist into the player",
-		ArgsUsage: "\"Playlist Name\"",
-		Action: func(ctx context.Context, c *cli.Command) error {
-			if c.Args().Len() == 0 {
-				return fmt.Errorf("usage: cliamp load \"Playlist Name\"")
-			}
-			_, err := ipcSend("load", ipc.Request{Playlist: c.Args().First()})
 			return err
 		},
 	}

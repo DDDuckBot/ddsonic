@@ -13,7 +13,7 @@ Search (`/`) has a **Sounds** tab, after Radio, that finds a sound by its name o
 
 ## On the command line
 
-`ddsonic --sound NAME` starts with a sound selected and the rest of its list queued, as Enter on it does. It plays at once with `--auto-play` (or `auto_play` in config.toml), as files given on the command line do; otherwise press play. `NAME` is a sound's ID or its title, in any case: `pink`, `"Pink noise"`, `spaceship-1`, `"Summer Night"`. `ddsonic --sound list` shows every sound with its ID. `--sound` cannot be combined with files, URLs or `--playlist`, and replaces config.toml's `playlist` for that start.
+`ddsonic --sound NAME` starts with a sound selected and the rest of its list queued, as Enter on it does. It plays at once with `--auto-play` (or `auto_play` in config.toml), as files given on the command line do; otherwise press play. `NAME` is a sound's ID or its title, in any case: `pink`, `"Pink noise"`, `spaceship-1`, `"Summer Night"`. `ddsonic --sound list` shows every sound with its ID. `--sound` cannot be combined with files, URLs or `--playlist`.
 
 `ddsonic remote sound NAME` plays a sound in the running player through the v2 `track.play` operation: the sound is added to the queue and plays now. A name that is no sound's is refused before anything is sent.
 

@@ -29,7 +29,7 @@ var retiredWordStarts = [][]string{
 	{"plugins", "list"},
 	{"protocol", "register"},
 	{"radio"},
-	{"--vol", "2", "radio"},
+	{"--volume", "2", "radio"},
 	{"qobuz", "reset"},
 	{"tidal", "probe", "query"},
 	{"youtube"},
@@ -40,13 +40,17 @@ var retiredWordStarts = [][]string{
 	// (#274/#302); its word goes the same way.
 	{"visstream"},
 	{"visstream", "--fps", "10"},
+	// load, which loaded a playlist into the running player, was replaced
+	// by "playlist play" with no alias (Omakase III); its word goes the
+	// same way.
+	{"load", "Lofi"},
 }
 
 // retiredWord is the index of the retired word in args: the first argument
-// that is neither a flag nor --vol's value.
+// that is neither a flag nor --volume's value.
 func retiredWord(args []string) int {
 	for i, a := range args {
-		if !strings.HasPrefix(a, "-") && (i == 0 || args[i-1] != "--vol") {
+		if !strings.HasPrefix(a, "-") && (i == 0 || args[i-1] != "--volume") {
 			return i
 		}
 	}
@@ -114,7 +118,7 @@ func TestBinaryRetiredCommandWordIsAPath(t *testing.T) {
 	configDir := shortConfigDir(t)
 	for _, args := range retiredWordStarts {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
-			if slices.ContainsFunc(args, func(a string) bool { return strings.HasPrefix(a, "--") && a != "--vol" }) {
+			if slices.ContainsFunc(args, func(a string) bool { return strings.HasPrefix(a, "--") && a != "--volume" }) {
 				t.Skip("an unknown flag stops the start first; routing covers it")
 			}
 			_, wantErr, wantExit := runDdsonicIn(t, bin, configDir, t.TempDir(), asUnknownWord(args)...)
