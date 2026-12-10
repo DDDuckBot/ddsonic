@@ -94,9 +94,6 @@ ddsonic is a fork of [cliamp](https://github.com/bjarneo/cliamp). Versions befor
 - With `provider = "radio"` or `--provider radio`, ddsonic no longer downloads pages of the Radio Browser directory in the background at start and whenever a track starts. The pages came from the inherited cliamp radio pane, which ddsonic's Library never shows, and could not be cancelled. The live channels are still queued at start, and remote control's `provider.catalog` still pages the directory on request. Its `c:N` rows now come only from those requests and no longer depend on how many background pages arrived first.
 - Switching radio stations could show a song from the previous station as the new one's now-playing title. The previous station keeps playing while the next one connects, and a title it sent then, or one its NTS or FIP now-playing lookup returned, was shown for the new station until that station sent its own, or for as long as it played if it sends none. A station's titles are now shown only while it plays. If the new station fails to start, the station still playing keeps its title, and preparing the next queued track no longer clears the title of the station playing.
 
-### Security
-- ddsonic builds with Go 1.27.5 instead of 1.27.4, and with `golang.org/x/net` v0.64.0 instead of v0.62.0. Together they fix GO-2026-7052, GO-2026-7051, GO-2026-7049 and GO-2026-7038, in the standard library's HTTP and HTTP/2 code, its handling of international domain names and its JSON decoding. Related `golang.org/x` modules move to the versions it needs.
-
 ## [1.2.0]
 
 ddsonic 1.2.0 adds Sounds, Duck Pond and Spotify album saving, makes Spotify and general playback more reliable, and retires YouTube, yt-dlp and other sources and inherited code that ddsonic no longer supports. Your config, catalog, playlists and saved files are kept. Read the notes on `config.toml` under Changed before upgrading if your config has double-quoted values with backslashes.
