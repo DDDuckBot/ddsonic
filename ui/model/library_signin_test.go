@@ -366,7 +366,7 @@ func TestSpotifyListStates(t *testing.T) {
 		l := newSignInLib(t)
 		l.synced()
 		m := openRow(t, pressAll(t, syncEnds(t, l.model(), nil), "enter"), "Albums")
-		wantView(t, "Albums", m, []string{"Nothing here."}, signInPrompt, failedRow, syncingRow, "Sync failed")
+		wantView(t, "Albums", m, []string{"Nothing here"}, signInPrompt, failedRow, syncingRow, "Sync failed")
 	})
 	t.Run("cached and offline", func(t *testing.T) {
 		l := newSignInLib(t)

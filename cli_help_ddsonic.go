@@ -33,6 +33,9 @@ var helpGroups = []struct {
 // groupHelp groups app's commands, sorts them and its options, and lists
 // the groups in helpGroups' order.
 func groupHelp(app *cli.Command) {
+	// urfave's help command is the only usage it writes; it is capitalized
+	// where every other command's usage is not (#318).
+	cli.UsageCommandHelp = "show a list of commands or help for one command"
 	for _, c := range app.Commands {
 		for _, g := range helpGroups {
 			if slices.Contains(g.commands, c.Name) {

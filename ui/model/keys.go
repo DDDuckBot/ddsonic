@@ -1093,12 +1093,12 @@ func (m *Model) handleJumpKey(msg tea.KeyPressMsg) tea.Cmd {
 			return nil
 		}
 		if !m.player.Seekable() {
-			m.jumpErr = "This track cannot be seeked."
+			m.jumpErr = "This track cannot be seeked"
 			m.status.Warning(m.jumpErr, statusTTLDefault)
 			return nil
 		}
 		if dur := m.player.Duration(); dur > 0 && target > dur {
-			m.jumpErr = fmt.Sprintf("Jump exceeds track duration (%s).", formatJumpClock(dur))
+			m.jumpErr = fmt.Sprintf("Jump exceeds track duration (%s)", formatJumpClock(dur))
 			m.status.Warning(m.jumpErr, statusTTLDefault)
 			return nil
 		}

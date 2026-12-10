@@ -405,7 +405,7 @@ func listDevices(w io.Writer) error {
 		return err
 	}
 	if len(devices) == 0 {
-		_, err = fmt.Fprintln(w, "No audio output devices found.")
+		_, err = fmt.Fprintln(w, "No audio output devices found")
 		return err
 	}
 	for _, d := range devices {

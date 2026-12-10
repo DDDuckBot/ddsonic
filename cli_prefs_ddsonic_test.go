@@ -352,7 +352,7 @@ func TestListsNeedNoPlayer(t *testing.T) {
 		case err != nil:
 			t.Errorf("device list = %v, want the system's %d devices", err, len(devices))
 		case len(devices) == 0:
-			if out != "No audio output devices found.\n" {
+			if out != "No audio output devices found\n" {
 				t.Errorf("device list printed %q, want no devices found", out)
 			}
 		default:

@@ -299,7 +299,7 @@ func TestAcceptanceSpotifyFirstRunSignIn(t *testing.T) {
 	home.want("Favorites after the sync", []string{"Liked One"}, "Sign-in required")
 	home.press("h")
 	home.open("Playlists")
-	home.want("Playlists after the sync", []string{"Nothing here."}, "Sign-in required", "Syncing your library")
+	home.want("Playlists after the sync", []string{"Nothing here"}, "Sign-in required", "Syncing your library")
 	home.press("h")
 	home.open("Albums")
 	home.want("Albums after the sync", []string{"Alpha Album", "Beta Album"}, "Sign-in required")

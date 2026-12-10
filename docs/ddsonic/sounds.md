@@ -26,7 +26,7 @@ Search (at Music) has a **Sounds** tab, after Radio, that finds a sound by its n
 | Brown | Deep, low-frequency rumble, popular for relaxation and focus. |
 | Gray | Noise shaped around human hearing sensitivity for a perceptually balanced sound. |
 
-Enter on a color plays it and puts the four colors in the queue, as an album's tracks are, so `n` and `p` change color. Noise plays until you stop or pause it, or the sleep timer ends it; it has no length, so the time line shows how long it has played, and seeking does nothing. Track info (`i` in the queue) shows the description above. Noise starts with a 50 ms fade-in. Pause and stop act at once, as they do for music. Resuming after a pause starts the noise again with the same fade, as a radio station reconnects. Noise is not resumed when ddsonic next starts. Like a radio station, it appears in Recently Played.
+Enter on a color plays it and puts the four colors in the queue, as an album's tracks are, so `n` and `p` change color. Noise plays until you stop or pause it, or the sleep timer ends it; it has no length, so the time line shows how long it has played, and seeking does nothing. Track Info (`i` in the queue) shows the description above. Noise starts with a 50 ms fade-in. Pause and stop act at once, as they do for music. Resuming after a pause starts the noise again with the same fade, as a radio station reconnects. Noise is not resumed when ddsonic next starts. Like a radio station, it appears in Recently Played.
 
 ### How it sounds
 
@@ -78,7 +78,7 @@ A recording plays like a track, as noise does, and loops until you stop it: its 
 
 The first play of a recording downloads that recording alone (the largest is 5 MB), showing Buffering meanwhile; choosing something else or stopping ends the download. Nothing is downloaded ahead of time: a recording next in the queue is not fetched while the track before it plays, but when the queue reaches it, so it starts after a moment of Buffering rather than gaplessly. ddsonic keeps a file only if its size and SHA-256 match the ones built into ddsonic, writes it whole into `sounds/` in the cache folder (see [files.md](files.md)), and checks it again at each play. Later plays use that copy and need no network; a copy that was removed or damaged is downloaded again. A failed download says why on the error line, keeps nothing, and the next play tries again.
 
-Track info (`i` in the queue) shows each recording's description, where it has one, and its credit in brief. The full credits follow.
+Track Info (`i` in the queue) shows each recording's description, where it has one, and its credit in brief. The full credits follow.
 
 ### Ambient Sounds credits
 

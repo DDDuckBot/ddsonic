@@ -557,12 +557,12 @@ func (m Model) renderTimeStatus() string {
 	var status string
 	switch {
 	case m.seek.active:
-		status = statusStyle.Render("⟳ Seeking...")
+		status = statusStyle.Render("⟳ Seeking…")
 	case m.buffering:
 		if elapsed := int(time.Since(m.bufferingAt).Seconds()); elapsed > 0 {
-			status = statusStyle.Render(fmt.Sprintf("◌ Buffering... (%ds)", elapsed))
+			status = statusStyle.Render(fmt.Sprintf("◌ Buffering… (%ds)", elapsed))
 		} else {
-			status = statusStyle.Render("◌ Buffering...")
+			status = statusStyle.Render("◌ Buffering…")
 		}
 	case m.player.IsPlaying() && m.player.IsPaused():
 		// ddsonic: #318. Ⅱ (U+2161), not ⏸ (U+23F8, an emoji terminals may

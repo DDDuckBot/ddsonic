@@ -94,7 +94,7 @@ func TestSearchResultsBySourceTab(t *testing.T) {
 	want := []row{
 		{catalog.Spotify, "Artists", "Ozawa", ""},
 		{catalog.Spotify, "Albums", "Cached", "Ozawa"},
-		{catalog.Spotify, "Playlists", "Mine", "1 tracks"},
+		{catalog.Spotify, "Playlists", "Mine", "1 track"},
 		{catalog.Spotify, beyondSection, "Search Spotify for “holst”", ""},
 		{catalog.Local, "Artists", "Holst", ""},
 		{catalog.Local, "Albums", "The Planets", "Holst · 1990"},
@@ -327,7 +327,7 @@ func TestSearchPlaylistOfAnySyncedSource(t *testing.T) {
 		Collections: []string{catalog.CollectionPlaylists}}
 	search := child(t, Root(Sources{Catalog: cat, Synced: []SyncedSource{yt}}), "Search")
 	rows := searchFor(t, search, "road")
-	if len(rows) == 0 || rows[0].Title != "Road Trip" || rows[0].Detail != "1 tracks" {
+	if len(rows) == 0 || rows[0].Title != "Road Trip" || rows[0].Detail != "1 track" {
 		t.Fatalf("rows = %+v", rows)
 	}
 	if got := load(t, rows[0].Open); len(got) != 1 || got[0].Track.Path != "https://beta.example/x" {

@@ -452,7 +452,7 @@ func (b *catalogBrowser) playlistEntry(p catalog.Playlist) Entry {
 		return catalogTrackEntries(tracks), nil
 	}, cached)}
 	if p.TrackCount > 0 {
-		e.Detail = fmt.Sprintf("%d tracks", p.TrackCount)
+		e.Detail = trackCount(p.TrackCount)
 	}
 	return e
 }

@@ -189,7 +189,7 @@ func playlistEntry(prov playlist.Provider) func(playlist.PlaylistInfo) Entry {
 			return prov.Tracks(info.ID)
 		})}
 		if info.TrackCount > 0 {
-			e.Detail = fmt.Sprintf("%d tracks", info.TrackCount)
+			e.Detail = trackCount(info.TrackCount)
 		}
 		return e
 	}

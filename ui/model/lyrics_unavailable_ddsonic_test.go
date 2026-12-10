@@ -13,8 +13,8 @@ import (
 
 func TestLyricsViewTellsBusyFromNotFound(t *testing.T) {
 	const (
-		busy     = "Lyrics service unavailable, try again later."
-		notFound = "No lyrics found for this track."
+		busy     = "Lyrics service unavailable, try again later"
+		notFound = "No lyrics found for this track"
 	)
 	tests := []struct {
 		name      string

@@ -88,3 +88,30 @@ func TestHelpAlphabetizesStartupOptions(t *testing.T) {
 		t.Errorf("options are not alphabetized: %q", opts[:n-2])
 	}
 }
+
+// ddsonic (#318, Frozen Duck): every command's usage in the help is lower
+// case, urfave's own help command included, and history's description names
+// where the TUI keeps the history (#324).
+func TestHelpUsagesAndHistoryPlace(t *testing.T) {
+	soundsConfigDir(t)
+	out, err := runSoundsCLI(t, "--help")
+	if err != nil {
+		t.Fatal(err)
+	}
+	usage := regexp.MustCompile(`(?m)^ {5}[\w-]+(?:, \w+)?\s{2,}(\S)`)
+	for _, m := range usage.FindAllStringSubmatch(out, -1) {
+		if strings.ToLower(m[1]) != m[1] {
+			t.Errorf("usage starts upper case: %q", strings.TrimSpace(m[0]))
+		}
+	}
+	if !strings.Contains(out, "help, h       show a list of commands or help for one command") {
+		t.Errorf("help's own usage is not lower case:\n%s", out)
+	}
+	out, err = runSoundsCLI(t, "history", "--help")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "under Local → Recently Played.") || strings.Contains(out, "Local Playlists") {
+		t.Errorf("history --help does not name Local → Recently Played:\n%s", out)
+	}
+}
