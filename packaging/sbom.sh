@@ -30,7 +30,7 @@ if [ "$(cat "$tmp/replaced")" != "$(printf '%s\n' "$replacements" | awk '{ print
 	exit 1
 fi
 prov() { awk -v k="$2" '$1 == k { print $2 }' "third_party/$1.provenance"; }
-while read -r name replaced_mod replaced_ver; do
+while read -r name _; do
 	awk '$1 == "patch" { print $2, $3 }' "third_party/$name.provenance" > "$tmp/patches.$name"
 	if [ ! -s "$tmp/patches.$name" ] || [ -z "$(prov "$name" base-h1)" ] || [ -z "$(prov "$name" active-h1)" ]; then
 		echo "sbom: third_party/$name.provenance does not record the base, the patches and active-h1" >&2
