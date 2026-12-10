@@ -108,6 +108,18 @@ type lookupState struct {
 	// album is a station's album cover, or nil when none is wired
 	// (radio_album_cover_ddsonic.go).
 	album *albumState
+	// rep is the recording the admitted answer for a station's song names
+	// for its representative album, or why none (Pretty Good Duck): set
+	// only for want, so the album step never searches again.
+	rep radioRep
+}
+
+// radioRep is a station song's representative-album evidence from the
+// lookup's answer: musicbrainz.Resolution.RepresentativeRecording.
+type radioRep struct {
+	title  radioTitleIdentity // the song it is for; zero: no answer yet
+	id     string
+	reason musicbrainz.Reason
 }
 
 // frontCoverer is a service that fetches covers: *musicbrainz.Client.
@@ -193,7 +205,7 @@ func (m *Model) lookupQuit() {
 
 // forget drops what is known for the playback followed.
 func (st *lookupState) forget() {
-	st.want, st.found = lookupIdentity{}, nil
+	st.want, st.found, st.rep = lookupIdentity{}, nil, radioRep{}
 }
 
 // lookupSync makes the Session follow the playback now. Update calls it
@@ -279,6 +291,10 @@ func (m *Model) handleLookupMsg(msg tea.Msg) bool {
 		}
 		if res := msg.r.Resolution; res.Match != musicbrainz.MatchNone && res.Recording != nil {
 			st.found = &res
+		}
+		if st.want.live() {
+			id, reason := msg.r.Resolution.RepresentativeRecording()
+			st.rep = radioRep{title: st.want.radio, id: id, reason: reason}
 		}
 		return true
 	}

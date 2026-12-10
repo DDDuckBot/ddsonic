@@ -104,6 +104,12 @@ type libArt struct {
 	// info view opened: the view falls back past them to the next
 	// candidate, and they are tried again at the next open.
 	failed []string
+	// why is why a key in missing has none, for provenance: "no available
+	// cover", "unsafe destination" or "invalid image"; bounded with missing.
+	why map[string]string
+	// provenance is the radio artwork provenance last logged while the
+	// info view showed a station; "" when none (radio_artwork_provenance_ddsonic.go).
+	provenance string
 }
 
 // stationArtworkMsg sets the station artwork for the live station whose
@@ -241,6 +247,7 @@ func (m *Model) handleArtworkMsg(msg tea.Msg) bool {
 			a.keep(msg.key, msg.art, m.libArtRef().Key)
 		case errors.Is(msg.err, artwork.ErrNone), errors.Is(msg.err, artwork.ErrRefused), errors.Is(msg.err, artwork.ErrUndecodable):
 			a.miss(msg.key) // none, refused or not an image: not asked for again while remembered
+			a.noteWhy(msg.key, msg.err)
 		default:
 			applog.Info("artwork: %v", msg.err) // tried again at the next open
 			if !slices.Contains(a.failed, msg.key) && len(a.failed) < artMissSize {
@@ -322,14 +329,20 @@ func (m Model) libArtRef() artwork.Ref {
 		return artwork.Ref{}
 	}
 	track := m.selectedMetadataTrack()
-	if ref, ok := m.libArtAhead(track); ok {
-		return ref
-	}
-	// Off, metadata enrichment adds no album: the station's own artwork,
-	// which needs the artwork setting alone (dispatch §11), or none.
+	// ddsonic: a station's confirmed album (radio_album_cover_ddsonic.go):
+	// a definitive identity's first of all, a matched one after the
+	// broadcaster's (Pretty Good Duck). Off, metadata enrichment adds no
+	// album: the station's own artwork, which needs the artwork setting
+	// alone (dispatch §11), or none.
 	var album artwork.Ref
 	if m.lib.enrich {
-		album = m.albumCoverRef(track) // ddsonic: a station's confirmed album (radio_album_cover_ddsonic.go)
+		var definitive bool
+		if album, definitive = m.albumCoverRef(track); definitive && a.usable(album) {
+			return album
+		}
+	}
+	if ref, ok := m.libArtAhead(track); ok {
+		return ref
 	}
 	station := m.stationArtRef(track) // ddsonic: radio_artwork_ddsonic.go
 	for _, ref := range []artwork.Ref{album, station} {
@@ -365,6 +378,29 @@ func (m Model) libArtAhead(track playlist.Track) (artwork.Ref, bool) {
 		}
 	}
 	return artwork.Ref{}, false
+}
+
+// noteWhy records why key, just missed, has none.
+func (a *libArt) noteWhy(key string, err error) {
+	why := "no available cover"
+	switch {
+	case errors.Is(err, artwork.ErrRefused):
+		why = "unsafe destination"
+	case errors.Is(err, artwork.ErrUndecodable):
+		why = "invalid image"
+	}
+	if a.why == nil || len(a.why) >= artMissSize {
+		a.why = map[string]string{} // forgotten: reported as no available cover
+	}
+	a.why[key] = why
+}
+
+// whyMissing is why key, in missing, has none.
+func (a *libArt) whyMissing(key string) string {
+	if why := a.why[key]; why != "" {
+		return why
+	}
+	return "no available cover"
 }
 
 // usable reports whether ref is a candidate not known to have none and not

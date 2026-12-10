@@ -1,0 +1,64 @@
+{
+ "count": 2,
+ "offset": 0,
+ "recordings": [
+  {
+   "id": "c2000000-0000-4000-8000-000000000011",
+   "score": 100,
+   "title": "So Example",
+   "disambiguation": "",
+   "artist-credit": [
+    {
+     "name": "Example Quintet",
+     "joinphrase": "",
+     "artist": {
+      "id": "c3000000-0000-4000-8000-000000000011",
+      "name": "Example Quintet",
+      "sort-name": "Example Quintet"
+     }
+    }
+   ],
+   "releases": [
+    {
+     "id": "c1000000-0000-4000-8000-000000000011",
+     "title": "Kind of Example",
+     "status": "Official",
+     "release-group": {
+      "id": "c0000000-0000-4000-8000-000000000011",
+      "primary-type": "Album",
+      "secondary-types": []
+     }
+    }
+   ]
+  },
+  {
+   "id": "c2000000-0000-4000-8000-000000000012",
+   "score": 100,
+   "title": "So Example",
+   "disambiguation": "",
+   "artist-credit": [
+    {
+     "name": "Example Quintet",
+     "joinphrase": "",
+     "artist": {
+      "id": "c3000000-0000-4000-8000-000000000011",
+      "name": "Example Quintet",
+      "sort-name": "Example Quintet"
+     }
+    }
+   ],
+   "releases": [
+    {
+     "id": "c1000000-0000-4000-8000-000000000012",
+     "title": "Example at the Club",
+     "status": "Official",
+     "release-group": {
+      "id": "c0000000-0000-4000-8000-000000000012",
+      "primary-type": "Album",
+      "secondary-types": []
+     }
+    }
+   ]
+  }
+ ]
+}

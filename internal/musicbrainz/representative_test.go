@@ -128,19 +128,26 @@ func TestRepresentativeRecordingFromSearch(t *testing.T) {
 		id      string
 		reason  Reason
 		resolve Reason // Resolve's own reason, unchanged
+		artist  string // "": Example Band
 	}{
-		{"studio recording beside a live one", "search-studio-live.json", "Hall Song", recordingID, ReasonNone, ReasonAmbiguous},
-		{"two plain recordings", "search-duplicates.json", "Twin Song", "", ReasonAmbiguous, ReasonAmbiguous},
-		{"only a live version", "search-live-only.json", "Hall Song", "", ReasonVersionConflict, ReasonVersionConflict},
-		{"reply leaves matches out", "search-rep-incomplete.json", "Hall Song", "", ReasonSearchIncomplete, ReasonAmbiguous},
-		{"reply without a count", "search-rep-no-count.json", "Hall Song", "", ReasonSearchIncomplete, ReasonAmbiguous},
-		{"no exact match", "search-studio-live.json", "Other Song", "", ReasonNoMatch, ReasonNoMatch},
+		{"studio recording beside a live one", "search-studio-live.json", "Hall Song", recordingID, ReasonNone, ReasonAmbiguous, ""},
+		{"two plain recordings", "search-duplicates.json", "Twin Song", "", ReasonAmbiguous, ReasonAmbiguous, ""},
+		{"only a live version", "search-live-only.json", "Hall Song", "", ReasonVersionConflict, ReasonVersionConflict, ""},
+		{"reply leaves matches out", "search-rep-incomplete.json", "Hall Song", "", ReasonSearchIncomplete, ReasonAmbiguous, ""},
+		{"reply without a count", "search-rep-no-count.json", "Hall Song", "", ReasonSearchIncomplete, ReasonAmbiguous, ""},
+		{"no exact match", "search-studio-live.json", "Other Song", "", ReasonNoMatch, ReasonNoMatch, ""},
+		{"jazz: studio and club recordings, neither marked", "search-rep-jazz.json", "So Example", "", ReasonAmbiguous, ReasonAmbiguous, "Example Quintet"},
+		{"classical: composer named, performers credited", "search-rep-classical.json", "Symphony No. 1: III. Adagio", "", ReasonNoMatch, ReasonNoMatch, "Gustav Example"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newFakeService(t)
 			f.route("/ws/2/recording", route{file: tc.file})
-			res, err := newTestClient(t, f, nil).Resolve(context.Background(), Query{Source: "radio", Artist: "Example Band", Title: tc.title})
+			artist := tc.artist
+			if artist == "" {
+				artist = "Example Band"
+			}
+			res, err := newTestClient(t, f, nil).Resolve(context.Background(), Query{Source: "radio", Artist: artist, Title: tc.title})
 			if err != nil {
 				t.Fatalf("Resolve: %v", err)
 			}

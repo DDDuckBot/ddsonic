@@ -63,7 +63,11 @@ func newFxAlbum(t *testing.T) *fxAlbum {
 	f := &fxAlbum{}
 	f.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
-		f.reqs = append(f.reqs, r.URL.Path+"?"+r.URL.Query().Get("query"))
+		hit := r.URL.Path + "?" + r.URL.Query().Get("query")
+		if rec := r.URL.Query().Get("recording"); rec != "" {
+			hit += "recording=" + rec // a release browse
+		}
+		f.reqs = append(f.reqs, hit)
 		hold, cover, status, mbStatus := f.hold, f.cover, f.status, f.mbStatus
 		f.mu.Unlock()
 		if mbStatus != 0 && strings.HasPrefix(r.URL.Path, "/ws/2/") {
@@ -71,7 +75,7 @@ func newFxAlbum(t *testing.T) *fxAlbum {
 			w.WriteHeader(mbStatus)
 			return
 		}
-		if hold != nil && strings.HasPrefix(r.URL.Path, "/ws/2/release-group") {
+		if hold != nil && strings.HasPrefix(r.URL.Path, "/ws/2/release") {
 			select {
 			case <-hold:
 			case <-r.Context().Done():
@@ -93,6 +97,15 @@ func newFxAlbum(t *testing.T) *fxAlbum {
 			default:
 				http.NotFound(w, r)
 			}
+		case r.URL.Path == "/ws/2/release-group/"+fxGroup: // Pretty Good Duck: a definitive identity
+			fmt.Fprintf(w, `{"id": %q, "title": "First Light", "primary-type": "Album", "secondary-types": []}`, fxGroup)
+		case r.URL.Path == "/ws/2/release" && r.URL.Query().Get("recording") == fxRecording: // the representative album
+			fmt.Fprintf(w, `{"release-count": 2, "releases": [
+			 {"id": %q, "title": "First Light", "status": "Official", "release-group": {"id": %q, "title": "First Light", "primary-type": "Album", "secondary-types": []}},
+			 {"id": %q, "title": "Examples Collected", "status": "Official", "release-group": {"id": "66666666-6666-4666-8666-666666666666", "title": "Examples Collected", "primary-type": "Album", "secondary-types": ["Compilation"]}}]}`,
+				fxRelease, fxGroup, fxOther)
+		case strings.HasPrefix(r.URL.Path, "/ws/2/release-group/"), r.URL.Path == "/ws/2/release":
+			http.NotFound(w, r)
 		case r.URL.Path == "/ws/2/release-group" && strings.Contains(q, `releasegroup:"First Light"`):
 			fmt.Fprintf(w, `{"count": 1, "release-groups": [{"id": %q, "title": "First Light", "primary-type": "Album", "artist-credit": %s}]}`, fxGroup, fxCredit)
 		case r.URL.Path == "/ws/2/release-group" && strings.Contains(q, `releasegroup:"Twin Album"`):
