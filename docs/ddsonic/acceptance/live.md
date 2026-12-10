@@ -62,7 +62,7 @@ Play a track from Favorites (Liked Songs), one from an album and one from a play
 
 *Case LIVE-SPOT-004.*
 
-1. Press `/`, type an artist you do not have in your library, and choose **Search Spotify for …**.
+1. Open **Search** at Music, type an artist you do not have in your library, and choose **Search Spotify for …**.
 2. The screen says it is searching Spotify for that query, then shows Spotify's results under Spotify's name.
 3. Play one result.
 

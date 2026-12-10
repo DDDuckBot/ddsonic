@@ -24,7 +24,7 @@ This describes what ddsonic shows today. It is not a contract for future provide
 
 ## Search
 
-- **Ordinary search** (`/`) reads the cached catalog of every source. It finds what has been synced, and shows each source's results in that source's own tab.
+- **Ordinary search** (**Search** at Music) reads the cached catalog of every source. It finds what has been synced, and shows each source's results in that source's own tab.
 - **A provider's own search** ("Search Spotify for …") asks that provider's service. It is a separate screen, and it names the provider and the query while it loads and in its results.
 
 The two are different things and must not be mistaken for each other on screen.
