@@ -11,6 +11,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/bjarneo/cliamp/catalog"
 	"github.com/bjarneo/cliamp/favorites"
 	"github.com/bjarneo/cliamp/history"
 	"github.com/bjarneo/cliamp/playlist"
@@ -1259,9 +1260,9 @@ func (m *Model) updateProvSearch() {
 	if m.provSearch.query == "" {
 		return
 	}
-	q := strings.ToLower(m.provSearch.query)
+	q := catalog.Fold(m.provSearch.query) // ddsonic (#329): accents fold
 	for i, pl := range m.providerLists {
-		if strings.Contains(strings.ToLower(pl.Name), q) {
+		if foldContains(pl.Name, q) {
 			m.provSearch.results = append(m.provSearch.results, i)
 		}
 	}

@@ -167,7 +167,7 @@ the queue survive.
 | Key | Action |
 |---|---|
 | `↑` `↓` / `j` `k` | Move cursor (wraps) |
-| `/` | Filter by show title or author; `Enter` applies, `Esc` clears |
+| `/` | Filter by show title or author (see [Filters and fuzzy search](#filters-and-fuzzy-search)); `Enter` applies, `Esc` clears |
 | `Enter` | Append the show's episodes and play the first appended |
 | `a` | Append the show's episodes, leaving playback alone |
 | `q` | Append the show's episodes and queue them in feed order |
@@ -350,8 +350,10 @@ playback if nothing is playing.
 
 ## Filters and fuzzy search
 
-The `/` filters of the playlist (the queue) and the file browser keep the rows
-whose shown name contains what you type, in any case and with or without
+Every `/` filter (the playlist or queue, the file browser, the subscribed
+shows, the playlist manager, the theme and visualizer pickers, the keymap, the
+provider playlist list and the provider browser) keeps the rows whose shown
+name contains what you type, in any case and with or without
 accents (`dvorak` finds "Dvořák"), in the list's own order. The characters must
 be next to each other: `hypr` finds "Hyprland After Dark" but not "Omarchy
 Party". With nothing typed the whole list shows. Library lists filter the same

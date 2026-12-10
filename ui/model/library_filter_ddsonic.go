@@ -124,6 +124,13 @@ func (f *libFrame) narrow() ([]library.Entry, []int) {
 	return entries, numbers
 }
 
+// foldContains reports whether name, case and accents folded, holds
+// needle, itself folded (catalog.Fold): the one match of every contextual
+// filter, contiguous and unranked (owner decision 7586331292).
+func foldContains(name, needle string) bool {
+	return strings.Contains(catalog.Fold(name), needle)
+}
+
 // libFilterName is the name the filter matches: the name the row shows.
 func libFilterName(e library.Entry) string {
 	if libIsTrackRow(e) {

@@ -138,7 +138,9 @@ func TestSubsFilter(t *testing.T) {
 		{"no filter shows all", "", []string{"Wading Through AI", "Part Of The Problem", "Dead Drop"}},
 		{"matches the title", "wading", []string{"Wading Through AI"}},
 		{"matches the author", "kiriakou", []string{"Dead Drop"}},
-		{"fuzzy, not substring", "ptp", []string{"Part Of The Problem"}},
+		// ddsonic (#329, owner decision 7586331292): contiguous, not fuzzy.
+		{"substring, not fuzzy", "ptp", nil},
+		{"contiguous across the title", "of the prob", []string{"Part Of The Problem"}},
 		{"no match", "zzzz", nil},
 	}
 	for _, tt := range tests {

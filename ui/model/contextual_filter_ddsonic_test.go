@@ -10,10 +10,13 @@ package model
 import (
 	"context"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/bjarneo/cliamp/library"
 	"github.com/bjarneo/cliamp/playlist"
+	"github.com/bjarneo/cliamp/provider"
+	"github.com/bjarneo/cliamp/theme"
 )
 
 // hyprTracks is the owner's example (#329 7586331292) among neighbours: a
@@ -248,5 +251,159 @@ func TestPlaylistFilterHyprMatchesAsTheQueueDoes(t *testing.T) {
 	q := feed(t, pressSeq(t, queueModel(t, hyprTracks()), "/"), "xterm-256color", "Hypr")
 	if got := queueMatches(q); !slices.Equal(got, want) {
 		t.Fatalf("the queue matches %q where the playlist shows %q", got, want)
+	}
+}
+
+// pickerModel is a model with no library, as cliamp's own overlays run;
+// open sets the overlay up as its key would.
+func pickerModel(t *testing.T, open func(*Model)) Model {
+	t.Helper()
+	m := Model{player: &playbackFakeEngine{}, playlist: playlist.New(), plVisible: 10}
+	m = resized(t, m, 120, 40)
+	open(&m)
+	return m
+}
+
+// The cliamp pickers and overlays filter as a list does (Pretty Good Duck
+// §11; review of 87fb2788): the owner's Hypr finds Hyprland After Dark and
+// not Omarchy Party, accents fold, and the matches keep the list's order.
+// Each is typed through the terminal decoder; / and Backspace stay text
+// keys.
+func TestPickersFilterContiguouslyInOrder(t *testing.T) {
+	type picker struct {
+		name    string
+		open    func(*Model)
+		matches func(Model) []string
+	}
+	pls := []playlist.PlaylistInfo{{Name: "Omarchy Party"}, {Name: "zz hypr"}, {Name: "Hyprland After Dark"}, {Name: "Dvořák Favourites"}}
+	names := func(idx []int, name func(int) string) []string {
+		var out []string
+		for _, i := range idx {
+			out = append(out, name(i))
+		}
+		return out
+	}
+	pickers := []picker{
+		{"subscribed shows", func(m *Model) {
+			m.subs.visible = true
+			m.subs.shows = []provider.SubscriptionInfo{{Name: "Omarchy Party", Author: "Thomas AKB"}, {Name: "zz", Author: "hypr fm"}, {Name: "Hyprland After Dark", Author: "Ryan R. Hughes"}, {Name: "Humoresque", Author: "Antonín Dvořák"}}
+		}, func(m Model) []string {
+			return names(m.subs.filtered, func(i int) string { return m.subs.shows[i].Name })
+		}},
+		{"playlist manager list", func(m *Model) {
+			m.plManager.visible, m.plManager.screen, m.plManager.playlists = true, plMgrScreenList, pls
+		}, func(m Model) []string {
+			return names(m.plManager.filtered, func(i int) string { return m.plManager.playlists[i].Name })
+		}},
+		{"playlist manager tracks", func(m *Model) {
+			m.plManager.visible, m.plManager.screen, m.plManager.tracks = true, plMgrScreenTracks, hyprTracks()
+		}, func(m Model) []string {
+			return names(m.plManager.filtered, func(i int) string { return trackViewName(m.plManager.tracks[i]) })
+		}},
+		{"theme picker", func(m *Model) {
+			m.themes = []theme.Theme{{Name: "Omarchy Party"}, {Name: "zz hypr"}, {Name: "Hyprland After Dark"}, {Name: "Dvořák"}}
+			m.themePicker.visible = true
+		}, func(m Model) []string {
+			return names(m.themePicker.filtered, m.themePickerName)
+		}},
+		{"visualizer picker", func(m *Model) {
+			m.visPicker.visible = true
+			m.visPicker.modes = []string{"Omarchy Party", "zz hypr", "Hyprland After Dark", "Dvořák"}
+		}, func(m Model) []string {
+			return names(m.visPicker.filtered, func(i int) string { return m.visPicker.modes[i] })
+		}},
+		{"provider list", func(m *Model) {
+			m.focus, m.providerLists = focusProvider, pls
+		}, func(m Model) []string {
+			return names(m.provSearch.results, func(i int) string { return m.providerLists[i].Name })
+		}},
+		{"provider browser tracks", func(m *Model) {
+			m.navBrowser.visible, m.navBrowser.mode, m.navBrowser.screen = true, navBrowseModeByAlbum, navBrowseScreenTracks
+			m.navBrowser.prov = &commandsTestProvider{}
+			m.navBrowser.tracks = hyprTracks()
+		}, func(m Model) []string {
+			return names(m.navBrowser.searchIdx, func(i int) string { return trackViewName(m.navBrowser.tracks[i]) })
+		}},
+	}
+	hypr := map[string][]string{
+		"playlist manager tracks": {"Zed - hyprland lullaby", "Ryan R. Hughes - Hyprland After Dark", "Ana - HYPR/ROUTE"},
+		"provider browser tracks": {"Zed - hyprland lullaby", "Ryan R. Hughes - Hyprland After Dark", "Ana - HYPR/ROUTE"},
+		"subscribed shows":        {"zz", "Hyprland After Dark"},
+	}
+	dvorak := map[string][]string{
+		"playlist manager tracks": {"Antonín Dvořák - Humoresque"},
+		"provider browser tracks": {"Antonín Dvořák - Humoresque"},
+		"subscribed shows":        {"Humoresque"},
+		"playlist manager list":   {"Dvořák Favourites"},
+		"provider list":           {"Dvořák Favourites"},
+	}
+	for _, p := range pickers {
+		t.Run(p.name, func(t *testing.T) {
+			m := feed(t, pickerModel(t, p.open), "xterm-kitty", "/Hypr")
+			want, ok := hypr[p.name]
+			if !ok {
+				want = []string{"zz hypr", "Hyprland After Dark"}
+			}
+			if got := p.matches(m); !slices.Equal(got, want) {
+				t.Fatalf("Hypr matches %q, want %q in the list's order", got, want)
+			}
+			m = feed(t, m, "xterm-kitty", "\x1b[127;130u\x7f\x7f\x7fdvorak") // Shift+Backspace with Num Lock, then Backspace
+			want, ok = dvorak[p.name]
+			if !ok {
+				want = []string{"Dvořák"}
+			}
+			if got := p.matches(m); !slices.Equal(got, want) {
+				t.Fatalf("dvorak matches %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+// The keymap's filter (? then /, from the library) matches the key or the
+// action as shown, contiguous and case folded: a subsequence finds nothing.
+func TestKeymapFilterMatchesContiguously(t *testing.T) {
+	m := albumModel(t)
+	m = feed(t, m, "xterm-kitty", "?/")
+	if !m.keymap.visible || !m.keymap.searching {
+		t.Fatal("? then / did not open the keymap's filter")
+	}
+	m = feed(t, m, "xterm-kitty", "FILTER")
+	if len(m.keymap.filtered) == 0 {
+		t.Fatal("FILTER matches nothing; want the Filter key")
+	}
+	for _, i := range m.keymap.filtered {
+		if e := m.keymap.entries[i]; !strings.Contains(strings.ToLower(e.key), "filter") && !strings.Contains(strings.ToLower(e.action), "filter") {
+			t.Errorf("FILTER matched %q %q", e.key, e.action)
+		}
+	}
+	m = feed(t, m, "xterm-kitty", "\x15fltr")
+	if len(m.keymap.filtered) != 0 {
+		t.Fatalf("a subsequence matched %d entries", len(m.keymap.filtered))
+	}
+}
+
+// Where the cliamp overlays are reached (Pretty Good Duck review of
+// 87fb2788): the library is the main screen in every ddsonic session
+// (main.go SetLibrary), and its gate (handleLibraryKey) takes F, p, t and
+// Ctrl+V in a list and in the queue before handleKey's switch that opens
+// the subscribed shows, the playlist manager, the theme picker and the
+// visualizer picker; focusProvider's / is behind the same gate. ? opens
+// the keymap ahead of the gate.
+func TestCliampOverlaysAreBehindTheLibraryGate(t *testing.T) {
+	m := albumModel(t)
+	m = pressSeq(t, m, "\r") // a queue to show
+	for _, where := range []string{"library", "queue"} {
+		if where == "queue" {
+			m = pressSeq(t, m, "\t")
+		}
+		for _, seq := range []string{"F", "p", "t", "\x16", "N", "o"} {
+			got := feed(t, libClone(m), "xterm-256color", seq)
+			if got.subs.visible || got.plManager.visible || got.themePicker.visible || got.visPicker.visible || got.navBrowser.visible || got.provSearch.active {
+				t.Errorf("%s: %q opened a cliamp overlay", where, seq)
+			}
+		}
+		if got := feed(t, libClone(m), "xterm-256color", "?"); !got.keymap.visible {
+			t.Errorf("%s: ? did not open the keymap", where)
+		}
 	}
 }

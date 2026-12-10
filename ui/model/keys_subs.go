@@ -3,7 +3,7 @@ package model
 import (
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/bjarneo/cliamp/internal/fuzzy"
+	"github.com/bjarneo/cliamp/catalog"
 	"github.com/bjarneo/cliamp/playlist"
 	"github.com/bjarneo/cliamp/provider"
 )
@@ -83,15 +83,16 @@ func (m *Model) updateSubsFilter() {
 		m.subs.cursor, m.subs.scroll = 0, 0
 		return
 	}
+	// ddsonic (#329): the row as shown, Name · Author, folded and
+	// contiguous, in subscription order.
+	needle := catalog.Fold(m.subs.filter)
 	for i, s := range m.subs.shows {
-		if _, ok := fuzzy.Match(m.subs.filter, s.Name); ok {
-			m.subs.filtered = append(m.subs.filtered, i)
-			continue
-		}
+		label := s.Name
 		if s.Author != "" {
-			if _, ok := fuzzy.Match(m.subs.filter, s.Author); ok {
-				m.subs.filtered = append(m.subs.filtered, i)
-			}
+			label += " · " + s.Author
+		}
+		if foldContains(label, needle) {
+			m.subs.filtered = append(m.subs.filtered, i)
 		}
 	}
 	m.subs.cursor, m.subs.scroll = 0, 0
