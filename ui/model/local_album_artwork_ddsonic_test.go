@@ -108,7 +108,6 @@ func TestLocalNoOwnArtworkFallsToVerifiedRelease(t *testing.T) {
 	}
 }
 
-
 // fxEditionRec is "Edition Song" by The Example Band: on two editions of
 // "First Light" (one album, fxGroup) and on a compilation.
 const fxEditionRec = "99999999-9999-4999-8999-999999999999"

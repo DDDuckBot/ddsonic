@@ -89,9 +89,9 @@ func TestPlaybackReadsTheTagReleaseID(t *testing.T) {
 		data       []byte
 		want       string
 	}{
-		{"flac vorbis comment", "a.flac", flacOnlyComments("TITLE=Song", "ARTIST=Band", "MUSICBRAINZ_ALBUMID=" + tagRel), tagRel},
-		{"flac lower-case key, upper-case value", "a.flac", flacOnlyComments("TITLE=Song", "musicbrainz_albumid=" + upper), "22222222-2222-4222-8222-22222222222a"},
-		{"opus comment", "a.opus", tagOpus("TITLE=Song", "MUSICBRAINZ_ALBUMID=" + tagRel), tagRel},
+		{"flac vorbis comment", "a.flac", flacOnlyComments("TITLE=Song", "ARTIST=Band", "MUSICBRAINZ_ALBUMID="+tagRel), tagRel},
+		{"flac lower-case key, upper-case value", "a.flac", flacOnlyComments("TITLE=Song", "musicbrainz_albumid="+upper), "22222222-2222-4222-8222-22222222222a"},
+		{"opus comment", "a.opus", tagOpus("TITLE=Song", "MUSICBRAINZ_ALBUMID="+tagRel), tagRel},
 		{"mp3 TXXX", "a.mp3", id3v23([2]string{"TIT2", "Song"}, [2]string{"TXXX", "MusicBrainz Album Id\x00" + tagRel}), tagRel},
 		{"aiff ID3 chunk", "a.aiff", form("AIFF", chunk("COMM", make([]byte, 18)), chunk("ID3 ", id3v23([2]string{"TIT2", "Song"}, [2]string{"TXXX", "MusicBrainz Album Id\x00" + tagRel}))), tagRel},
 		{"m4a freeform atom", "a.m4a", tagM4A([2]string{"MusicBrainz Album Id", tagRel}), tagRel},

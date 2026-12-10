@@ -8,7 +8,9 @@ package model
 // chosen among candidates: anything short of an identification shows
 // nothing, and a release only when MusicBrainz verified it.
 //
-// Artwork: for a local track whose release MusicBrainz verified, when the
+// Artwork: for a local track whose release MusicBrainz verified (by its
+// album title, or, Final Feathers, the release ID its own tags name when
+// the identified recording lists it: matched here, never sent), when the
 // service can fetch covers (*musicbrainz.Client.FrontCover) and Track Info
 // shows artwork, that release's front cover is a candidate after the
 // track's own artwork and before a station's (library_info.go). It is

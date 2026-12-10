@@ -39,6 +39,11 @@ package model
 // key naming the group and the opt-in, so a cover loaded is kept, a
 // missing one (404, refused) is not asked for again, and one arriving for
 // another album, or after enrichment went off, is dropped.
+//
+// A Local track reuses the matched stage (Final Feathers, #41;
+// localAlbumEvidence): its identity is the Local playback's start, and its
+// query only the recording ID the text lookup identified, so its album
+// title and tags never leave the machine.
 
 import (
 	"context"
@@ -179,8 +184,9 @@ func (m Model) albumEvidence() (id albumIdentity, definitive, matched musicbrain
 //   - with an album title, the recording MusicBrainz identified, looked up
 //     by its ID with the title kept on this machine
 //     (musicbrainz.ResolveAlbum: its releases so titled must share one
-//     album), only when the search reply's releases so titled were
-//     several or may be incomplete; a title none carries, an ambiguous
+//     album), only when the search reply listed several releases so
+//     titled (editions); a title none carries, a release list that may be
+//     incomplete (the lookup's is capped the same way), an ambiguous
 //     search or a verified release asks nothing;
 //   - without one, the recording's representative album, as a station's.
 func (m Model) localAlbumEvidence() (albumIdentity, musicbrainz.Query, bool) {
@@ -197,8 +203,7 @@ func (m Model) localAlbumEvidence() (albumIdentity, musicbrainz.Query, bool) {
 		if st.rep.id != "" {
 			return id, musicbrainz.Query{Source: lookupSourceLocal, RecordingID: st.rep.id}, true
 		}
-	case found != nil && found.Recording != nil && found.Recording.ID != "" &&
-		(found.Reason == musicbrainz.ReasonReleaseAmbiguous || found.Reason == musicbrainz.ReasonReleaseIncomplete):
+	case found != nil && found.Recording != nil && found.Recording.ID != "" && found.Reason == musicbrainz.ReasonReleaseAmbiguous:
 		return id, musicbrainz.Query{Source: lookupSourceLocal, RecordingID: found.Recording.ID, Album: album}, true
 	}
 	return id, musicbrainz.Query{}, true
