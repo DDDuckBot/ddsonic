@@ -301,7 +301,7 @@ func TestRadioArtworkProvenanceLogged(t *testing.T) {
 	}
 
 	m = observeID(t, m, engine, s, 1, 2, 2, songB, player.AlbumID{}, player.BroadcasterArtwork{})
-	m = settle(t, m)
+	settle(t, m) // delivers the station logo's load; only the log is checked
 	if last := logged[len(logged)-1]; !strings.HasPrefix(last, "radio artwork: showing "+provStation) {
 		t.Errorf("next song: %q, want the station artwork showing", last)
 	}
