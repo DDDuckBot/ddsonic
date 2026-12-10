@@ -301,20 +301,26 @@ func (m Model) plMgrTrackLabel(realIdx int) string {
 }
 
 // renderSearchList renders the playlist-search results for the playlist region
-// while search is active. The query prompt and help line are supplied by the
-// main layout (renderPlaylistHeader / renderHelp), mirroring renderVisPickerList.
+// while search is active, under the filter's line (ddsonic: the playlist's
+// header and help line stay, supplied by renderPlaylistHeader / renderHelp;
+// #329, owner 7571189253).
 func (m Model) renderSearchList() string {
 	budget := m.effectivePlaylistVisible()
 	if budget <= 0 {
 		return ""
 	}
+	prompt := m.searchHeaderLine()
+	if budget == 1 {
+		return prompt
+	}
+	budget--
 
 	if len(m.search.results) == 0 {
 		msg := "Type to search…"
 		if m.search.query != "" {
 			msg = "No matches"
 		}
-		return strings.Join(fitLines([]string{dimStyle.Render("  " + msg)}, budget), "\n")
+		return prompt + "\n" + strings.Join(fitLines([]string{dimStyle.Render("  " + msg)}, budget), "\n")
 	}
 
 	currentIdx := m.playlist.Index()
@@ -350,5 +356,5 @@ func (m Model) renderSearchList() string {
 		// cursorLine adds the "> "/"  " prefix and selected styling.
 		lines = append(lines, cursorLine(item, j == m.search.cursor))
 	}
-	return strings.Join(padLines(lines, budget, len(lines)), "\n")
+	return prompt + "\n" + strings.Join(padLines(lines, budget, len(lines)), "\n")
 }

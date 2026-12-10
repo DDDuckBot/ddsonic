@@ -817,11 +817,12 @@ func (m *Model) handleLibraryKey(msg tea.KeyPressMsg) (cmd tea.Cmd, handled bool
 		m.focus = focusPlaylist
 		return nil, true
 	case "/":
-		if m.libFilterable() { // ddsonic: / filters a list; a menu's opens Search (#329)
+		// ddsonic: / is a list's filter and nothing else; Search opens from
+		// its row at Music (#329, owner 7571189253).
+		if m.libFilterable() {
 			m.libOpenFilter()
-			return nil, true
 		}
-		return m.librarySearch(), true
+		return nil, true
 	case "space":
 		return m.togglePlayPause(), true
 	case "f":

@@ -15,8 +15,8 @@ The hint bar above the status line has three levels, cycled with `H`:
 
 - **Full** lists the screen's keys, wrapping over several rows in the Library
   views. This is the default.
-- **Minimal** keeps the essentials: moving, opening or playing, back, search
-  or filter, pause, the queue, quit, `H` and `?`. In other screens
+- **Minimal** keeps the essentials: moving, opening or playing, back, the
+  filter, pause, the queue, quit, `H` and `?`. In other screens
   it keeps back, the main action, help and the screen's highlighted action.
   Questions and forms keep all their keys.
 - **Off** hides the bar and gives its rows to the list.

@@ -211,7 +211,7 @@ func (s topLevelScreen) label() string {
 	case screenInfo:
 		return "Track Info"
 	case screenSearch:
-		return "Filter"
+		return "Playlist" // ddsonic: the playlist, filtered in place (#329)
 	case screenURLInput:
 		return "Load URL"
 	case screenLyrics:
@@ -578,9 +578,11 @@ func (m Model) usesContentFirstLayout() bool {
 	}
 	// The queue is deliberately absent: it holds the same tracks as the
 	// playlist and reads as a view of it, so it keeps the playback chrome and
-	// the settings pane rather than taking the frame.
+	// the settings pane rather than taking the frame. So is the playlist's
+	// filter, which narrows the playlist where it is (ddsonic: #329, owner
+	// 7571189253).
 	if m.keymap.visible || m.devicePicker.visible || m.fileBrowser.visible ||
-		m.navBrowser.visible || m.themePicker.visible || m.subs.visible || m.search.active ||
+		m.navBrowser.visible || m.themePicker.visible || m.subs.visible ||
 		m.libraryVisible() { // ddsonic: library is a list screen
 		return true
 	}

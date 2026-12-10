@@ -249,16 +249,53 @@ func TestFilterAllStationsAsksTheDirectory(t *testing.T) {
 	wantInView(t, viewText(m), []string{"Station 707", "/1000"}, []string{"matches of"})
 }
 
-// / filters a list, and opens Search in a navigation menu, as it did; the
-// key bar says which. In the queue, / is the queue's own filter, as it was.
-func TestSlashFiltersListsAndSearchesFromMenus(t *testing.T) {
+// / is the contextual filter, and only that (owner, #329 7571189253): a
+// list filters, while a menu, the Music root among them, does nothing with
+// it and its key bar and keymap carry no / at all. Search opens only from
+// its row at Music, where its results' / still returns to the query. In
+// the queue, / is the queue's own filter, as it was.
+func TestSlashFiltersOnlyWhereSupported(t *testing.T) {
 	m, _ := newSearchModel(t)
-	if got := libKeyLabel(m, "/"); got != "Search" {
-		t.Errorf("/ at the root is %q, want Search", got)
+	m = resized(t, m, 120, 40)
+	if got := libKeyLabel(m, "/"); got != "" {
+		t.Errorf("/ at the root is listed as %q, want no / key", got)
+	}
+	if view := viewText(m); strings.Contains(view, "/  Search") || strings.Contains(view, "/ Search") {
+		t.Errorf("the root's key bar still offers / Search:\n%s", view)
+	}
+	for _, e := range m.buildKeymapEntries() {
+		if strings.Contains(e.key, "/") {
+			t.Errorf("the root's keymap lists %q %q", e.key, e.action)
+		}
 	}
 	m = libPress(t, m, "/")
-	if _, ok := m.libSearchLevel(); !ok || m.libTop().filter.on {
-		t.Fatal("/ in a menu did not open Search")
+	if _, ok := m.libSearchLevel(); ok || m.libTop().filter.on || len(m.lib.stack) != 1 {
+		t.Fatalf("/ at the root: search %v, filter %v, depth %d; want nothing", ok, m.libTop().filter.on, len(m.lib.stack))
+	}
+
+	m = libEnter(t, m, "Search") // the one way in
+	if _, ok := m.libSearchLevel(); !ok || !m.lib.searchInput {
+		t.Fatal("Enter on Search did not open it with the query focused")
+	}
+	m = typeText(t, m, "a/b")
+	if !strings.Contains(viewText(m), "a/b") {
+		t.Errorf("the query did not take / as text:\n%s", viewText(m))
+	}
+	m = libPress(t, m, "enter") // into the results
+	m = libPress(t, m, "/")
+	if !m.lib.searchInput {
+		t.Error("/ in Search results did not return to the query")
+	}
+
+	sub := newLibraryModel(library.Menu("Music", library.Entry{Title: "Local", Open: library.Menu("Local",
+		library.Entry{Title: "Albums", Open: library.Menu("Albums")}, library.Entry{Title: "Artists", Open: library.Menu("Artists")})}))
+	sub = libEnter(t, resized(t, sub, 120, 40), "Local")
+	if got := libKeyLabel(sub, "/"); got != "" {
+		t.Errorf("/ in a source's menu is listed as %q, want no / key", got)
+	}
+	sub = libPress(t, sub, "/")
+	if _, ok := sub.libSearchLevel(); ok || sub.libTop().filter.on || libCrumb(sub) != "Music / Local" {
+		t.Fatalf("/ in a menu: search %v, filter %v, at %q; want nothing", ok, sub.libTop().filter.on, libCrumb(sub))
 	}
 
 	m = albumModel(t)
@@ -278,6 +315,50 @@ func TestSlashFiltersListsAndSearchesFromMenus(t *testing.T) {
 	if !m.search.active || !m.libTop().filter.on || m.libTop().filter.input {
 		t.Fatalf("/ in the queue: queue filter %v, list filter input %v", m.search.active, m.libTop().filter.input)
 	}
+}
+
+// The queue's filter narrows the queue where it is (owner, #329
+// 7571189253): the Playlist pane keeps its header and its count, the
+// Settings pane and the playback chrome stay, the filter's line sits above
+// the matching rows, and the screen is still the Playlist, not a separate
+// Filter screen. Esc shows the whole queue again; Enter plays the match in
+// the whole queue, as before.
+func TestQueueFilterStaysInThePlaylistView(t *testing.T) {
+	m := albumModel(t)
+	m = libPress(t, m, "enter") // plays the album: five tracks in the queue
+	m = libPress(t, m, "tab")
+	if m.lib.visible || m.playlist.Len() != 5 {
+		t.Fatalf("queue: library visible %v, %d tracks", m.lib.visible, m.playlist.Len())
+	}
+	before := viewText(m)
+	if !strings.Contains(before, "Playlist") || !strings.Contains(before, "VOL") {
+		t.Fatalf("the queue view lacks its panes before /:\n%s", before)
+	}
+
+	m = libPress(t, m, "/")
+	m = typeText(t, m, "autumn") // the queue's own matching, as before
+	view := viewText(m)
+	wantInView(t, view, []string{"Playlist ──", "[1/5]", "VOL", "/ autumn", "of 5 total", "3. Autumn Rain"},
+		[]string{"Summer Haze", "Winter Light", "[Filter]"})
+	if !strings.Contains(view, "[Playlist]") {
+		t.Errorf("the screen is not the Playlist while filtering:\n%s", view)
+	}
+	if i, j := strings.Index(view, "Playlist ──"), strings.Index(view, "/ autumn"); i < 0 || j < i {
+		t.Errorf("the filter line is not under the Playlist header:\n%s", view)
+	}
+	if got, want := strings.Count(view, "\n"), strings.Count(before, "\n"); got != want {
+		t.Errorf("the frame is %d rows while filtering, %d before", got, want)
+	}
+
+	m = libPress(t, m, "enter")
+	if m.search.active || m.playlist.Index() != 2 || m.playlist.Len() != 5 {
+		t.Fatalf("Enter: filter %v, playing %d of %d; want Autumn Rain (2) of the whole queue", m.search.active, m.playlist.Index(), m.playlist.Len())
+	}
+
+	m = typeText(t, libPress(t, m, "/"), "zzz")
+	wantInView(t, viewText(m), []string{"Playlist ──", "VOL", "No matches"}, []string{"[Filter]"})
+	m = libPress(t, m, "esc")
+	wantInView(t, viewText(m), []string{"Spring Rain", "Summer Haze", "Winter Light"}, []string{"/ zzz"})
 }
 
 // The filter folds case and accents, and matches any script; S reorders

@@ -218,7 +218,7 @@ func TestSleepKeyAndBadgeInBothLayouts(t *testing.T) {
 		{"library queue", func(t *testing.T) Model { m, _ := newQueueModel(t); return m }},
 		{"library search results", func(t *testing.T) Model {
 			m, _ := newSearchModel(t)
-			m = typeText(t, libPress(t, m, "/"), "mahler")
+			m = typeText(t, libEnter(t, m, "Search"), "mahler")
 			m = libPress(t, m, "enter")
 			if m.lib.searchInput {
 				t.Fatal("setup: still typing")
@@ -248,7 +248,7 @@ func TestSleepKeyAndBadgeInBothLayouts(t *testing.T) {
 	}
 	t.Run("library search input", func(t *testing.T) {
 		m, _ := newSearchModel(t)
-		m = typeText(t, libPress(t, m, "/"), "aZ")
+		m = typeText(t, libEnter(t, m, "Search"), "aZ")
 		if !m.sleep.deadline.IsZero() {
 			t.Error("Z typed in the search input armed the timer")
 		}
@@ -598,7 +598,7 @@ func TestSleepLibraryCommandsDuringTheFade(t *testing.T) {
 		m.playlist.SetIndex(1)
 		r := rigFor(t, m, 30*time.Second)
 		r.fading()
-		r.m = typeText(t, libPress(t, r.m, "/"), "+- spn")
+		r.m = typeText(t, libEnter(t, r.m, "Search"), "+- spn")
 		if !r.m.lib.searchInput {
 			t.Fatal("setup: not typing in search")
 		}
