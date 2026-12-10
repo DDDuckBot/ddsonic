@@ -113,13 +113,14 @@ func (t *guardedTransport) RoundTrip(req *http.Request) (*http.Response, error) 
 	return t.next.RoundTrip(req)
 }
 
-// checkGuardRedirect bounds a redirect chain and refuses a redirect from
-// https to http; guardedTransport checks the rest, as for any request.
+// checkGuardRedirect bounds a redirect chain and refuses a redirect to
+// plain http once any hop was https; guardedTransport checks the rest, as
+// for any request.
 func checkGuardRedirect(req *http.Request, via []*http.Request) error {
 	if len(via) > maxGuardRedirects {
 		return refused("over %d redirects", maxGuardRedirects)
 	}
-	if via[0].URL.Scheme == "https" && req.URL.Scheme != "https" {
+	if downgrades(req, via) {
 		return refused("redirect from https to %s", req.URL.Scheme)
 	}
 	return nil

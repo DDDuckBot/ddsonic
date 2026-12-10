@@ -205,16 +205,30 @@ func (l *Loader) fetch(ctx context.Context, rawURL string) ([]byte, error) {
 	return data, nil
 }
 
-// NoDowngrade is an http.Client CheckRedirect that refuses a redirect from
-// https to plain http.
+// NoDowngrade is an http.Client CheckRedirect that refuses a redirect to
+// plain http once any hop of the chain was https.
 func NoDowngrade(req *http.Request, via []*http.Request) error {
 	if len(via) >= 10 {
 		return errors.New("artwork: too many redirects")
 	}
-	if via[0].URL.Scheme == "https" && req.URL.Scheme != "https" {
+	if downgrades(req, via) {
 		return fmt.Errorf("artwork: redirect from https to %s refused", req.URL.Scheme)
 	}
 	return nil
+}
+
+// downgrades reports whether redirecting to req, after via, leaves https:
+// req is not https and some earlier hop was.
+func downgrades(req *http.Request, via []*http.Request) bool {
+	if req.URL.Scheme == "https" {
+		return false
+	}
+	for _, r := range via {
+		if r.URL.Scheme == "https" {
+			return true
+		}
+	}
+	return false
 }
 
 // local returns an audio file's embedded picture, else its folder's first

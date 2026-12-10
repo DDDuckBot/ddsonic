@@ -10,9 +10,11 @@ package artwork
 //   - JPEG: per component, 1 byte for the decoded plane and 1 for the
 //     conversion a CMYK or RGB image goes through, and for a progressive
 //     image 4 more, its coefficients, kept for the whole image.
-//   - PNG: twice the decoded pixel's bytes (1 for gray or paletted, 2 for
-//     16-bit gray, 4 for colour, 8 for 16-bit colour): an interlaced image
-//     is decoded pass by pass, then copied.
+//   - PNG: twice the decoded pixel's bytes (1 for paletted, 4 for colour,
+//     8 for 16-bit colour): an interlaced image is decoded pass by pass,
+//     then copied. A gray image counts as colour (4, or 8 for 16-bit gray):
+//     the header stops before any tRNS chunk, and with one the decoder
+//     decodes gray to NRGBA or NRGBA64.
 //   - GIF: 2 bytes, the first frame and its working copy.
 
 import (
@@ -54,7 +56,7 @@ func layoutCost(cfg image.Config, format string, progressive bool) int64 {
 		}
 		per *= jpegComponents(cfg.ColorModel)
 	case "png":
-		per = 2 * pixelBytes(cfg.ColorModel)
+		per = 2 * pngPixelBytes(cfg.ColorModel)
 	default: // gif, the one other format registered
 		per = 2
 	}
@@ -72,14 +74,14 @@ func jpegComponents(m color.Model) int64 {
 	return 4 // CMYK, or RGB decoded to RGBA
 }
 
-// pixelBytes is the bytes of one pixel of an image in m.
-func pixelBytes(m color.Model) int64 {
+// pngPixelBytes is the most bytes per pixel a PNG whose header reads as m
+// decodes to. A gray one with a tRNS chunk decodes to NRGBA (8-bit) or
+// NRGBA64 (16-bit), and its header does not say whether one follows.
+func pngPixelBytes(m color.Model) int64 {
 	switch m {
-	case color.GrayModel, color.AlphaModel:
-		return 1
-	case color.Gray16Model, color.Alpha16Model:
-		return 2
-	case color.RGBA64Model, color.NRGBA64Model:
+	case color.GrayModel:
+		return 4
+	case color.Gray16Model, color.RGBA64Model, color.NRGBA64Model:
 		return 8
 	}
 	if _, ok := m.(color.Palette); ok {

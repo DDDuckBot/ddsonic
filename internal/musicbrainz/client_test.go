@@ -3,6 +3,7 @@ package musicbrainz
 import (
 	"context"
 	"errors"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -123,5 +124,33 @@ func TestDefaultIdentityIsDdsonic(t *testing.T) {
 	}
 	if got := f.requests()[0].userAgent; got != appmeta.UserAgent() {
 		t.Fatalf("User-Agent = %q, want %q", got, appmeta.UserAgent())
+	}
+}
+
+// A redirect to plain http is refused once any hop of the chain was https,
+// the Cover Art Archive's chain included (#38).
+func TestCheckRedirectRefusesDowngradeAfterAnyHTTPSHop(t *testing.T) {
+	for _, tt := range []struct {
+		chain []string // the chain so far, then the next hop
+		ok    bool
+	}{
+		{[]string{"https://a.example/x", "https://b.example/y"}, true},
+		{[]string{"https://a.example/x", "http://b.example/y"}, false},
+		{[]string{"http://a.example/x", "https://b.example/y"}, true},
+		{[]string{"http://a.example/x", "https://b.example/y", "http://c.example/z"}, false},
+		{[]string{"http://a.example/x", "http://b.example/y", "https://c.example/z", "http://d.example/w"}, false},
+	} {
+		var rs []*http.Request
+		for _, u := range tt.chain {
+			r, err := http.NewRequest(http.MethodGet, u, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			rs = append(rs, r)
+		}
+		err := checkRedirect(rs[len(rs)-1], rs[:len(rs)-1])
+		if tt.ok && err != nil || !tt.ok && !errors.Is(err, ErrRedirectRefused) {
+			t.Errorf("%v: %v, want allowed %v", tt.chain, err, tt.ok)
+		}
 	}
 }
