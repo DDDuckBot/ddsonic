@@ -76,9 +76,13 @@ func TestRenderTerminalTitle(t *testing.T) {
 
 	t.Run("paused", func(t *testing.T) {
 		got := renderTerminalTitle(terminalTitleValuesForTrack(track, "", true, true))
-		want := "⏸ Angel - Massive Attack | ddsonic"
+		// ddsonic (#318): the plain-text Ⅱ the status line shows, not the emoji ⏸.
+		want := "Ⅱ Angel - Massive Attack | ddsonic"
 		if got != want {
 			t.Fatalf("render(paused) = %q, want %q", got, want)
+		}
+		if got := terminalTitleStateValues(true, true).stateIcon; got != "Ⅱ" {
+			t.Fatalf("paused with no track: icon %q, want Ⅱ", got)
 		}
 	})
 

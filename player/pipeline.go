@@ -167,9 +167,13 @@ func (p *Player) buildPipeline(path string) (tp *trackPipeline, err error) {
 	// (stream_title_ddsonic.go). A build no longer clears the shown title: a
 	// preload does not end the playing stream's, and playAt clears it for a play.
 	title := p.newStreamTitleSlotFor(path)
+	local := p.isLocalFile(path) // ddsonic: before a resolver replaces path
 	defer func() {
 		if tp != nil {
 			tp.title = title
+			if local { // ddsonic: Volume Normalization (replaygain_ddsonic.go)
+				tp.stream = p.withReplayGain(path, tp.stream)
+			}
 		}
 	}()
 

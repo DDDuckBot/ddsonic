@@ -6,8 +6,9 @@
 //
 // It reads /usr/share/zoneinfo/zone.tab, whose first column is exactly one
 // ISO 3166-1 alpha-2 country code and whose third is an IANA timezone name,
-// and emits two tables: which country each timezone belongs to, and which
-// broad region each country sits in.
+// and emits which broad region each country sits in, and each country's
+// name from iso3166.tab. ddsonic (Omakase V §17): no table of timezones
+// is emitted, as nothing works out the listener's country any more.
 package main
 
 import (
@@ -62,7 +63,7 @@ var extra = map[string]struct{ region, name string }{
 var regionOrder = []string{"Africa", "Americas", "Asia", "Europe", "Oceania", "Antarctica"}
 
 func main() {
-	zones, areas, err := readZoneTab(zoneTab)
+	_, areas, err := readZoneTab(zoneTab)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -87,7 +88,7 @@ func main() {
 		names[code] = e.name
 	}
 
-	if err := write("geodata.go", zones, regions, names); err != nil {
+	if err := write("geodata.go", regions, names); err != nil {
 		log.Fatal(err)
 	}
 }
@@ -162,7 +163,7 @@ func readISO3166(path string) (map[string]string, error) {
 	return names, scanner.Err()
 }
 
-func write(path string, zones [][2]string, regions map[string][]string, names map[string]string) error {
+func write(path string, regions map[string][]string, names map[string]string) error {
 	var b strings.Builder
 	b.WriteString("// Code generated from tzdata zone.tab; DO NOT EDIT.\n")
 	b.WriteString("// Regenerate with: go generate ./external/radio\n\n")
@@ -180,15 +181,6 @@ func write(path string, zones [][2]string, regions map[string][]string, names ma
 		fmt.Fprintf(&b, "\t%q: %q,\n", region, strings.Join(codes, " "))
 	}
 	b.WriteString("}\n\n")
-	b.WriteString("// zoneCountries maps IANA timezone names to the ISO 3166-1 alpha-2 code of\n")
-	b.WriteString("// the country that owns them, one \"Zone CC\" pair per line. Taken from\n")
-	b.WriteString("// tzdata's zone.tab, whose first column is exactly one country code.\n")
-	b.WriteString("const zoneCountries = `\n")
-	slices.SortFunc(zones, func(a, c [2]string) int { return strings.Compare(a[0], c[0]) })
-	for _, z := range zones {
-		fmt.Fprintf(&b, "%s %s\n", z[0], z[1])
-	}
-	b.WriteString("`\n\n")
 	b.WriteString("// countryNames gives every country code a readable name without a network\n")
 	b.WriteString("// call, so the pane can say \"Norway\" before the directory's own country\n")
 	b.WriteString("// index has loaded. Taken from tzdata's iso3166.tab, whose names are\n")

@@ -1,29 +1,25 @@
 package main
 
-// ddsonic (#274 §10.7, Omakase III): the volume ceiling is refused, not
-// clamped. +6 dB is the player's fixed maximum, so the command line refuses
-// anything above it before it sends or starts anything. The floor is the
-// running player's volume_min, which a running player does not report, so
-// the volume command leaves values below it to the player.
+// ddsonic (#274 §10.7, Omakase III; §12, Omakase V): the volume range is
+// refused outside, not clamped. -50 to +6 dB is the player's fixed range
+// (volume_min is retired), so the command line refuses anything outside it
+// before it sends or starts anything.
 
 import (
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
-	"github.com/bjarneo/cliamp/config"
 	"github.com/bjarneo/cliamp/ipc"
 	"github.com/bjarneo/cliamp/ui"
 )
 
-func TestVolumeAboveTheCeilingIsRefused(t *testing.T) {
+func TestVolumeOutsideTheRangeIsRefused(t *testing.T) {
 	p := startPrefPlayer(t, ipc.RuntimeSnapshot{}, nil)
-	for _, arg := range []string{"6.01", "6.5", "12", "1e1", "+7"} {
+	for _, arg := range []string{"6.01", "6.5", "12", "1e1", "+7", "-50.01", "-51", "-100", "-1e3"} {
 		_, err := runSoundsCLI(t, "volume", arg)
-		if err == nil || !strings.Contains(err.Error(), "+6") || !strings.Contains(err.Error(), arg) {
-			t.Errorf("volume %s = %v, want a refusal naming +6 and the value", arg, err)
+		if err == nil || !strings.Contains(err.Error(), "-50") || !strings.Contains(err.Error(), "+6") || !strings.Contains(err.Error(), arg) {
+			t.Errorf("volume %s = %v, want a refusal naming -50, +6 and the value", arg, err)
 		}
 	}
 	if got := p.requests(); len(got) != 0 {
@@ -31,15 +27,14 @@ func TestVolumeAboveTheCeilingIsRefused(t *testing.T) {
 	}
 }
 
-// +6 itself, cuts, and values below the player's floor still reach the
-// player, which holds them within its floor as before.
-func TestVolumeUpToTheCeilingIsSent(t *testing.T) {
+// The range's ends and values within it reach the player.
+func TestVolumeWithinTheRangeIsSent(t *testing.T) {
 	p := startPrefPlayer(t, ipc.RuntimeSnapshot{}, nil)
 	for _, tc := range []struct{ arg, sent string }{
 		{"6", `volume {"value":6}`},
 		{"+6", `volume {"value":6}`},
 		{"-6", `volume {"value":-6}`},
-		{"-100", `volume {"value":-100}`},
+		{"-50", `volume {"value":-50}`},
 	} {
 		p.reset()
 		if _, err := runSoundsCLI(t, "volume", tc.arg); err != nil {
@@ -51,51 +46,25 @@ func TestVolumeUpToTheCeilingIsSent(t *testing.T) {
 	}
 }
 
-// --volume above the ceiling is refused before anything starts (the start
-// action returns overridesFromFlags' error before run); +6 itself and cuts
-// are start values as before.
-func TestStartVolumeAboveTheCeilingIsRefused(t *testing.T) {
-	for _, args := range [][]string{{"--volume", "6.5"}, {"--volume", "12"}, {"--volume=1e1"}, {"--volume", "NaN"}} {
+// --volume outside the range is refused before anything starts (the start
+// action returns overridesFromFlags' error before run), whatever config.toml
+// says: the retired volume_min no longer moves the floor. The ends and cuts
+// within the range are start values.
+func TestStartVolumeOutsideTheRangeIsRefused(t *testing.T) {
+	for _, args := range [][]string{{"--volume", "6.5"}, {"--volume", "12"}, {"--volume=1e1"}, {"--volume", "NaN"}, {"--volume", "-50.5"}, {"--volume=-60"}, {"--volume=-Inf"}} {
 		_, _, err := startOverrides(t, args...)
-		if err == nil || !strings.Contains(err.Error(), "--volume") || !strings.Contains(err.Error(), "+6") {
-			t.Errorf("%q = %v, want a refusal naming --volume and +6", args, err)
+		if err == nil || !strings.Contains(err.Error(), "--volume") || !strings.Contains(err.Error(), "-50") || !strings.Contains(err.Error(), "+6") {
+			t.Errorf("%q = %v, want a refusal naming --volume, -50 and +6", args, err)
 		}
 	}
 	for _, tc := range []struct {
 		arg  string
 		want float64
-	}{{"6", 6}, {"-5", -5}, {"-60", -60}} {
+	}{{"6", 6}, {"-5", -5}, {"-50", -50}} {
 		ov, _, err := startOverrides(t, "--volume", tc.arg)
 		if err != nil || ov.Volume == nil || *ov.Volume != tc.want {
 			t.Errorf("--volume %s = %v, %v; want %v as the start volume", tc.arg, ov.Volume, err, tc.want)
 		}
-	}
-}
-
-// --volume below the configured floor is refused once the config is read,
-// before the player starts: volume_min from config.toml, -50 without one.
-func TestStartVolumeBelowTheFloorIsRefused(t *testing.T) {
-	for _, tc := range []struct {
-		name, toml string
-		volume     float64
-		want       string
-	}{
-		{"the default floor", "", -60, "-50"},
-		{"a configured floor", "volume_min = -40\n", -45, "-40"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			dir := shortConfigDir(t)
-			if tc.toml != "" {
-				if err := os.WriteFile(filepath.Join(dir, "config.toml"), []byte(tc.toml), 0o600); err != nil {
-					t.Fatal(err)
-				}
-			}
-			v := tc.volume
-			err := run(config.Overrides{Volume: &v}, nil, false, false, soundStart{})
-			if err == nil || !strings.Contains(err.Error(), "--volume") || !strings.Contains(err.Error(), "volume_min") || !strings.Contains(err.Error(), tc.want) {
-				t.Errorf("--volume %v = %v, want a refusal naming --volume and volume_min %s", tc.volume, err, tc.want)
-			}
-		})
 	}
 }
 

@@ -5,6 +5,7 @@ package config
 import (
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -34,6 +35,40 @@ func SaveBorder(on bool) error {
 // --auto-play and --no-auto-play still decide over it (Overrides.Apply).
 func SaveAutoPlay(on bool) error {
 	return Save("auto_play", strconv.FormatBool(on))
+}
+
+// SaveVolumeNormalization writes the root volume_normalization key,
+// Settings → Playback → Volume Normalization, and nothing else, as
+// SaveArtwork writes artwork. A mode other than off, track and album is
+// refused unwritten (#261).
+func SaveVolumeNormalization(mode string) error {
+	m, ok := normalizationMode(mode)
+	if !ok {
+		return fmt.Errorf("volume_normalization: %q is not off, track or album", mode)
+	}
+	return Save("volume_normalization", strconv.Quote(m))
+}
+
+// SaveAlbumSort writes the root album_sort key, Settings → Sorting →
+// Albums, and nothing else, as SaveArtwork writes artwork. An order other
+// than AlbumSorts' is refused unwritten (Homeward §16).
+func SaveAlbumSort(order string) error {
+	o, ok := albumSortOrder(order)
+	if !ok {
+		return fmt.Errorf("album_sort: %q is not one of %s", order, strings.Join(AlbumSorts, ", "))
+	}
+	return Save("album_sort", strconv.Quote(o))
+}
+
+// SaveLibraryPins writes the root library_pins key, the Library's pinned
+// destinations in order (#319), and nothing else, as SaveArtwork writes
+// artwork. No pins writes an empty array.
+func SaveLibraryPins(keys []string) error {
+	quoted := make([]string, len(keys))
+	for i, k := range keys {
+		quoted[i] = QuoteString(k)
+	}
+	return Save("library_pins", "["+strings.Join(quoted, ", ")+"]")
 }
 
 // SaveRadioDirectoryRefresh writes [radio] directory_refresh, Settings →

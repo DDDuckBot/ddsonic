@@ -54,6 +54,9 @@ type Sources struct {
 	RecentlyPlayed *RecentlyPlayed
 	// Settings shows Settings, last (settings.go). ddsonic.
 	Settings bool
+	// Pins, when set, lists the listener's pinned destinations above the
+	// other rows (pins.go). ddsonic: #319.
+	Pins *Pins
 }
 
 // Root returns the top of the hierarchy: Music.
@@ -97,7 +100,12 @@ func Root(src Sources) Level {
 	if src.Settings {
 		entries = append(entries, Entry{Title: "Settings", Open: Settings()})
 	}
-	return Menu("Music", entries...)
+	if src.Pins == nil {
+		return Menu("Music", entries...)
+	}
+	return NewLevel("Music", func(ctx context.Context) ([]Entry, error) { // ddsonic: #319
+		return withPins(ctx, src.Pins, entries), nil
+	})
 }
 
 // — Spotify —
@@ -106,7 +114,10 @@ func Root(src Sources) Level {
 // result distinguished by section. These values mirror
 // external/spotify/provider_shared.go and are pinned by a test there.
 const (
-	SpotifyLikedSongsID             = "YOUR MUSIC"
+	SpotifyLikedSongsID = "YOUR MUSIC"
+	// SpotifyLikedAtMeta is the ProviderMeta key of when a liked track
+	// was liked, as Spotify's response gives it (RFC 3339). ddsonic: §11.
+	SpotifyLikedAtMeta              = "spotify.liked_at"
 	SpotifyOwnPlaylistsSection      = "Your playlists"
 	SpotifyFollowedPlaylistsSection = "Followed playlists"
 )
@@ -116,18 +127,18 @@ const (
 // when the provider advertises them.
 func Spotify(prov playlist.Provider) Level {
 	entries := []Entry{
-		{Title: FavoritesTitle, Open: TrackLevel(FavoritesTitle, prov, func(context.Context) ([]playlist.Track, error) {
+		{ID: DestFavorites, Title: FavoritesTitle, Open: favoriteTracksLevel(FavoritesTitle, prov, func(context.Context) ([]playlist.Track, error) {
 			return prov.Tracks(SpotifyLikedSongsID)
-		})},
+		}, spotifyLikedAt)},
 		{Title: "Playlists", Open: playlistsLevel("Playlists", prov, func(info playlist.PlaylistInfo) bool {
 			return info.Section == SpotifyOwnPlaylistsSection || info.Section == SpotifyFollowedPlaylistsSection
 		}, spotifyPlaylistEntry(prov))},
 	}
 	if ab, ok := prov.(provider.AlbumBrowser); ok {
-		entries = append(entries, Entry{Title: "Albums", Open: albumsLevel(prov, ab)})
+		entries = append(entries, Entry{ID: DestAlbums, Title: "Albums", Open: albumsLevel(prov, ab)})
 	}
 	if ab, ok := prov.(provider.ArtistBrowser); ok {
-		entries = append(entries, Entry{Title: "Artists", Open: artistsLevel(prov, ab)})
+		entries = append(entries, Entry{ID: DestArtists, Title: "Artists", Open: artistsLevel(prov, ab)})
 	}
 	return Menu("Spotify", entries...)
 }
@@ -147,7 +158,7 @@ func spotifyPlaylistEntry(prov playlist.Provider) func(playlist.PlaylistInfo) En
 }
 
 // FavoritesTitle names a source's own liked list in its menu: Spotify's
-// Liked Songs, listed as they are, under ddsonic's one name for what the
+// Liked Songs, under ddsonic's one name for what the
 // listener keeps (Radio has its Favorites too).
 const FavoritesTitle = "Favorites"
 
@@ -338,10 +349,10 @@ func radioWithRecent(prov, channels playlist.Provider, channelFavs func() []Chan
 				}
 			}
 		}
-		entries = append(entries, Entry{Title: "Favorites", Open: favorites})
+		entries = append(entries, Entry{ID: DestFavorites, Title: "Favorites", Open: favorites})
 	}
 	if recent != nil && recent.List != nil {
-		entries = append(entries, Entry{Title: "Recently Played", Open: recentlyPlayed(recent, channels)})
+		entries = append(entries, Entry{ID: DestRecentlyPlayed, Title: "Recently Played", Open: recentlyPlayed(recent, channels)})
 	}
 	if d, ok := prov.(stationDiscovery); ok { // ddsonic: #297
 		entries = append(entries, Entry{Title: "Discover", Open: discover(prov, d, dir)})
@@ -415,6 +426,10 @@ type libraryGenreRouter interface {
 type categoriesLevel struct {
 	Level
 	sorts []Sort
+	// home, when set, reports whether the browser keeps a home country
+	// now: its categories then open Home Country First (homeFirst).
+	// ddsonic: Omakase V §17.
+	home func() bool
 }
 
 // rankedCategories is implemented by a GenreBrowser whose categories open
@@ -431,11 +446,23 @@ func (categoriesLevel) FlatRanking() {}
 // Ranking implements SortableLevel.
 func (categoriesLevel) Ranking() Ranking { return RankStations }
 
-// NaturalSort implements SortableLevel.
-func (categoriesLevel) NaturalSort() string { return "" }
+// NaturalSort implements SortableLevel: Home Country First while the
+// browser keeps a home country (home_country_ddsonic.go).
+func (l categoriesLevel) NaturalSort() string {
+	if l.homeFirst() {
+		return homeCountryFirst
+	}
+	return ""
+}
 
-// Sorts implements SortableLevel.
-func (l categoriesLevel) Sorts() []Sort { return l.sorts }
+// Sorts implements SortableLevel: Home Country First, then the usual
+// orders, while the browser keeps a home country.
+func (l categoriesLevel) Sorts() []Sort {
+	if l.homeFirst() {
+		return sortsHomeFirst
+	}
+	return l.sorts
+}
 
 // genresLevel lists a GenreBrowser's categories, each region's under its
 // heading (for radio: the home country's regions, then countries by
@@ -457,7 +484,7 @@ func genresLevel(prov playlist.Provider, gb provider.GenreBrowser, title string)
 	// ddsonic (#297): a directory browser is given the load's context, so
 	// leaving or reloading the level stops its lookup.
 	dgb, _ := gb.(provider.DirectoryGenreBrowser)
-	return categoriesLevel{sorts: sorts, Level: providerLevel(title, prov, func(ctx context.Context) ([]Entry, error) {
+	return categoriesLevel{sorts: sorts, home: homeOf(gb), Level: providerLevel(title, prov, func(ctx context.Context) ([]Entry, error) {
 		var genres []provider.GenreInfo
 		var err error
 		if dgb != nil {
@@ -470,7 +497,7 @@ func genresLevel(prov playlist.Provider, gb provider.GenreBrowser, title string)
 		}
 		entries := make([]Entry, len(genres))
 		for i, g := range genres {
-			entries[i] = Entry{Title: g.Name, Section: g.Group, Favorite: g.Favorite, Rank: g.Stations, Subdivision: g.Subdivision, Open: directoryStationsLevel(g.Name, prov, categoryLoad(gb, g.ID, sort))}
+			entries[i] = Entry{Title: g.Name, Section: g.Group, Favorite: g.Favorite, Rank: g.Stations, Subdivision: g.Subdivision, Home: g.Home, Open: directoryStationsLevel(g.Name, prov, categoryLoad(gb, g.ID, sort))}
 		}
 		return groupBySection(entries), nil
 	})}
@@ -541,7 +568,7 @@ func localWith(prov playlist.Provider, fav *Entry, indexed ...Entry) Level {
 	}
 	if lists, ok := prov.(localPlaylists); ok {
 		entries = append(entries,
-			Entry{Title: RecentlyPlayedTitle, Open: TrackLevel(RecentlyPlayedTitle, prov, recentlyPlayedTracks(lists))},
+			Entry{ID: DestRecentlyPlayed, Title: RecentlyPlayedTitle, Open: TrackLevel(RecentlyPlayedTitle, prov, recentlyPlayedTracks(lists))},
 			Entry{Title: "Playlists", Open: savedPlaylistsLevel(prov, lists)})
 	} else if prov != nil {
 		entries = append(entries, Entry{Title: "Playlists", Open: playlistsLevel("Playlists", prov, nil, playlistEntry(prov))})

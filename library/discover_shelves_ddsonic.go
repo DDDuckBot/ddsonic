@@ -102,11 +102,17 @@ func (l *tagShelfLevel) Load(ctx context.Context) ([]Entry, error) {
 
 // LoadPage implements PagedLevel.
 func (l *tagShelfLevel) LoadPage(ctx context.Context, s Sort, after string) ([]Entry, string, error) {
-	order := DirectoryByName
-	if s == SortZA {
-		order = DirectoryByNameDesc
-	}
-	return directoryPage(ctx, l.dir, DirectoryQuery{AnyTags: l.tags, Order: order, After: after})
+	return directoryPage(ctx, l.dir, l.query(s, after))
+}
+
+// LoadFirstPage implements CountedLevel: the stations carrying any of the
+// shelf's tags, each once.
+func (l *tagShelfLevel) LoadFirstPage(ctx context.Context, s Sort) ([]Entry, string, int, error) {
+	return directoryCountedPage(ctx, l.dir, l.query(s, ""))
+}
+
+func (l *tagShelfLevel) query(s Sort, after string) DirectoryQuery {
+	return DirectoryQuery{AnyTags: l.tags, Order: nameOrder(s), After: after}
 }
 
 // Ranking implements SortableLevel.

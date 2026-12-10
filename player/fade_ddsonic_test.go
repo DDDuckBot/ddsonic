@@ -36,7 +36,7 @@ type fadeRig struct {
 func newFadeRig(t *testing.T) *fadeRig {
 	r := &fadeRig{t: t, now: fadeT0, p: &Player{sr: 1000}}
 	r.p.fade.now = func() time.Time { return r.now }
-	r.v = &volumeStreamer{s: ones, vol: &r.p.volume, mono: &r.p.mono, cachedDB: math.NaN(), fade: &r.p.fade}
+	r.v = &volumeStreamer{s: ones, vol: &r.p.volume, mono: &r.p.mono, muted: &r.p.muted, cachedDB: math.NaN(), fade: &r.p.fade}
 	return r
 }
 
@@ -261,7 +261,6 @@ func TestFadeIdleHasNoEffect(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			r := newFadeRig(t)
 			tt.prep(r)
-			r.p.SetVolumeMin(-50)
 			r.p.SetVolume(-6)
 			start := len(r.out)
 			r.play(300, 64)
@@ -287,7 +286,6 @@ func TestFadeIdleHasNoEffect(t *testing.T) {
 // after a fade, a cancel and a reset is what the user set.
 func TestFadeLeavesTheUserVolumeAlone(t *testing.T) {
 	r := newFadeRig(t)
-	r.p.SetVolumeMin(-50)
 	r.p.SetVolume(-7)
 	steps := []struct {
 		name string

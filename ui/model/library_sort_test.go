@@ -385,9 +385,10 @@ func (r trendRadio) TrendingStations() ([]provider.RankedTrack, error) {
 func (r trendRadio) SurpriseStation() ([]playlist.Track, error) { return nil, nil }
 
 // Trending Stations opens in the directory's order, most trending first,
-// and says so. S cycles A–Z, Z–A, Most and Least Popular, and then back to
-// the directory's trending order, without asking again.
-func TestSortTrendingOpensMostTrending(t *testing.T) {
+// and says so. It has no other order (Omakase V §11): S is not offered,
+// and pressing it moves nothing, not the rows nor the highlight, and asks
+// nothing.
+func TestSortTrendingKeepsMostTrendingAlone(t *testing.T) {
 	asked := new(int)
 	m := newLibraryModel(library.Root(library.Sources{Radio: trendRadio{asked: asked, trending: []provider.RankedTrack{
 		voted("Zulu", "https://z.example", 3),
@@ -405,29 +406,20 @@ func TestSortTrendingOpensMostTrending(t *testing.T) {
 	if h := headerOf(m); !strings.Contains(h, "Trending Stations · Most Trending") {
 		t.Errorf("header %q does not name the trending order", h)
 	}
+	if keys := m.libSortKeys(); keys != nil {
+		t.Errorf("Trending offers %v, want no S", keys)
+	}
 	before := *asked
 	selectPath(t, &m, mk)
-	for _, step := range []struct {
-		name string
-		want []string
-	}{
-		{"A–Z", []string{a, mk, z}},
-		{"Z–A", []string{z, mk, a}},
-		{"Most Popular", []string{mk, a, z}},
-		{"Least Popular", []string{z, a, mk}},
-		{"Most Trending", []string{z, mk, a}},
-		{"A–Z", []string{a, mk, z}},
-	} {
-		m = libPress(t, m, "S")
-		if got := rowPaths(m); !slices.Equal(got, step.want) {
-			t.Fatalf("%s = %q, want %q", step.name, got, step.want)
-		}
-		if h := headerOf(m); !strings.Contains(h, "Trending Stations · "+step.name) {
-			t.Errorf("%s: header %q", step.name, h)
-		}
-		if got := selectedPath(m); got != step.want[0] {
-			t.Errorf("%s: highlighted %s, want the first row %s", step.name, got, step.want[0])
-		}
+	m = libPress(t, m, "S")
+	if got := rowPaths(m); !slices.Equal(got, []string{z, mk, a}) {
+		t.Errorf("after S = %q, want the trending rank unchanged", got)
+	}
+	if got := selectedPath(m); got != mk {
+		t.Errorf("after S highlighted %s, want %s still", got, mk)
+	}
+	if h := headerOf(m); !strings.Contains(h, "Trending Stations · Most Trending") {
+		t.Errorf("after S header %q", h)
 	}
 	if *asked != before {
 		t.Errorf("S asked the directory %d more times", *asked-before)

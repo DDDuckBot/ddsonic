@@ -15,6 +15,7 @@ import (
 	"github.com/bjarneo/cliamp/artwork"
 	"github.com/bjarneo/cliamp/catalog"
 	"github.com/bjarneo/cliamp/catalogsync/spotifysrc"
+	"github.com/bjarneo/cliamp/config"
 	"github.com/bjarneo/cliamp/external/local"
 	"github.com/bjarneo/cliamp/external/radio"
 	"github.com/bjarneo/cliamp/favorites"
@@ -46,11 +47,12 @@ func librarySources(providers []model.ProviderEntry, initialDir string, rt *cata
 	}
 	// A synced provider's menu offers the lists its sync provides; it
 	// needs the provider that plays its tracks. Spotify's saved albums
-	// offer their added dates once its sync qualifies them (#294).
+	// offer their added dates once its sync qualifies them (#294), and its
+	// Favorites the dates its liked tracks were liked (§11).
 	if cols := rt.collections(catalog.Spotify); len(cols) > 0 && src.Spotify != nil {
 		src.Synced = append(src.Synced, library.SyncedSource{
 			Provider: catalog.Spotify, Title: "Spotify", Player: src.Spotify, Collections: cols,
-			AlbumDates: spotifysrc.AlbumDates(rt.store)})
+			AlbumDates: spotifysrc.AlbumDates(rt.store), LikedDates: spotifysrc.LikedDates(rt.store)})
 	}
 	return src
 }
@@ -173,4 +175,25 @@ func channelFavorites(m *model.Model) func() []library.ChannelRef {
 		}
 		return refs
 	}
+}
+
+// libraryPins are the Library's pins as config.toml's library_pins lists
+// them, each valid one once, at most library.MaxPins (#319).
+func libraryPins(keys []string) *library.Pins {
+	var list []library.Pin
+	for _, k := range keys {
+		if p, ok := library.ParsePin(k); ok {
+			list = append(list, p)
+		}
+	}
+	return library.NewPins(list)
+}
+
+// saveLibraryPins writes the Library's pins to config.toml's library_pins.
+func saveLibraryPins(list []library.Pin) error {
+	keys := make([]string, len(list))
+	for i, p := range list {
+		keys[i] = p.Key()
+	}
+	return config.SaveLibraryPins(keys)
 }

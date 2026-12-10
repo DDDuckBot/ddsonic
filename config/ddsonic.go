@@ -73,6 +73,19 @@ type DdsonicConfig struct {
 	// before Off (sleep_timer_presets_minutes, #204); nil keeps the
 	// built-in 15, 30, 45, 60 and 90 minutes.
 	SleepPresets []time.Duration
+	// VolumeNormalization is Volume Normalization (volume_normalization,
+	// #261): NormalizationOff, the default, NormalizationTrack or
+	// NormalizationAlbum, the ReplayGain a local track plays with.
+	VolumeNormalization string
+	// AlbumSort is Settings → Sorting → Albums (album_sort, Homeward §16):
+	// the order every source's Albums list opens in, one of the
+	// AlbumSort* values; AlbumSortAlbumAZ by default.
+	AlbumSort string
+
+	// LibraryPins are the Library's pinned destinations, in order, as
+	// library.Pin keys (library_pins, #319); nil for none. The library
+	// checks each one.
+	LibraryPins []string
 	// RetiredYouTube names the YouTube settings the file still has, as
 	// written ("[ytmusic]", `provider = "ytmusic"`).
 	// YouTube was retired: they are read past, never removed, and startup
@@ -81,7 +94,7 @@ type DdsonicConfig struct {
 }
 
 func defaultDdsonicConfig() DdsonicConfig {
-	return DdsonicConfig{SpotifyRefresh: DefaultSpotifyRefresh, RadioDirectoryRefresh: DefaultRadioDirectoryRefresh, Border: true, Artwork: true, SleepFade: DefaultSleepFade}
+	return DdsonicConfig{SpotifyRefresh: DefaultSpotifyRefresh, RadioDirectoryRefresh: DefaultRadioDirectoryRefresh, Border: true, Artwork: true, SleepFade: DefaultSleepFade, VolumeNormalization: NormalizationOff, AlbumSort: AlbumSortAlbumAZ}
 }
 
 // parseRootKey applies one of ddsonic's root keys, and reports whether key
@@ -99,9 +112,19 @@ func (c *DdsonicConfig) parseRootKey(e configEntry) bool {
 		setBool(&c.MetadataEnrichment, e.val)
 	case "sleep_fade_seconds":
 		setSeconds(&c.SleepFade, e.val, MaxSleepFadeSeconds)
+	case "library_pins": // #319
+		c.LibraryPins = parseStringArray(e.val)
 	case "sleep_timer_presets_minutes":
 		if p, ok := parseSleepPresets(e.val); ok {
 			c.SleepPresets = p
+		}
+	case "volume_normalization": // ddsonic (#261)
+		if mode, ok := normalizationMode(parseString(e.val)); ok {
+			c.VolumeNormalization = mode
+		}
+	case "album_sort": // ddsonic (Homeward §16)
+		if order, ok := albumSortOrder(parseString(e.val)); ok {
+			c.AlbumSort = order
 		}
 	default:
 		return false
@@ -122,6 +145,28 @@ func (c *DdsonicConfig) retiredProvider(provider string) {
 	case "yt", "youtube", "ytmusic":
 		c.retired(fmt.Sprintf("provider = %q", provider))
 	}
+}
+
+// parseStringArray reads a one-line array of strings, as configEntries
+// renders it. Anything else, or an empty array, is nil.
+func parseStringArray(val string) []string {
+	inner, open := strings.CutPrefix(val, "[")
+	inner, closed := strings.CutSuffix(inner, "]")
+	if !open || !closed {
+		return nil
+	}
+	var out []string
+	for _, p := range strings.Split(inner, ",") {
+		if p = strings.TrimSpace(p); p == "" {
+			continue
+		}
+		s, err := strconv.Unquote(p)
+		if err != nil || !strings.HasPrefix(p, `"`) {
+			return nil
+		}
+		out = append(out, s)
+	}
+	return out
 }
 
 // parseSleepPresets reads a one-line array of whole minutes, each from 1 to
@@ -181,4 +226,43 @@ func setSeconds(d *time.Duration, val string, maxSeconds int) {
 	if v, err := strconv.Atoi(parseString(val)); err == nil && v >= 0 && v <= maxSeconds {
 		*d = time.Duration(v) * time.Second
 	}
+}
+
+// Volume Normalization's modes, as volume_normalization holds them.
+const (
+	NormalizationOff   = "off"
+	NormalizationTrack = "track"
+	NormalizationAlbum = "album"
+)
+
+// normalizationMode reads a Volume Normalization mode, without regard to
+// case.
+func normalizationMode(s string) (string, bool) {
+	switch mode := strings.ToLower(s); mode {
+	case NormalizationOff, NormalizationTrack, NormalizationAlbum:
+		return mode, true
+	}
+	return "", false
+}
+
+// Albums' default orders, as album_sort holds them (Homeward §16).
+const (
+	AlbumSortAlbumAZ       = "album_az"
+	AlbumSortAlbumZA       = "album_za"
+	AlbumSortArtistAZ      = "artist_az"
+	AlbumSortArtistZA      = "artist_za"
+	AlbumSortNewestRelease = "newest_release"
+	AlbumSortOldestRelease = "oldest_release"
+	AlbumSortRecentlyAdded = "recently_added"
+	AlbumSortOldestAdded   = "oldest_added"
+)
+
+// AlbumSorts are album_sort's values, in an Albums list's S cycle.
+var AlbumSorts = []string{AlbumSortAlbumAZ, AlbumSortAlbumZA, AlbumSortArtistAZ, AlbumSortArtistZA,
+	AlbumSortNewestRelease, AlbumSortOldestRelease, AlbumSortRecentlyAdded, AlbumSortOldestAdded}
+
+// albumSortOrder reads an album_sort value, without regard to case.
+func albumSortOrder(s string) (string, bool) {
+	order := strings.ToLower(s)
+	return order, slices.Contains(AlbumSorts, order)
 }

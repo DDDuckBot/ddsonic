@@ -259,7 +259,7 @@ func (m *Model) fetchCatalogBatch(loader provider.CatalogLoader) tea.Cmd {
 
 // quickSwitchProvider closes any browser overlays and jumps to the provider
 // matched by key. Use the same Shift+letter shortcuts that switch providers
-// from the main pane (S, N, P, J, E, B, Y, C, X, M, Q, T, R, L, O). Returns nil when the key doesn't
+// from the main pane (S, N, P, J, E, B, Y, C, X, Q, T, R, L, O). Returns nil when the key doesn't
 // match a known provider.
 func (m *Model) quickSwitchProvider(key string) tea.Cmd {
 	provKey := providerKeyForShortcut(key)
@@ -296,8 +296,6 @@ func providerKeyForShortcut(key string) string {
 		return "soundcloud"
 	case "X":
 		return "mixcloud"
-	case "M":
-		return "netease"
 	case "Q":
 		return "qobuz"
 	case "T":
@@ -471,15 +469,6 @@ func (m *Model) openProviderList(index int) tea.Cmd {
 		return nil
 	}
 	item := m.providerLists[index]
-	// The location offer is a question, not a list. Selecting it raises the
-	// question; nothing about the listener's location is worked out until they
-	// answer it.
-	if consenter, ok := m.provider.(provider.LocationConsenter); ok {
-		if id := consenter.LocationConsentID(); id != "" && id == item.ID {
-			m.provAskLoc = true
-			return nil
-		}
-	}
 	if entry, ok := providerBrowseEntryForID(m.provider, item.ID); ok {
 		m.activeProviderPlaylistID = ""
 		cmd := m.openNavBrowserEntry(m.provider, entry)

@@ -46,7 +46,9 @@ func (m *Model) cycleKeyHints() {
 	}
 }
 
+// setKeyHints puts k into effect, and into Settings' Keyboard Hints row.
 func (m *Model) setKeyHints(k keyHintMode) {
 	m.keyHints = k
 	m.refreshChrome()
+	m.libShowSettingValues() // ddsonic: Omakase V §16 R1
 }

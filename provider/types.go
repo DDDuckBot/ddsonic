@@ -42,6 +42,11 @@ type GenreInfo struct {
 	// beside it, such as a region of a listed country. A list ranking the
 	// categories by size leaves it out. ddsonic: #297.
 	Subdivision bool
+	// Home marks the listener's home country among the categories: a
+	// browsing preference, which the library lists first in its region's
+	// heading, the heading first, until S sorts them. ddsonic: Omakase V
+	// §17.
+	Home bool
 }
 
 // SortType describes one sort option for album listing.

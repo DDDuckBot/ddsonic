@@ -39,6 +39,7 @@ type playbackFakeEngine struct {
 	hasPreload         bool
 	eqBands            [eqBandCount]float64
 	titleEvidence      player.StreamTitleEvidence
+	muted              bool
 }
 
 func (f *playbackFakeEngine) Play(path string, _ time.Duration) error {
@@ -113,8 +114,8 @@ func (f *playbackFakeEngine) Duration() time.Duration           { return f.durat
 func (f *playbackFakeEngine) PositionAndDuration() (time.Duration, time.Duration) {
 	return f.position, f.duration
 }
-func (f *playbackFakeEngine) SetVolumeMin(float64)             {}
-func (f *playbackFakeEngine) VolumeMin() float64               { return -50 }
+func (f *playbackFakeEngine) SetMuted(on bool)                 { f.muted = on }
+func (f *playbackFakeEngine) Muted() bool                      { return f.muted }
 func (f *playbackFakeEngine) SetVolume(float64)                {}
 func (f *playbackFakeEngine) Volume() float64                  { return 0 }
 func (f *playbackFakeEngine) SetSpeed(float64)                 {}

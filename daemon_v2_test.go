@@ -23,6 +23,7 @@ type daemonV2Engine struct {
 	volume   float64
 	speed    float64
 	mono     bool
+	muted    bool // ddsonic: Homeward §8
 	eq       [10]float64
 }
 

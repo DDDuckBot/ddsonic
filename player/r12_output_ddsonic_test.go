@@ -190,7 +190,6 @@ func newModelPlayer(t *testing.T, bufferMs, periodsPerChunk, suspendLag int, lat
 		gapless:             &gaplessStreamer{},
 		suspended:           true,
 	}
-	p.volMin.Store(math.Float64bits(-50))
 	p.speed.Store(math.Float64bits(1.0))
 	p.gapless.onSwap = p.handleGaplessSwap
 	m := &otoModel{

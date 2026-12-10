@@ -1,11 +1,8 @@
 package model
 
 import (
-	"errors"
-
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/bjarneo/cliamp/config"
 	"github.com/bjarneo/cliamp/external/radio"
 	"github.com/bjarneo/cliamp/playlist"
 	"github.com/bjarneo/cliamp/provider"
@@ -29,39 +26,6 @@ func (m *Model) maybeLoadCatalogBatch() tea.Cmd {
 		return m.fetchCatalogBatch(loader)
 	}
 	return nil
-}
-
-// answerLocationPrompt records the listener's answer to the location question
-// and refreshes the pane, where the offer row is replaced by their country.
-func (m *Model) answerLocationPrompt(allowed bool) tea.Cmd {
-	m.provAskLoc = false
-	consenter, ok := m.provider.(provider.LocationConsenter)
-	if !ok {
-		return nil
-	}
-
-	place, err := consenter.SetLocationConsent(allowed)
-	switch {
-	case err != nil:
-		// The answer holds for this run even when it could not be written;
-		// why it was not is what the listener needs to read (#210).
-		var inline *config.InlineTableError
-		if errors.As(err, &inline) {
-			m.status.Error(inline.Error(), statusTTLDefault)
-		} else {
-			m.status.Errorf(statusTTLDefault, "Could not save the choice: %s", err)
-		}
-	case !allowed:
-		m.status.Show("Location off. Pin countries with f in Countries.", statusTTLLong)
-	case place == "":
-		m.status.Warning("Could not tell which country you are in. Pin countries with f in Countries.", statusTTLLong)
-	default:
-		m.status.Showf(statusTTLMedium, "Nearby radio: %s", place)
-	}
-
-	// The offer row is gone and, on a yes, a country row has taken its place.
-	m.provLoading = true
-	return m.fetchProviderPlaylists()
 }
 
 // toggleProviderFavorite toggles favorite status for the current entry in the

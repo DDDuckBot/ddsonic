@@ -14,16 +14,18 @@ func TestRootListsSettingsLast(t *testing.T) {
 		t.Fatalf("root = %v, want %v", got, want)
 	}
 	settings := child(t, root, "Settings")
-	if got, want := titles(load(t, settings)), []string{"Appearance", "General", "Metadata & Lyrics", "Music Sources"}; !slices.Equal(got, want) {
+	if got, want := titles(load(t, settings)), []string{"Appearance", "General", "Metadata & Lyrics", "Music Sources", "Playback", "Sorting"}; !slices.Equal(got, want) {
 		t.Fatalf("Settings = %v, want %v", got, want)
 	}
 	for _, tt := range []struct {
 		category string
 		settings []string // A–Z by title
 	}{
-		{"Appearance", []string{SettingArtwork, SettingBorder}},
+		{"Appearance", []string{SettingArtwork, SettingBorder, SettingKeyHints, SettingTheme}},
 		{"General", []string{SettingAutoPlay}},
 		{"Metadata & Lyrics", []string{SettingMetadata}},
+		{"Playback", []string{SettingVolumeNormalization}},
+		{"Sorting", []string{SettingAlbumSort}}, // Homeward §16
 	} {
 		var got []string
 		for _, r := range load(t, child(t, settings, tt.category)) {
@@ -41,8 +43,8 @@ func TestRootListsSettingsLast(t *testing.T) {
 	}
 }
 
-// Settings → Music Sources holds Radio, whose rows are Automatic Refresh
-// and Refresh Now, A–Z. Automatic Refresh applies at once, so Radio has no
+// Settings → Music Sources holds Radio, whose rows are Automatic Refresh,
+// Home Country and Refresh Now, A–Z. Automatic Refresh applies at once, so Radio has no
 // next-launch note.
 func TestSettingsMusicSourcesRadio(t *testing.T) {
 	sources := child(t, Settings(), "Music Sources")
@@ -51,10 +53,10 @@ func TestSettingsMusicSourcesRadio(t *testing.T) {
 	}
 	radio := child(t, sources, "Radio")
 	rows := load(t, radio)
-	if got := titles(rows); !slices.Equal(got, []string{"Automatic Refresh", "Refresh Now"}) {
+	if got := titles(rows); !slices.Equal(got, []string{"Automatic Refresh", "Home Country", "Refresh Now"}) {
 		t.Fatalf("Radio = %v", got)
 	}
-	for i, want := range []string{SettingRadioRefresh, SettingRadioRefreshNow} {
+	for i, want := range []string{SettingRadioRefresh, SettingRadioHomeCountry, SettingRadioRefreshNow} {
 		if rows[i].Intent != IntentSetting || rows[i].Setting != want {
 			t.Errorf("row %d = %+v, want setting %q", i, rows[i], want)
 		}

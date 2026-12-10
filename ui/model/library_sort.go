@@ -1,14 +1,17 @@
 package model
 
-// ddsonic: S sorts the radio lists (#297) and the catalog Albums, Artists
-// and Local Genres lists (#301). A list opts in by implementing
+// ddsonic: S sorts the radio lists (#297), the catalog Albums, Artists
+// and Local Genres lists (#301), and the Favorite tracks of Local and
+// Spotify (§11). A list opts in by implementing
 // library.SortableLevel. S reorders the rows its last load returned, so it
 // asks nothing and plays nothing, and each new order shows from its top,
 // its first row highlighted. Rows are told apart by where they came in the
 // load, so two stations of one name stay two, and a reload keeps the
 // highlighted row (keepID). The order lasts as long as the list is on the stack: a
 // reload (a retry, a reread) lands in it, Back and Enter on another row
-// starts the next list in its opening order. Nothing is saved.
+// starts the next list in its opening order. Nothing is saved. An Albums
+// list opens in Albums' default order, the one order Settings saves
+// (library_settings_sorting_ddsonic.go).
 
 import (
 	tea "charm.land/bubbletea/v2"
@@ -19,10 +22,12 @@ import (
 // libSortKey is S in a list it sorts.
 var libSortKey = libKeyHelp{[]string{"S"}, "S", "Sort"}
 
-// libOpeningSort is the order a frame for level opens in.
-func libOpeningSort(level library.Level) library.Sort {
+// libOpeningSort is the order a frame for level opens in: an Albums list's
+// in Albums' default order (Settings → Sorting → Albums), any other in its
+// own. ddsonic: Homeward §16.
+func (m *Model) libOpeningSort(level library.Level) library.Sort {
 	if sl, ok := level.(library.SortableLevel); ok {
-		return library.OpeningSort(sl)
+		return library.DefaultSort(sl, m.lib.albumSort.sort)
 	}
 	return library.SortAZ
 }
@@ -35,12 +40,22 @@ func (f *libFrame) setLoaded(entries []library.Entry) {
 		f.setEntries(entries)
 		return
 	}
-	if _, ok := f.level.(library.SortableLevel); !ok {
+	sl, ok := f.level.(library.SortableLevel)
+	if !ok {
 		f.loaded, f.order = nil, nil
 		f.setEntries(entries)
 		return
 	}
-	f.loaded = entries
+	// An order the rows give nothing to sort by gives way to the next
+	// they do: Favorites with no known time open A–Z (§11).
+	// The first rows show in the order the list opened in where they offer
+	// it, else in its own opening order; later loads keep the order shown,
+	// so a sync never reshuffles an open list (Homeward §16).
+	if f.fresh {
+		f.loaded, f.sort, f.fresh = entries, library.FirstLoadedSort(sl, f.sort, entries), false
+	} else {
+		f.loaded, f.sort = entries, library.LoadedSort(sl, f.sort, entries)
+	}
 	f.applySort()
 }
 
@@ -52,8 +67,10 @@ func (f *libFrame) applySort() {
 }
 
 // libSortable reports whether S sorts the top list now: a sortable level
-// in the library view, loaded without error, with two rows to order.
-// While it loads, fails or signs in, S is neither shown nor acted on.
+// with another order to offer, in the library view, loaded without error,
+// with two rows to order. While it loads, fails or signs in, S is neither
+// shown nor acted on; a list of one order (Trending, Popular) names it in
+// the header and never offers S.
 func (m *Model) libSortable() (library.SortableLevel, bool) {
 	if !m.lib.visible {
 		return nil, false
@@ -63,7 +80,7 @@ func (m *Model) libSortable() (library.SortableLevel, bool) {
 	}
 	f := m.libTop()
 	sl, ok := f.level.(library.SortableLevel)
-	if !ok || f.loading() || f.err != nil || len(f.loaded) < 2 || m.libSigningInHere(f) {
+	if !ok || len(sl.Sorts()) < 2 || f.loading() || f.err != nil || len(f.loaded) < 2 || m.libSigningInHere(f) {
 		return nil, false
 	}
 	return sl, true

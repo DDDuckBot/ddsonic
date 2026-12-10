@@ -495,8 +495,9 @@ func (p *SpotifyProvider) fetchTracksPage(ctx context.Context, playlistID string
 	}
 	var result struct {
 		Items []struct {
-			Item  *spotifyItem `json:"item"`
-			Track *spotifyItem `json:"track"`
+			Item    *spotifyItem `json:"item"`
+			Track   *spotifyItem `json:"track"`
+			AddedAt string       `json:"added_at"` // ddsonic: when liked (§11)
 		} `json:"items"`
 		Total int `json:"total"`
 	}
@@ -512,7 +513,11 @@ func (p *SpotifyProvider) fetchTracksPage(ctx context.Context, playlistID string
 		if t == nil || t.ID == "" {
 			continue
 		}
-		tracks = append(tracks, trackFromItem(t))
+		track := trackFromItem(t)
+		if playlistID == savedTracksPlaylistID && item.AddedAt != "" {
+			track.ProviderMeta = map[string]string{MetaLikedAt: item.AddedAt}
+		}
+		tracks = append(tracks, track)
 	}
 	return tracks, result.Total, nil
 }

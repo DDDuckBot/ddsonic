@@ -1,8 +1,8 @@
 package model
 
 // ddsonic: Settings' categories (#318): Appearance (Artwork in Track Info,
-// Border), General (Auto Play) and Metadata & Lyrics (Metadata
-// Enrichment), each alphabetized. Border applies at once; Auto Play is the
+// Border, Keyboard Hints, Theme), General (Auto Play) and Metadata & Lyrics
+// (Metadata Enrichment), each alphabetized. Border applies at once; Auto Play is the
 // saved default for the next launch and never starts playback.
 
 import (
@@ -98,16 +98,18 @@ func titlesOf(entries []library.Entry) []string {
 func TestSettingsCategoriesAreAlphabetizedAndReachable(t *testing.T) {
 	m, _ := categoriesModel(t, &fakeArtworkSaver{}, &fakeArtworkSaver{}, false)
 	cats := titlesOf(m.libTop().entries)
-	if want := []string{"Appearance", "General", "Metadata & Lyrics", "Music Sources"}; !slices.Equal(cats, want) {
+	if want := []string{"Appearance", "General", "Metadata & Lyrics", "Music Sources", "Playback", "Sorting"}; !slices.Equal(cats, want) {
 		t.Fatalf("categories = %q, want %q", cats, want)
 	}
 	for _, tt := range []struct {
 		category string
 		rows     []string
 	}{
-		{"Appearance", []string{"Artwork in Track Info", "Border"}},
+		{"Appearance", []string{"Artwork in Track Info", "Border", "Keyboard Hints", "Theme"}},
 		{"General", []string{"Auto Play"}},
 		{"Metadata & Lyrics", []string{"Metadata Enrichment"}},
+		{"Playback", []string{"Volume Normalization"}},
+		{"Sorting", []string{"Albums"}}, // Homeward §16
 	} {
 		m = openCategory(t, m, tt.category)
 		entries := m.libTop().entries

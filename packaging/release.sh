@@ -97,7 +97,8 @@ MANIFEST
 sed -n 's/.*<img src="\([^":]*\)".*/\1/p' README.md | while read -r img; do
 	install -Dm644 "$img" "$work/$bin/$img"
 done
-# The launcher entry and the icons, laid out as they install under a prefix.
+# The launcher entry, the icons and the manual page, laid out as they install
+# under a prefix.
 sh packaging/desktop.sh "$work/$bin/share"
 sh packaging/notices.sh "$work/ddsonic" > "$work/$bin/THIRD_PARTY_NOTICES"
 # ddsonic: mpg123's icy2utf8.c notice must be reproduced (notices.sh, #121).

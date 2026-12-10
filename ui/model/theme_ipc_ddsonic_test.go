@@ -105,9 +105,14 @@ func TestThemeOperationSavesTheThemeName(t *testing.T) {
 		saver := &recordingConfigSaver{}
 		m := newThemeModel(theme.LoadAll(), saver)
 		m.SetTheme("dracula")
-		if job := themeOperation(t, &m, tc.asked); job.State != ipc.JobSucceeded {
+		job := themeOperation(t, &m, tc.asked)
+		if job.State != ipc.JobSucceeded {
 			t.Errorf("theme %q = %s %+v", tc.asked, job.State, job.Error)
 			continue
+		}
+		var reply ipc.Response
+		if err := json.Unmarshal(job.Result, &reply); err != nil || reply.Theme == nil || reply.Theme.Name != tc.showing {
+			t.Errorf("theme %q replied %s; want the theme %q", tc.asked, job.Result, tc.showing)
 		}
 		if got := m.ThemeName(); got != tc.showing {
 			t.Errorf("theme %q: showing %q, want %q", tc.asked, got, tc.showing)

@@ -1,10 +1,13 @@
 #!/bin/sh
-# Installs ddsonic's launcher entry and icons under a share directory:
+# Installs ddsonic's launcher entry, icons and manual page under a share
+# directory:
 #
 #   sh packaging/desktop.sh ~/.local/share [/path/to/ddsonic]
 #
-# writes applications/ddsonic.desktop and icons/hicolor/<size>/apps/ddsonic.png
-# for every size in assets/branding/icons. The release archive carries the
+# writes applications/ddsonic.desktop, icons/hicolor/<size>/apps/ddsonic.png
+# for every size in assets/branding/icons, and man/man1/ddsonic.1 (#316),
+# where man(1) finds it under /usr/share or, for a ~/.local/bin on PATH,
+# under ~/.local/share. The release archive carries the
 # same tree as share/ (packaging/release.sh), and `make install` runs this for
 # a source install. The icons are the supplied PNG exports, copied unchanged.
 #
@@ -36,3 +39,4 @@ for icon in "$root"/assets/branding/icons/ddsonic-*.png; do
 	size=${size%.png}
 	install -Dm644 "$icon" "$dest/icons/hicolor/${size}x${size}/apps/ddsonic.png"
 done
+install -Dm644 "$root/packaging/linux/ddsonic.1" "$dest/man/man1/ddsonic.1"

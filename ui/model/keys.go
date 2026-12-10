@@ -203,12 +203,6 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 	if msg.String() == "q" && m.libraryQuitsOnQ() { // ddsonic: q quits from every library screen
 		return m.quit()
 	}
-	if m.libraryDropsGlobalKey(msg.String()) { // ddsonic: a library view's keys are its table's
-		return nil
-	}
-	if msg.String() == "ctrl+z" {
-		return m.undoPlaylistMutation()
-	}
 	if m.handleHelpAndHintKeys(msg) { // ddsonic: ? and H, where they are not text (#325)
 		return nil
 	}
@@ -377,21 +371,6 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 	}
 
 	if m.focus == focusProvider {
-		// The location question owns the keyboard until it is answered: it is
-		// a yes/no about the listener's own data, so it must not be dismissed
-		// by a stray key that happens to mean something else in this pane.
-		if m.provAskLoc {
-			switch msg.String() {
-			case "y", "Y", "enter":
-				return m.answerLocationPrompt(true)
-			case "n", "N", "esc":
-				return m.answerLocationPrompt(false)
-			case "ctrl+c":
-				return m.quit()
-			}
-			return nil
-		}
-
 		switch msg.String() {
 		case "q", "ctrl+c":
 			return m.quit()
@@ -491,10 +470,8 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 		case "G", "end":
 			m.providerToBottom()
 			return m.maybeLoadCatalogBatch()
-		case "ctrl+j":
+		case "J": // ddsonic (#325): J, not Ctrl+J; ddsonic builds no Jellyfin
 			m.openJumpMode()
-		case "J":
-			return m.switchToProvider("jellyfin")
 		case "E":
 			return m.switchToProvider("emby")
 		case "B":
@@ -507,8 +484,8 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 			return m.switchToProvider("soundcloud")
 		case "X":
 			return m.switchToProvider("mixcloud")
-		case "M":
-			return m.switchToProvider("netease")
+		case "M": // ddsonic: mute (#274); NetEase was never a provider here
+			m.toggleMute()
 		case "Q":
 			return m.switchToProvider("qobuz")
 		case "T":
@@ -789,11 +766,11 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 		}
 
 	case "+", "=":
-		m.setVolumeByUser(m.player.Volume() + 1) // ddsonic: and a command for the sleep timer
+		m.stepVolumeByUser(1) // ddsonic: and a command for the sleep timer; muted, Homeward §7
 		m.notifyPlayback()
 
 	case "-":
-		m.setVolumeByUser(m.player.Volume() - 1) // ddsonic: and a command for the sleep timer
+		m.stepVolumeByUser(-1) // ddsonic: and a command for the sleep timer; muted, Homeward §7
 		m.notifyPlayback()
 
 	case "r":
@@ -880,10 +857,8 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 	case "ctrl+f":
 		m.openProviderSearch()
 
-	case "ctrl+j":
+	case "J": // ddsonic (#325): J, not Ctrl+J; ddsonic builds no Jellyfin
 		m.openJumpMode()
-	case "J":
-		return m.switchToProvider("jellyfin")
 	case "E":
 		return m.switchToProvider("emby")
 	case "B":
@@ -930,8 +905,8 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 		return m.switchToProvider("soundcloud")
 	case "X":
 		return m.switchToProvider("mixcloud")
-	case "M":
-		return m.switchToProvider("netease")
+	case "M": // ddsonic: mute (#274); NetEase was never a provider here
+		m.toggleMute()
 	case "Q":
 		return m.switchToProvider("qobuz")
 	case "T":
@@ -1034,11 +1009,13 @@ func (m *Model) handleFullVisualizerKey(msg tea.KeyPressMsg) tea.Cmd {
 	case "shift+right":
 		return m.doSeek(m.seekStepLarge)
 	case "+", "=":
-		m.setVolumeByUser(m.player.Volume() + 1) // ddsonic: and a command for the sleep timer
+		m.stepVolumeByUser(1) // ddsonic: and a command for the sleep timer; muted, Homeward §7
 		m.notifyPlayback()
 	case "-":
-		m.setVolumeByUser(m.player.Volume() - 1) // ddsonic: and a command for the sleep timer
+		m.stepVolumeByUser(-1) // ddsonic: and a command for the sleep timer; muted, Homeward §7
 		m.notifyPlayback()
+	case "M":
+		m.toggleMute() // ddsonic: #274
 	case "v":
 		m.vis.CycleMode()
 		m.vis.RequestRefresh()
@@ -2874,7 +2851,7 @@ func (m *Model) handleQueueKey(msg tea.KeyPressMsg) tea.Cmd {
 			m.playlist.RemoveQueueAt(m.queue.cursor)
 			m.armPlaylistUndo(playlistUndo{snapshot: snapshot}) // ddsonic: #22
 			removed = true
-			m.status.Show("Removed queued track (Ctrl+Z to undo)", statusTTLDefault)
+			m.status.Show("Removed queued track (u to undo)", statusTTLDefault)
 		}
 		m.normalizeQueueOverlay()
 		if removed {
@@ -2888,12 +2865,14 @@ func (m *Model) handleQueueKey(msg tea.KeyPressMsg) tea.Cmd {
 			m.armPlaylistUndo(playlistUndo{snapshot: snapshot}) // ddsonic: #22
 			cleared = true
 			m.normalizeQueueOverlay()
-			m.status.Show("Cleared queue (Ctrl+Z to undo)", statusTTLDefault)
+			m.status.Show("Cleared queue (u to undo)", statusTTLDefault)
 		}
 		m.queue.visible = false
 		if cleared {
 			return m.rearmPreload()
 		}
+	case "u": // ddsonic (#325): u, not Ctrl+Z
+		return m.undoPlaylistMutation()
 	case "esc", "A":
 		m.queue.visible = false
 	}

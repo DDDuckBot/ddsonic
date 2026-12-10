@@ -183,12 +183,14 @@ func (m *Model) SetTheme(name string) bool {
 	if theme.IsDefaultName(name) {
 		m.themeIdx = -1
 		applyThemeAll(theme.Default())
+		m.libShowSettingValues() // ddsonic: Settings' Theme row (Omakase V §16 R1)
 		return true
 	}
 	for i, t := range m.themes {
 		if strings.EqualFold(t.Name, name) {
 			m.themeIdx = i
 			applyThemeAll(t)
+			m.libShowSettingValues()
 			return true
 		}
 	}

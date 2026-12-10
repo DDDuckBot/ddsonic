@@ -1001,7 +1001,12 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, cmd
 
 	case playback.SetVolumeMsg:
-		m.player.SetVolume(msg.VolumeDB)
+		m.setVolumeByUser(msg.VolumeDB) // ddsonic: unmutes (#274)
+		m.notifyAll()
+		return m, nil
+
+	case playback.MuteMsg: // ddsonic: MPRIS Volume 0, as M; not a sleep command (Homeward §8)
+		m.player.SetMuted(true)
 		m.notifyAll()
 		return m, nil
 

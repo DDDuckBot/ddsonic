@@ -410,3 +410,66 @@ func TestUpNextColumnHoldsWhileScrolling(t *testing.T) {
 		m = queuePress(m, "j")
 	}
 }
+
+// ddsonic (#318, 7541753018): the speed indicator shows in the playlist
+// (the Queue) only, not in Library browsing, Search or Settings; the bottom
+// row stays, so the layout does not move.
+func TestSpeedIndicatorOnlyInPlaylist(t *testing.T) {
+	views := libViews(t)
+	views["Settings"] = settingsModel(t, &fakeArt{}, &fakeArtworkSaver{})
+	for name, m := range views {
+		for _, size := range []struct{ w, h int }{{80, 24}, {100, 30}, {120, 40}} {
+			t.Run(fmt.Sprintf("%s/%dx%d", name, size.w, size.h), func(t *testing.T) {
+				m := resized(t, libClone(m), size.w, size.h)
+				shows := strings.Contains(viewText(m), "SPD")
+				if want := name == "Queue"; shows != want {
+					t.Errorf("SPD shown %v, want %v:\n%s", shows, want, viewText(m))
+				}
+				checkFrame(t, m, size.w, size.h)
+			})
+		}
+	}
+	// Speed keeps working in the queue, and the faster speed shows there.
+	m, eng := newQueueModel(t)
+	m = resized(t, queuePress(m, "]"), 80, 24)
+	if eng.speed != 1.25 || !strings.Contains(viewText(m), "[1.2x]") {
+		t.Errorf("] in the queue: speed %v, view lacks [1.2x]:\n%s", eng.speed, viewText(m))
+	}
+	m = queuePress(m, "tab")
+	if strings.Contains(viewText(m), "SPD") {
+		t.Errorf("back in the Library, SPD shows:\n%s", viewText(m))
+	}
+}
+
+// ddsonic (#318, review R1): over the Queue, the views that take its body
+// and are no playlist (Jump to Time, Track Info, Lyrics, the keymap) hide
+// SPD too, keeping the frame's height; the queue's own lists, Up next and
+// the filter, keep it.
+func TestSpeedIndicatorHiddenOverQueueOverlays(t *testing.T) {
+	for _, tt := range []struct {
+		key   string
+		shows bool
+	}{
+		{"J", false}, {"i", false}, {"y", false}, {"?", false},
+		{"A", true}, {"/", true},
+	} {
+		for _, size := range []struct{ w, h int }{{80, 24}, {100, 30}, {120, 40}} {
+			t.Run(fmt.Sprintf("%s/%dx%d", tt.key, size.w, size.h), func(t *testing.T) {
+				m, _ := newQueueModel(t)
+				m.status.Clear() // the setup's "Playing" line, a transient row of its own
+				m = queuePress(resized(t, m, size.w, size.h), tt.key)
+				if m.activeScreen() == screenMain {
+					t.Fatalf("%q opened nothing over the queue", tt.key)
+				}
+				if shows := strings.Contains(viewText(m), "SPD"); shows != tt.shows {
+					t.Errorf("SPD shown %v, want %v:\n%s", shows, tt.shows, viewText(m))
+				}
+				checkFrame(t, m, size.w, size.h)
+				m = queuePress(m, "esc")
+				if m.activeScreen() != screenMain || !strings.Contains(viewText(m), "SPD") {
+					t.Errorf("back in the queue: screen %v, SPD shown %v", m.activeScreen(), strings.Contains(viewText(m), "SPD"))
+				}
+			})
+		}
+	}
+}

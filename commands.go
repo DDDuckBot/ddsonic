@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"math"
 	"os"
 	"strconv"
 	"strings"
@@ -23,11 +22,12 @@ import (
 	"github.com/bjarneo/cliamp/player"
 	"github.com/bjarneo/cliamp/theme"
 	"github.com/bjarneo/cliamp/ui"
+	"github.com/bjarneo/cliamp/ui/model"
 )
 
 func buildApp() *cli.Command {
 	rootFlags := []cli.Flag{
-		&cli.Float64Flag{Name: "volume", Usage: fmt.Sprintf("startup volume in dB, from volume_min (-50 by default) to +%s", decimal(player.MaxVolume))}, // ddsonic: was --vol; the range as enforced (#274)
+		&cli.Float64Flag{Name: "volume", Usage: "startup volume in dB, from " + volumeRange}, // ddsonic: was --vol; the range as enforced (#274)
 		&cli.BoolWithInverseFlag{Name: "shuffle", Usage: "shuffle playback"},
 		&cli.StringFlag{Name: "repeat", Usage: "repeat mode: off, all, one"},
 		&cli.BoolWithInverseFlag{Name: "auto-play", Usage: "start playback immediately"},
@@ -124,10 +124,9 @@ func overridesFromFlags(c *cli.Command) (config.Overrides, error) {
 	var ov config.Overrides
 	if c.IsSet("volume") {
 		v := c.Float64("volume")
-		// ddsonic (#274 §10.7): refused above the fixed ceiling, not clamped.
-		// The floor is volume_min, checked once the config is loaded (run).
-		if math.IsNaN(v) || math.IsInf(v, 0) || v > player.MaxVolume {
-			return ov, fmt.Errorf("--volume takes a number of dB up to +%s (got %v)", decimal(player.MaxVolume), v)
+		// ddsonic (#274 §10.7, §12): refused outside the fixed range, not clamped.
+		if !inVolumeRange(v) {
+			return ov, fmt.Errorf("--volume takes a number of dB from %s (got %v)", volumeRange, v)
 		}
 		ov.Volume = &v
 	}
@@ -581,6 +580,14 @@ func statusCommand() *cli.Command {
 				if resp.Track.Artist != "" {
 					fmt.Printf("Artist: %s\n", resp.Track.Artist)
 				}
+				// ddsonic (Homeward §17, #274): the source of what is
+				// playing or paused, as the SRC row names it; none when
+				// stopped or unknown. --json stays the snapshot.
+				if state == "playing" || state == "paused" {
+					if source := model.PlaybackSource(*resp.Track); source != "" {
+						fmt.Printf("Source: %s\n", source)
+					}
+				}
 			}
 			if resp.Duration > 0 {
 				fmt.Printf("Position: %.0f / %.0f sec\n", resp.Position, resp.Duration)
@@ -994,6 +1001,17 @@ func v2ResponseError(response ipc.V2Response) error {
 	return fmt.Errorf("remote operation failed (%s): %s", response.Error.Code, response.Error.Message)
 }
 
+// v2JobError is a failed job's message, with the job's error for a command
+// to examine (errors.As). ddsonic: the theme command names a theme the
+// player could not find.
+type v2JobError struct {
+	text string
+	err  *ipc.V2Error
+}
+
+func (e v2JobError) Error() string { return e.text }
+func (e v2JobError) Unwrap() error { return e.err }
+
 func waitForV2Job(ctx context.Context, jobID string) (ipc.V2Response, error) {
 	ticker := time.NewTicker(100 * time.Millisecond)
 	defer ticker.Stop()
@@ -1012,9 +1030,9 @@ func waitForV2Job(ctx context.Context, jobID string) (ipc.V2Response, error) {
 			case ipc.JobFailed, ipc.JobCanceled:
 				if response.Job.Error != nil {
 					if response.Job.Error.Detail != "" {
-						return ipc.V2Response{}, fmt.Errorf("job %s (%s): %s (%s)", response.Job.State, response.Job.Error.Code, response.Job.Error.Message, response.Job.Error.Detail)
+						return ipc.V2Response{}, v2JobError{fmt.Sprintf("job %s (%s): %s (%s)", response.Job.State, response.Job.Error.Code, response.Job.Error.Message, response.Job.Error.Detail), response.Job.Error}
 					}
-					return ipc.V2Response{}, fmt.Errorf("job %s (%s): %s", response.Job.State, response.Job.Error.Code, response.Job.Error.Message)
+					return ipc.V2Response{}, v2JobError{fmt.Sprintf("job %s (%s): %s", response.Job.State, response.Job.Error.Code, response.Job.Error.Message), response.Job.Error}
 				}
 				return ipc.V2Response{}, fmt.Errorf("job %s", response.Job.State)
 			}

@@ -486,7 +486,7 @@ func TestSleepCommandDuringTheFade(t *testing.T) {
 		{"seek key", nil, func(r *sleepRig) { r.send(tea.KeyPressMsg{Code: tea.KeyRight}) }, true},
 		{"seek to 50% (5j)", nil, press("5", "j"), true},
 		{"jump to a time", nil, func(r *sleepRig) {
-			r.send(tea.KeyPressMsg{Code: 'j', Mod: tea.ModCtrl})
+			r.send(tea.KeyPressMsg{Code: 'J', Text: "J"})
 			for _, k := range "1:00" {
 				r.key(string(k))
 			}
@@ -510,7 +510,7 @@ func TestSleepCommandDuringTheFade(t *testing.T) {
 		{"IPC 1 s seek", nil, send(ipcOp("player.seek.relative", `{"value":1}`)), true},
 		{"cursor keys", nil, press("j", "k", "g"), false},
 		{"open and close the jump prompt", nil, func(r *sleepRig) {
-			r.send(tea.KeyPressMsg{Code: 'j', Mod: tea.ModCtrl})
+			r.send(tea.KeyPressMsg{Code: 'J', Text: "J"})
 			r.key("esc")
 		}, false},
 		{"IPC state read", nil, send(ipcOp("runtime.state", "")), false},

@@ -174,6 +174,19 @@ func TestSourcesStartupPolicy(t *testing.T) {
 	if lp := rt.providers[catalog.Local]; lp == nil || !lp.stale {
 		t.Errorf("local = %+v, want indexed at every startup", lp)
 	}
+	// ddsonic, Omakase V §4: the overview calls a source current only
+	// when its next sync is not yet due.
+	st := rt.syncStatus()
+	if !st[catalog.Spotify].Current || st[catalog.Local].Current {
+		t.Errorf("syncStatus() = %+v, want fresh Spotify current and Local, due, not", st)
+	}
+	manual := &catalogRuntime{store: store, providers: map[string]*providerSync{}}
+	manual.ctx, manual.cancel = context.WithCancel(context.Background())
+	defer manual.cancel()
+	manual.setSources(source{Source: &namedSource{catalog.Spotify}, manual: true})
+	if manual.syncStatus()[catalog.Spotify].Current {
+		t.Error("a source that syncs only when asked is called current")
+	}
 	if _, ok := rt.catalog().(catalog.AlbumTrackFetcher); ok {
 		t.Error("a catalog without a filler offers album fetching")
 	}
@@ -542,6 +555,13 @@ func TestLibrarySourcesSyncedMenus(t *testing.T) {
 			t.Error("Spotify has no album date reader")
 		} else if dates, err := src.Synced[0].AlbumDates(context.Background()); err != nil || dates != nil {
 			t.Errorf("unsynced catalog dates = %v, %v; want none", dates, err)
+		}
+		// Its Favorites likewise offer Newest and Oldest First once its
+		// sync qualifies the liked tracks' dates (§11).
+		if src.Synced[0].LikedDates == nil {
+			t.Error("Spotify has no liked date reader")
+		} else if dates, err := src.Synced[0].LikedDates(context.Background()); err != nil || dates != nil {
+			t.Errorf("unsynced catalog liked dates = %v, %v; want none", dates, err)
 		}
 	}
 	if src := librarySources(providers, "", &catalogRuntime{providers: map[string]*providerSync{}}); len(src.Synced) != 0 || src.Catalog != nil {

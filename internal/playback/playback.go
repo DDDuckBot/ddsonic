@@ -15,6 +15,8 @@ type (
 		Position time.Duration
 	}
 	SetVolumeMsg struct{ VolumeDB float64 }
+	// MuteMsg mutes, keeping the level (MPRIS Volume 0; Homeward §8).
+	MuteMsg struct{}
 )
 
 type Status string
@@ -40,6 +42,7 @@ type State struct {
 	Status   Status
 	Track    Track
 	VolumeDB float64
+	Muted    bool // ddsonic: silent whatever VolumeDB says (#274)
 	Position time.Duration
 	Seekable bool
 }

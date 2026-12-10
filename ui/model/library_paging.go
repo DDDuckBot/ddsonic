@@ -45,11 +45,21 @@ func (f *libFrame) stopMore() {
 	f.moreStop, f.moreGen = nil, 0
 }
 
-// libFirstPage is the load of a paged level's first page in frame order s.
+// libFirstPage is the load of a paged level's first page in frame order s,
+// with how many rows the list holds in all when it counts them
+// (library.CountedLevel), as the header shows them.
 func libFirstPage(ctx context.Context, pl library.PagedLevel, s library.Sort, gen uint64) tea.Msg {
+	if cl, ok := pl.(library.CountedLevel); ok {
+		entries, next, total, err := cl.LoadFirstPage(ctx, s)
+		return libraryLoadedMsg{gen: gen, entries: entries, err: err, next: next, total: total}
+	}
 	entries, next, err := pl.LoadPage(ctx, s, "")
 	return libraryLoadedMsg{gen: gen, entries: entries, err: err, next: next}
 }
+
+// libTotal is the total the header shows for f: the rows of the whole list
+// where it counts them, else the rows loaded.
+func (f *libFrame) libTotal() int { return max(f.total, len(f.entries)) }
 
 // libMoreAhead is how near the last loaded row the cursor comes before the
 // next page loads: two screens, so paging down rarely waits.

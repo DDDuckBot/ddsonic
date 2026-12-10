@@ -9,8 +9,7 @@ import (
 	"github.com/bjarneo/cliamp/playlist"
 )
 
-// newTestProvider builds a provider with the location question already
-// answered, so these tests see the station rows and not the offer row.
+// newTestProvider builds a provider with no home country.
 func newTestProvider(t *testing.T) *Provider {
 	t.Helper()
 	// Point HOME at a temp dir so New() doesn't touch real state.

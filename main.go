@@ -109,12 +109,6 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 		return fmt.Errorf("config: %w", err)
 	}
 	savedAutoPlay := cfg.AutoPlay // ddsonic: Settings → Auto Play shows config.toml's, not a flag's
-	// ddsonic (#274 §10.7): --volume below the configured floor is refused,
-	// not clamped. The ceiling is refused with the other options.
-	if v := overrides.Volume; v != nil && *v < cfg.VolumeMin {
-		return fmt.Errorf("--volume %s is below volume_min (%s dB); give a value from %s to +%s, or lower volume_min in config.toml",
-			decimal(*v), decimal(cfg.VolumeMin), decimal(cfg.VolumeMin), decimal(player.MaxVolume))
-	}
 	overrides.Apply(&cfg)
 	retiredStart := hideProviders(&cfg) // ddsonic: only 1.0's providers (providers_ddsonic.go)
 	// ddsonic: the plain-HTTP NetEase lyrics only when asked for (#136).
@@ -133,9 +127,8 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 	// Public providers are always available; account providers register when configured.
 	radioFavorites := radio.LoadFavorites()
 	radioProv := radio.New(radio.Options{
-		Favorites:   radioFavorites,
-		Country:     cfg.Radio.Country,
-		SaveCountry: config.SaveRadioCountry,
+		Favorites: radioFavorites,
+		Country:   cfg.Radio.Country,
 	})
 	localProv := local.New()
 
@@ -329,6 +322,7 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 		return fmt.Errorf("player: %w", err)
 	}
 	defer p.Close()
+	p.SetNormalization(playerNormalization(cfg.Ddsonic.VolumeNormalization)) // ddsonic: main_normalization_ddsonic.go
 
 	if spotifyProv != nil {
 		p.RegisterStreamerFactory("spotify:", spotifyProv.PlaybackStreamer) // ddsonic: decoded away from the speaker
@@ -452,7 +446,9 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 	src.RadioDirectory = cat.radioDirectory()                   // ddsonic: #297, the runtime's store
 	// ddsonic: Radio → Recently Played, kept in the config directory only.
 	src.RecentlyPlayed = m.SetRecentStations(radio.LoadRecentStations())
+	src.Pins = libraryPins(cfg.Ddsonic.LibraryPins) // ddsonic: #319
 	m.SetLibrary(library.Root(src))
+	m.SetLibraryPins(src.Pins, saveLibraryPins)
 	m.SetFrameBorder(cfg.Ddsonic.Border)
 	// ddsonic: Settings → Border applies at once and saves the root border;
 	// Settings → Auto Play saves the root auto_play for the next launch
@@ -464,6 +460,7 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 	// to it, sending nothing; its Refresh Now is the catalog runtime's
 	// refresh (cat.configure).
 	m.SetRadioRefreshSetting(cfg.Ddsonic.RadioDirectoryRefresh, cat.radioRefreshSaver(config.SaveRadioDirectoryRefresh))
+	setRadioHomeCountry(&m, radioProv, cfg.Radio.Country, config.SaveRadioCountry) // ddsonic: main_home_country_ddsonic.go
 	// ddsonic: artwork as configured, changed in Settings and saved to
 	// the root artwork alone (main_ddsonic.go, ui/model/library_settings.go)
 	m.SetArtworkSetting(cfg.Ddsonic.Artwork, artworkLoader(true), config.SaveArtwork)
@@ -485,6 +482,13 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 	// anything (main_settings_spotify_ddsonic.go). Its Refresh Now is the
 	// catalog runtime's refresh, as r is.
 	m.SetSpotifyRefreshSetting(cfg.Ddsonic.SpotifyRefresh, cat.spotifyRefreshSaver(config.SaveSpotifyRefresh))
+	// ddsonic: Settings → Playback → Volume Normalization saves the root
+	// volume_normalization and hands the mode to the player for the next
+	// track (main_normalization_ddsonic.go).
+	m.SetNormalizationSetting(cfg.Ddsonic.VolumeNormalization, normalizationSaver(p, config.SaveVolumeNormalization))
+	// ddsonic: Settings → Sorting → Albums saves the root album_sort, the
+	// order Albums lists open in from then on (main_sorting_ddsonic.go).
+	m.SetAlbumSortSetting(albumSort(cfg.Ddsonic.AlbumSort), albumSortSaver(config.SaveAlbumSort))
 	if spotifyProv != nil {
 		librarySignIn(&m, spotifyProv) // ddsonic: main_ddsonic.go
 	}

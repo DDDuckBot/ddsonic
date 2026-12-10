@@ -12,10 +12,6 @@ import (
 // browseCountriesID is the provider-pane shortcut into the country browser.
 const browseCountriesID = "browse:countries"
 
-// locationConsentID is the provider-pane row that offers to work out the
-// listener's country. Selecting it raises the question; it is not a playlist.
-const locationConsentID = "loc:ask"
-
 // countryTrackLimit caps how many stations one country or region contributes
 // to a playlist. The largest country in the directory has ~8000 entries, which
 // is not a playlist anyone navigates; the top few hundred by the chosen order
@@ -91,7 +87,8 @@ func (p *Provider) GenresContext(ctx context.Context) ([]provider.GenreInfo, err
 			Name:     fmt.Sprintf("%s (%d)", c.Name, c.StationCount),
 			Group:    Region(c.Code),
 			Favorite: pinned[id],
-			Stations: provider.Counted(c.StationCount), // ddsonic: #297
+			Stations: provider.Counted(c.StationCount),                             // ddsonic: #297
+			Home:     home.Code != "" && normalizeCountryCode(c.Code) == home.Code, // ddsonic: Omakase V §17
 		})
 	}
 	return out, nil
@@ -221,68 +218,25 @@ func (p *Provider) placeNameLocked(code, state string) string {
 	return state + ", " + name
 }
 
-// NeedsLocationConsent reports whether the listener still has to answer the
-// location question. Configuration that already names a country, or records a
-// refusal, counts as answered.
-// Implements provider.LocationConsenter.
-func (p *Provider) NeedsLocationConsent() bool {
+// SetHomeCountry makes code, an ISO 3166-1 alpha-2 code, the listener's
+// home country for this process, or clears it when code is not one ("").
+// It asks nothing of the network: the home country's regions are looked
+// up, if at all, at the next browse of Countries. Saving the choice is the
+// caller's. ddsonic (Omakase V §17).
+func (p *Provider) SetHomeCountry(code string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return !p.locationSettled
-}
-
-// LocationConsentID is the provider-list row that opens the location question.
-// It is empty once the listener has answered, so the row disappears rather
-// than sitting there re-asking.
-// Implements provider.LocationConsenter.
-func (p *Provider) LocationConsentID() string {
-	if !p.NeedsLocationConsent() {
-		return ""
-	}
-	return locationConsentID
-}
-
-// LocationPrompt returns the question to put to the listener.
-// Implements provider.LocationConsenter.
-func (*Provider) LocationPrompt() string {
-	return "Use your country to suggest nearby radio? cliamp would read it from your system timezone. Nothing is sent to a location service."
-}
-
-// SetLocationConsent records the listener's answer and persists it, so the
-// question is asked once rather than every launch. Detection happens here and
-// nowhere else: until this is called with true, the provider has not worked
-// out where anybody is.
-// Implements provider.LocationConsenter.
-func (p *Provider) SetLocationConsent(allowed bool) (string, error) {
-	code := ""
-	if allowed {
-		code = DetectHomeCountry()
-	}
-
-	p.mu.Lock()
-	p.locationSettled = true
-	if code != "" {
+	p.home = Place{}
+	if code = normalizeCountryCode(code); code != "" {
 		p.home = namedPlace(code)
-	} else {
-		p.home = Place{}
 	}
-	home, save := p.home, p.saveCountry
-	p.mu.Unlock()
-
-	if save == nil {
-		return home.Name, nil
-	}
-	// Record a refusal, and an allowed-but-undetectable answer, as a refusal:
-	// both mean "do not use a location", and neither should re-ask next launch.
-	stored := code
-	if stored == "" {
-		stored = CountryDeclined
-	}
-	if err := save(stored); err != nil {
-		return home.Name, fmt.Errorf("radio: save location choice: %w", err)
-	}
-	return home.Name, nil
+	p.states = nil // the previous home's regions
 }
+
+// HasHomeCountry reports whether the listener keeps a home country now:
+// the library then opens Countries Home Country First. ddsonic (Omakase V
+// §17).
+func (p *Provider) HasHomeCountry() bool { return p.HomeCountry().Code != "" }
 
 // HomeCountry returns the listener's own country, or the zero Place when it
 // could not be determined.

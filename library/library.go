@@ -126,13 +126,26 @@ type Entry struct {
 	// unknown or not genuine. ddsonic: #294.
 	Added time.Time
 	// Artist, in a SortableLevel, is the name the artist orders sort the
-	// row by: an album's artist. ddsonic: #301.
+	// row by: an album's artist; for a favorite track, its artist, which
+	// breaks a tie of titles. ddsonic: #301.
 	Artist string
+	// SortTitle, in a SortableLevel, is the name A–Z and Z–A sort the row
+	// by when it is not Title: a favorite track's title, where the row
+	// shows "Artist - Title". ddsonic: §11.
+	SortTitle string
+	// Bitrate, in a SortableLevel, is a station's bitrate in kbps as its
+	// directory reports it, which Highest Bitrate ranks by; unknown where
+	// it reported none. ddsonic: Omakase V.
+	Bitrate provider.Count
 	// Subdivision marks a category that is part of another one listed
 	// beside it (the home country's regions, beside the countries). A
 	// FlatRankedLevel's ranked orders leave it out; its alphabetical ones
 	// list it under its heading. ddsonic: #297.
 	Subdivision bool
+	// Home marks the category that is the listener's home country, which
+	// a list opened Home Country First leads with, its heading first.
+	// ddsonic: Omakase V §17.
+	Home bool
 
 	// Open drills into a child level.
 	Open Level

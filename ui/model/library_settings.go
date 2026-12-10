@@ -6,8 +6,9 @@ package model
 // terminal holds and stops loading artwork; on loads it again at the next
 // open of the info view. Appearance → Border, the root border, is saved
 // and then redrawn at once, through the layout's own border
-// (library_frame.go). General → Auto Play, the root auto_play, is only
-// saved: it is the default the next launch starts with, so changing it
+// (library_frame.go). Appearance → Keyboard Hints and Theme apply at once
+// (library_settings_appearance_ddsonic.go). General → Auto Play, the
+// root auto_play, is only saved: it is the default the next launch starts with, so changing it
 // plays nothing and leaves this launch's auto-play (and a --auto-play or
 // --no-auto-play) as it was. A save that fails changes nothing, in the
 // file or on screen, and says why. Metadata & Lyrics → Metadata
@@ -129,6 +130,25 @@ func (m Model) libSettingValue(setting string) string {
 		return spotifyRefreshLabel(m.lib.spotifyRefresh.period)
 	case library.SettingSpotifyRefreshNow:
 		return m.libSpotifySyncStatus()
+	case library.SettingRadioHomeCountry: // ddsonic: library_settings_home_country_ddsonic.go
+		return m.libHomeCountryLabel()
+	case library.SettingVolumeNormalization: // ddsonic: library_settings_normalization_ddsonic.go
+		return normalizationLabel(m.lib.normalization.mode)
+	case library.SettingAlbumSort: // ddsonic: library_settings_sorting_ddsonic.go
+		return m.libAlbumSortLabel()
+	case library.SettingKeyHints: // ddsonic: library_settings_appearance_ddsonic.go
+		return m.keyHints.String()
+	case library.SettingTheme:
+		return m.ThemeName()
+	}
+	if code, ok := homeCountryChoiceCode(setting); ok {
+		return m.libHomeCountryChoiceValue(code)
+	}
+	if name, ok := themeChoiceName(setting); ok {
+		return m.libThemeChoiceValue(name)
+	}
+	if s, ok := albumSortChoice(setting); ok {
+		return m.libAlbumSortChoiceValue(s)
 	}
 	return ""
 }
@@ -203,6 +223,27 @@ func (m *Model) libToggleSetting(setting string) tea.Cmd {
 	case library.SettingSpotifyRefreshNow:
 		m.libRefreshSpotify()
 		return nil
+	case library.SettingRadioHomeCountry: // ddsonic: library_settings_home_country_ddsonic.go
+		return m.libraryPush(m.libHomeCountryLevel(), "")
+	case library.SettingVolumeNormalization: // ddsonic: library_settings_normalization_ddsonic.go
+		m.libToggleNormalization()
+		return nil
+	case library.SettingAlbumSort: // ddsonic: library_settings_sorting_ddsonic.go
+		return m.libraryPush(m.libAlbumSortLevel(), "")
+	case library.SettingKeyHints: // ddsonic: library_settings_appearance_ddsonic.go
+		m.libStepKeyHints()
+		return nil
+	case library.SettingTheme:
+		return m.libraryPush(m.libThemeLevel(), "")
+	}
+	if code, ok := homeCountryChoiceCode(setting); ok {
+		return m.libChooseHomeCountry(code)
+	}
+	if name, ok := themeChoiceName(setting); ok {
+		return m.libChooseTheme(name)
+	}
+	if s, ok := albumSortChoice(setting); ok {
+		return m.libChooseAlbumSort(s)
 	}
 	a := m.lib.artwork
 	if setting != library.SettingArtwork || a == nil {
