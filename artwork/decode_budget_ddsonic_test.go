@@ -11,7 +11,11 @@ package artwork
 
 import (
 	"bytes"
+	"compress/zlib"
+	"encoding/binary"
 	"errors"
+	"fmt"
+	"hash/crc32"
 	"image"
 	"image/color"
 	"image/gif"
@@ -129,7 +133,8 @@ func TestDecodeCostByLayout(t *testing.T) {
 		{"jpeg progressive CMYK", image.Config{ColorModel: color.CMYKModel, Width: 100, Height: 100}, "jpeg", true, 24 * px},
 		{"png RGBA", image.Config{ColorModel: color.RGBAModel, Width: 100, Height: 100}, "png", false, 8 * px},
 		{"png NRGBA64", image.Config{ColorModel: color.NRGBA64Model, Width: 100, Height: 100}, "png", false, 16 * px},
-		{"png gray", image.Config{ColorModel: color.GrayModel, Width: 100, Height: 100}, "png", false, 2 * px},
+		{"png gray", image.Config{ColorModel: color.GrayModel, Width: 100, Height: 100}, "png", false, 8 * px},
+		{"png gray 16-bit", image.Config{ColorModel: color.Gray16Model, Width: 100, Height: 100}, "png", false, 16 * px},
 		{"gif", image.Config{ColorModel: color.Palette{color.Black}, Width: 100, Height: 100}, "gif", false, 2 * px},
 	} {
 		if got := layoutCost(tt.cfg, tt.fmt, tt.prog); got != tt.want {
@@ -173,6 +178,20 @@ func TestDecodeBudgetRefusesFromHeader(t *testing.T) {
 	if got > 4<<20 {
 		t.Errorf("refusing it allocated %d bytes", got)
 	}
+	// A plain 16-bit gray 4200×4200 PNG is counted as it would decode with
+	// a tRNS chunk, 16 bytes a pixel: about 270 MiB, over the budget.
+	b.Reset()
+	if err := png.Encode(&b, plainGray16{image.Rect(0, 0, 4200, 4200)}); err != nil {
+		t.Fatal(err)
+	}
+	data = b.Bytes()
+	got = allocated(func() { _, err = Decode(data) })
+	if !errors.Is(err, ErrUndecodable) || !strings.Contains(err.Error(), "MB to decode") {
+		t.Fatalf("17.6 MP 16-bit gray: %v, want refused over the byte budget", err)
+	}
+	if got > 4<<20 {
+		t.Errorf("refusing it allocated %d bytes", got)
+	}
 	if maxDecodePixels*6 > maxDecodeBytes {
 		t.Errorf("a baseline colour JPEG at the pixel limit is over the byte budget")
 	}
@@ -204,9 +223,109 @@ func TestJPEGProgressive(t *testing.T) {
 	}
 }
 
+// plainGray16 is a plain 16-bit gray image of r, drawn as it is read.
+type plainGray16 struct{ r image.Rectangle }
+
+func (p plainGray16) ColorModel() color.Model { return color.Gray16Model }
+func (p plainGray16) Bounds() image.Rectangle { return p.r }
+func (p plainGray16) At(x, y int) color.Color { return color.Gray16{0x8000} }
+
 // plain64 is a plain opaque 16-bit image of r, drawn as it is read.
 type plain64 struct{ r image.Rectangle }
 
 func (p plain64) ColorModel() color.Model { return color.RGBA64Model }
 func (p plain64) Bounds() image.Rectangle { return p.r }
 func (p plain64) At(x, y int) color.Color { return color.RGBA64{0x4000, 0x8000, 0xc000, 0xffff} }
+
+// A gray PNG's header does not say whether a tRNS chunk follows, and with
+// one the decoder decodes to NRGBA (8-bit) or NRGBA64 (16-bit): the
+// estimate covers that, interlaced or not, for plain gray images written
+// here in the standard layout (#38).
+func TestDecodeCostCoversGrayPNGWithTransparency(t *testing.T) {
+	const w, h = 1024, 768
+	for _, depth := range []int{8, 16} {
+		for _, trns := range []bool{false, true} {
+			for _, interlaced := range []bool{false, true} {
+				name := fmt.Sprintf("png gray %d-bit tRNS=%v interlaced=%v", depth, trns, interlaced)
+				data := grayPNG(t, w, h, depth, trns, interlaced)
+				img, err := png.Decode(bytes.NewReader(data))
+				if err != nil {
+					t.Fatalf("%s: %v", name, err)
+				}
+				want := map[bool]map[int]string{
+					false: {8: "*image.Gray", 16: "*image.Gray16"},
+					true:  {8: "*image.NRGBA", 16: "*image.NRGBA64"},
+				}[trns][depth]
+				if got := fmt.Sprintf("%T", img); got != want {
+					t.Fatalf("%s: decoded to %s, want %s", name, got, want)
+				}
+				img = nil
+				checkEstimate(t, name, data)
+			}
+		}
+	}
+}
+
+// grayPNG writes a w×h gray PNG of the given bit depth (8 or 16), with a
+// tRNS chunk naming one gray level transparent when trns, and Adam7
+// interlaced when interlaced: a plain gradient, filter type None.
+func grayPNG(t *testing.T, w, h, depth int, trns, interlaced bool) []byte {
+	t.Helper()
+	bpp := depth / 8
+	var raw bytes.Buffer
+	pass := func(x0, y0, dx, dy int) {
+		for y := y0; y < h; y += dy {
+			if x0 >= w {
+				return
+			}
+			raw.WriteByte(0) // filter None
+			for x := x0; x < w; x += dx {
+				v := uint16((x + y) * 64)
+				if bpp == 2 {
+					raw.WriteByte(byte(v >> 8))
+				}
+				raw.WriteByte(byte(v))
+			}
+		}
+	}
+	if interlaced {
+		for _, p := range [][4]int{{0, 0, 8, 8}, {4, 0, 8, 8}, {0, 4, 4, 8}, {2, 0, 4, 4}, {0, 2, 2, 4}, {1, 0, 2, 2}, {0, 1, 1, 2}} {
+			pass(p[0], p[1], p[2], p[3])
+		}
+	} else {
+		pass(0, 0, 1, 1)
+	}
+	var idat bytes.Buffer
+	zw := zlib.NewWriter(&idat)
+	if _, err := zw.Write(raw.Bytes()); err != nil {
+		t.Fatal(err)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	var b bytes.Buffer
+	b.WriteString("\x89PNG\r\n\x1a\n")
+	chunk := func(typ string, data []byte) {
+		binary.Write(&b, binary.BigEndian, uint32(len(data)))
+		c := crc32.NewIEEE()
+		c.Write([]byte(typ))
+		c.Write(data)
+		b.WriteString(typ)
+		b.Write(data)
+		binary.Write(&b, binary.BigEndian, c.Sum32())
+	}
+	ihdr := make([]byte, 13)
+	binary.BigEndian.PutUint32(ihdr[0:], uint32(w))
+	binary.BigEndian.PutUint32(ihdr[4:], uint32(h))
+	ihdr[8] = byte(depth) // colour type 0 (gray), compression and filter 0
+	if interlaced {
+		ihdr[12] = 1
+	}
+	chunk("IHDR", ihdr)
+	if trns {
+		chunk("tRNS", []byte{0, 0}) // gray level 0 transparent
+	}
+	chunk("IDAT", idat.Bytes())
+	chunk("IEND", nil)
+	return b.Bytes()
+}

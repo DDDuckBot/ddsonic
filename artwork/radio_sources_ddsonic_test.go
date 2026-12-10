@@ -109,8 +109,12 @@ func TestAnyHostKeepsTheGuard(t *testing.T) {
 	if len(f.dials()) != 0 {
 		t.Errorf("dialed %v", f.dials())
 	}
-	if err := checkGuardRedirect(mustRequest(t, "http://cdn.example/a.png"), []*http.Request{mustRequest(t, "https://art.example/a.png")}); !errors.Is(err, ErrRefused) {
-		t.Errorf("https→http redirect: %v, want ErrRefused", err)
+	for _, tt := range redirectChains {
+		rs := requestsOf(t, tt.chain)
+		err := checkGuardRedirect(rs[len(rs)-1], rs[:len(rs)-1])
+		if tt.ok && err != nil || !tt.ok && !errors.Is(err, ErrRefused) {
+			t.Errorf("redirect %s: %v, want allowed %v", tt.name, err, tt.ok)
+		}
 	}
 }
 

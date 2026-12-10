@@ -221,13 +221,41 @@ func TestLocalSymlinkAndFIFO(t *testing.T) {
 }
 
 func TestNoDowngrade(t *testing.T) {
-	https, _ := http.NewRequest("GET", "https://a.example/x", nil)
-	for target, ok := range map[string]bool{"https://b.example/y": true, "http://b.example/y": false} {
-		req, _ := http.NewRequest("GET", target, nil)
-		if err := NoDowngrade(req, []*http.Request{https}); (err == nil) != ok {
-			t.Errorf("redirect to %s: %v", target, err)
+	for _, tt := range redirectChains {
+		rs := requestsOf(t, tt.chain)
+		if err := NoDowngrade(rs[len(rs)-1], rs[:len(rs)-1]); (err == nil) != tt.ok {
+			t.Errorf("%s: %v, want allowed %v", tt.name, err, tt.ok)
 		}
 	}
+}
+
+// redirectChains are redirect sequences, each the chain so far and the
+// next hop: a hop to plain http is refused once any hop was https.
+var redirectChains = []struct {
+	name  string
+	chain []string // the chain so far, then the next hop
+	ok    bool
+}{
+	{"https→https", []string{"https://a.example/x", "https://b.example/y"}, true},
+	{"https→http", []string{"https://a.example/x", "http://b.example/y"}, false},
+	{"http→http", []string{"http://a.example/x", "http://b.example/y"}, true},
+	{"http→https", []string{"http://a.example/x", "https://b.example/y"}, true},
+	{"http→https→https", []string{"http://a.example/x", "https://b.example/y", "https://c.example/z"}, true},
+	{"http→https→http", []string{"http://a.example/x", "https://b.example/y", "http://c.example/z"}, false},
+	{"http→http→https→http", []string{"http://a.example/x", "http://b.example/y", "https://c.example/z", "http://d.example/w"}, false},
+}
+
+func requestsOf(t *testing.T, urls []string) []*http.Request {
+	t.Helper()
+	var rs []*http.Request
+	for _, u := range urls {
+		r, err := http.NewRequest(http.MethodGet, u, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rs = append(rs, r)
+	}
+	return rs
 }
 
 // The info view's artwork policy (#38): album artwork reliably identified
