@@ -54,7 +54,7 @@ Pass when all four hold. Quote the station's name and the Favorites rows you saw
 
 *Case SEARCH-006. Runbook, isolated home, with at least Local and one synced provider's cached catalog.*
 
-1. Press `/` and type a word that matches a local track and, where you have one, a synced provider's track.
+1. Open **Search** at Music and type a word that matches a local track and, where you have one, a synced provider's track.
 2. Results show one source at a time, in tabs named for their sources, and the tabs stay put while you type. A recording held in two sources appears in each source's tab.
 3. Nothing is fetched: the results come from the cached catalog (they appear with the network off).
 4. The results do not claim to be the provider's own search. That is a separate screen, reached from the "Search <provider> for …" row.
@@ -67,7 +67,7 @@ Pass when all four hold.
 
 1. Start ddsonic from a cold start.
 2. Browse each source you have: Local, Spotify, Radio.
-3. Search with `/` for something you know you have.
+3. Open **Search** at Music and search for something you know you have.
 4. Play one track from each source and **hear** it.
 5. Pause, resume, skip to the next track, go back.
 6. Open the queue with `Tab`. Queue a track to play next.
@@ -79,7 +79,7 @@ Pass when nothing in that list surprised you. Anything that did is a `fail` with
 
 *Case HUMAN-003. In your real setup, with a recording you have both locally and in Spotify.*
 
-1. Press `/`, type its name, and choose **Search Spotify for …**.
+1. Open **Search** at Music, type its name, and choose **Search Spotify for …**.
 2. While it loads and when the results show: is it unmistakable that these are Spotify's results, for that query?
 3. Press `Esc` twice. Are you back in the library search with your query, its rows and your cursor as you left them?
 
