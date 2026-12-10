@@ -4,7 +4,8 @@ package player
 // (Cover Duck, #38). Only a field the station names as artwork, in the
 // key=value StreamTitle envelope #84 recorded (`text`, `song_spot`,
 // `cartcutId`, `amgArtworkURL`), is a candidate; a URL anywhere else, in the
-// title or in StreamUrl, never is. The displayed title is unchanged. Every
+// title or in a generic StreamUrl, never is (the one grounded StreamUrl
+// cover form is icy_streamurl_cover_ddsonic_test.go's). The displayed title is unchanged. Every
 // value here is synthetic: no real station's sample is retained, so the
 // envelope's shape follows #84's recorded key names and nothing more.
 

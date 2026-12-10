@@ -2,18 +2,30 @@ package player
 
 import (
 	"net/url"
+	"path"
 	"strings"
 )
 
 // ddsonic: broadcaster-supplied current-track artwork (Cover Duck, #38).
 //
-// A station may name an image for the song it is playing. The only form
-// ddsonic has evidence of is the key=value StreamTitle envelope of #84:
-// `[Artist - ]text="Title" song_spot="…" cartcutId="…" amgArtworkURL="…"`.
-// Its amgArtworkURL value is taken as the station's own association of an
-// image with the current song. Nothing else is: not a URL in an ordinary
-// title, not StreamUrl (which stations use for anything), and not a field
-// with a similar name. The displayed title is parseStreamTitle's, unchanged.
+// A station may name an image for the song it is playing. ddsonic has
+// evidence of two forms, and takes only these:
+//
+//   - the key=value StreamTitle envelope of #84:
+//     `[Artist - ]text="Title" song_spot="…" cartcutId="…" amgArtworkURL="…"`,
+//     whose amgArtworkURL value is the station's own association of an
+//     image with the current song;
+//   - Radio Paradise's StreamUrl cover (Pretty Good Duck; coordinator
+//     observation in Ducklab Report b39c9c58e7cf, and OwnTone's published
+//     example of StreamUrl as the current cover beside icy-url as the
+//     homepage): a block's nonempty StreamTitle paired with one StreamUrl
+//     naming a cover asset under http(s)://img.radioparadise.com/covers/
+//     with an image suffix, and no port, query, fragment or userinfo.
+//
+// Nothing else is: not a URL in an ordinary title, not any other StreamUrl
+// (which stations use for homepages, links and anything else), and not a
+// field with a similar name. The envelope's field comes first when a block
+// has both. The displayed title is parseStreamTitle's, unchanged.
 //
 // A candidate is only an address. It is checked for form here (absolute
 // http or https, a host, no credentials, bounded, printable); nothing
@@ -22,6 +34,16 @@ import (
 
 // ArtworkFieldICYAmg names the envelope field a candidate came from.
 const ArtworkFieldICYAmg = "icy:amgArtworkURL"
+
+// ArtworkFieldICYStreamURLCover names the recognized StreamUrl cover form.
+const ArtworkFieldICYStreamURLCover = "icy:StreamUrl-cover"
+
+// streamURLCoverHost and streamURLCoverPath are the one grounded StreamUrl
+// cover convention's host and path prefix.
+const (
+	streamURLCoverHost = "img.radioparadise.com"
+	streamURLCoverPath = "/covers/"
+)
 
 // maxBroadcasterArtworkURL bounds a candidate address, in bytes.
 const maxBroadcasterArtworkURL = 2048
@@ -42,8 +64,49 @@ func parseICYMetadata(meta string) streamReport {
 	m := streamReport{Title: unwrapKeyValueTitle(raw), from: reportICY}
 	if u := envelopeArtwork(raw); u != "" {
 		m.Artwork = BroadcasterArtwork{URL: u, Field: ArtworkFieldICYAmg}
+	} else if u := streamURLCover(meta); u != "" && m.Title != "" {
+		m.Artwork = BroadcasterArtwork{URL: u, Field: ArtworkFieldICYStreamURLCover}
 	}
 	return m
+}
+
+// streamURLCover returns the block's StreamUrl when it is a recognized
+// cover asset (above), else "". The StreamUrl must be its own field after
+// StreamTitle's, and the only one.
+func streamURLCover(meta string) string {
+	const titleKey, urlKey = "StreamTitle='", "StreamUrl='"
+	_, after, ok := strings.Cut(meta, titleKey)
+	if !ok {
+		return ""
+	}
+	_, rest, ok := strings.Cut(after, "';")
+	if !ok || strings.Count(rest, urlKey) != 1 || !strings.HasPrefix(rest, urlKey) && !strings.Contains(rest, ";"+urlKey) {
+		return ""
+	}
+	_, value, _ := strings.Cut(rest, urlKey)
+	if v, _, ok := strings.Cut(value, "';"); ok {
+		value = v
+	} else if i := strings.LastIndex(value, "'"); i >= 0 {
+		value = value[:i]
+	} else {
+		return ""
+	}
+	if checkArtworkURL(value) == "" || strings.ContainsAny(value, "?#") {
+		return ""
+	}
+	u, err := url.Parse(value)
+	if err != nil || u.Host != streamURLCoverHost || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		return ""
+	}
+	name, ok := strings.CutPrefix(u.Path, streamURLCoverPath)
+	if !ok || name == "" || strings.Contains(name, "..") || strings.HasSuffix(name, "/") {
+		return ""
+	}
+	switch ext := strings.ToLower(path.Ext(name)); ext {
+	case ".jpg", ".jpeg", ".png", ".gif":
+		return value
+	}
+	return ""
 }
 
 // envelopeArtwork returns the amgArtworkURL of a well-formed envelope, or "".
