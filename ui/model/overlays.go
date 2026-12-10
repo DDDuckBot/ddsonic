@@ -5,6 +5,8 @@ import (
 	"os"
 	"strings"
 
+	"github.com/bjarneo/cliamp/catalog"
+	"github.com/bjarneo/cliamp/library"
 	"github.com/bjarneo/cliamp/playlist"
 	"github.com/bjarneo/cliamp/provider"
 	"github.com/bjarneo/cliamp/theme"
@@ -135,9 +137,9 @@ func (m *Model) themePickerRecomputeFilter() {
 	if m.themePicker.filter == "" {
 		return
 	}
-	query := strings.ToLower(m.themePicker.filter)
+	query := catalog.Fold(m.themePicker.filter) // ddsonic (#329): accents fold
 	for rawIdx := range m.themeCount() {
-		if strings.Contains(strings.ToLower(m.themePickerName(rawIdx)), query) {
+		if foldContains(m.themePickerName(rawIdx), query) {
 			m.themePicker.filtered = append(m.themePicker.filtered, rawIdx)
 		}
 	}
@@ -255,9 +257,9 @@ func (m *Model) visPickerRecomputeFilter() {
 	if m.visPicker.filter == "" {
 		return
 	}
-	query := strings.ToLower(m.visPicker.filter)
+	query := catalog.Fold(m.visPicker.filter) // ddsonic (#329): accents fold
 	for rawIdx, name := range m.visPicker.modes {
-		if strings.Contains(strings.ToLower(name), query) {
+		if foldContains(name, query) {
 			m.visPicker.filtered = append(m.visPicker.filtered, rawIdx)
 		}
 	}
@@ -638,18 +640,20 @@ func (m *Model) plMgrRecomputeFilter() {
 		m.plManager.filtered = nil
 		return
 	}
-	q := strings.ToLower(m.plManager.filter)
+	// ddsonic (#329): folded and contiguous, on what the rows show: a
+	// playlist's name; a track's name and its album (the row's suffix or
+	// its header).
+	q := catalog.Fold(m.plManager.filter)
 	switch m.plManager.screen {
 	case plMgrScreenList:
 		for i, p := range m.plManager.playlists {
-			if strings.Contains(strings.ToLower(p.Name), q) {
+			if foldContains(p.Name, q) {
 				m.plManager.filtered = append(m.plManager.filtered, i)
 			}
 		}
 	case plMgrScreenTracks:
 		for i, t := range m.plManager.tracks {
-			hay := strings.ToLower(t.DisplayName() + " " + t.Album + " " + t.Artist)
-			if strings.Contains(hay, q) {
+			if foldContains(trackViewName(t), q) || foldContains(library.CleanText(t.Album), q) {
 				m.plManager.filtered = append(m.plManager.filtered, i)
 			}
 		}
