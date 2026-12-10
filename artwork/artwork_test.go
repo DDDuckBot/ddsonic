@@ -283,6 +283,8 @@ func TestCandidates(t *testing.T) {
 		{"album, then station", playlist.Track{Path: "spotify:track:x", AlbumArtURL: album.URL}, Ref{}, logo, []Ref{album, logo}},
 		{"same art once", playlist.Track{Path: "spotify:track:x", AlbumArtURL: album.URL}, album, album, []Ref{album}},
 		{"local file unchanged", playlist.Track{Path: "/m/Album/01.flac"}, Ref{}, Ref{}, []Ref{{Key: "audio:/m/Album/01.flac", Audio: "/m/Album/01.flac"}}},
+		{"cached embedded picture, then the file itself", playlist.Track{Path: "/m/Album/01.flac", AlbumArtURL: "file:///c/e.png"}, Ref{}, Ref{},
+			[]Ref{{Key: "file:/c/e.png", File: "/c/e.png"}, {Key: "audio:/m/Album/01.flac", Audio: "/m/Album/01.flac"}}},
 		{"nothing", playlist.Track{}, Ref{}, Ref{}, nil},
 	} {
 		got := Candidates(tt.track, tt.recording, tt.station)
