@@ -448,6 +448,7 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 	defer cat.close()
 	src := librarySources(providers, cfg.InitialDirectory, cat) // ddsonic: #135
 	src.ChannelFavorites = channelFavorites(&m)                 // ddsonic: #135
+	src.LocalFavorites = localFavorites(&m, cat)                // ddsonic: #324
 	src.RadioDirectory = cat.radioDirectory()                   // ddsonic: #297, the runtime's store
 	// ddsonic: Radio → Recently Played, kept in the config directory only.
 	src.RecentlyPlayed = m.SetRecentStations(radio.LoadRecentStations())
@@ -459,9 +460,10 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 	m.SetBorderSetting(config.SaveBorder)
 	m.SetAutoPlaySetting(savedAutoPlay, config.SaveAutoPlay)
 	// ddsonic: Settings → Music Sources → Radio → Automatic Refresh saves
-	// [radio] directory_refresh for the next launch's directory schedule;
-	// its Refresh Now is the catalog runtime's refresh (cat.configure).
-	m.SetRadioRefreshSetting(cfg.Ddsonic.RadioDirectoryRefresh, config.SaveRadioDirectoryRefresh)
+	// [radio] directory_refresh and moves the running directory schedule
+	// to it, sending nothing; its Refresh Now is the catalog runtime's
+	// refresh (cat.configure).
+	m.SetRadioRefreshSetting(cfg.Ddsonic.RadioDirectoryRefresh, cat.radioRefreshSaver(config.SaveRadioDirectoryRefresh))
 	// ddsonic: artwork as configured, changed in Settings and saved to
 	// the root artwork alone (main_ddsonic.go, ui/model/library_settings.go)
 	m.SetArtworkSetting(cfg.Ddsonic.Artwork, artworkLoader(true), config.SaveArtwork)
@@ -477,6 +479,12 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 	}
 	defer m.CloseMetadataLookup() // ddsonic: after the program ends: cancels and waits, bounded
 	cat.configure(&m)
+	// ddsonic: Settings → Music Sources → Spotify → Automatic Refresh saves
+	// [spotify] refresh, only into a [spotify] already there; Manual only
+	// applies at once, an interval at the next launch, and neither sends
+	// anything (main_settings_spotify_ddsonic.go). Its Refresh Now is the
+	// catalog runtime's refresh, as r is.
+	m.SetSpotifyRefreshSetting(cfg.Ddsonic.SpotifyRefresh, cat.spotifyRefreshSaver(config.SaveSpotifyRefresh))
 	if spotifyProv != nil {
 		librarySignIn(&m, spotifyProv) // ddsonic: main_ddsonic.go
 	}

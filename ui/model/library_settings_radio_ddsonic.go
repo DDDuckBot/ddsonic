@@ -1,9 +1,10 @@
 package model
 
 // ddsonic: Settings → Music Sources → Radio (#318). Automatic Refresh is
-// [radio] directory_refresh: Enter steps through Daily, Weekly and Off and
-// saves the choice, which the next launch's directory schedule reads; it
-// sends nothing and leaves this launch's schedule as it was. Refresh Now
+// [radio] directory_refresh: Enter steps through Daily, Every 3 days,
+// Weekly, Every 2 weeks, Monthly and Manual only and saves the choice;
+// main's save also moves the running directory schedule to it at once
+// (catalogRuntime.radioRefreshSaver). It sends nothing. Refresh Now
 // shows the radio directory's refresh status as the library keeps it
 // (libSync) and, on Enter only, asks for a refresh through the library's
 // own refresh: the same request r makes, on the same runtime, for the
@@ -19,12 +20,15 @@ import (
 
 const radioDay = 24 * time.Hour
 
-// radioRefreshChoices are Automatic Refresh's values, in the order Enter
-// steps through them: most frequent first, then Off (manual only).
-var radioRefreshChoices = []time.Duration{radioDay, 7 * radioDay, 0}
+// radioMonth is Monthly: a fixed 30 days, as the schedule counts periods
+// in time, not calendar months.
+const radioMonth = 30 * radioDay
 
-// libRadioRefreshSetting is Automatic Refresh: the saved period, never
-// this launch's schedule.
+// radioRefreshChoices are Automatic Refresh's values, in the order Enter
+// steps through them: most frequent first, then 0, Manual only.
+var radioRefreshChoices = []time.Duration{radioDay, 3 * radioDay, 7 * radioDay, 14 * radioDay, radioMonth, 0}
+
+// libRadioRefreshSetting is Automatic Refresh: the saved period.
 type libRadioRefreshSetting struct {
 	// period is [radio] directory_refresh as config.toml holds it, then as
 	// last saved; 0 is off.
@@ -37,8 +41,9 @@ type libRadioRefreshSetting struct {
 var libRefreshNowKey = libKeyHelp{libOpenKey.keys, libOpenKey.keyLabel, "Refresh"}
 
 // SetRadioRefreshSetting sets up Automatic Refresh: period is [radio]
-// directory_refresh as loaded (0 for off), save what persists a change
-// made in Settings. It does not touch the running directory's schedule.
+// directory_refresh as loaded (0 for manual only), save what persists a
+// change made in Settings, and applies it to the running schedule when it
+// has one.
 func (m *Model) SetRadioRefreshSetting(period time.Duration, save func(time.Duration) error) {
 	m.lib.radioRefresh = libRadioRefreshSetting{period: period, save: save}
 }
@@ -47,11 +52,15 @@ func (m *Model) SetRadioRefreshSetting(period time.Duration, save func(time.Dura
 func radioRefreshLabel(d time.Duration) string {
 	switch {
 	case d == 0:
-		return "Off"
+		return "Manual only"
 	case d == radioDay:
 		return "Daily"
 	case d == 7*radioDay:
 		return "Weekly"
+	case d == 14*radioDay:
+		return "Every 2 weeks"
+	case d == radioMonth:
+		return "Monthly"
 	case d%radioDay == 0:
 		return fmt.Sprintf("Every %d days", d/radioDay)
 	case d%time.Hour == 0:
@@ -62,7 +71,7 @@ func radioRefreshLabel(d time.Duration) string {
 
 // nextRadioRefresh is the choice Enter moves to from d: the next in
 // radioRefreshChoices, or, from a period configured by hand, the shortest
-// choice longer than it (Off past the longest).
+// choice longer than it (Manual only past the longest).
 func nextRadioRefresh(d time.Duration) time.Duration {
 	if i := slices.Index(radioRefreshChoices, d); i >= 0 {
 		return radioRefreshChoices[(i+1)%len(radioRefreshChoices)]
@@ -75,8 +84,8 @@ func nextRadioRefresh(d time.Duration) time.Duration {
 	return 0
 }
 
-// libToggleRadioRefresh saves Automatic Refresh's next value, for the next
-// launch. A failed save keeps the value it had.
+// libToggleRadioRefresh saves Automatic Refresh's next value, which the
+// save applies. A failed save keeps the value it had.
 func (m *Model) libToggleRadioRefresh() {
 	s := &m.lib.radioRefresh
 	next := nextRadioRefresh(s.period)
@@ -88,7 +97,7 @@ func (m *Model) libToggleRadioRefresh() {
 	}
 	s.period = next
 	m.libShowSettingValues()
-	m.status.Showf(statusTTLMedium, "Automatic Refresh: %s from the next launch", radioRefreshLabel(next))
+	m.status.Showf(statusTTLMedium, "Automatic Refresh: %s", radioRefreshLabel(next))
 }
 
 // libRadioDirectoryStatus is Refresh Now's value: the directory's refresh

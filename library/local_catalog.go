@@ -5,20 +5,32 @@ import (
 	"fmt"
 
 	"github.com/bjarneo/cliamp/catalog"
+	"github.com/bjarneo/cliamp/favorites"
 	"github.com/bjarneo/cliamp/playlist"
 	"github.com/bjarneo/cliamp/provider"
 )
 
-// LocalCatalog returns the Local menu. Albums, Artists and Genres come from
-// the catalog's index of dir, so they open instantly; Folders opens the file
-// browser; Playlists are the local provider's saved playlists. Every catalog
-// level reloads when an index of the folder lands.
-func LocalCatalog(cat catalog.Catalog, prov playlist.Provider, dir string) Level {
+// LocalCatalog returns the Local menu. Albums, Artists and Discover's lists
+// come from the catalog's index of dir, so they open instantly; Folders
+// opens the file browser; Playlists are the local provider's saved
+// playlists. Every catalog level reloads when an index of the folder lands.
+//
+// With favs, Local opens on Favorites (ddsonic #324): the favorite tracks
+// and albums, read through the same catalog. Without, it has none.
+//
+// Discover (ddsonic #326) holds Genres, the same list Local's menu had,
+// then Surprise Me (local_discover_ddsonic.go).
+func LocalCatalog(cat catalog.Catalog, prov playlist.Provider, dir string, favs *favorites.Local) Level {
 	b := localBrowser(cat, prov, dir)
-	return local(prov,
+	var favorite *Entry
+	if favs != nil {
+		favorite = &Entry{Title: FavoritesTitle, Open: b.localFavoritesMenu(favs)}
+	}
+	genres := b.sortedList("Genres", sortsByName, b.localGenres)
+	return localWith(prov, favorite,
 		Entry{Title: "Albums", Open: b.albumsList("Albums", b.localAlbums)},
 		Entry{Title: "Artists", Open: b.sortedList("Artists", sortsAlphabetical, b.localArtists)},
-		Entry{Title: "Genres", Open: b.sortedList("Genres", sortsByName, b.localGenres)},
+		Entry{Title: "Discover", Open: b.localDiscover(genres, favs)},
 	)
 }
 
@@ -53,7 +65,7 @@ func (b *catalogBrowser) localAlbumEntry(a catalog.Album) Entry {
 	if a.Year > 0 {
 		detail = fmt.Sprintf("%s · %d", detail, a.Year)
 	}
-	return Entry{ID: catalogID(a.ID), Title: a.Title, Detail: detail, Open: b.list(a.Title, func(ctx context.Context) ([]Entry, error) {
+	return Entry{ID: catalogID(a.ID), Title: a.Title, Detail: detail, LocalFavorite: localAlbumFavorite(a), Open: b.list(a.Title, func(ctx context.Context) ([]Entry, error) {
 		tracks, _, err := b.cat.AlbumTracksByRef(ctx, a.Ref)
 		if err != nil {
 			return nil, notInLibrary(err)

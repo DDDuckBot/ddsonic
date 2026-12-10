@@ -17,8 +17,11 @@ type fakeSearch struct {
 	query   string
 	loads   *[]string
 	results func(query string) []library.Entry
-	sources []string // its tabs; none for a single source
+	sources []string            // its tabs; none for a single source
+	types   map[string][]string // each source's result types (library.SearchTyper)
 }
+
+func (s fakeSearch) SearchTypes(source string) []string { return s.types[source] }
 
 func (s fakeSearch) Title() string { return "Search" }
 func (s fakeSearch) Query() string { return s.query }
@@ -163,8 +166,8 @@ func TestLibrarySearchResultActions(t *testing.T) {
 func TestLibrarySearchRenders(t *testing.T) {
 	m, _ := newSearchModel(t)
 	m = libPress(t, m, "/")
-	if body := m.renderLibraryBody(); !strings.Contains(body, "Search: _") || !strings.Contains(body, "artist:") {
-		t.Errorf("empty search body = %q, want the prompt and the operator hint", body)
+	if body := m.renderLibraryBody(); !strings.Contains(body, "Search: _") || strings.Contains(body, "Type to search") || strings.Contains(body, "artist:") {
+		t.Errorf("empty search body = %q, want the prompt alone (#325)", body)
 	}
 	m = typeText(t, m, "x")
 	body := m.renderLibraryBody()

@@ -211,7 +211,7 @@ func TestSortAddedDateOnlyForSpotifySavedAlbums(t *testing.T) {
 	t.Run("Local", func(t *testing.T) {
 		store := addedStore(t, qualified(catalog.Local, addedSortFixture))
 		m := newLibraryModel(library.Menu("Music", library.Entry{Title: "Local",
-			Open: library.LocalCatalog(store, nil, "/music")}))
+			Open: library.LocalCatalog(store, nil, "/music", nil)}))
 		m = resized(t, m, 120, 40)
 		m = libEnter(t, m, "Local")
 		m = libEnter(t, m, "Albums")

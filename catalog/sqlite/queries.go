@@ -82,6 +82,26 @@ func (s *Store) AlbumTracksByRef(ctx context.Context, ref catalog.Ref) (tracks [
 	return tracks, cached, err
 }
 
+// TracksByRef implements catalog.TrackFinder: the library tracks with refs,
+// read in one transaction.
+func (s *Store) TracksByRef(ctx context.Context, refs []catalog.Ref) (tracks []catalog.Track, err error) {
+	err = s.read(ctx, func(tx *sql.Tx) error {
+		for _, ref := range refs {
+			found, err := queryAll(ctx, tx, scanTrack, `SELECT `+trackColumns+`
+				FROM tracks t LEFT JOIN albums al ON al.id = t.album_id
+				WHERE t.provider = ? AND t.provider_id = ?
+				AND EXISTS (SELECT 1 FROM library_items li WHERE li.kind = ? AND li.item_id = t.id)`,
+				ref.Provider, ref.ProviderID, catalog.KindTrack)
+			if err != nil {
+				return err
+			}
+			tracks = append(tracks, found...)
+		}
+		return nil
+	})
+	return tracks, err
+}
+
 // read runs fn in one read-only transaction on the read handle, so all it
 // reads comes from one snapshot even when a sync commits meanwhile.
 // ReadOnly makes the driver begin a deferred transaction rather than the

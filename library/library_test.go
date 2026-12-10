@@ -168,8 +168,13 @@ func TestSpotifyLevels(t *testing.T) {
 	if got := titles(playlists); !slices.Equal(got, []string{"Mine", "Theirs"}) {
 		t.Errorf("playlists = %v", got)
 	}
-	if playlists[0].Section != SpotifyOwnPlaylistsSection || playlists[0].Detail != "3 tracks" {
+	// ddsonic: #318. The listener's own playlists have no heading (the
+	// breadcrumb names them); followed ones keep theirs.
+	if playlists[0].Section != "" || playlists[0].Detail != "3 tracks" {
 		t.Errorf("playlist row = %+v", playlists[0])
+	}
+	if playlists[1].Section != SpotifyFollowedPlaylistsSection {
+		t.Errorf("followed playlist row = %+v", playlists[1])
 	}
 
 	// Favorites is Spotify's Liked Songs (ddsonic, Omakase III).

@@ -195,6 +195,7 @@ func normalizeShiftedLetter(msg tea.KeyPressMsg) tea.KeyPressMsg {
 // handleKey processes a single key press and returns an optional command.
 func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 	msg = normalizeShiftedLetter(msg)
+	msg = m.normalizeBackspace(msg) // ddsonic: #325
 
 	if msg.String() == "ctrl+c" {
 		return m.quit()
@@ -208,11 +209,7 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 	if msg.String() == "ctrl+z" {
 		return m.undoPlaylistMutation()
 	}
-	if msg.String() == "ctrl+k" && !m.keymap.visible {
-		if m.fullVis {
-			m.exitFullVisualizer()
-		}
-		m.openKeymap()
+	if m.handleHelpAndHintKeys(msg) { // ddsonic: ? and H, where they are not text (#325)
 		return nil
 	}
 	if m.width > 0 && m.layout.tooSmall() {
@@ -944,10 +941,6 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 		m.toggleAlbumHeadersManual()
 		m.adjustScroll()
 
-	case "ctrl+g":
-		m.cycleKeyHints()
-		m.adjustScroll()
-
 	case "ctrl+b":
 		m.toggleSettingsPane()
 		m.adjustScroll()
@@ -1002,9 +995,6 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 
 	case "[":
 		m.changeSpeed(-0.25)
-
-	case "?":
-		m.openKeymap()
 	}
 
 	return nil
@@ -1057,9 +1047,6 @@ func (m *Model) handleFullVisualizerKey(msg tea.KeyPressMsg) tea.Cmd {
 		// Hide the episode name so the full-screen visualizer can be put on a
 		// shared screen without naming what is playing.
 		m.hideTrackInfo = !m.hideTrackInfo
-	case "ctrl+k", "?":
-		m.exitFullVisualizer()
-		m.openKeymap()
 	}
 	return nil
 }
@@ -1427,9 +1414,6 @@ func (m *Model) searchMaybeAdjustScroll(visible int) {
 func (m *Model) handleSearchKey(msg tea.KeyPressMsg) tea.Cmd {
 	// Allow opening overlays during search (ctrl combos don't conflict with text input).
 	switch msg.String() {
-	case "ctrl+k":
-		m.openKeymap()
-		return nil
 	case "ctrl+x":
 		m.toggleExpandedView()
 		m.searchMaybeAdjustScroll(m.searchVisible())
@@ -2841,8 +2825,6 @@ func (m *Model) handleQueueKey(msg tea.KeyPressMsg) tea.Cmd {
 	case "ctrl+c":
 		m.queue.visible = false
 		return m.quit()
-	case "ctrl+k", "?":
-		m.openKeymap()
 	case "ctrl+x":
 		m.toggleExpandedView()
 		m.normalizeQueueOverlay()

@@ -173,7 +173,7 @@ layout. Start one session with `cliamp --simplified`.
 
 `hide_help_bar = true` removes the key-binding hint bar above the status line
 and gives that row back to the playlist. The full keymap stays available with
-`Ctrl+K`. `Ctrl+G` cycles the bar through Full, Minimal and Off, and writes
+`?`. `H` cycles the bar through Full, Minimal and Off, and writes
 this key when the bar enters or leaves Off, so a hidden bar stays hidden at
 the next start. Minimal lasts for the session: the next start shows Full,
 unless the bar was left Off. Use `cliamp --no-help-bar` to hide it for

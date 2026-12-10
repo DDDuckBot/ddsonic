@@ -2,6 +2,7 @@ package library
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 
@@ -25,6 +26,18 @@ type SearchLevel interface {
 	WithQuery(query string) SearchLevel
 	Sources() []string
 }
+
+// SearchTyper is a SearchLevel whose sources' results come in types (the
+// headings of their sections) that a tab can be narrowed to. SearchTypes is
+// what source can really return, in the order its sections show; a source
+// with fewer than two has nothing to choose among.
+type SearchTyper interface {
+	SearchTypes(source string) []string
+}
+
+// SearchBeyond reports whether e is a row that searches beyond the catalog
+// (a live search, the radio directory), which every type of its tab keeps.
+func SearchBeyond(e Entry) bool { return e.Section == beyondSection }
 
 // SearchMatched reports whether a tab's rows hold a result, rather than
 // only the "no matches" row and the rows that search beyond the catalog.
@@ -103,7 +116,9 @@ func searchLoad(st stationSearcher, text string) stationsLoad {
 type catalogView struct {
 	cat    catalog.Catalog
 	synced map[string]*catalogBrowser // by catalog provider name
-	local  *catalogBrowser
+	// musicOrder is the synced sources in the order Root lists them.
+	musicOrder []string
+	local      *catalogBrowser
 	// Beyond the catalog: the providers with their own live search, by
 	// name, and the radio directory.
 	liveSearch []liveSearcher
@@ -129,6 +144,7 @@ func newCatalogView(cat catalog.Catalog, src Sources) *catalogView {
 		channels: src.Channels, channelFavs: src.ChannelFavorites, // ddsonic: #135
 		localTab: src.MusicDir != "", sounds: src.Sounds, ambientSounds: src.AmbientSounds}
 	for _, ss := range src.Synced {
+		s.musicOrder = append(s.musicOrder, ss.Provider)
 		s.synced[ss.Provider] = syncedBrowser(cat, ss)
 		s.addLiveSearch(ss.Provider, ss.Title, ss.Player)
 	}
@@ -151,9 +167,9 @@ func (s *catalogView) addLiveSearch(source, name string, prov playlist.Provider)
 	}
 }
 
-// searchSources are search's tabs: Local first, then the other music sources
-// sorted by provider name, then Radio and Sounds. This is not the Music
-// root's order, which lists Spotify before Local.
+// searchSources are search's tabs, in the Music root's curated order (#325):
+// the synced sources as Root lists them, and Spotify searched live in its
+// place after them, then Local, Radio and Sounds, each when set up.
 func (s *catalogView) searchSources() []string {
 	var out []string
 	add := func(p string) {
@@ -161,15 +177,14 @@ func (s *catalogView) searchSources() []string {
 			out = append(out, p)
 		}
 	}
-	for p := range s.synced {
+	for _, p := range s.musicOrder {
 		add(p)
 	}
 	for _, ls := range s.liveSearch {
 		add(ls.source)
 	}
-	slices.Sort(out)
 	if s.localTab {
-		out = slices.Insert(out, 0, catalog.Local)
+		add(catalog.Local)
 	}
 	if s.radioProv != nil || s.channels != nil && s.channelFavs != nil {
 		add(catalog.Radio)
@@ -178,6 +193,39 @@ func (s *catalogView) searchSources() []string {
 		add(SoundsSource)
 	}
 	return out
+}
+
+// searchTypes are the result types source's tab can show: the kinds its
+// rows are built for (a synced source's playlists, Radio's stations), as
+// their section headings. Sounds' sections are its lists, not types, and a
+// source searched only live has no catalog rows: neither has any.
+func (s *catalogView) searchTypes(source string) []string {
+	var kinds []catalog.SearchKind
+	switch {
+	case source == catalog.Radio && slices.Contains(s.searchSources(), catalog.Radio):
+		kinds = []catalog.SearchKind{catalog.SearchStation}
+	case s.synced[source] != nil:
+		kinds = []catalog.SearchKind{catalog.SearchArtist, catalog.SearchAlbum, catalog.SearchTrack, catalog.SearchPlaylist}
+	case source == catalog.Local && s.localTab:
+		kinds = []catalog.SearchKind{catalog.SearchArtist, catalog.SearchAlbum, catalog.SearchTrack}
+	}
+	var types []string
+	for _, sec := range searchSections {
+		if slices.Contains(kinds, sec.kind) {
+			types = append(types, sec.heading)
+		}
+	}
+	return types
+}
+
+// SearchTypeOf is kind's type, the heading of its section: "Albums".
+func SearchTypeOf(kind catalog.SearchKind) string {
+	for _, sec := range searchSections {
+		if sec.kind == kind {
+			return sec.heading
+		}
+	}
+	return ""
 }
 
 func (s *catalogView) level(query string) SearchLevel { return &searchLevel{s: s, query: query} }
@@ -195,6 +243,7 @@ func (l *searchLevel) Title() string                      { return "Search" }
 func (l *searchLevel) Query() string                      { return l.query }
 func (l *searchLevel) WithQuery(query string) SearchLevel { return l.s.level(query) }
 func (l *searchLevel) Sources() []string                  { return l.s.searchSources() }
+func (l *searchLevel) SearchTypes(source string) []string { return l.s.searchTypes(source) }
 func (l *searchLevel) Load(ctx context.Context) ([]Entry, error) {
 	return l.s.results(ctx, l.query)
 }
@@ -204,9 +253,15 @@ func (l *searchLevel) Load(ctx context.Context) ([]Entry, error) {
 // search beyond the catalog.
 func (s *catalogView) results(ctx context.Context, query string) ([]Entry, error) {
 	q := catalog.ParseQuery(query)
+	if q.PatternErr != nil { // ddsonic: #325
+		return nil, fmt.Errorf("invalid pattern %w", q.PatternErr)
+	}
 	if q.Empty() {
 		return nil, nil
 	}
+	// The screen's selectors choose the source and the type, so a source:
+	// or type: in the query is ignored: every tab is searched (#325).
+	q.Providers, q.Kinds = nil, nil
 	channels := channelFavoriteMatches(q, s.channels, s.channelFavs) // ddsonic: #135
 	var found catalog.SearchResults
 	if scoped := q; s.restrict(&scoped) {
@@ -221,7 +276,7 @@ func (s *catalogView) results(ctx context.Context, query string) ([]Entry, error
 	dir := s.importedDirectory(ctx) // ddsonic: #297
 	var entries []Entry
 	for _, source := range s.searchSources() {
-		tab := s.tab(q, source, found, channels, dir)
+		tab := s.tab(q, query, source, found, channels, dir)
 		for i := range tab {
 			tab[i].Source = source
 		}
@@ -231,7 +286,7 @@ func (s *catalogView) results(ctx context.Context, query string) ([]Entry, error
 }
 
 // tab is source's rows of the search screen, from all sources' results.
-func (s *catalogView) tab(q catalog.Query, source string, found catalog.SearchResults, channels []Entry, dir StationDirectory) []Entry {
+func (s *catalogView) tab(q catalog.Query, query, source string, found catalog.SearchResults, channels []Entry, dir StationDirectory) []Entry {
 	if source == SoundsSource { // ddsonic: #47
 		if rows := soundMatches(q, s.ambientSounds); len(rows) > 0 {
 			return rows
@@ -269,7 +324,7 @@ func (s *catalogView) tab(q catalog.Query, source string, found catalog.SearchRe
 	if len(entries) == 0 {
 		entries = append(entries, Entry{Title: noMatches})
 	}
-	return append(entries, s.beyond(q, source, dir)...)
+	return append(entries, s.beyond(q, query, source, dir)...)
 }
 
 // more lists up to moreLimit results of one kind.
@@ -292,8 +347,8 @@ func (s *catalogView) more(q catalog.Query, kind catalog.SearchKind, heading str
 
 // restrict limits q to the configured sources, so results of a source that
 // is no longer set up (its rows still in the catalog) neither show nor take
-// the places of results that would. An explicit source: keeps only its
-// configured sources. It reports false when none is left to search.
+// the places of results that would. Providers already set (a "More…"
+// list's source) keep only those configured. It reports false when none is left to search.
 func (s *catalogView) restrict(q *catalog.Query) bool {
 	var sources []string
 	for _, p := range s.sources() {
@@ -338,8 +393,16 @@ func (s *catalogView) rows(results []catalog.SearchResult) []Entry {
 // beyond is source's rows that search outside the catalog: its own live
 // search (Spotify's) or the radio directory, run only when chosen. The
 // radio directory row searches dir, the persistent directory, when set,
-// and the directory online otherwise.
-func (s *catalogView) beyond(q catalog.Query, source string, dir StationDirectory) []Entry {
+// and the directory online otherwise. A /pattern/ is never sent anywhere
+// (#325): its only row searches dir, when set, as typed (query).
+func (s *catalogView) beyond(q catalog.Query, query, source string, dir StationDirectory) []Entry {
+	if q.HasPattern() {
+		if _, ok := s.radioProv.(stationSearcher); !ok || source != catalog.Radio || dir == nil {
+			return nil
+		}
+		return []Entry{{Section: beyondSection, Title: "Search the radio directory for “" + strings.TrimSpace(query) + "”",
+			Open: &directoryPatternLevel{dir: dir, q: q}, Source: catalog.Radio}}
+	}
 	text := q.Text()
 	if text == "" {
 		return nil
@@ -386,7 +449,8 @@ func (s *catalogView) entry(r catalog.SearchResult) (e Entry, ok bool) {
 // plays a station alone as a live stream.
 func (s *catalogView) trackRow(t catalog.Track, station bool) Entry {
 	track := PlayableTrack(t)
-	e := Entry{ID: catalogID(t.ID), Title: t.Title, Track: &track, PlayFrom: s.albumFrom(t), Source: t.Ref.Provider}
+	e := Entry{ID: catalogID(t.ID), Title: t.Title, Track: &track, PlayFrom: s.albumFrom(t), Source: t.Ref.Provider,
+		LocalFavorite: localTrackFavorite(t)}
 	if station {
 		track.Stream, track.Realtime = true, true
 		track.ProviderMeta = s.starredStationMeta(track.Path)

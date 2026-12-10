@@ -291,7 +291,7 @@ func TestQueueXOnlyInTheQueueView(t *testing.T) {
 	}
 }
 
-// Ctrl+K lists X in the Queue view, and the key bar does
+// The keymap (?) lists X in the Queue view, and the key bar does
 // (TestLibraryKeyBarListsTable).
 func TestQueueKeymapListsX(t *testing.T) {
 	m, _ := newQueueModel(t)

@@ -76,12 +76,12 @@ func TestSoundsSearchTab(t *testing.T) {
 		{"coffee s", []soundRow{{"Ambient Sounds", "Coffee Shop"}}},
 		{`"cockpit hum"`, []soundRow{{"Ambient Sounds", "Spaceship 1"}}},
 		{`"hum cockpit"`, none},
-		// Fields and operators a sound cannot meet.
+		// Fields a sound cannot meet; source: and type: are ignored.
 		{"title:hum", none},
 		{"artist:rain", none},
 		{"genre:rain", none},
-		{"type:album rain", none},
-		{"rain source:local", none},
+		{"type:album rain", []soundRow{{"Ambient Sounds", "Rain"}}}, // retired (#325): ignored
+		{"rain source:local", []soundRow{{"Ambient Sounds", "Rain"}}},
 		{"rain source:sounds", []soundRow{{"Ambient Sounds", "Rain"}}},
 		{"type:track rain", []soundRow{{"Ambient Sounds", "Rain"}}},
 		{"nothing", none},
@@ -131,18 +131,20 @@ func TestSoundsSearchPlaysItsList(t *testing.T) {
 	}
 }
 
-// A source: other than sounds asks nothing of Sounds, and source:sounds
-// asks nothing of the catalog.
-func TestSoundsSearchRespectsSource(t *testing.T) {
+// source: is retired from the screen (#325): source:radio still finds
+// Sounds' rain, and source:sounds still searches the catalog's tabs.
+func TestSoundsSearchIgnoresRetiredSource(t *testing.T) {
 	cat, search := newSoundsSearch(t, ambient.Recordings)
 	searchFor(t, search, "rain source:sounds")
-	if len(cat.queries) != 0 {
-		t.Errorf("catalog searched %+v for source:sounds", cat.queries)
+	if len(cat.queries) != 1 {
+		t.Errorf("catalog searched %+v for source:sounds, want once, for the other tabs", cat.queries)
 	}
+	var found bool
 	for _, e := range searchFor(t, search, "rain source:radio") {
-		if e.Source == SoundsSource && e.Title != noMatches {
-			t.Errorf("source:radio found %q in Sounds", e.Title)
-		}
+		found = found || e.Source == SoundsSource && e.Title == "Rain"
+	}
+	if !found {
+		t.Error("source:radio hid Sounds' Rain")
 	}
 }
 

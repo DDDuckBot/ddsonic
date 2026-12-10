@@ -49,7 +49,7 @@ func albumSortModel(t *testing.T, source string, albums []sortAlbum) Model {
 	t.Helper()
 	var menu library.Level
 	if source == "Local" {
-		menu = library.LocalCatalog(albumSortStore(t, catalog.Local, albums), nil, "/music")
+		menu = library.LocalCatalog(albumSortStore(t, catalog.Local, albums), nil, "/music", nil)
 	} else {
 		menu = library.SyncedMenu(albumSortStore(t, catalog.Spotify, albums), library.SyncedSource{
 			Provider: catalog.Spotify, Title: "Spotify", Collections: []string{catalog.CollectionAlbums}})

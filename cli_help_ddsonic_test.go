@@ -46,7 +46,7 @@ func TestHelpGroupsCommands(t *testing.T) {
 		{"Playback Commands", []string{"next", "pause", "play", "prev", "queue", "seek", "stop", "toggle"}},
 		{"Listening Preferences", []string{"device", "eq", "repeat", "shuffle", "sleep", "sound", "speed", "volume"}},
 		{"Library Commands", []string{"history", "playlist"}},
-		{"Application Commands", []string{"help", "remote", "setup", "spotify", "status", "theme", "vis"}},
+		{"Application Commands", []string{"help", "remote", "setup", "spotify", "status", "theme", "update-check", "vis"}},
 	}
 	var want []string
 	for _, g := range groups {

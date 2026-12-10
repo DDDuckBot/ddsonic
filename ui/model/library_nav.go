@@ -15,6 +15,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/bjarneo/cliamp/catalog"
+	"github.com/bjarneo/cliamp/favorites"
 	"github.com/bjarneo/cliamp/library"
 	"github.com/bjarneo/cliamp/playlist"
 )
@@ -54,6 +55,9 @@ type libraryState struct {
 	// radioRefresh is Settings → Music Sources → Radio → Automatic
 	// Refresh (library_settings_radio_ddsonic.go).
 	radioRefresh libRadioRefreshSetting
+	// spotifyRefresh is Settings → Music Sources → Spotify → Automatic
+	// Refresh (library_settings_spotify_ddsonic.go).
+	spotifyRefresh libSpotifyRefreshSetting
 
 	// ctx is the library's lifetime: foreground work (loads, plays,
 	// artwork) derives its timeouts from it, and quitting cancels it, so
@@ -71,6 +75,11 @@ type libraryState struct {
 	// Catalog sync status per provider, and the action behind "r".
 	sync    map[string]*libSync
 	refresh func(provider string)
+	// ddsonic: #297. syncLine: the sync line shows; syncLineGen moves on
+	// with each sync's start and end, so a dismissal scheduled before
+	// either is stale (library_syncline_ddsonic.go).
+	syncLine    bool
+	syncLineGen uint64
 	// refreshRequired is refresh for the sync a sign-in requires
 	// (SetCatalogSyncRequired); nil without a catalog runtime.
 	refreshRequired func(provider string) uint64
@@ -88,6 +97,9 @@ type libraryState struct {
 	// searchTab is the source whose search tab shows, once one is chosen
 	// (library_search_tabs.go).
 	searchTab string
+	// searchType is the result type the shown tab is narrowed to, "" for
+	// All; choosing another source resets it.
+	searchType string
 
 	// barRows is how many rows the layout gave the key bar (0 before any).
 	barRows int
@@ -99,6 +111,10 @@ type libraryState struct {
 	// ddsonic: #135. The IDs of the channels whose f is still being saved
 	// (library_channel_favorite.go).
 	chanSaving map[string]bool
+
+	// ddsonic: #324. The Local favorites whose f is still being saved
+	// (library_local_favorite.go).
+	localSaving map[favorites.LocalItem]bool
 
 	// clearArmed is set by a first X in Recently Played: a second X
 	// clears it, any other key cancels (library_recent.go).
@@ -133,6 +149,9 @@ type libSync struct {
 	// emptyUntilSuccess: the source has nothing to browse before its first
 	// success (CatalogStatus.EmptyUntilSuccess).
 	emptyUntilSuccess bool
+	// inLine: the source synced since the sync line appeared, which lists
+	// it (library_syncline_ddsonic.go).
+	inLine bool
 }
 
 // CatalogSyncPhase is the stage a CatalogSyncMsg reports.
@@ -532,13 +551,15 @@ func (m *Model) handleLibraryMsg(msg tea.Msg) (tea.Cmd, bool) {
 
 	case CatalogSyncMsg:
 		st := m.libSyncState(msg.Provider)
-		if msg.Provider == library.RadioDirectorySource {
-			// ddsonic: Settings' Refresh Now shows it (library_settings_radio_ddsonic.go).
+		if msg.Provider == library.RadioDirectorySource || msg.Provider == catalog.Spotify {
+			// ddsonic: Settings' Refresh Now shows it (library_settings_radio_ddsonic.go,
+			// library_settings_spotify_ddsonic.go).
 			defer m.libShowSettingValues()
 		}
 		switch msg.Phase {
 		case CatalogSyncStarted:
 			st.running = true
+			m.libSyncLineStarted(msg.Provider)
 		case CatalogSyncCollectionDone:
 			if msg.Err == nil {
 				return m.libraryCatalogChanged(msg.Provider), true
@@ -562,8 +583,12 @@ func (m *Model) handleLibraryMsg(msg tea.Msg) (tea.Cmd, bool) {
 			// The sync's final sweep may have deleted rows the collections'
 			// rereads still found; reread after it (failed collections
 			// included: the sweep runs after those too).
-			return m.libraryCatalogChanged(msg.Provider), true
+			return tea.Batch(m.libraryCatalogChanged(msg.Provider), m.libSyncLineSettle()), true
 		}
+		return nil, true
+
+	case libSyncDismissMsg: // ddsonic: #297
+		m.libSyncLineDismiss(msg)
 		return nil, true
 
 	case CatalogChangedMsg:
@@ -586,6 +611,8 @@ func (m *Model) handleLibraryMsg(msg tea.Msg) (tea.Cmd, bool) {
 
 	case libChannelFavoriteSavedMsg: // ddsonic: #135
 		return m.libChannelFavoriteSaved(msg), true
+	case libLocalFavoriteSavedMsg: // ddsonic: #324
+		return m.libLocalFavoriteSaved(msg), true
 
 	case libraryPlayMsg:
 		if msg.gen != m.lib.playGen {
@@ -662,9 +689,9 @@ func (m *Model) handleLibraryKey(msg tea.KeyPressMsg) (cmd tea.Cmd, handled bool
 	}
 
 	if sl, ok := m.libSearchLevel(); ok {
-		// Shift+Left/Right step through the source tabs, from the query too,
-		// ahead of the text editor and of cliamp's far seek.
-		if step, ok := libSearchStepKey(key); ok && m.libSearchStep(step) {
+		// The Shift+arrows choose the source and the type, from the query
+		// too, ahead of the text editor (library_search_tabs.go).
+		if m.libSearchSelectorKey(key) {
 			m.libAdjustScroll()
 			return nil, true
 		}

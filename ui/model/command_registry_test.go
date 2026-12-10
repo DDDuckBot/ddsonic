@@ -24,31 +24,31 @@ func TestCommandHelpKeepsEssentialHintsAtMinimumWidth(t *testing.T) {
 		mode commandMode
 		keys []string
 	}{
-		{name: "main", mode: commandModeMain, keys: []string{"Space", "Ctrl+K"}},
-		{name: "provider", mode: commandModeProvider, keys: []string{"Esc", "Enter", "Ctrl+K"}},
-		{name: "equalizer", mode: commandModeEQ, keys: []string{"Space", "Ctrl+K"}},
-		{name: "speed", mode: commandModeSpeed, keys: []string{"Space", "Ctrl+K"}},
-		{name: "provider pill", mode: commandModeProviderPill, keys: []string{"Esc", "Enter", "Ctrl+K"}},
-		{name: "keymap", mode: commandModeKeymap, keys: []string{"Esc", "/", "Ctrl+K"}},
-		{name: "keymap search", mode: commandModeKeymapSearch, keys: []string{"Esc", "Enter", "Ctrl+K"}},
-		{name: "file browser", mode: commandModeFileBrowser, keys: []string{"Esc", "Enter", "Ctrl+K"}},
-		{name: "file search", mode: commandModeFileBrowserSearch, keys: []string{"Esc", "Enter", "Ctrl+K"}},
-		{name: "navigation", mode: commandModeNavBrowser, keys: []string{"Esc", "Enter", "Ctrl+K"}},
-		{name: "navigation search", mode: commandModeNavSearch, keys: []string{"Esc", "Enter", "Ctrl+K"}},
-		{name: "playlist manager", mode: commandModePlaylistManager, keys: []string{"Esc", "Enter", "Ctrl+K"}},
-		{name: "playlist manager input", mode: commandModePlaylistManagerInput, keys: []string{"Esc", "Enter", "Ctrl+K"}},
-		{name: "playlist picker", mode: commandModePlaylistPicker, keys: []string{"Esc", "Enter", "Ctrl+K"}},
-		{name: "playlist picker input", mode: commandModePlaylistPickerInput, keys: []string{"Esc", "Enter", "Ctrl+K"}},
-		{name: "queue", mode: commandModeQueue, keys: []string{"Esc", "d", "Ctrl+K"}},
-		{name: "text input", mode: commandModeSearch, keys: []string{"Esc", "Enter", "Ctrl+K"}},
-		{name: "provider search", mode: commandModeSpotSearch, keys: []string{"Esc", "Enter", "Ctrl+K"}},
-		{name: "jump", mode: commandModeJump, keys: []string{"Esc", "Enter", "Ctrl+K"}},
-		{name: "URL", mode: commandModeURL, keys: []string{"Esc", "Enter", "Ctrl+K"}},
-		{name: "lyrics", mode: commandModeLyrics, keys: []string{"Esc", "r", "Ctrl+K"}},
-		{name: "theme picker", mode: commandModeThemePicker, keys: []string{"Esc", "Enter", "Ctrl+K"}},
-		{name: "visualizer picker", mode: commandModeVisPicker, keys: []string{"Esc", "Enter", "Ctrl+K"}},
-		{name: "device picker", mode: commandModeDevicePicker, keys: []string{"Esc", "Enter", "Ctrl+K"}},
-		{name: "track info", mode: commandModeInfo, keys: []string{"Esc", "Ctrl+K"}},
+		{name: "main", mode: commandModeMain, keys: []string{"Space", "?"}},
+		{name: "provider", mode: commandModeProvider, keys: []string{"Esc", "Enter", "?"}},
+		{name: "equalizer", mode: commandModeEQ, keys: []string{"Space", "?"}},
+		{name: "speed", mode: commandModeSpeed, keys: []string{"Space", "?"}},
+		{name: "provider pill", mode: commandModeProviderPill, keys: []string{"Esc", "Enter", "?"}},
+		{name: "keymap", mode: commandModeKeymap, keys: []string{"Esc", "/", "?"}},
+		{name: "keymap search", mode: commandModeKeymapSearch, keys: []string{"Esc", "Enter"}},
+		{name: "file browser", mode: commandModeFileBrowser, keys: []string{"Esc", "Enter", "?"}},
+		{name: "file search", mode: commandModeFileBrowserSearch, keys: []string{"Esc", "Enter"}},
+		{name: "navigation", mode: commandModeNavBrowser, keys: []string{"Esc", "Enter", "?"}},
+		{name: "navigation search", mode: commandModeNavSearch, keys: []string{"Esc", "Enter"}},
+		{name: "playlist manager", mode: commandModePlaylistManager, keys: []string{"Esc", "Enter", "?"}},
+		{name: "playlist manager input", mode: commandModePlaylistManagerInput, keys: []string{"Esc", "Enter"}},
+		{name: "playlist picker", mode: commandModePlaylistPicker, keys: []string{"Esc", "Enter", "?"}},
+		{name: "playlist picker input", mode: commandModePlaylistPickerInput, keys: []string{"Esc", "Enter"}},
+		{name: "queue", mode: commandModeQueue, keys: []string{"Esc", "d", "?"}},
+		{name: "text input", mode: commandModeSearch, keys: []string{"Esc", "Enter"}},
+		{name: "provider search", mode: commandModeSpotSearch, keys: []string{"Esc", "Enter", "?"}},
+		{name: "jump", mode: commandModeJump, keys: []string{"Esc", "Enter"}},
+		{name: "URL", mode: commandModeURL, keys: []string{"Esc", "Enter"}},
+		{name: "lyrics", mode: commandModeLyrics, keys: []string{"Esc", "r", "?"}},
+		{name: "theme picker", mode: commandModeThemePicker, keys: []string{"Esc", "Enter", "?"}},
+		{name: "visualizer picker", mode: commandModeVisPicker, keys: []string{"Esc", "Enter", "?"}},
+		{name: "device picker", mode: commandModeDevicePicker, keys: []string{"Esc", "Enter", "?"}},
+		{name: "track info", mode: commandModeInfo, keys: []string{"Esc", "?"}},
 	}
 
 	for _, tt := range tests {
@@ -61,6 +61,10 @@ func TestCommandHelpKeepsEssentialHintsAtMinimumWidth(t *testing.T) {
 				if !strings.Contains(help, key) {
 					t.Fatalf("help %q does not include %q", help, key)
 				}
+			}
+			// ddsonic (#325): in a text input ? is text, so no hint offers it.
+			if tt.mode&commandModeTextEntry != 0 && strings.Contains(help, " ? ") {
+				t.Errorf("text input help %q offers ?", help)
 			}
 		})
 	}

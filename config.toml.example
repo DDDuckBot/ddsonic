@@ -85,7 +85,7 @@ eq = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 # Whether the visualizer's bar height follows the volume (default: true)
 # vis_volume_linked = true
 
-# Hide the key bar at the bottom of the screen. Ctrl+G cycles it Full,
+# Hide the key bar at the bottom of the screen. H cycles it Full,
 # Minimal, Off, and remembers Off here.
 # hide_help_bar = true
 
@@ -151,7 +151,8 @@ eq = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 #
 # How old the last Spotify sync may get before ddsonic syncs it again at
 # startup: at least "2h" (default: "6h"). "off" syncs only when you press
-# `r` in the library or sign in. See docs/ddsonic/catalog.md.
+# `r` in the library or sign in. Settings → Music Sources → Spotify →
+# Automatic Refresh saves it, sending nothing. See docs/ddsonic/catalog.md.
 # refresh = "6h"
 
 # YouTube Music was retired: a [ytmusic] section left in your file is
@@ -167,6 +168,6 @@ eq = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 # How often the Radio Browser station directory is checked for a new copy
 # while ddsonic runs: at least "24h" (default: "168h", weekly). Each check
 # downloads the export (about 6 MiB) only when it changed. "off" checks only
-# on `r`. Settings → Music Sources → Radio → Automatic Refresh saves it, for
-# the next launch. See docs/ddsonic/catalog.md.
+# on `r`. Settings → Music Sources → Radio → Automatic Refresh saves it and
+# applies it at once, sending nothing. See docs/ddsonic/catalog.md.
 # directory_refresh = "168h"

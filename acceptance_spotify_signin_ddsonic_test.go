@@ -269,7 +269,7 @@ func TestAcceptanceSpotifyFirstRunSignIn(t *testing.T) {
 
 	// The sign-in is offered where Spotify is browsed, and in every list.
 	home.open("Spotify")
-	home.want("Spotify's menu", []string{"> Sign in to Spotify", "Spotify sign-in required", "Favorites", "Playlists", "Albums", "Artists"},
+	home.want("Spotify's menu", []string{"> Sign in to Spotify", "Spotify Sign-in required", "Favorites", "Playlists", "Albums", "Artists"},
 		"Syncing your library", "cached")
 	for _, list := range []string{"Favorites", "Playlists", "Albums", "Artists"} {
 		home.open(list)
@@ -293,7 +293,7 @@ func TestAcceptanceSpotifyFirstRunSignIn(t *testing.T) {
 	if synced, failed := home.spotifySynced(); synced != 4 || failed != 0 {
 		t.Fatalf("after signing in: %d collections synced and %d failed, want 4 and 0", synced, failed)
 	}
-	home.want("Spotify's menu after the sync", []string{"> Favorites", "✓ synced"}, "Sign in to Spotify", "sign-in required", "sync failed")
+	home.want("Spotify's menu after the sync", []string{"> Favorites", "Spotify ✓ Synced"}, "Sign in to Spotify", "Spotify Sign-in required", "Sync failed")
 	home.open("Favorites")
 	home.want("Favorites after the sync", []string{"Liked One"}, "Sign-in required")
 	home.press("h")
@@ -313,7 +313,7 @@ func TestAcceptanceSpotifyFirstRunSignIn(t *testing.T) {
 	again := startSignInHome(t, dbPath, account, restarted)
 	t.Cleanup(again.rt.close)
 	again.open("Spotify")
-	again.want("Spotify's menu after a restart", []string{"> Favorites", "✓ synced"}, "Sign in to Spotify", "sign-in required", "↻ syncing")
+	again.want("Spotify's menu after a restart", []string{"> Favorites"}, "Sign in to Spotify", "Spotify Sign-in required", "↻ Syncing…", "Sync failed")
 	again.open("Albums")
 	again.want("Albums after a restart", []string{"Alpha Album", "Beta Album"}, "Sign-in required", "Syncing your library")
 	if restarted.signIns != 0 || spotify.signIns != 1 {

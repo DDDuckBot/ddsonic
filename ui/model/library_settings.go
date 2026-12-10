@@ -14,7 +14,9 @@ package model
 // Enrichment asks before it turns on
 // (library_settings_metadata_ddsonic.go). Music Sources → Radio saves
 // [radio] directory_refresh for the next launch and refreshes the radio
-// directory when asked (library_settings_radio_ddsonic.go). The save is the same small
+// directory when asked (library_settings_radio_ddsonic.go); Music Sources
+// → Spotify saves [spotify] refresh and syncs Spotify when asked
+// (library_settings_spotify_ddsonic.go). The save is the same small
 // read-modify-write of config.toml as cliamp's own settings
 // (saveConfigKey), so it runs on the UI goroutine, as they do, one at a
 // time.
@@ -123,6 +125,10 @@ func (m Model) libSettingValue(setting string) string {
 		return radioRefreshLabel(m.lib.radioRefresh.period)
 	case library.SettingRadioRefreshNow:
 		return m.libRadioDirectoryStatus()
+	case library.SettingSpotifyRefresh: // ddsonic: library_settings_spotify_ddsonic.go
+		return spotifyRefreshLabel(m.lib.spotifyRefresh.period)
+	case library.SettingSpotifyRefreshNow:
+		return m.libSpotifySyncStatus()
 	}
 	return ""
 }
@@ -161,9 +167,11 @@ func (m Model) libSettingSelected() bool {
 }
 
 // libSettingKey is Enter's row on the highlighted setting: Change, or
-// Refresh on Refresh Now (library_settings_radio_ddsonic.go).
+// Refresh on Radio's or Spotify's Refresh Now.
 func (m Model) libSettingKey() libKeyHelp {
-	if f := m.libTop(); f.entries[f.cursor].Setting == library.SettingRadioRefreshNow {
+	f := m.libTop()
+	switch f.entries[f.cursor].Setting {
+	case library.SettingRadioRefreshNow, library.SettingSpotifyRefreshNow:
 		return libRefreshNowKey
 	}
 	return libChangeKey
@@ -188,6 +196,12 @@ func (m *Model) libToggleSetting(setting string) tea.Cmd {
 		return nil
 	case library.SettingRadioRefreshNow:
 		m.libRefreshRadioDirectory()
+		return nil
+	case library.SettingSpotifyRefresh: // ddsonic: library_settings_spotify_ddsonic.go
+		m.libToggleSpotifyRefresh()
+		return nil
+	case library.SettingSpotifyRefreshNow:
+		m.libRefreshSpotify()
 		return nil
 	}
 	a := m.lib.artwork

@@ -7,7 +7,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// keymapEntry is a row in the Ctrl+K overlay. Rows with `divider = true` are
+// keymapEntry is a row in the keymap overlay that ? opens. Rows with `divider = true` are
 // unselectable section headers (e.g. "— player & library —").
 type keymapEntry struct {
 	key, action string
@@ -25,7 +25,7 @@ func ReservedKeys() map[string]bool {
 	return out
 }
 
-// buildKeymapEntries starts with commands for the screen that opened Ctrl+K,
+// buildKeymapEntries starts with commands for the screen that opened it,
 // then lists global player and library commands. The result is cached on open
 // so navigation (which calls keymapCount many times per frame) is allocation-free.
 func (m Model) buildKeymapEntries() []keymapEntry {
@@ -254,7 +254,7 @@ func (m *Model) handleKeymapKey(msg tea.KeyPressMsg) tea.Cmd {
 		m.keymap.visible = false
 		return m.quit()
 
-	case "esc", "ctrl+k", "?", "q":
+	case "esc", "?", "q":
 		m.closeKeymap()
 
 	case "/":

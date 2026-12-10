@@ -399,9 +399,11 @@ func (b *catalogBrowser) playlists(ctx context.Context) ([]Entry, error) {
 }
 
 func (b *catalogBrowser) playlistEntry(p catalog.Playlist) Entry {
+	// The listener's own playlists, listed first, have no heading: the
+	// breadcrumb already names them; followed playlists keep theirs (#318).
 	section := SpotifyFollowedPlaylistsSection
 	if p.Own {
-		section = SpotifyOwnPlaylistsSection
+		section = ""
 	}
 	// fetchedLive records whether the rows shown came from the provider: an
 	// empty catalog list then means the sync could not read the playlist,
@@ -477,6 +479,7 @@ func catalogTrackEntries(tracks []catalog.Track) []Entry {
 	entries := trackEntries(out)
 	for i, t := range tracks {
 		entries[i].ID = catalogID(t.ID)
+		entries[i].LocalFavorite = localTrackFavorite(t)
 	}
 	return entries
 }

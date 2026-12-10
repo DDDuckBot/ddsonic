@@ -65,7 +65,7 @@ func TestQIsTextInInputs(t *testing.T) {
 		t.Error("q in the library search input quit")
 	}
 
-	// The keymap's filter, opened with Ctrl+K over track info.
+	// The keymap's filter, opened with ? over track info.
 	k, _ := newQueueModel(t)
 	k = queuePress(k, "i")
 	k.openKeymap()

@@ -96,7 +96,9 @@ func (m *Model) handleLibrarySearchInput(msg tea.KeyPressMsg, sl library.SearchL
 			f.cursor, f.scroll = 0, 0
 			return m.libraryLoad()
 		}
-		if len(f.entries) > 0 {
+		// A query's error is shown as the results, so its help (?) is a
+		// key away there too (#325).
+		if len(f.entries) > 0 || f.err != nil {
 			m.lib.searchInput = false
 			f.cursor, f.scroll = 0, 0
 			m.libAdjustScroll()
@@ -104,9 +106,20 @@ func (m *Model) handleLibrarySearchInput(msg tea.KeyPressMsg, sl library.SearchL
 		return nil
 	}
 	query := sl.Query()
-	if !m.editText(librarySearchField, &query, msg) || query == sl.Query() {
+	if !m.editText(librarySearchField, &query, msg) {
 		return nil
 	}
+	if query == sl.Query() {
+		return nil
+	}
+	m.libSearchSayRetired(sl.Query(), query) // #325
+	return m.libSearchSetQuery(sl, query)
+}
+
+// libSearchSetQuery makes query the search's, dropping the old query's load,
+// and runs it after a short pause.
+func (m *Model) libSearchSetQuery(sl library.SearchLevel, query string) tea.Cmd {
+	f := m.libTop()
 	m.lib.lastQuery = query
 	f.level = sl.WithQuery(query)
 	f.libSearchNewQuery(query)
@@ -239,13 +252,6 @@ func (m *Model) libSearchPrompt(sl library.SearchLevel) string {
 		return m.promptHeader(librarySearchField, "Search", sl.Query())
 	}
 	return dimStyle.Render(truncate("  Search: "+sl.Query(), ui.PanelWidth))
-}
-
-// libSearchHint is shown under an empty query.
-var libSearchHint = []string{
-	"  Type to search Spotify, Local and your radio stations.",
-	"  artist:  album:  title:  genre:  source:spotify|local|radio",
-	"  type:artist|album|track|playlist|station   \"exact phrase\"",
 }
 
 // spotSearchPlay plays what Enter picked in a provider's own search

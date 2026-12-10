@@ -256,7 +256,9 @@ func TestSpotifyCatalogReadsTheCatalog(t *testing.T) {
 func TestSpotifyCatalogPlaylists(t *testing.T) {
 	_, live, root := newCatalogFixture()
 	pls := load(t, child(t, root, "Playlists"))
-	if len(pls) != 2 || pls[0].Section != SpotifyOwnPlaylistsSection || pls[1].Section != SpotifyFollowedPlaylistsSection {
+	// ddsonic: #318. The listener's own playlists come first under no
+	// heading (the breadcrumb names them); followed ones keep theirs.
+	if len(pls) != 2 || pls[0].Section != "" || pls[1].Section != SpotifyFollowedPlaylistsSection {
 		t.Fatalf("playlists = %+v", pls)
 	}
 	if got := load(t, pls[0].Open); len(got) != 1 || len(live.calls) != 0 {

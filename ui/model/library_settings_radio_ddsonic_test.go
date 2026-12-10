@@ -1,8 +1,8 @@
 package model
 
 // ddsonic: Settings → Music Sources → Radio (#318). Automatic Refresh is
-// [radio] directory_refresh, saved for the next launch and never a
-// request; Refresh Now shows the radio directory's refresh status and asks
+// [radio] directory_refresh, saved (and, as main wires the save, applied to
+// the running schedule) and never a request; Refresh Now shows the radio directory's refresh status and asks
 // for a refresh only when chosen, through the library's own refresh.
 
 import (
@@ -87,7 +87,7 @@ func enter(t *testing.T, m Model) Model {
 }
 
 // Opening Radio shows the configured period and the directory's status,
-// says when Automatic Refresh applies, and asks for no refresh.
+// claims no next-launch delay, and asks for no refresh.
 func TestRadioSettingsShowValuesAndRequestNothing(t *testing.T) {
 	r := &fakeRefresh{}
 	m := radioSettingsModel(t, 7*24*time.Hour, &fakePeriodSaver{}, r, CatalogStatus{EmptyUntilSuccess: true})
@@ -97,34 +97,37 @@ func TestRadioSettingsShowValuesAndRequestNothing(t *testing.T) {
 	if got := radioRow(t, m, "Refresh Now"); got != "Refresh Now Not downloaded yet" {
 		t.Errorf("row %q", got)
 	}
-	if view := stripAnsi(m.View().Content); !strings.Contains(view, "Automatic Refresh applies from the next launch.") {
-		t.Errorf("no next-launch note:\n%s", view)
+	if view := stripAnsi(m.View().Content); strings.Contains(view, "next launch") {
+		t.Errorf("Radio still says next launch:\n%s", view)
 	}
 	if len(r.asked) != 0 {
 		t.Errorf("opening Settings asked for refreshes %q", r.asked)
 	}
 }
 
-// Enter on Automatic Refresh steps Weekly → Off → Daily → Weekly, saving
-// each for the next launch and asking for no refresh.
+// Enter on Automatic Refresh steps through the approved choices, Weekly →
+// Every 2 weeks → Monthly → Manual only → Daily → Every 3 days → Weekly,
+// saving each and asking for no refresh.
 func TestRadioAutomaticRefreshStepsAndSavesOnly(t *testing.T) {
+	const day = 24 * time.Hour
 	s, r := &fakePeriodSaver{}, &fakeRefresh{}
-	m := radioSettingsModel(t, 7*24*time.Hour, s, r, CatalogStatus{})
+	m := radioSettingsModel(t, 7*day, s, r, CatalogStatus{})
 	m = selectRow(t, m, "Automatic Refresh")
-	for i, want := range []string{"Off", "Daily", "Weekly"} {
+	for i, want := range []string{"Every 2 weeks", "Monthly", "Manual only", "Daily", "Every 3 days", "Weekly"} {
 		m = enter(t, m)
 		if got := radioRow(t, m, "Automatic Refresh"); got != "Automatic Refresh "+want {
 			t.Errorf("Enter %d: row %q, want %s", i+1, got, want)
 		}
 	}
-	if want := []time.Duration{0, 24 * time.Hour, 7 * 24 * time.Hour}; !slices.Equal(s.saved, want) {
+	if want := []time.Duration{14 * day, 30 * day, 0, day, 3 * day, 7 * day}; !slices.Equal(s.saved, want) {
 		t.Errorf("saved %v, want %v", s.saved, want)
 	}
 	if len(r.asked) != 0 {
 		t.Errorf("changing Automatic Refresh asked for refreshes %q", r.asked)
 	}
-	if view := stripAnsi(m.View().Content); !strings.Contains(view, "Automatic Refresh: Weekly from the next launch") {
-		t.Errorf("the status does not say when it applies:\n%s", view)
+	view := stripAnsi(m.View().Content)
+	if !strings.Contains(view, "Automatic Refresh: Weekly") || strings.Contains(view, "next launch") {
+		t.Errorf("the status is not the live change:\n%s", view)
 	}
 	if got := libKeyLabel(m, "enter"); got != "Change" {
 		t.Errorf("Enter is %q, want Change", got)
@@ -132,17 +135,17 @@ func TestRadioAutomaticRefreshStepsAndSavesOnly(t *testing.T) {
 }
 
 // A period configured by hand shows as it is, and Enter moves on to the
-// next longer choice: Weekly after three days or 36 hours, Off after 30
-// days.
+// next longer choice, Manual only past Monthly.
 func TestRadioAutomaticRefreshKeepsAConfiguredPeriod(t *testing.T) {
 	for _, tt := range []struct {
 		period     time.Duration
 		show, next string
 		saved      time.Duration
 	}{
-		{3 * 24 * time.Hour, "Every 3 days", "Weekly", 7 * 24 * time.Hour},
-		{36 * time.Hour, "Every 36 hours", "Weekly", 7 * 24 * time.Hour},
-		{30 * 24 * time.Hour, "Every 30 days", "Off", 0},
+		{36 * time.Hour, "Every 36 hours", "Every 3 days", 3 * 24 * time.Hour},
+		{5 * 24 * time.Hour, "Every 5 days", "Weekly", 7 * 24 * time.Hour},
+		{21 * 24 * time.Hour, "Every 21 days", "Monthly", 30 * 24 * time.Hour},
+		{60 * 24 * time.Hour, "Every 60 days", "Manual only", 0},
 	} {
 		s := &fakePeriodSaver{}
 		m := selectRow(t, radioSettingsModel(t, tt.period, s, &fakeRefresh{}, CatalogStatus{}), "Automatic Refresh")
