@@ -11,7 +11,11 @@ package model
 // track's own artwork comes from fakeArt. Nothing here reaches a real host.
 
 import (
+	"bytes"
+	"encoding/binary"
 	"image"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -368,5 +372,83 @@ func TestLocalAlbumCoverLossShowsNothing(t *testing.T) {
 				t.Errorf("logged %q, want the one fixed-word failure line", logged)
 			}
 		})
+	}
+}
+
+// taggedFLAC writes a FLAC head (metadata only) whose Vorbis comments are
+// comments, as a tagger writes them, and returns its path.
+func taggedFLAC(t *testing.T, comments ...string) string {
+	t.Helper()
+	var body bytes.Buffer
+	binary.Write(&body, binary.LittleEndian, uint32(4))
+	body.WriteString("test")
+	binary.Write(&body, binary.LittleEndian, uint32(len(comments)))
+	for _, c := range comments {
+		binary.Write(&body, binary.LittleEndian, uint32(len(c)))
+		body.WriteString(c)
+	}
+	n := body.Len()
+	data := append([]byte("fLaC"), 0x80|4, byte(n>>16), byte(n>>8), byte(n))
+	path := filepath.Join(t.TempDir(), "02-edition-song.flac")
+	if err := os.WriteFile(path, append(data, body.Bytes()...), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// A Local file whose own tags name a release that the recording
+// MusicBrainz identified by artist and title lists shows that edition's
+// cover: the ID is matched on this machine and only the verified release
+// goes to the Cover Art Archive. The search stays artist and title; no
+// album request is made.
+func TestLocalTagReleaseIDPicksTheListedEdition(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	fx, fa := newFxService(t), newFxAlbum(t)
+	fx.cover = fxCoverPNG(t)
+	fa.cover = fxCoverPNG(t)
+	path := taggedFLAC(t, "TITLE=Edition Song", "ARTIST=The Example Band", "ALBUM=First Light", "MUSICBRAINZ_ALBUMID="+fxRelease)
+	song := playlist.Track{Path: path, Title: "Edition Song", Artist: "The Example Band", Album: "First Light"}
+	m, albums := localAlbum(t, fx, fa, &fakeArt{}, true, song)
+	if got := infoText(m); !strings.Contains(got, "MusicBrainz release: First Light") {
+		t.Fatalf("the listed tag release is not verified:\n%s", got)
+	}
+	m = openInfo(t, m)
+	if got := shownSize(m); got != (image.Point{40, 30}) {
+		t.Fatalf("Track Info shows %v (%q), want the release's cover", got, shown(m))
+	}
+	albums.none(t, "a verified release")
+	if n := len(fa.hits()); n != 0 {
+		t.Errorf("album requests %q beside a verified release", fa.hits())
+	}
+	hits := fx.hits()
+	if len(hits) != 2 || !strings.HasPrefix(hits[0], `/ws/2/recording?recording:"Edition Song" AND artist:"The Example Band"`) || hits[1] != caaFront+"?" {
+		t.Errorf("requests %q, want the artist and title search and the verified release's front", hits)
+	}
+	noAlbumText(t, fx, fa, song.Album)
+}
+
+// A tag release ID the identified recording does not list is not
+// trusted, and not sent: the track falls back as if it had none (here,
+// the album its editions share).
+func TestLocalUnlistedTagReleaseIDIsNotTrusted(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	const unlisted = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+	fx, fa := newFxService(t), newFxAlbum(t)
+	fa.cover = fxCoverPNG(t)
+	path := taggedFLAC(t, "TITLE=Edition Song", "ARTIST=The Example Band", "ALBUM=First Light", "MUSICBRAINZ_ALBUMID="+unlisted)
+	song := playlist.Track{Path: path, Title: "Edition Song", Artist: "The Example Band", Album: "First Light"}
+	m, albums := localAlbum(t, fx, fa, &fakeArt{}, true, song)
+	if got := infoText(m); strings.Contains(got, "MusicBrainz release") {
+		t.Fatalf("an unlisted tag release shows as verified:\n%s", got)
+	}
+	m = openInfo(t, m)
+	m, _ = send(t, m, albums.next(t))
+	if key := shown(m); !strings.HasPrefix(key, albumKeyPrefix) {
+		t.Errorf("Track Info shows %q, want the album's cover", key)
+	}
+	for _, h := range append(fx.hits(), fa.hits()...) {
+		if strings.Contains(h, unlisted) {
+			t.Errorf("the tag ID was sent: %q", h)
+		}
 	}
 }

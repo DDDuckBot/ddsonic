@@ -161,6 +161,25 @@ func (r Resolution) RepresentativeRecording() (string, Reason) {
 	return r.rep.id, r.rep.reason
 }
 
+// ListedRelease is the release id names, verified, when the recording r
+// identified lists it among its releases, or nil. It is how a source's own
+// release ID (a Local file's tag, Final Feathers #41) counts: matched on
+// the caller's machine against what the service answered for the artist
+// and title, never sent. Only a listed release counts; a list that may be
+// truncated confirms nothing it leaves out (onRelease).
+func (r Resolution) ListedRelease(id string) *VerifiedRelease {
+	id, ok := canonicalID(id)
+	if !ok || id == "" || r.Recording == nil {
+		return nil
+	}
+	for _, rel := range r.Recording.Releases {
+		if got, _ := canonicalID(rel.ID); got == id {
+			return &VerifiedRelease{id: id, title: rel.Title, groupID: rel.groupID, groupTitle: rel.groupTitle}
+		}
+	}
+	return nil
+}
+
 // Resolve identifies q's recording and, where it can be confirmed, release.
 // Network and service failures are errors; a track that does not resolve is
 // a Resolution with Match == MatchNone.

@@ -62,7 +62,17 @@ type Track struct {
 	// Runtime-only provenance shared by tracks selected from the same source.
 	playbackContext      []Track
 	playbackContextIndex int
+
+	// tagRelease is the MusicBrainz release ID a local file's own tags name,
+	// read with its embedded metadata at playback (RefreshEmbeddedMetadata);
+	// runtime-only, never persisted or sent (Final Feathers, #41).
+	tagRelease string
 }
+
+// TagReleaseID is the MusicBrainz release ID the playing local file's own
+// tags name (MUSICBRAINZ_ALBUMID, "MusicBrainz Album Id"), canonical
+// lowercase, or "" for none, several or a value that is not one.
+func (t Track) TagReleaseID() string { return t.tagRelease }
 
 // Meta returns the value for a provider-specific metadata key, or "" if unset.
 func (t Track) Meta(key string) string {

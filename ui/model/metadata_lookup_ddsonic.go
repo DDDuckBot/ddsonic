@@ -64,6 +64,10 @@ type lookupIdentity struct {
 	path  string
 	radio radioTitleIdentity // zero for a local track
 	q     musicbrainz.Query
+	// tagRelease is the release ID a local file's own tags name
+	// (playlist.Track.TagReleaseID): never in q, so never sent; an answer
+	// whose recording lists it verifies it (Final Feathers, #41).
+	tagRelease string
 }
 
 // radioTitleIdentity is the part of an admitted title a lookup follows: the
@@ -264,7 +268,7 @@ func (m Model) lookupPlayback() (lookupIdentity, bool) {
 	if artist == "" || title == "" {
 		return lookupIdentity{}, false
 	}
-	return lookupIdentity{gen: m.requests.stream, path: track.Path,
+	return lookupIdentity{gen: m.requests.stream, path: track.Path, tagRelease: track.TagReleaseID(),
 		q: musicbrainz.Query{Source: lookupSourceLocal, Artist: artist, Title: title, Album: strings.TrimSpace(track.Album)}}, true
 }
 
@@ -297,6 +301,12 @@ func (m *Model) handleLookupMsg(msg tea.Msg) bool {
 			return true
 		}
 		if res := msg.r.Resolution; res.Match != musicbrainz.MatchNone && res.Recording != nil {
+			// A local file's own release ID, listed for the recording
+			// identified, is the release, before one its album title
+			// picked: the edition the collector tagged.
+			if rel := res.ListedRelease(st.want.tagRelease); rel != nil && !st.want.live() {
+				res.Match, res.Reason, res.Release = musicbrainz.MatchRelease, musicbrainz.ReasonNone, rel
+			}
 			st.found = &res
 		}
 		id, reason := msg.r.Resolution.RepresentativeRecording()
