@@ -81,6 +81,10 @@ type DdsonicConfig struct {
 	// the order every source's Albums list opens in, one of the
 	// AlbumSort* values; AlbumSortAlbumAZ by default.
 	AlbumSort string
+	// KeyHints is the hint bar's level (key_hints, #50): KeyHintsFull,
+	// KeyHintsMinimal or KeyHintsOff, or "" when the file does not say,
+	// and the legacy hide_help_bar decides (Config.KeyHints).
+	KeyHints string
 
 	// LibraryPins are the Library's pinned destinations, in order, as
 	// library.Pin keys (library_pins, #319); nil for none. The library
@@ -121,6 +125,10 @@ func (c *DdsonicConfig) parseRootKey(e configEntry) bool {
 	case "volume_normalization": // ddsonic (#261)
 		if mode, ok := normalizationMode(parseString(e.val)); ok {
 			c.VolumeNormalization = mode
+		}
+	case "key_hints": // ddsonic (#50)
+		if level, ok := keyHintsLevel(parseString(e.val)); ok {
+			c.KeyHints = level
 		}
 	case "album_sort": // ddsonic (Homeward §16)
 		if order, ok := albumSortOrder(parseString(e.val)); ok {
@@ -243,6 +251,36 @@ func normalizationMode(s string) (string, bool) {
 		return mode, true
 	}
 	return "", false
+}
+
+// The hint bar's levels, as key_hints holds them (#50).
+const (
+	KeyHintsFull    = "full"
+	KeyHintsMinimal = "minimal"
+	KeyHintsOff     = "off"
+)
+
+// keyHintsLevel reads a hint bar level, without regard to case.
+func keyHintsLevel(s string) (string, bool) {
+	switch level := strings.ToLower(s); level {
+	case KeyHintsFull, KeyHintsMinimal, KeyHintsOff:
+		return level, true
+	}
+	return "", false
+}
+
+// KeyHints is the hint bar's level the launch starts with: key_hints when
+// the file holds a level, else the legacy hide_help_bar, true as Off and
+// anything else as Full. --help-bar and --no-help-bar decide over both
+// (Overrides.Apply).
+func (c Config) KeyHints() string {
+	if c.Ddsonic.KeyHints != "" {
+		return c.Ddsonic.KeyHints
+	}
+	if c.HideHelpBar {
+		return KeyHintsOff
+	}
+	return KeyHintsFull
 }
 
 // Albums' default orders, as album_sort holds them (Homeward §16).

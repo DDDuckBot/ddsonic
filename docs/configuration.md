@@ -91,8 +91,8 @@ low_power = false
 # No visualizer or playback controls are shown.
 simplified = false
 
-# Hide the key-binding hint bar above the status line.
-hide_help_bar = false
+# The key-binding hint bar above the status line: "full", "minimal" or "off".
+key_hints = "full"
 # Start with the playlist expanded, the state Ctrl+X toggles (default: false).
 # The simplified playback screen has no playlist, but its provider and overlay
 # lists do, and they start expanded too.
@@ -101,7 +101,7 @@ expanded = false
 # Close the Settings pane beside the playlist (Ctrl+B toggles and saves).
 hide_settings_pane = false
 
-# Show highlighted-playlist metadata below Settings (Ctrl+I toggles and saves).
+# Show highlighted-playlist metadata below Settings.
 show_metadata = false
 
 # UI theme name (see available themes in ~/.config/cliamp/themes/)
@@ -167,13 +167,14 @@ artist/title, time, and seek-progress strip. It hides the visualizer, playback
 controls, and playlist. Provider browsing and overlays keep their list-focused
 layout. Start one session with `cliamp --simplified`.
 
-`hide_help_bar = true` removes the key-binding hint bar above the status line
-and gives that row back to the playlist. The full keymap stays available with
-`?`. `H` cycles the bar through Full, Minimal and Off, and writes
-this key when the bar enters or leaves Off, so a hidden bar stays hidden at
-the next start. Minimal lasts for the session: the next start shows Full,
-unless the bar was left Off. Use `cliamp --no-help-bar` to hide it for
-one session, or `cliamp --help-bar` to show it despite this setting. Simplified
+`key_hints` is the key-binding hint bar above the status line: `"full"` (the
+default), `"minimal"`, or `"off"`, which gives that row back to the playlist.
+The full keymap stays available with `?`. `H` and Settings → Appearance →
+Keyboard Hints cycle the bar through Full, Minimal and Off and write this key,
+so the next start shows the level you left. A file without `key_hints` keeps
+the older `hide_help_bar`: `hide_help_bar = true` starts the bar Off. Use
+`ddsonic --no-help-bar` to hide it for one session, or `ddsonic --help-bar`
+to show it Full despite either setting. Simplified
 mode draws neither the hint bar nor a playlist, so it is unaffected by this
 setting.
 
@@ -191,14 +192,11 @@ more rows for navigation. The visualizer picker keeps its live preview.
 ### Metadata
 
 The read-only `Metadata` section sits below Settings and is hidden by default.
-In the main playback view, `Ctrl+I` toggles it and saves the
-top-level `show_metadata` preference. The default is `show_metadata = false`,
-so the existing layout stays unchanged until you enable it. Metadata is not a
-separate Tab stop, and the toggle is inactive while an input field is active.
-
-`Ctrl+I` requires enhanced keyboard reporting to distinguish it from `Tab`.
-On terminals that send both keys identically, `Tab` navigation takes precedence;
-use lowercase `i` for full info or set `show_metadata = true` in the config.
+Set the top-level `show_metadata = true` to show it. The default is
+`show_metadata = false`, so the existing layout stays unchanged until you
+enable it. Metadata is not a separate Tab stop. ddsonic has no key for it:
+`Ctrl+I`, which terminals send as `Tab`, is not a ddsonic key. Lowercase `i`
+opens full info.
 
 Metadata describes the **highlighted playlist item**, not necessarily the item
 currently playing: a song, podcast episode, or radio stream. Moving the highlight
@@ -225,10 +223,10 @@ The compact Metadata section omits Path. From the playlist, lowercase `i` opens
 the full, scrollable info view for the same highlighted item, including Path.
 Use `Up`/`Down` or `j`/`k` to scroll, and `i` or `Esc` to close it.
 
-When enabling Metadata in a narrow or simplified layout, with Settings closed,
-or with a sidebar too short for details, `Ctrl+I` opens that full info overlay
-instead. The preference remains saved so the section appears when you return
-to a wide playback layout with enough room and Settings open.
+In a narrow or simplified layout, with Settings closed, or with a sidebar too
+short for details, the section stays hidden and `i` opens full info. The
+preference remains saved so the section appears when you return to a wide
+playback layout with enough room and Settings open.
 
 ## Secrets from Environment Variables
 

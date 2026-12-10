@@ -7,11 +7,17 @@ package model
 // keymap, which never filters. In a text input both keys are text
 // (keys_text_ddsonic.go).
 //
-// Only Off is remembered, through the existing hide_help_bar key: the cycle
-// writes it when it enters or leaves Off. Minimal lasts for the session and
-// starts as Full next time.
+// Each level is remembered as the root key_hints (Final Feathers §4): H
+// applies the level at once and then saves it, saying so if the save
+// fails. A file without key_hints keeps the legacy hide_help_bar
+// (config.Config.KeyHints).
 
-import "fmt"
+import (
+	"strconv"
+	"strings"
+
+	"github.com/bjarneo/cliamp/config"
+)
 
 type keyHintMode int
 
@@ -35,15 +41,33 @@ func (k keyHintMode) String() string {
 // hintsOff reports whether the hint bar is hidden.
 func (m Model) hintsOff() bool { return m.keyHints == keyHintsOff }
 
-// cycleKeyHints steps Full, Minimal, Off, Full and persists hide_help_bar when
-// Off is entered or left, so the bar comes back on the next launch the way
-// the legacy toggle left it.
+// cycleKeyHints steps Full, Minimal, Off, Full and saves the new level as
+// key_hints, so the next launch starts with it.
 func (m *Model) cycleKeyHints() {
-	wasOff := m.hintsOff()
 	m.setKeyHints((m.keyHints + 1) % 3)
-	if m.hintsOff() != wasOff {
-		m.saveConfigKey("hide_help_bar", fmt.Sprintf("%v", m.hintsOff()))
+	m.saveConfigKey("key_hints", m.keyHints.saved())
+}
+
+// saved is k as key_hints holds it, quoted.
+func (k keyHintMode) saved() string {
+	return strconv.Quote(strings.ToLower(k.String()))
+}
+
+// SetKeyHints starts the hint bar at level, as config.Config.KeyHints
+// resolves it: config.KeyHintsMinimal or config.KeyHintsOff, else Full.
+func (m *Model) SetKeyHints(level string) {
+	m.setKeyHints(keyHintsFromLevel(level))
+}
+
+// keyHintsFromLevel reads a key_hints level; anything else is Full.
+func keyHintsFromLevel(level string) keyHintMode {
+	switch level {
+	case config.KeyHintsMinimal:
+		return keyHintsMinimal
+	case config.KeyHintsOff:
+		return keyHintsOff
 	}
+	return keyHintsFull
 }
 
 // setKeyHints puts k into effect, and into Settings' Keyboard Hints row.

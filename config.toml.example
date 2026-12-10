@@ -85,9 +85,10 @@ eq = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 # Whether the visualizer's bar height follows the volume (default: true)
 # vis_volume_linked = true
 
-# Hide the key bar at the bottom of the screen. H cycles it Full,
-# Minimal, Off, and remembers Off here.
-# hide_help_bar = true
+# The key bar at the bottom of the screen: "full" (the default), "minimal"
+# or "off". H and Settings → Appearance → Keyboard Hints save it here.
+# Without it, an older hide_help_bar = true starts the bar Off.
+# key_hints = "full"
 
 # Reduce CPU usage by lowering UI cadence and disabling visualization
 # low_power = false

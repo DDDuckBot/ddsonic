@@ -519,9 +519,9 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 	if cfg.Simplified {
 		m.SetSimplified(true)
 	}
-	if cfg.HideHelpBar {
-		m.SetHideHelpBar(true)
-	}
+	// ddsonic (#50): key_hints, else the legacy hide_help_bar; the help-bar
+	// flags decide over both for one launch.
+	m.SetKeyHints(cfg.KeyHints())
 	if cfg.HideSettingsPane {
 		m.SetHideSettingsPane(true)
 	}
