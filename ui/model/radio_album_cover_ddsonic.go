@@ -39,6 +39,13 @@ package model
 // key naming the group and the opt-in, so a cover loaded is kept, a
 // missing one (404, refused) is not asked for again, and one arriving for
 // another album, or after enrichment went off, is dropped.
+//
+// A Local track reuses the matched stage (Final Feathers, #41;
+// localAlbumEvidence): its identity is the Local playback's start, and its
+// query only the recording ID the text lookup identified, so its album
+// title and tags never leave the machine. An album its own evidence
+// confirms on this machine (localAlbumGroup) is the stage's answer with
+// nothing asked.
 
 import (
 	"context"
@@ -60,11 +67,13 @@ import (
 // albumKeyPrefix starts the artwork key of a release group's front cover.
 const albumKeyPrefix = "musicbrainz-album:"
 
-// albumIdentity is the station song an album lookup follows: equal only
-// for the same title identity on the same station.
+// albumIdentity is the station song or Local playback an album lookup
+// follows: equal only for the same title identity on the same station, or
+// the same start (gen) of the same Local file.
 type albumIdentity struct {
 	path  string
-	title radioTitleIdentity
+	gen   uint64             // a Local playback's start; zero on a station
+	title radioTitleIdentity // zero for a Local playback
 }
 
 // albumStage is which of the song's album evidence is followed.
@@ -138,8 +147,12 @@ func (al *albumState) setQuery(q musicbrainz.Query) {
 // album or an identified recording, so far). ok is false when no live
 // station plays an admitted title.
 func (m Model) albumEvidence() (id albumIdentity, definitive, matched musicbrainz.Query, ok bool) {
-	if !m.playingTrackActive || !m.playingTrack.IsLive() {
+	if !m.playingTrackActive {
 		return albumIdentity{}, musicbrainz.Query{}, musicbrainz.Query{}, false
+	}
+	if !m.playingTrack.IsLive() {
+		id, matched, ok = m.localAlbumEvidence()
+		return id, musicbrainz.Query{}, matched, ok
 	}
 	t, ok := m.admitStreamTitle()
 	if !ok {
@@ -161,6 +174,91 @@ func (m Model) albumEvidence() (id albumIdentity, definitive, matched musicbrain
 		}
 	}
 	return id, definitive, matched, true
+}
+
+// localAlbumEvidence is the Local playback the text lookup follows now and
+// its matched album query (Final Feathers, #41), zero while there is none.
+// A Local track has no definitive stage: the IDs in its tags are not sent
+// (docs/ddsonic/musicbrainz.md), and one its search reply lists is a
+// verified release already (metadata_lookup_ddsonic.go). Its album is the
+// one the identified recording is on, never searched by text:
+//
+//   - with an album title, the recording MusicBrainz identified, looked up
+//     by its ID with the title kept on this machine
+//     (musicbrainz.ResolveAlbum: its releases so titled must share one
+//     album), only when the search reply listed several releases so
+//     titled (editions); a title none carries, a release list that may be
+//     incomplete (the lookup's is capped the same way), an ambiguous
+//     search or a verified release asks nothing;
+//   - without one, the recording's representative album, as a station's.
+func (m Model) localAlbumEvidence() (albumIdentity, musicbrainz.Query, bool) {
+	st := m.lib.lookup
+	want := st.want
+	if want.live() || want.path == "" || want.path != m.playingTrack.Path || want.gen != m.requests.stream {
+		return albumIdentity{}, musicbrainz.Query{}, false
+	}
+	id := albumIdentity{path: want.path, gen: want.gen}
+	if g := m.localAlbumGroup(); g != nil {
+		return id, localGroupQuery(g), true
+	}
+	found, album := st.found, want.q.Album
+	switch {
+	case found != nil && st.release() != nil:
+	case album == "":
+		if st.rep.id != "" {
+			return id, musicbrainz.Query{Source: lookupSourceLocal, RecordingID: st.rep.id}, true
+		}
+	case found != nil && found.Recording != nil && found.Recording.ID != "" && found.Reason == musicbrainz.ReasonReleaseAmbiguous:
+		return id, musicbrainz.Query{Source: lookupSourceLocal, RecordingID: found.Recording.ID, Album: album}, true
+	}
+	return id, musicbrainz.Query{}, true
+}
+
+// localAlbumGroup is the album the Local playback followed is confirmed
+// on, on this machine from what the text lookup already returned, or nil
+// (Final Feathers, #41):
+//
+//   - a verified release whose front the Cover Art Archive has none of
+//     (a 404, not a refused or invalid image): the release group the same
+//     reply named it in (musicbrainz.VerifiedRelease.Group);
+//   - with no verified release, the release group the file's own tags name
+//     when the identified recording lists a release in it
+//     (musicbrainz.Resolution.ListedReleaseGroup).
+//
+// Nothing is asked of MusicBrainz for it, and the tag ID is never sent to
+// it; only the confirmed group goes to the Cover Art Archive.
+func (m Model) localAlbumGroup() *musicbrainz.VerifiedReleaseGroup {
+	st := m.lib.lookup
+	if st.found == nil || st.want.live() {
+		return nil
+	}
+	if rel := st.release(); rel != nil {
+		key, a := m.lookupCoverKey(), m.lib.art
+		if key == "" || a == nil || !slices.Contains(a.missing, key) || a.whyMissing(key) != "no available cover" {
+			return nil
+		}
+		return rel.Group()
+	}
+	return st.found.ListedReleaseGroup(st.want.tagGroup)
+}
+
+// localGroupQuery is the matched stage's query for g, an album confirmed
+// on this machine: never requested (albumSync).
+func localGroupQuery(g *musicbrainz.VerifiedReleaseGroup) musicbrainz.Query {
+	return musicbrainz.Query{Source: lookupSourceLocal, ReleaseGroupID: g.ID()}
+}
+
+// albumPlaying reports whether track is what the album lookup follows,
+// playing now: the live station, or the Local playback's start.
+func (m Model) albumPlaying(track playlist.Track) bool {
+	al := m.lib.lookup.album
+	switch {
+	case track.Path == "" || track.Path != al.want.path:
+		return false
+	case al.want.title.title != "":
+		return m.liveStationPlaying() == track.Path
+	}
+	return !track.IsLive() && m.playingTrackActive && m.playingTrack.Path == track.Path && al.want.gen == m.requests.stream
 }
 
 // albumSync follows the station song playing now and asks for its album
@@ -201,6 +299,13 @@ func (m *Model) albumSync() {
 	if q == (musicbrainz.Query{}) {
 		return
 	}
+	if q.Source == lookupSourceLocal && q.ReleaseGroupID != "" {
+		// Confirmed on this machine (localAlbumGroup): nothing is sent.
+		if g := m.localAlbumGroup(); g != nil && localGroupQuery(g) == q {
+			al.answered, al.group = true, g
+		}
+		return
+	}
 	if !m.showInfo {
 		al.failed = false // asked again at the next open
 		return
@@ -238,7 +343,7 @@ func (m Model) albumWanted() bool {
 	}
 	al := m.lib.lookup.album
 	track := m.selectedMetadataTrack()
-	if track.Path != al.want.path || m.liveStationPlaying() != track.Path {
+	if !m.albumPlaying(track) {
 		return false
 	}
 	if al.stage == albumDefinitive {
@@ -261,7 +366,11 @@ func (m *Model) handleAlbumMsg(msg tea.Msg) bool {
 	}
 	al := st.album
 	if !al.session.Admit(msgA.r) || msgA.r.Query != al.q {
-		artProvenanceLog("radio artwork: stale playback result dropped")
+		if msgA.r.Query.Source == lookupSourceLocal {
+			artProvenanceLog("local album artwork: stale playback result dropped")
+		} else {
+			artProvenanceLog("radio artwork: stale playback result dropped")
+		}
 		return true // superseded, opted out or closed
 	}
 	if msgA.r.Err != nil {
@@ -293,7 +402,7 @@ func (m Model) albumCoverKey() string {
 // definitive when a definitive identity named the album.
 func (m Model) albumCoverRef(track playlist.Track) (ref artwork.Ref, definitive bool) {
 	key := m.albumCoverKey()
-	if key == "" || track.Path != m.lib.lookup.album.want.path || m.liveStationPlaying() != track.Path {
+	if key == "" || !m.albumPlaying(track) {
 		return artwork.Ref{}, false
 	}
 	return artwork.Ref{Key: key}, m.lib.lookup.album.stage == albumDefinitive // located by its key alone: loaded by albumCoverLoad

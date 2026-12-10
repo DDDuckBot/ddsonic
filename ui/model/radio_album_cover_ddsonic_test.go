@@ -47,10 +47,12 @@ const fxCredit = `[{"name": "The Example Band", "joinphrase": "", "artist": {"id
 // cover is the release group's front, or 404 when cover is nil; status,
 // when set, answers every Cover Art Archive request instead.
 type fxAlbum struct {
-	srv    *httptest.Server
-	mu     sync.Mutex
-	cover  []byte
-	status int // answers every Cover Art Archive request when set
+	srv   *httptest.Server
+	mu    sync.Mutex
+	cover []byte
+	// coverGroup is the group whose front cover is served; "": fxGroup.
+	coverGroup string
+	status     int // answers every Cover Art Archive request when set
 	// mbStatus answers every MusicBrainz request when set.
 	mbStatus int
 	hold     chan struct{}
@@ -68,8 +70,11 @@ func newFxAlbum(t *testing.T) *fxAlbum {
 			hit += "recording=" + rec // a release browse
 		}
 		f.reqs = append(f.reqs, hit)
-		hold, cover, status, mbStatus := f.hold, f.cover, f.status, f.mbStatus
+		hold, cover, status, mbStatus, coverGroup := f.hold, f.cover, f.status, f.mbStatus, f.coverGroup
 		f.mu.Unlock()
+		if coverGroup == "" {
+			coverGroup = fxGroup
+		}
 		if mbStatus != 0 && strings.HasPrefix(r.URL.Path, "/ws/2/") {
 			w.Header().Set("Retry-After", "0") // no backoff: a retry would show at once
 			w.WriteHeader(mbStatus)
@@ -91,7 +96,7 @@ func newFxAlbum(t *testing.T) *fxAlbum {
 			switch {
 			case status != 0:
 				w.WriteHeader(status)
-			case r.URL.Path == "/caa/release-group/"+fxGroup+"/front-500" && cover != nil:
+			case r.URL.Path == "/caa/release-group/"+coverGroup+"/front-500" && cover != nil:
 				w.Header().Set("Content-Type", "image/png")
 				_, _ = w.Write(cover)
 			default:
@@ -104,6 +109,8 @@ func newFxAlbum(t *testing.T) *fxAlbum {
 			 {"id": %q, "title": "First Light", "status": "Official", "release-group": {"id": %q, "title": "First Light", "primary-type": "Album", "secondary-types": []}},
 			 {"id": %q, "title": "Examples Collected", "status": "Official", "release-group": {"id": "66666666-6666-4666-8666-666666666666", "title": "Examples Collected", "primary-type": "Album", "secondary-types": ["Compilation"]}}]}`,
 				fxRelease, fxGroup, fxOther)
+		case r.URL.Path == "/ws/2/recording/"+fxEditionRec: // Final Feathers: a Local recording's editions
+			_, _ = w.Write([]byte(fxEditionRecording))
 		case strings.HasPrefix(r.URL.Path, "/ws/2/release-group/"), r.URL.Path == "/ws/2/release":
 			http.NotFound(w, r)
 		case r.URL.Path == "/ws/2/release-group" && strings.Contains(q, `releasegroup:"First Light"`):

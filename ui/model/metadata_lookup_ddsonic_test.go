@@ -91,6 +91,8 @@ func newFxService(t *testing.T) *fxService {
 			_, _ = w.Write([]byte(fxSearch))
 		case strings.Contains(q, "Twin Song"):
 			_, _ = w.Write([]byte(fxAmbiguous))
+		case strings.Contains(q, "Edition Song"): // Final Feathers: local_album_artwork_ddsonic_test.go
+			_, _ = w.Write([]byte(fxEditions))
 		default:
 			_, _ = w.Write([]byte(`{"count": 0, "recordings": []}`))
 		}

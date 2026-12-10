@@ -42,6 +42,12 @@ func Resolve(t playlist.Track) Ref {
 	if r := URLRef(t.AlbumArtURL); !r.IsZero() {
 		return r
 	}
+	return audioRef(t)
+}
+
+// audioRef locates a local audio file's own artwork, read from the file
+// when loaded, or is the zero Ref for anything else.
+func audioRef(t playlist.Track) Ref {
 	if t.Path != "" && !t.Stream && !hasScheme(t.Path) {
 		return Ref{Key: "audio:" + t.Path, Audio: t.Path}
 	}
@@ -82,7 +88,10 @@ func URLRef(art string) Ref {
 
 // Candidates returns where t's artwork may be, best first: the album
 // artwork reliably identified for the recording playing on t now
-// (recording), t's own album artwork (Resolve), then the station artwork
+// (recording), t's own album artwork (Resolve), for a local audio file
+// the file itself after that (its embedded picture, else its folder's
+// cover file: so an embedded picture cached but not decodable gives way
+// to the folder cover, Final Feathers), then the station artwork
 // permitted for t (station); each of recording and station is the zero Ref
 // when there is none. Station artwork comes only from the caller, never
 // from t's metadata: a ProviderMeta key persisted in favorites or sent over
@@ -90,7 +99,7 @@ func URLRef(art string) Ref {
 // image, and nothing when none has: no placeholder.
 func Candidates(t playlist.Track, recording, station Ref) []Ref {
 	var refs []Ref
-	for _, r := range []Ref{recording, Resolve(t), station} {
+	for _, r := range []Ref{recording, Resolve(t), audioRef(t), station} {
 		if !r.IsZero() && !slices.Contains(refs, r) {
 			refs = append(refs, r)
 		}

@@ -8,7 +8,9 @@ package model
 // chosen among candidates: anything short of an identification shows
 // nothing, and a release only when MusicBrainz verified it.
 //
-// Artwork: for a local track whose release MusicBrainz verified, when the
+// Artwork: for a local track whose release MusicBrainz verified (by its
+// album title, or, Final Feathers, the release ID its own tags name when
+// the identified recording lists it: matched here, never sent), when the
 // service can fetch covers (*musicbrainz.Client.FrontCover) and Track Info
 // shows artwork, that release's front cover is a candidate after the
 // track's own artwork and before a station's (library_info.go). It is
@@ -64,6 +66,13 @@ type lookupIdentity struct {
 	path  string
 	radio radioTitleIdentity // zero for a local track
 	q     musicbrainz.Query
+	// tagRelease is the release ID a local file's own tags name
+	// (playlist.Track.TagReleaseID): never in q, so never sent; an answer
+	// whose recording lists it verifies it (Final Feathers, #41).
+	tagRelease string
+	// tagGroup is the release-group ID they name, alike: a recording that
+	// lists a release in it confirms that album (localAlbumGroup).
+	tagGroup string
 }
 
 // radioTitleIdentity is the part of an admitted title a lookup follows: the
@@ -202,6 +211,14 @@ func (m *Model) lookupQuit() {
 	}
 }
 
+// release is the release verified for the playback followed, or nil.
+func (st *lookupState) release() *musicbrainz.VerifiedRelease {
+	if st.found == nil {
+		return nil
+	}
+	return st.found.Release
+}
+
 // forget drops what is known for the playback followed.
 func (st *lookupState) forget() {
 	st.want, st.found, st.rep = lookupIdentity{}, nil, radioRep{}
@@ -256,7 +273,7 @@ func (m Model) lookupPlayback() (lookupIdentity, bool) {
 	if artist == "" || title == "" {
 		return lookupIdentity{}, false
 	}
-	return lookupIdentity{gen: m.requests.stream, path: track.Path,
+	return lookupIdentity{gen: m.requests.stream, path: track.Path, tagRelease: track.TagReleaseID(), tagGroup: track.TagReleaseGroupID(),
 		q: musicbrainz.Query{Source: lookupSourceLocal, Artist: artist, Title: title, Album: strings.TrimSpace(track.Album)}}, true
 }
 
@@ -289,12 +306,16 @@ func (m *Model) handleLookupMsg(msg tea.Msg) bool {
 			return true
 		}
 		if res := msg.r.Resolution; res.Match != musicbrainz.MatchNone && res.Recording != nil {
+			// A local file's own release ID, listed for the recording
+			// identified, is the release, before one its album title
+			// picked: the edition the collector tagged.
+			if rel := res.ListedRelease(st.want.tagRelease); rel != nil && !st.want.live() {
+				res.Match, res.Reason, res.Release = musicbrainz.MatchRelease, musicbrainz.ReasonNone, rel
+			}
 			st.found = &res
 		}
-		if st.want.live() {
-			id, reason := msg.r.Resolution.RepresentativeRecording()
-			st.rep = radioRep{title: st.want.radio, id: id, reason: reason}
-		}
+		id, reason := msg.r.Resolution.RepresentativeRecording()
+		st.rep = radioRep{title: st.want.radio, id: id, reason: reason} // a station's, or a Local track's (zero title)
 		return true
 	}
 	return false
@@ -342,10 +363,10 @@ func (m Model) lookupInfoLines() []string {
 // station, or a service that fetches no covers.
 func (m Model) lookupCoverKey() string {
 	st := m.lib.lookup
-	if st == nil || st.cover == nil || !m.lib.enrich || st.found == nil || st.found.Release == nil || st.want.live() {
+	if st == nil || st.cover == nil || !m.lib.enrich || st.release() == nil || st.want.live() {
 		return ""
 	}
-	return fmt.Sprintf("%s%d:%s", coverKeyPrefix, st.seq, st.found.Release.ID())
+	return fmt.Sprintf("%s%d:%s", coverKeyPrefix, st.seq, st.release().ID())
 }
 
 // lookupCoverRef is the verified release's cover as Track Info's artwork
@@ -366,7 +387,7 @@ func (m Model) lookupCoverLoad(key string) func(context.Context, artwork.Ref) (i
 	if key == "" || key != m.lookupCoverKey() {
 		return nil
 	}
-	fetch, rel, optedIn := m.lib.lookup.cover, m.lib.lookup.found.Release, m.lib.lookup.covers
+	fetch, rel, optedIn := m.lib.lookup.cover, m.lib.lookup.release(), m.lib.lookup.covers
 	return func(ctx context.Context, _ artwork.Ref) (image.Image, error) {
 		ctx, cancel := context.WithCancel(ctx)
 		defer cancel()

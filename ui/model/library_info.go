@@ -250,7 +250,11 @@ func (m *Model) handleArtworkMsg(msg tea.Msg) bool {
 			a.noteWhy(msg.key, msg.err)
 		default:
 			if isRadioArtKey(msg.key) {
-				lookupFailureLog("radio artwork: " + radioArtFailure(msg.err)) // no address (Pretty Good Duck)
+				what := "radio artwork: "
+				if strings.HasPrefix(msg.key, albumKeyPrefix) && m.lib.lookup != nil && m.lib.lookup.album != nil && m.lib.lookup.album.want.gen != 0 {
+					what = "local album artwork: " // Final Feathers: a Local track's album
+				}
+				lookupFailureLog(what + radioArtFailure(msg.err)) // no address (Pretty Good Duck)
 			} else {
 				applog.Info("artwork: %v", msg.err) // tried again at the next open
 			}
