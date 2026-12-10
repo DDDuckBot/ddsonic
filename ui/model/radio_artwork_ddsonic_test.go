@@ -148,8 +148,8 @@ func TestFaviconFallbacks(t *testing.T) {
 		calls := f.calls
 		m, _ = press(t, m, "esc")
 		m, _ = press(t, m, "i")
-		if f.calls != calls || len(tt.fav.asked) != 1 {
-			t.Errorf("%s: reopened: %d loads (was %d), %d lookups; want none again", name, f.calls, calls, len(tt.fav.asked))
+		if f.calls != calls || len(tt.fav.asked) != 1 || hasArt(m) {
+			t.Errorf("%s: reopened: %d loads (was %d), %d lookups, shows %q; want none again", name, f.calls, calls, len(tt.fav.asked), shown(m))
 		}
 	}
 }
