@@ -7,8 +7,8 @@
 # The Go part follows packaging/notices.sh, the Linux release's, step for
 # step, written for macOS's tools (shasum, awk) instead of GNU's. The native
 # part comes from the codec prefix and from the binary's own list of the
-# system libraries it loads (otool -L). packaging/notices.sh is not changed:
-# it is the Linux release's, unchanged since v1.0.0.
+# system libraries it loads (otool -L). packaging/notices.sh is the Linux
+# release's.
 set -eu
 # The C locale, as in the Linux build image: sort order and awk character classes.
 export LC_ALL=C
@@ -20,10 +20,10 @@ cat <<'HEAD'
 ddsonic: third-party notices (macOS ARM64 build)
 
 ddsonic's own source is MIT-licensed (see LICENSE). The ddsonic executable links
-a modified go-librespot (its section below says how it differs from upstream),
-which is GPL-3.0, so the executable as a whole is distributed
-under GPL-3.0 (see LICENSE-GPL-3.0). It was built from the source of the
-release tag that RELEASE-MANIFEST.json names; the release's
+a modified go-librespot and a modified dhowden/tag (their sections below say
+how each differs from upstream). go-librespot is GPL-3.0, so the executable as
+a whole is distributed under GPL-3.0 (see LICENSE-GPL-3.0). It was built from
+the source of the release tag that RELEASE-MANIFEST.json names; the release's
 ddsonic-<version>-source.tar.gz holds that source. The tooling that built this
 macOS executable, and the codec libraries' source releases, are named in
 RELEASE-MANIFEST.json; they are not part of that source archive.
@@ -98,33 +98,41 @@ trap 'rm -rf "$tmp"' EXIT
 go version -m "$binary" > "$tmp/buildinfo"
 awk '$1 == "dep" { print $2, $3 }' "$tmp/buildinfo" | sort -u > "$tmp/shipped"
 
-replaced_mod=github.com/devgianlu/go-librespot
-replaced_ver=v0.9.1
-replaced_dir=./third_party/go-librespot
-provenance=third_party/go-librespot.provenance
-awk '$1 == "=>" { print last, $2, $3 } { last = ($1 == "dep") ? $2 " " $3 : "" }' "$tmp/buildinfo" > "$tmp/replaced"
-printf '%s %s %s (devel)\n' "$replaced_mod" "$replaced_ver" "$replaced_dir" > "$tmp/replaced.want"
+# The tracked replacements, as in packaging/notices.sh: name, module, version.
+replacements='go-librespot github.com/devgianlu/go-librespot v0.9.1
+dhowden-tag github.com/dhowden/tag v0.0.0-20240417053706-3d75831295e8'
+awk '$1 == "=>" { print last, $2, $3 } { last = ($1 == "dep") ? $2 " " $3 : "" }' "$tmp/buildinfo" | sort > "$tmp/replaced"
+printf '%s\n' "$replacements" | awk '{ print $2, $3, "./third_party/" $1, "(devel)" }' | sort > "$tmp/replaced.want"
 if ! cmp -s "$tmp/replaced" "$tmp/replaced.want"; then
-	echo "notices: the binary's module replacements are not exactly $replaced_mod $replaced_ver => $replaced_dir:" >&2
+	echo "notices: the binary's module replacements are not exactly the recorded ones:" >&2
 	diff "$tmp/replaced.want" "$tmp/replaced" >&2 || true
 	exit 1
 fi
-if [ "$(grep -c '=>' vendor/modules.txt)" != 1 ] || ! grep -qxF "# $replaced_mod $replaced_ver => $replaced_dir" vendor/modules.txt; then
-	echo "notices: vendor/modules.txt does not record exactly that replacement" >&2
+if [ "$(grep -c '=>' vendor/modules.txt)" != "$(printf '%s\n' "$replacements" | wc -l | tr -d ' ')" ]; then
+	echo "notices: vendor/modules.txt does not record exactly those replacements" >&2
 	exit 1
 fi
-if ! grep -qxF "module $replaced_mod" "$provenance" || ! grep -qxF "base-version $replaced_ver" "$provenance"; then
-	echo "notices: $provenance does not name $replaced_mod $replaced_ver" >&2
-	exit 1
-fi
-awk '$1 == "patch" { sub(/^sha256:/, "", $3); print $3 "  " $2 }' "$provenance" > "$tmp/patches"
-awk '{ print $2 }' "$tmp/patches" | sort > "$tmp/patches.listed"
-find patches/go-librespot -type f | sort > "$tmp/patches.present"
-if [ ! -s "$tmp/patches" ] || ! cmp -s "$tmp/patches.listed" "$tmp/patches.present" || ! shasum -a 256 -c -s "$tmp/patches" >&2; then
-	echo "notices: the patches in patches/go-librespot are not the ones $provenance records" >&2
-	exit 1
-fi
-prov() { awk -v k="$1" '$1 == k { print $2 }' "$provenance"; }
+while read -r name replaced_mod replaced_ver; do
+	provenance=third_party/$name.provenance
+	if ! grep -qxF "# $replaced_mod $replaced_ver => ./third_party/$name" vendor/modules.txt; then
+		echo "notices: vendor/modules.txt does not record $replaced_mod $replaced_ver => ./third_party/$name" >&2
+		exit 1
+	fi
+	if ! grep -qxF "module $replaced_mod" "$provenance" || ! grep -qxF "base-version $replaced_ver" "$provenance"; then
+		echo "notices: $provenance does not name $replaced_mod $replaced_ver" >&2
+		exit 1
+	fi
+	awk '$1 == "patch" { sub(/^sha256:/, "", $3); print $3 "  " $2 }' "$provenance" > "$tmp/patches.$name"
+	awk '{ print $2 }' "$tmp/patches.$name" | sort > "$tmp/patches.listed"
+	find "patches/$name" -type f | sort > "$tmp/patches.present"
+	if [ ! -s "$tmp/patches.$name" ] || ! cmp -s "$tmp/patches.listed" "$tmp/patches.present" || ! shasum -a 256 -c -s "$tmp/patches.$name" >&2; then
+		echo "notices: the patches in patches/$name are not the ones $provenance records" >&2
+		exit 1
+	fi
+done <<REPLACEMENTS
+$replacements
+REPLACEMENTS
+prov() { awk -v k="$2" '$1 == k { print $2 }' "third_party/$1.provenance"; }
 go list -mod=vendor -deps -f '{{with .Module}}{{.Path}} {{.Version}} {{end}}{{.ImportPath}}' . > "$tmp/list"
 awk 'NF == 3' "$tmp/list" > "$tmp/pkgs"
 awk '{ print $1, $2 }' "$tmp/pkgs" | sort -u > "$tmp/mods"
@@ -149,18 +157,21 @@ escape() {
 }
 
 while read -r mod ver; do
-	if [ "$mod $ver" = "$replaced_mod $replaced_ver" ]; then
-		root=$replaced_dir
+	name=$(printf '%s\n' "$replacements" | awk -v m="$mod" -v v="$ver" '$2 == m && $3 == v { print $1 }')
+	if [ -n "$name" ]; then
+		root=./third_party/$name
+		short=${mod#github.com/}
+		short=${short#devgianlu/}
 		section "$mod $ver, modified by ddsonic"
 		cat <<MODIFIED
-This is a modified version of go-librespot. The executable is built from the
-tree third_party/go-librespot in the source archive: upstream $mod $ver
-(Go module checksum $(prov base-h1)) with these patches, in
-patches/go-librespot, applied in this order:
-$(awk '{ print "  " $2 "  sha256:" $1 }' "$tmp/patches")
-The modified tree's module hash is $(prov active-h1); ddsonic
+This is a modified version of $short. The executable is built from the
+tree third_party/$name in the source archive: upstream $mod $ver
+(Go module checksum $(prov "$name" base-h1)) with these patches, in
+patches/$name, applied in this order:
+$(awk '{ print "  " $2 "  sha256:" $1 }' "$tmp/patches.$name")
+The modified tree's module hash is $(prov "$name" active-h1); ddsonic
 computes it, it is not an upstream hash. Each file the patches change or add
-starts with a dated notice of the change. go-librespot's license follows.
+starts with a dated notice of the change. $short's license follows.
 
 MODIFIED
 	else

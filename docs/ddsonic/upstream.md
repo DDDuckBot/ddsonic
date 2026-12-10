@@ -62,7 +62,7 @@ ddsonic's docs go in `docs/ddsonic/`. Upstream's `docs/` describes cliamp and is
 The Go module path stays `github.com/bjarneo/cliamp`. ddsonic keeps its own files; see [files.md](files.md).
 
 - Go names an executable after the last element of that path, so a plain `go build` or `go install .` writes `cliamp`, and `go install github.com/DaphnisDuck/ddsonic@<version>` is refused. The Makefile and `packaging/release.sh` name the binary themselves (`-o ddsonic`); `TestMakeNamesTheBinary` holds the Makefile to that, and the release build runs the `ddsonic` it made.
-- A module rename, a `cmd/ddsonic` entry point, and versioned `go install` are three separate decisions, none made. Versioned `go install` would also need a `go.mod` without `replace`, so the local go-librespot replacement would have to go, and a native toolchain for the cgo audio dependencies.
+- A module rename, a `cmd/ddsonic` entry point, and versioned `go install` are three separate decisions, none made. Versioned `go install` would also need a `go.mod` without `replace`, so the local go-librespot and dhowden/tag replacements would have to go, and a native toolchain for the cgo audio dependencies.
 
 ## Upstream files ddsonic removed
 
@@ -139,3 +139,16 @@ Since 2026-10-14 (owner decision: a tracked local downstream replacement for 1.0
 
 To change the replacement: edit a copy of the base, regenerate the patch (`diff -uN --label a/<file> --label b/<file>`), apply it to `third_party/go-librespot`, record the patch's SHA-256 and the new `active-h1` in the provenance, and run the gate. Nothing in the module cache is modified, and no developer-local checkout is used. A bump of go-librespot replaces the tree with the new version's and re-applies every patch. The release build's notices and SBOM name the replacement as modified, with its base, its patches and their hashes ([releasing.md](releasing.md#how-the-binary-is-built)); a new patch is listed there once the provenance records it. ddsonic's session code uses it since 2026-10-14 (`recovery_ddsonic.go`).
 
+
+## The local dhowden/tag replacement
+
+Since 2026-12-10 ([#38](https://github.com/DaphnisDuck/ddsonic/issues/38), owner-authorized as a bounded correction of the shared tag reader) `go.mod` replaces `github.com/dhowden/tag v0.0.0-20240417053706-3d75831295e8` (upstream commit `3d75831295e8a3dfbf59ed763169b22da6451186`) with `./third_party/dhowden-tag`, that module's own tree with its `go.mod` and `go.sum` unchanged, so the build list is the one it selects. Library scanning (`playlist/tags.go`), Volume Normalization (`player/replaygain_ddsonic.go`) and artwork (`artwork/load.go`) all read tags through it. It follows the go-librespot replacement's conventions, without that replacement's contract gate:
+
+- `third_party/dhowden-tag.provenance`: the upstream module and version, its go.sum hashes (`base-h1`, `base-gomod-h1`), each patch in order with its SHA-256, and `active-h1`, the dirhash of the tracked tree computed locally.
+- `patches/dhowden-tag/`: the changes, one unified diff each against the base, applied in order. A changed file carries a dated modification notice; the module's BSD license (`third_party/dhowden-tag/LICENSE`) is unchanged.
+  - `0001-picture-data-bounded-read.patch` changes `vorbis.go` only. Before, `readPictureBlock`, which reads a FLAC PICTURE block and an Ogg `METADATA_BLOCK_PICTURE` comment, reserved the picture's stated length in full before reading it. Now it reads the picture with the module's own `readBytes`, as the module's other stated lengths already were read (ID3v2 frames, MP4 atoms, Vorbis comments, the picture's MIME type and description): at most `readBytesMaxUpfront` (10 MiB) is reserved ahead of the data, and a longer picture grows as its bytes arrive. A valid picture is read as before, and a picture cut short is an error as before. No exported symbol changes.
+- `TestTagReplacementIsTheBaseWithTheRecordedPatches` (in `make test`) requires `go.mod`'s one replace line, every patch at its recorded SHA-256 with no other file in `patches/dhowden-tag`, the tracked tree to hash to `active-h1`, and the tracked tree with its patches reversed (`git apply -R`) to hash to `base-h1`, the upstream module. It needs only git and the repository.
+- `make fmt` and `make fmt-check` skip `third_party/`: upstream's tree is kept byte for byte, and four of its files are not gofmt-formatted.
+- The release notices and SBOM (`packaging/notices.sh`, `packaging/sbom.sh` and their `darwin-arm64` versions) allow exactly the two recorded replacements and name each as modified, with its base, its patches and their hashes ([releasing.md](releasing.md#how-the-binary-is-built)).
+
+To change the replacement, follow [the go-librespot procedure](#the-local-go-librespot-replacement) with these paths, and run `go test -run TestTagReplacementIsTheBaseWithTheRecordedPatches .`. A bump of dhowden/tag replaces the tree with the new version's and re-applies the patch, or drops it if upstream reads the picture the same way.

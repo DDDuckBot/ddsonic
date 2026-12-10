@@ -1,0 +1,25 @@
+--- a/vorbis.go
++++ b/vorbis.go
+@@ -2,6 +2,9 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
++// Modified by ddsonic, 2026-12-10: readPictureBlock reads the picture data
++// with readBytes (patches/dhowden-tag/0001-picture-data-bounded-read.patch).
++
+ package tag
+ 
+ import (
+@@ -129,8 +132,10 @@
+ 	if err != nil {
+ 		return err
+ 	}
+-	data := make([]byte, dataLen)
+-	_, err = io.ReadFull(r, data)
++	// ddsonic: through readBytes, which reserves at most readBytesMaxUpfront
++	// ahead of the bytes actually read, as the module's other reads of a
++	// declared length do.
++	data, err := readBytes(r, uint(dataLen))
+ 	if err != nil {
+ 		return err
+ 	}

@@ -70,3 +70,7 @@ require (
 // ddsonic: go-librespot is a tracked local replacement: third_party/go-librespot,
 // bound by third_party/go-librespot.provenance (docs/ddsonic/upstream.md).
 replace github.com/devgianlu/go-librespot v0.9.1 => ./third_party/go-librespot
+
+// ddsonic: dhowden/tag is a tracked local replacement: third_party/dhowden-tag,
+// bound by third_party/dhowden-tag.provenance (docs/ddsonic/upstream.md).
+replace github.com/dhowden/tag v0.0.0-20240417053706-3d75831295e8 => ./third_party/dhowden-tag
