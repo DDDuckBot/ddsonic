@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"net"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -18,6 +19,7 @@ import (
 	"testing"
 
 	"github.com/bjarneo/cliamp/ipc"
+	"github.com/bjarneo/cliamp/player"
 )
 
 // prefPlayer is a running player's socket whose runtime answers state.get
@@ -313,7 +315,7 @@ func listen(t *testing.T) *atomic.Int32 {
 func TestListsNeedNoPlayer(t *testing.T) {
 	soundsConfigDir(t)
 	accepted := listen(t)
-	t.Setenv("PATH", t.TempDir()) // no pactl: the device listing fails, offline
+	t.Setenv("PATH", t.TempDir()) // no pactl (Linux): the device listing fails, offline
 	for _, tc := range []struct {
 		args []string
 		want string // a line the listing has
@@ -331,8 +333,44 @@ func TestListsNeedNoPlayer(t *testing.T) {
 			t.Errorf("%q lacks %s:\n%s", tc.args, tc.want, out)
 		}
 	}
-	if _, err := runSoundsCLI(t, "device", "list"); err == nil || !strings.Contains(err.Error(), "pactl") {
-		t.Errorf("device list without pactl = %v, want the listing's own error", err)
+	out, err := runSoundsCLI(t, "device", "list")
+	switch runtime.GOOS {
+	case "linux", "android":
+		if err == nil || !strings.Contains(err.Error(), "pactl") {
+			t.Errorf("device list without pactl = %v, want the listing's own error", err)
+		}
+	default:
+		// Core Audio on macOS lists the machine's devices without pactl, and
+		// other platforms have their own listing or none: "device list"
+		// reports the system's own listing, whatever devices it has.
+		devices, want := player.ListAudioDevices()
+		switch {
+		case want != nil:
+			if err == nil || err.Error() != want.Error() {
+				t.Errorf("device list = %v, want the listing's own error %q", err, want)
+			}
+		case err != nil:
+			t.Errorf("device list = %v, want the system's %d devices", err, len(devices))
+		case len(devices) == 0:
+			if out != "No audio output devices found.\n" {
+				t.Errorf("device list printed %q, want no devices found", out)
+			}
+		default:
+			lines := strings.Split(strings.TrimSuffix(out, "\n"), "\n")
+			if len(lines) != len(devices) {
+				t.Errorf("device list printed %d lines for %d devices:\n%s", len(lines), len(devices), out)
+				break
+			}
+			for i, d := range devices {
+				marker := "  "
+				if d.Active {
+					marker = "* "
+				}
+				if !strings.HasPrefix(lines[i], marker) || !strings.Contains(lines[i], d.Description) || !strings.HasSuffix(lines[i], " "+d.Name) {
+					t.Errorf("device list line %q, want %q%s ... %s", lines[i], marker, d.Description, d.Name)
+				}
+			}
+		}
 	}
 	if n := accepted.Load(); n != 0 {
 		t.Errorf("connected %d times, want none", n)
