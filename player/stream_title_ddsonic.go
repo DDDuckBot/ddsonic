@@ -32,10 +32,11 @@ type StreamTitleEvidence struct {
 	// Path is the path Pipeline was started for.
 	Path string
 	// Revision counts every change of what Pipeline reported: its title,
-	// Artwork or Album; 0 before its first.
+	// Artwork, Album or AlbumID; 0 before its first.
 	Revision uint64
 	// TitleRevision counts the changes of Pipeline's title identity: a new
-	// title, or a present Album replaced or withdrawn under the same title.
+	// title, or a present Album or AlbumID replaced or withdrawn under the
+	// same title.
 	// An artwork-only change, and an album first named for a title already
 	// reported, are not; 0 before the first title. What follows a song, not
 	// every observation of it (a metadata lookup), keys on it.
@@ -50,6 +51,18 @@ type StreamTitleEvidence struct {
 	// chained Ogg stream's ALBUM comment); "" when it named none. Like
 	// Artwork, it changes only with a new Revision.
 	Album string
+	// AlbumID is the definitive album identity the station named for
+	// Title in the same report (chained Ogg MusicBrainz comments); zero
+	// when it named none. It changes as Album does.
+	AlbumID AlbumID
+}
+
+// AlbumID is a MusicBrainz release and release-group ID a station names
+// for its current song, each canonical (lowercase) or "". Unverified: the
+// MusicBrainz service confirms them before anything is shown.
+type AlbumID struct {
+	Release      string
+	ReleaseGroup string
 }
 
 // streamReport is one report of a stream's metadata: an ICY block, a chained
@@ -59,6 +72,7 @@ type streamReport struct {
 	Title   string
 	Artwork BroadcasterArtwork // ICY envelope only
 	Album   string             // chained Ogg ALBUM only
+	AlbumID AlbumID            // chained Ogg MusicBrainz IDs only
 	from    reportSource
 }
 
@@ -85,6 +99,7 @@ type streamTitleSlot struct {
 	last       string
 	art        BroadcasterArtwork
 	album      string
+	albumID    AlbumID
 	titleRev   uint64
 	rev        uint64
 	installed  bool
@@ -112,7 +127,7 @@ func (s *streamTitleSlot) evidence() StreamTitleEvidence {
 	}
 	return StreamTitleEvidence{
 		Pipeline: s.id, Installed: s.installed, Generation: s.generation,
-		Path: s.path, Revision: s.rev, TitleRevision: s.titleRev, Title: s.last, Artwork: s.art, Album: s.album,
+		Path: s.path, Revision: s.rev, TitleRevision: s.titleRev, Title: s.last, Artwork: s.art, Album: s.album, AlbumID: s.albumID,
 	}
 }
 
@@ -138,25 +153,25 @@ func (s *streamTitleSlot) setReport(m streamReport) {
 	p := s.p
 	p.titleMu.Lock()
 	defer p.titleMu.Unlock()
-	art, album := m.Artwork, m.Album
+	art, album, albumID := m.Artwork, m.Album, m.AlbumID
 	newTitle := m.Title != s.last
 	if !newTitle {
-		switch m.from { // the same title: only the reporting source's field changes
+		switch m.from { // the same title: only the reporting source's fields change
 		case reportICY:
-			album = s.album
+			album, albumID = s.album, s.albumID
 		case reportOgg:
 			art = s.art
 		default:
-			art, album = s.art, s.album
+			art, album, albumID = s.art, s.album, s.albumID
 		}
 	}
-	if newTitle || (s.album != "" && album != s.album) {
+	if newTitle || (s.album != "" && album != s.album) || (s.albumID != AlbumID{} && albumID != s.albumID) {
 		s.titleRev++
 	}
-	if newTitle || art != s.art || album != s.album {
+	if newTitle || art != s.art || album != s.album || albumID != s.albumID {
 		s.rev++
 	}
-	s.last, s.art, s.album = m.Title, art, album
+	s.last, s.art, s.album, s.albumID = m.Title, art, album, albumID
 	if p.titleShown == s {
 		p.publishStreamTitleLocked()
 	}
