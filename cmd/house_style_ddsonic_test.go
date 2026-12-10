@@ -109,15 +109,24 @@ func TestPlaylistAndHistoryExplanationsKeepTheirPunctuation(t *testing.T) {
 		"No bookmarks yet. Press f on a track to bookmark it.")
 }
 
-// One track is "1 track" in every human count of `ddsonic playlist` and
-// `ddsonic history` (#318, Frozen Duck).
+// One of anything is singular in every human count of `ddsonic playlist` and
+// `ddsonic history`: "1 track", "1 duplicate", "1 bookmark", "1 directory-
+// sourced track"; more than one is plural (#318, Frozen Duck).
 func TestOneTrackCountsAreSingular(t *testing.T) {
 	home := setupTestEnv(t)
 	a := filepath.Join(home, "music", "a.mp3")
 	b := filepath.Join(home, "music", "b.mp3")
 	writeAudioFile(t, a)
 	writeAudioFile(t, b)
+	gone := filepath.Join(home, "music", "gone.mp3")
+	writeAudioFile(t, gone)
+	album := filepath.Join(home, "album")
+	writeAudioFile(t, filepath.Join(album, "d.mp3"))
 	exported := filepath.Join(home, "solo.m3u")
+	dupList := filepath.Join(home, "dup.m3u")
+	if err := os.WriteFile(dupList, []byte(a+"\n"+a+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 
 	steps := []struct {
 		what string
@@ -126,6 +135,8 @@ func TestOneTrackCountsAreSingular(t *testing.T) {
 	}{
 		{"create empty", func() error { return PlaylistCreate("solo", nil, "", nil) }, `Created empty playlist "solo"`},
 		{"add", func() error { return PlaylistAdd("solo", []string{a}, nil) }, `Added 1 track to "solo"`},
+		{"bookmark", func() error { return PlaylistBookmark("solo", 1) }, `★ a`},
+		{"bookmarks", PlaylistBookmarks, `1 bookmark across 2 playlists`},
 		{"add duplicate", func() error { return PlaylistAdd("solo", []string{a, b}, nil) }, `Added 1 track to "solo" (1 duplicate skipped)`},
 		{"remove", func() error { return PlaylistRemove("solo", 2) }, `Removed track 2 from "solo"`},
 		{"list", PlaylistList, `solo       1 track`},
@@ -133,6 +144,21 @@ func TestOneTrackCountsAreSingular(t *testing.T) {
 		{"enrich", func() error { return PlaylistEnrich("solo", "path") }, `Enriched 1 track in "solo"`},
 		{"export", func() error { return PlaylistExport("solo", "m3u", exported) }, `Exported "solo" to ` + exported},
 		{"import", func() error { return PlaylistImport(exported, "copy") }, `Imported 1 track into "copy"`},
+		{"re-add", func() error { return PlaylistAdd("solo", []string{b}, nil) }, `Added 1 track to "solo"`},
+		{"add two duplicates", func() error { return PlaylistAdd("solo", []string{a, b}, nil) }, `Added 0 tracks to "solo" (2 duplicates skipped)`},
+		{"create two duplicates", func() error { return PlaylistCreate("again", []string{a, a, a}, "", nil) }, `Created playlist "again" with 1 track (2 duplicates skipped)`},
+		{"import duplicate", func() error { return PlaylistImport(dupList, "dup") }, `Imported 2 tracks into "dup"`},
+		{"dedupe", func() error { return PlaylistDedupe("dup") }, `Removed 1 duplicate track from "dup"`},
+		{"create to prune", func() error { return PlaylistCreate("prune", []string{gone}, "", nil) }, `Created playlist "prune" with 1 track`},
+		{"doctor fix", func() error {
+			if err := os.Remove(gone); err != nil {
+				return err
+			}
+			return PlaylistDoctor("prune", true)
+		}, `Pruned 1 missing track from "prune"`},
+		{"create mixed", func() error { return PlaylistCreate("mixed", nil, "", nil) }, `Created empty playlist "mixed"`},
+		{"add with directory", func() error { return PlaylistAdd("mixed", []string{a}, []string{album}) }, `Added 1 directory and 1 track to "mixed"`},
+		{"enrich mixed", func() error { return PlaylistEnrich("mixed", "path") }, `Enriched 1 track in "mixed" (1 directory-sourced track left to its file)`},
 	}
 	for _, s := range steps {
 		wantOutputLine(t, s.what, outputLines(t, s.what, s.fn), s.want)

@@ -162,7 +162,7 @@ func TestPlaylistBookmarkMaterializesDirTrack(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PlaylistBookmarks: %v", err)
 	}
-	if !strings.Contains(out, "1 bookmarks") {
+	if !strings.Contains(out, "1 bookmark across") {
 		t.Errorf("PlaylistBookmarks = %q, want 1 bookmark", out)
 	}
 }

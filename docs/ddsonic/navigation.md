@@ -199,9 +199,9 @@ In search results, `/`, `Esc` and `h` return to the query, and `Shift+↑` `Shif
 | `z` | Shuffle on / off |
 | `r` | Repeat: off, all, one |
 | `a` | Play the selected track next (again to take it back) |
-| `A` | Up next: the tracks queued with `a` |
+| `A` | Up Next: the tracks queued with `a` |
 | `x` / `X` | Remove the selected track / clear the whole queue, stopping playback |
-| `u` | Undo the last removal or clear, here or in Up next (`d`, `c`), until the queue next changes |
+| `u` | Undo the last removal or clear, here or in Up Next (`d`, `c`), until the queue next changes |
 | `f` | On a queued station from the radio directory: add it to Radio → Favorites, or take it out (a `★` marks a favorite, however the station was queued) |
 | `Shift+↑` `Shift+↓` | Move the selected track up / down |
 | `e` | Next EQ preset |
@@ -214,7 +214,7 @@ In search results, `/`, `Esc` and `h` return to the query, and `Shift+↑` `Shif
 | `H` | Key bar: Full, Minimal, Off |
 | `?` | Keymap: every key of this view |
 
-Track Info, lyrics, Up next and Jump open over the queue; `Esc` returns to it. In Up next, `u` undoes its `d` and `c` too.
+Track Info, lyrics, Up Next and Jump open over the queue; `Esc` returns to it. In Up Next, `u` undoes its `d` and `c` too.
 
 `q` quits ddsonic at once from every library screen, the queue, and the overlays over it; only where you are typing (search, the queue filter, Jump) is it a letter. `Esc` always goes back one step (overlay → queue → Library, results → query → closed search, a list → its parent) and never quits. `r` means repeat in the queue and sync in the library.
 

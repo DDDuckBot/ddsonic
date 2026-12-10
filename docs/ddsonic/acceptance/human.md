@@ -93,8 +93,8 @@ Pass when nothing in that list surprised you. Anything that did is a `fail` with
 - Are there duplicates you cannot explain?
 - Does anything clip or wrap badly, at your usual size and at a small one?
 - Does playback respond when you ask it to?
-- Artwork and the track info view, in Kitty and in Ghostty: right, and right when there is no artwork?
-- Moving between the library, the queue, search and track info: do you keep your place?
+- Artwork and the Track Info view, in Kitty and in Ghostty: right, and right when there is no artwork?
+- Moving between the library, the queue, search and Track Info: do you keep your place?
 - **Anything that felt wrong.** This one is required. "Nothing" is an answer; a blank is not.
 
 Record `pass` only if you would be content to publish what you used. Otherwise `fail`, with each thing you found as its own sentence in `detail`.
