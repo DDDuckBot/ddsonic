@@ -122,3 +122,35 @@ func TestScanDoesNotReadTheTagReleaseID(t *testing.T) {
 		t.Errorf("scan: %+v, release ID %q", got, got.TagReleaseID())
 	}
 }
+
+// The release-group ID a file's tags name is read the same way, apart from
+// the release ID: a recording ID or ISRC is neither. Two spellings or ID3
+// frames that disagree give none; within a Vorbis comment block or an MP4
+// item list the parser keeps one value per key, so a repeated key is
+// whichever it kept, still matched against MusicBrainz's answer.
+func TestPlaybackReadsTheTagReleaseGroupID(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	for _, tc := range []struct {
+		name, file string
+		data       []byte
+		rel, group string
+	}{
+		{"flac both", "a.flac", flacOnlyComments("TITLE=Song", "MUSICBRAINZ_ALBUMID="+tagRel, "MUSICBRAINZ_RELEASEGROUPID="+tagOther), tagRel, tagOther},
+		{"opus group only", "a.opus", tagOpus("TITLE=Song", "MUSICBRAINZ_RELEASEGROUPID="+tagOther), "", tagOther},
+		{"mp3 TXXX", "a.mp3", id3v23([2]string{"TIT2", "Song"}, [2]string{"TXXX", "MusicBrainz Release Group Id\x00" + tagOther}), "", tagOther},
+		{"m4a freeform atom", "a.m4a", tagM4A([2]string{"MusicBrainz Album Id", tagRel}, [2]string{"MusicBrainz Release Group Id", tagOther}), tagRel, tagOther},
+		{"recording ID and ISRC only", "a.flac", flacOnlyComments("TITLE=Song", "MUSICBRAINZ_TRACKID="+tagRel, "ISRC=USXXX0000001"), "", ""},
+		{"two ID3 frames that disagree", "a.mp3", id3v23([2]string{"TIT2", "Song"}, [2]string{"TXXX", "MusicBrainz Release Group Id\x00" + tagRel}, [2]string{"TXXX", "MUSICBRAINZ_RELEASEGROUPID\x00" + tagOther}), "", ""},
+		{"two spellings that disagree", "a.flac", flacOnlyComments("TITLE=Song", "MUSICBRAINZ_RELEASEGROUPID="+tagRel, "musicbrainz release group id="+tagOther), "", ""},
+		{"not an ID", "a.flac", flacOnlyComments("TITLE=Song", "MUSICBRAINZ_RELEASEGROUPID=not-an-id"), "", ""},
+	} {
+		path := writeTagFile(t, tc.file, tc.data)
+		got := RefreshEmbeddedMetadata(Track{Path: path, Title: "Kept"})
+		if got.TagReleaseID() != tc.rel || got.TagReleaseGroupID() != tc.group {
+			t.Errorf("%s: release %q, group %q; want %q, %q", tc.name, got.TagReleaseID(), got.TagReleaseGroupID(), tc.rel, tc.group)
+		}
+	}
+	if got := readTags(writeTagFile(t, "b.flac", flacOnlyComments("TITLE=Song", "MUSICBRAINZ_RELEASEGROUPID="+tagOther))); got.TagReleaseGroupID() != "" {
+		t.Errorf("scan read the group ID %q", got.TagReleaseGroupID())
+	}
+}

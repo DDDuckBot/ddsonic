@@ -4,8 +4,10 @@ package model
 // A Local track shows, best first: its valid embedded picture, its valid
 // folder cover, a release MusicBrainz verified for it (by its album title,
 // or by the release ID in its own tags, matched on this machine), the
-// representative cover of the one album its identified recording is on
-// (constrained by its album title when it has one), or nothing. The
+// representative cover of its album (the release group its tags name, or
+// the verified release's own when that release has no front, both matched
+// on this machine; else the one album its identified recording is on,
+// constrained by its album title when it has one), or nothing. The
 // MusicBrainz and Cover Art Archive services are loopback httptest
 // fixtures (fxService, fxAlbum) reached by the production client; the
 // track's own artwork comes from fakeArt. Nothing here reaches a real host.
@@ -20,6 +22,7 @@ import (
 	"testing"
 
 	"github.com/bjarneo/cliamp/artwork"
+	"github.com/bjarneo/cliamp/internal/musicbrainz"
 	"github.com/bjarneo/cliamp/playlist"
 )
 
@@ -449,5 +452,136 @@ func TestLocalUnlistedTagReleaseIDIsNotTrusted(t *testing.T) {
 		if strings.Contains(h, unlisted) {
 			t.Errorf("the tag ID was sent: %q", h)
 		}
+	}
+}
+
+// fxCompilation is the compilation "Examples Collected" that fxSearch
+// lists for "Example Song" beside its studio album fxGroup.
+const fxCompilation = "66666666-6666-4666-8666-666666666666"
+
+// noMBAlbum checks that no album request reached MusicBrainz.
+func noMBAlbum(t *testing.T, fa *fxAlbum) {
+	t.Helper()
+	if n := fa.count("/ws/2/"); n != 0 {
+		t.Errorf("%d MusicBrainz album requests: %q", n, fa.hits())
+	}
+}
+
+// A Local file whose own tags name a release group that the recording
+// MusicBrainz identified by artist and title lists a release in shows
+// that album's cover, confirmed on this machine: MusicBrainz is asked
+// nothing more, and only the confirmed group goes to the Cover Art
+// Archive. Here the tag names the compilation; the studio album the
+// representative convention would infer never replaces it.
+func TestLocalTagReleaseGroupIDShowsTheListedAlbum(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	fx, fa := newFxService(t), newFxAlbum(t)
+	fa.cover, fa.coverGroup = fxCoverPNG(t), fxCompilation
+	path := taggedFLAC(t, "TITLE=Example Song", "ARTIST=The Example Band", "MUSICBRAINZ_RELEASEGROUPID="+fxCompilation)
+	song := playlist.Track{Path: path, Title: "Example Song", Artist: "The Example Band"}
+	m, albums := localAlbum(t, fx, fa, &fakeArt{}, true, song)
+	m = openInfo(t, m)
+	m, _ = send(t, m, nudge{})
+	albums.none(t, "a group confirmed on this machine")
+	if got := shownSize(m); got != (image.Point{40, 30}) {
+		t.Fatalf("Track Info shows %v (%q), want the tagged album's cover", got, shown(m))
+	}
+	if want := []string{"/caa/release-group/" + fxCompilation + "/front-500?"}; strings.Join(fa.hits(), "\n") != strings.Join(want, "\n") {
+		t.Errorf("album requests %q, want %q", fa.hits(), want)
+	}
+	if hits := fx.hits(); len(hits) != 1 || strings.Contains(hits[0], fxCompilation) {
+		t.Errorf("text lookup requests %q, want the one artist and title search", hits)
+	}
+}
+
+// A tag release-group ID the identified recording lists no release in is
+// not trusted and not sent: the track falls back as if it had none (here,
+// the representative album).
+func TestLocalUnlistedTagReleaseGroupIDIsNotTrusted(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	const unlisted = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+	fx, fa := newFxService(t), newFxAlbum(t)
+	fa.cover = fxCoverPNG(t)
+	path := taggedFLAC(t, "TITLE=Example Song", "ARTIST=The Example Band", "MUSICBRAINZ_RELEASEGROUPID="+unlisted)
+	song := playlist.Track{Path: path, Title: "Example Song", Artist: "The Example Band"}
+	m, albums := localAlbum(t, fx, fa, &fakeArt{}, true, song)
+	m = openInfo(t, m)
+	m, _ = send(t, m, albums.next(t))
+	if key := shown(m); !strings.HasSuffix(key, ":"+fxGroup) {
+		t.Errorf("Track Info shows %q, want the representative album's cover", key)
+	}
+	for _, h := range append(fx.hits(), fa.hits()...) {
+		if strings.Contains(h, unlisted) {
+			t.Errorf("the tag ID was sent: %q", h)
+		}
+	}
+}
+
+// A verified release without a front cover (404) gives way to the album
+// the same reply named it in: one release-group front, with nothing more
+// asked of MusicBrainz. That album is the verified release's own, so a
+// file whose album title verifies the compilation gets the compilation's
+// cover, never the studio album's. A front that is refused or not an image
+// is no absence of one: nothing follows it.
+func TestLocalVerifiedReleaseWithoutFrontShowsItsAlbum(t *testing.T) {
+	compilation := localSong
+	compilation.Album = "Examples Collected"
+	for _, tc := range []struct {
+		name    string
+		track   playlist.Track
+		release []byte // the release front fx serves; nil: 404
+		group   string // the group asked for; "": none
+	}{
+		{"album title", localSong, nil, fxGroup},
+		{"compilation title", compilation, nil, fxCompilation},
+		{"invalid release front", localSong, []byte("<html>not an image</html>"), ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fx, fa := newFxService(t), newFxAlbum(t)
+			fx.cover = tc.release
+			fa.cover, fa.coverGroup = fxCoverPNG(t), tc.group
+			m, albums := localAlbum(t, fx, fa, &fakeArt{}, true, tc.track)
+			if !strings.Contains(infoText(m), "MusicBrainz release: "+tc.track.Album) {
+				t.Fatalf("setup: no verified release:\n%s", infoText(m))
+			}
+			m = openInfo(t, m)
+			m, _ = send(t, m, nudge{})
+			m, _ = send(t, m, nudge{})
+			albums.none(t, "a verified release's album")
+			noMBAlbum(t, fa)
+			var want []string
+			if tc.group != "" {
+				want = []string{"/caa/release-group/" + tc.group + "/front-500?"}
+				if got := shownSize(m); got != (image.Point{40, 30}) {
+					t.Errorf("Track Info shows %v (%q), want the release's album cover", got, shown(m))
+				}
+			} else if hasArt(m) {
+				t.Errorf("Track Info shows %q after an invalid release front", shown(m))
+			}
+			if got := fa.hits(); strings.Join(got, "\n") != strings.Join(want, "\n") {
+				t.Errorf("album requests %q, want %q", got, want)
+			}
+			if n := caaHits(fx); n != 1 {
+				t.Errorf("%d release front requests, want 1", n)
+			}
+			noAlbumText(t, fx, fa, tc.track.Album)
+		})
+	}
+}
+
+// A Local album answer arriving for a playback no longer followed is
+// logged as Local's, not a station's.
+func TestLocalStaleAlbumAnswerLogsLocal(t *testing.T) {
+	var logged []string
+	prev := artProvenanceLog
+	artProvenanceLog = func(s string) { logged = append(logged, s) }
+	t.Cleanup(func() { artProvenanceLog = prev })
+	fx, fa := newFxService(t), newFxAlbum(t)
+	song := localSong
+	song.Album = ""
+	m, _ := localAlbum(t, fx, fa, &fakeArt{}, true, song)
+	m, _ = send(t, m, albumLookupMsg{musicbrainz.Result{Query: musicbrainz.Query{Source: lookupSourceLocal, RecordingID: fxEditionRec}}})
+	if want := "local album artwork: stale playback result dropped"; strings.Join(logged, "\n") != want {
+		t.Errorf("logged %q, want %q", logged, want)
 	}
 }

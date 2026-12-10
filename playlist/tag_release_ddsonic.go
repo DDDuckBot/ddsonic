@@ -1,18 +1,27 @@
 package playlist
 
-// ddsonic: the MusicBrainz release ID in a local file's own tags (Final
-// Feathers, #41), as MusicBrainz Picard and other taggers write it: a
-// Vorbis comment MUSICBRAINZ_ALBUMID (FLAC, Ogg Vorbis, Ogg Opus), an ID3v2
-// TXXX frame "MusicBrainz Album Id" (MP3, AIFF, DSF), or an MP4 freeform
-// atom "MusicBrainz Album Id" (M4A). It is read with the rest of the
-// embedded metadata the parser already reads at playback, kept on the
-// playing Track only, and used on this machine only: Track Info's lookup
-// takes it as a release only when the recording MusicBrainz identified by
-// artist and title lists it. Recording IDs, ISRCs and release-group IDs
-// are not read: none of them alone names the edition whose cover to show.
+// ddsonic: the MusicBrainz release and release-group IDs in a local file's
+// own tags (Final Feathers, #41), as MusicBrainz Picard and other taggers
+// write them: Vorbis comments MUSICBRAINZ_ALBUMID and
+// MUSICBRAINZ_RELEASEGROUPID (FLAC, Ogg Vorbis, Ogg Opus), ID3v2 TXXX
+// frames "MusicBrainz Album Id" and "MusicBrainz Release Group Id" (MP3,
+// AIFF, DSF), or MP4 freeform atoms of those names (M4A). They are read
+// with the rest of the embedded metadata the parser already reads at
+// playback, kept on the playing Track only, and used on this machine only:
+// Track Info's lookup takes the release as verified, or the group as
+// confirmed, only when the recording MusicBrainz identified by artist and
+// title lists it (or a release in it). Recording IDs and ISRCs are not
+// read: neither alone names an album.
+//
+// The parser keeps each Vorbis comment and MP4 freeform name once (Vorbis
+// names folded to lower case), the last value read; ID3 frames it keeps
+// apart. So two values that disagree count as none when they are two ID3
+// frames or two spellings of the name, and a name repeated exactly is the
+// value the parser kept.
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/dhowden/tag"
@@ -20,10 +29,21 @@ import (
 
 var tagMBID = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
-// tagReleaseID is the one MusicBrainz release ID raw names, matched without
-// regard to case, canonical lowercase; "" when it names none, names
-// different ones, or a value (several joined, say) that is not one ID.
+// tagReleaseID is the one MusicBrainz release ID raw names.
 func tagReleaseID(raw map[string]any) string {
+	return tagMBIDNamed(raw, "musicbrainz_albumid", "musicbrainz album id")
+}
+
+// tagReleaseGroupID is the one MusicBrainz release-group ID raw names.
+func tagReleaseGroupID(raw map[string]any) string {
+	return tagMBIDNamed(raw, "musicbrainz_releasegroupid", "musicbrainz release group id")
+}
+
+// tagMBIDNamed is the one MusicBrainz ID raw names under names (lower
+// case), matched without regard to case, canonical lowercase; "" when it
+// names none, names different ones, or a value (several joined, say) that
+// is not one ID.
+func tagMBIDNamed(raw map[string]any, names ...string) string {
 	id := ""
 	for k, v := range raw {
 		var key, val string
@@ -38,9 +58,7 @@ func tagReleaseID(raw map[string]any) string {
 		default:
 			continue
 		}
-		switch strings.ToLower(strings.TrimSpace(key)) {
-		case "musicbrainz_albumid", "musicbrainz album id":
-		default:
+		if !slices.Contains(names, strings.ToLower(strings.TrimSpace(key))) {
 			continue
 		}
 		val = strings.ToLower(strings.Trim(val, "\x00 \t"))

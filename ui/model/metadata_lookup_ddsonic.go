@@ -70,6 +70,9 @@ type lookupIdentity struct {
 	// (playlist.Track.TagReleaseID): never in q, so never sent; an answer
 	// whose recording lists it verifies it (Final Feathers, #41).
 	tagRelease string
+	// tagGroup is the release-group ID they name, alike: a recording that
+	// lists a release in it confirms that album (localAlbumGroup).
+	tagGroup string
 }
 
 // radioTitleIdentity is the part of an admitted title a lookup follows: the
@@ -270,7 +273,7 @@ func (m Model) lookupPlayback() (lookupIdentity, bool) {
 	if artist == "" || title == "" {
 		return lookupIdentity{}, false
 	}
-	return lookupIdentity{gen: m.requests.stream, path: track.Path, tagRelease: track.TagReleaseID(),
+	return lookupIdentity{gen: m.requests.stream, path: track.Path, tagRelease: track.TagReleaseID(), tagGroup: track.TagReleaseGroupID(),
 		q: musicbrainz.Query{Source: lookupSourceLocal, Artist: artist, Title: title, Album: strings.TrimSpace(track.Album)}}, true
 }
 

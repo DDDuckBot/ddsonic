@@ -180,6 +180,38 @@ func (r Resolution) ListedRelease(id string) *VerifiedRelease {
 	return nil
 }
 
+// ListedReleaseGroup is the album id names, confirmed, when the recording
+// r identified lists a release in it, or nil: a source's own release-group
+// ID (a Local file's tag, Final Feathers #41), matched on the caller's
+// machine against the release groups the service named in its reply,
+// never sent. As with ListedRelease, only a listed group counts.
+func (r Resolution) ListedReleaseGroup(id string) *VerifiedReleaseGroup {
+	id, ok := canonicalID(id)
+	if !ok || id == "" || r.Recording == nil {
+		return nil
+	}
+	for _, rel := range r.Recording.Releases {
+		if got, ok := canonicalID(rel.groupID); ok && got == id {
+			return &VerifiedReleaseGroup{id: id, title: rel.groupTitle}
+		}
+	}
+	return nil
+}
+
+// Group is the album r is in, as the service's reply named it, or nil when
+// it named none that is one ID: the album a verified release stands in,
+// confirmed with it, so nothing is asked to know it (Final Feathers #41).
+func (r *VerifiedRelease) Group() *VerifiedReleaseGroup {
+	if r == nil {
+		return nil
+	}
+	id, ok := canonicalID(r.groupID)
+	if !ok || id == "" {
+		return nil
+	}
+	return &VerifiedReleaseGroup{id: id, title: r.groupTitle}
+}
+
 // Resolve identifies q's recording and, where it can be confirmed, release.
 // Network and service failures are errors; a track that does not resolve is
 // a Resolution with Match == MatchNone.
@@ -310,7 +342,7 @@ func withRelease(res Resolution, rec *Recording, album string) Resolution {
 		res.Reason = ReasonReleaseNoMatch
 	case 1:
 		res.Match = MatchRelease
-		res.Release = &VerifiedRelease{id: hit.ID, title: hit.Title}
+		res.Release = &VerifiedRelease{id: hit.ID, title: hit.Title, groupID: hit.groupID, groupTitle: hit.groupTitle}
 	default:
 		res.Reason = ReasonReleaseAmbiguous
 	}

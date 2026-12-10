@@ -44,7 +44,7 @@ func RefreshEmbeddedMetadata(track Track) Track {
 	}
 	track.EmbeddedLyrics = fresh.EmbeddedLyrics
 	track.AlbumArtURL = fresh.AlbumArtURL
-	track.tagRelease = fresh.tagRelease
+	track.tagRelease, track.tagGroup = fresh.tagRelease, fresh.tagGroup
 	return track
 }
 
@@ -82,13 +82,13 @@ func readTagsWithOptions(path string, cacheArt bool) (Track, bool) {
 	}
 	if cacheArt {
 		t.AlbumArtURL = cacheAlbumArt(m.Picture())
-		t.tagRelease = tagReleaseID(m.Raw()) // ddsonic: at playback only (#41)
+		t.tagRelease, t.tagGroup = tagReleaseID(m.Raw()), tagReleaseGroupID(m.Raw()) // ddsonic: at playback only (#41)
 	}
 	if strings.TrimSpace(m.Title()) == "" {
 		fallback := TrackFromFilename(path)
 		fallback.EmbeddedLyrics = t.EmbeddedLyrics
 		fallback.AlbumArtURL = t.AlbumArtURL
-		fallback.tagRelease = t.tagRelease
+		fallback.tagRelease, fallback.tagGroup = t.tagRelease, t.tagGroup
 		return fallback, true
 	}
 
