@@ -52,7 +52,7 @@ Settings → Appearance → Keyboard Hints steps through the same levels.
 | `Shift+Up` `Shift+Down` | Move track up/down in playlist/queue |
 | `h` `l` | Adjust the focused setting (EQ: select band) |
 | `Enter` | Play selected track |
-| `/` | Search playlist (navigate results with `↑` `↓` / `Ctrl+N` `Ctrl+P`; `Ctrl+U` clears the query) |
+| `/` | Filter the playlist (navigate matches with `↑` `↓` / `Ctrl+N` `Ctrl+P`; `Ctrl+U` clears the text; see [Filters and fuzzy search](#filters-and-fuzzy-search)) |
 | `Ctrl+X` | Expand/collapse playlist |
 | `o` | Open file browser |
 | `b` `Esc` | Back to provider |
@@ -348,17 +348,19 @@ the playlist was empty or nothing is playing. `q` appends and queues the
 episodes in feed order after any already queued tracks, starting queued
 playback if nothing is playing.
 
-## Fuzzy search
+## Filters and fuzzy search
 
-Local search boxes use fuzzy matching. Query characters must appear in order but
-do not need to be next to each other. Results are ranked by relevance, with the
-best match first. For example, `skr` and `saku` both find a track named "Sakura".
+The `/` filters of the playlist (the queue) and the file browser keep the rows
+whose shown name contains what you type, in any case and with or without
+accents (`dvorak` finds "Dvořák"), in the list's own order. The characters must
+be next to each other: `hypr` finds "Hyprland After Dark" but not "Omarchy
+Party". With nothing typed the whole list shows. Library lists filter the same
+way; see [navigation.md](ddsonic/navigation.md#filtering-a-list).
 
-This applies to:
-
-- `/` playlist search
-- `/` file browser filter
-- `Ctrl+F` when the active provider is Local (your saved playlists)
+`Ctrl+F` when the active provider is Local (your saved playlists) uses fuzzy
+matching. Query characters must appear in order but do not need to be next to
+each other. Results are ranked by relevance, with the best match first. For
+example, `skr` and `saku` both find a track named "Sakura".
 
 Other `Ctrl+F` providers, including Spotify, Qobuz, Tidal, Navidrome, Lyrion,
 Jellyfin, Emby, Plex, Audiobookshelf, Mixcloud, NetEase, Podcasts, and YouTube, send the
