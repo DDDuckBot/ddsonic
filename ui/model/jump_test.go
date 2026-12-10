@@ -75,6 +75,21 @@ func TestInvalidJumpKeepsInputOpen(t *testing.T) {
 	}
 }
 
+// ddsonic (#318, Frozen Duck): the jump error on a track without seeking is
+// grammatical and, as a short error, has no period. The input stays open.
+func TestJumpOnUnseekableTrackError(t *testing.T) {
+	m := Model{jumping: true, jumpInput: "0:10", player: &fakeEngine{}}
+
+	m.handleJumpKey(tea.KeyPressMsg{Code: tea.KeyEnter})
+	const want = "This track doesn't support seeking"
+	if m.jumpErr != want || m.status.text != want {
+		t.Fatalf("jumpErr = %q, status = %q, want %q", m.jumpErr, m.status.text, want)
+	}
+	if !m.jumping || m.jumpInput != "0:10" {
+		t.Fatalf("jumping = %v, input = %q, want input to remain open", m.jumping, m.jumpInput)
+	}
+}
+
 func TestFormatJumpClock(t *testing.T) {
 	tests := []struct {
 		in   time.Duration

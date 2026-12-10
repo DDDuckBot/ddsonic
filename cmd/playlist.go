@@ -33,7 +33,7 @@ func PlaylistList() error {
 		return fmt.Errorf("listing playlists: %w", err)
 	}
 	if len(lists) == 0 {
-		fmt.Println("No playlists found.")
+		fmt.Println("No playlists found")
 		return nil
 	}
 
@@ -69,7 +69,7 @@ func PlaylistCreate(name string, paths []string, sshHost string, dirs []string) 
 		if _, err := prov.CreatePlaylist(context.Background(), name); err != nil {
 			return fmt.Errorf("creating playlist: %w", err)
 		}
-		fmt.Printf("Created empty playlist %q.\n", name)
+		fmt.Printf("Created empty playlist %q\n", name)
 		return nil
 	}
 
@@ -79,9 +79,9 @@ func PlaylistCreate(name string, paths []string, sshHost string, dirs []string) 
 			return fmt.Errorf("creating playlist: %w", err)
 		}
 		if len(dirs) == 1 {
-			fmt.Printf("Created playlist %q referencing directory %s.\n", name, dirs[0])
+			fmt.Printf("Created playlist %q referencing directory %s\n", name, dirs[0])
 		} else {
-			fmt.Printf("Created playlist %q referencing %d directories.\n", name, len(dirs))
+			fmt.Printf("Created playlist %q referencing %d directories\n", name, len(dirs))
 		}
 		return nil
 	}
@@ -130,16 +130,16 @@ func PlaylistCreate(name string, paths []string, sshHost string, dirs []string) 
 
 	if len(dirs) > 0 {
 		if skipped > 0 {
-			fmt.Printf("Created playlist %q with %d director%s and %d explicit track%s (%d duplicate skipped).\n", name, len(dirs), plural(len(dirs)), added, pluralS(added), skipped)
+			fmt.Printf("Created playlist %q with %d director%s and %d explicit track%s (%d duplicate skipped)\n", name, len(dirs), plural(len(dirs)), added, pluralS(added), skipped)
 		} else {
-			fmt.Printf("Created playlist %q with %d director%s and %d explicit track%s.\n", name, len(dirs), plural(len(dirs)), added, pluralS(added))
+			fmt.Printf("Created playlist %q with %d director%s and %d explicit track%s\n", name, len(dirs), plural(len(dirs)), added, pluralS(added))
 		}
 		return nil
 	}
 	if skipped > 0 {
-		fmt.Printf("Created playlist %q with %d track%s (%d duplicate skipped).\n", name, added, pluralS(added), skipped)
+		fmt.Printf("Created playlist %q with %d track%s (%d duplicate skipped)\n", name, added, pluralS(added), skipped)
 	} else {
-		fmt.Printf("Created playlist %q with %d track%s.\n", name, added, pluralS(added))
+		fmt.Printf("Created playlist %q with %d track%s\n", name, added, pluralS(added))
 	}
 	return nil
 }
@@ -180,11 +180,11 @@ func PlaylistAdd(name string, paths []string, dirs []string) error {
 
 	if len(audioPaths) == 0 {
 		if len(addedDirs) == 0 {
-			fmt.Printf("No new directories added to %q (already present).\n", name)
+			fmt.Printf("No new directories added to %q (already present)\n", name)
 		} else if len(addedDirs) == 1 {
-			fmt.Printf("Added directory %q to %q.\n", addedDirs[0], name)
+			fmt.Printf("Added directory %q to %q\n", addedDirs[0], name)
 		} else {
-			fmt.Printf("Added %d directories to %q.\n", len(addedDirs), name)
+			fmt.Printf("Added %d directories to %q\n", len(addedDirs), name)
 		}
 		return nil
 	}
@@ -201,11 +201,11 @@ func PlaylistAdd(name string, paths []string, dirs []string) error {
 	}
 
 	if len(addedDirs) > 0 {
-		fmt.Printf("Added %d director%s and %d tracks to %q.\n", len(addedDirs), plural(len(addedDirs)), added, name)
+		fmt.Printf("Added %d director%s and %d tracks to %q\n", len(addedDirs), plural(len(addedDirs)), added, name)
 	} else if skipped > 0 {
-		fmt.Printf("Added %d tracks to %q (%d duplicate skipped).\n", added, name, skipped)
+		fmt.Printf("Added %d tracks to %q (%d duplicate skipped)\n", added, name, skipped)
 	} else {
-		fmt.Printf("Added %d tracks to %q.\n", added, name)
+		fmt.Printf("Added %d tracks to %q\n", added, name)
 	}
 	return nil
 }
@@ -221,7 +221,7 @@ func PlaylistDirs(name string) error {
 		return fmt.Errorf("loading playlist %q: %w", name, err)
 	}
 	if len(dirs) == 0 {
-		fmt.Printf("Playlist %q has no directory sources.\n", name)
+		fmt.Printf("Playlist %q has no directory sources\n", name)
 		return nil
 	}
 	fmt.Printf("Directory sources for %q:\n", name)
@@ -265,7 +265,7 @@ func PlaylistShow(name string, jsonOutput bool) error {
 		if jsonOutput {
 			fmt.Println("[]")
 		} else {
-			fmt.Printf("Playlist %q is empty.\n", name)
+			fmt.Printf("Playlist %q is empty\n", name)
 		}
 		return nil
 	}
@@ -333,7 +333,7 @@ func PlaylistRemove(name string, index int) error {
 		return fmt.Errorf("removing track %d from %q: %w", index, name, err)
 	}
 
-	fmt.Printf("Removed track %d from %q.\n", index, name)
+	fmt.Printf("Removed track %d from %q\n", index, name)
 	return nil
 }
 
@@ -348,7 +348,7 @@ func PlaylistDelete(name string) error {
 		return fmt.Errorf("deleting playlist %q: %w", name, err)
 	}
 
-	fmt.Printf("Deleted playlist %q.\n", name)
+	fmt.Printf("Deleted playlist %q\n", name)
 	return nil
 }
 
@@ -361,7 +361,7 @@ func PlaylistRename(oldName, newName string) error {
 	if err := prov.RenamePlaylist(oldName, newName); err != nil {
 		return fmt.Errorf("renaming playlist %q to %q: %w", oldName, newName, err)
 	}
-	fmt.Printf("Renamed playlist %q to %q.\n", oldName, newName)
+	fmt.Printf("Renamed playlist %q to %q\n", oldName, newName)
 	return nil
 }
 
@@ -388,13 +388,13 @@ func PlaylistDedupe(name string) error {
 		kept = append(kept, t)
 	}
 	if removed == 0 {
-		fmt.Printf("No duplicates found in %q.\n", name)
+		fmt.Printf("No duplicates found in %q\n", name)
 		return nil
 	}
 	if err := prov.SavePlaylist(name, kept); err != nil {
 		return fmt.Errorf("saving playlist %q: %w", name, err)
 	}
-	fmt.Printf("Removed %d duplicate tracks from %q.\n", removed, name)
+	fmt.Printf("Removed %d duplicate tracks from %q\n", removed, name)
 	return nil
 }
 
@@ -414,7 +414,7 @@ func PlaylistSort(name, by string) error {
 	if err := prov.SavePlaylist(name, tracks); err != nil {
 		return fmt.Errorf("saving playlist %q: %w", name, err)
 	}
-	fmt.Printf("Sorted %q by %s.\n", name, normalizeSortKey(by))
+	fmt.Printf("Sorted %q by %s\n", name, normalizeSortKey(by))
 	if dirs, _ := prov.DirSources(name); len(dirs) > 0 {
 		fmt.Println("Note: directory-sourced tracks reload in directory scan order on the next load.")
 	}
@@ -464,11 +464,11 @@ func PlaylistDoctor(name string, fix bool) error {
 			if err := prov.SavePlaylist(plName, kept); err != nil {
 				return fmt.Errorf("saving playlist %q: %w", plName, err)
 			}
-			fmt.Printf("Pruned %d missing tracks from %q.\n", missing, plName)
+			fmt.Printf("Pruned %d missing tracks from %q\n", missing, plName)
 		}
 	}
 	if totalMissing == 0 {
-		fmt.Println("No missing local files found.")
+		fmt.Println("No missing local files found")
 	}
 	return nil
 }
@@ -511,7 +511,7 @@ func PlaylistExport(name, format, output string) error {
 		writePLS(w, tracks)
 	}
 	if output != "" {
-		fmt.Printf("Exported %q to %s.\n", name, output)
+		fmt.Printf("Exported %q to %s\n", name, output)
 	}
 	return nil
 }
@@ -536,7 +536,7 @@ func PlaylistImport(path, name string) error {
 	if err := prov.SavePlaylist(name, tracks); err != nil {
 		return fmt.Errorf("saving playlist %q: %w", name, err)
 	}
-	fmt.Printf("Imported %d tracks into %q.\n", len(tracks), name)
+	fmt.Printf("Imported %d tracks into %q\n", len(tracks), name)
 	return nil
 }
 
@@ -609,7 +609,7 @@ func PlaylistBookmarks() error {
 	if total == 0 {
 		fmt.Println("No bookmarks yet. Press f on a track to bookmark it.")
 	} else {
-		fmt.Printf("\n  %d bookmarks across %d playlists.\n", total, len(lists))
+		fmt.Printf("\n  %d bookmarks across %d playlists\n", total, len(lists))
 	}
 	return nil
 }
@@ -681,7 +681,7 @@ func PlaylistEnrich(name string, source string) error {
 		if dirSourced > 0 {
 			fmt.Println("All explicit tracks already enriched; directory-sourced tracks are read from their files at load time.")
 		} else {
-			fmt.Println("All tracks already enriched.")
+			fmt.Println("All tracks already enriched")
 		}
 		return nil
 	}
@@ -691,10 +691,10 @@ func PlaylistEnrich(name string, source string) error {
 	}
 
 	if dirSourced > 0 {
-		fmt.Printf("Enriched %d tracks in %q (%d directory-sourced tracks left to their files).\n", updated, name, dirSourced)
+		fmt.Printf("Enriched %d tracks in %q (%d directory-sourced tracks left to their files)\n", updated, name, dirSourced)
 		return nil
 	}
-	fmt.Printf("Enriched %d tracks in %q.\n", updated, name)
+	fmt.Printf("Enriched %d tracks in %q\n", updated, name)
 	return nil
 }
 

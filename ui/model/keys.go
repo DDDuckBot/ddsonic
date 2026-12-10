@@ -1093,7 +1093,7 @@ func (m *Model) handleJumpKey(msg tea.KeyPressMsg) tea.Cmd {
 			return nil
 		}
 		if !m.player.Seekable() {
-			m.jumpErr = "This track cannot be seeked"
+			m.jumpErr = "This track doesn't support seeking"
 			m.status.Warning(m.jumpErr, statusTTLDefault)
 			return nil
 		}

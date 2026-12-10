@@ -75,7 +75,7 @@ func HistoryClear() error {
 	if err := store.Clear(); err != nil {
 		return fmt.Errorf("clear history: %w", err)
 	}
-	fmt.Println("History cleared.")
+	fmt.Println("History cleared")
 	return nil
 }
 
