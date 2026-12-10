@@ -464,6 +464,7 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 	// ddsonic: artwork as configured, changed in Settings and saved to
 	// the root artwork alone (main_ddsonic.go, ui/model/library_settings.go)
 	m.SetArtworkSetting(cfg.Ddsonic.Artwork, artworkLoader(true), config.SaveArtwork)
+	m.SetStationFavicons(cat.stationFavicons()) // ddsonic: Track Info's station favicon (main_radio_artwork_ddsonic.go)
 	// ddsonic: metadata_enrichment is off by default and routes nothing
 	// anywhere; on, Track Info looks the playing track up on MusicBrainz
 	// (main_metadata_ddsonic.go). Settings turns it on, after asking, and

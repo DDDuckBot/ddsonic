@@ -2,8 +2,9 @@ package artwork
 
 // ddsonic: the station album cover's image transport (Cover Duck, #38): the
 // production Cover Art Archive client (musicbrainz.Client, base
-// https://coverartarchive.org) over this Guard, approving only the hosts
-// musicbrainz.CoverArtImageHost names. Every name resolves through fakeNet to
+// https://coverartarchive.org) over this Guard with AnyHost: any public host
+// the chain redirects to, with no list of hosts (owner direction of
+// 2026-12-10), every hop still checked. Every name resolves through fakeNet to
 // a synthetic public address routed to one loopback HTTPS server whose
 // certificate a synthetic CA issued for those names; nothing reaches a real
 // host, and no real Cover Art Archive behaviour (its redirect chain, its
@@ -40,8 +41,8 @@ const (
 	chainArchive = "https://archive.org/download/mbid-" + chainRelease + "/mbid-" + chainRelease + "-1-500.jpg"
 )
 
-// chainNames are the names the synthetic CA certifies: the approved hosts
-// and others, so a refusal is the guard's, never a certificate's.
+// chainNames are the names the synthetic CA certifies, so a refusal is the
+// guard's, never a certificate's.
 var chainNames = []string{"coverartarchive.org", "archive.org", "ia800000.us.archive.org", "evil.example", "musicbrainz.org"}
 
 // chainTLS returns a server certificate for chainNames and a client
@@ -90,7 +91,7 @@ func (c *chainServer) requests() []string {
 }
 
 // caaChain is the production Cover Art Archive client over a Guard that
-// approves musicbrainz.CoverArtImageHost, every name resolving as hosts says
+// approves AnyHost, every name resolving as hosts says
 // (publicIP by default) and publicIP:443 routed to the server.
 func caaChain(t *testing.T, h func(w http.ResponseWriter, r *http.Request), hosts map[string][]string, proxy func(*url.URL) (*url.URL, error)) (*musicbrainz.Client, *chainServer, *fakeNet) {
 	t.Helper()
@@ -116,7 +117,7 @@ func caaChain(t *testing.T, h func(w http.ResponseWriter, r *http.Request), host
 	if proxy == nil {
 		proxy = func(*url.URL) (*url.URL, error) { return nil, nil }
 	}
-	g := &Guard{Allow: musicbrainz.CoverArtImageHost, Resolver: f, Dial: f.Dial, Proxy: proxy, tlsConfig: clientTLS}
+	g := &Guard{Allow: AnyHost, Resolver: f, Dial: f.Dial, Proxy: proxy, tlsConfig: clientTLS}
 	c, err := musicbrainz.New(musicbrainz.Config{
 		BaseURL: "https://musicbrainz.org/ws/2", CoverArtBaseURL: "https://coverartarchive.org",
 		Transport: g.RoundTripper(), CoverArtGate: musicbrainz.NewGate(0),
@@ -193,10 +194,36 @@ func TestCAAChainAllowedHTTPS(t *testing.T) {
 	}
 }
 
+// A redirect to any other public host, an Internet Archive storage host
+// or another host entirely, is followed and its image served.
+func TestCAAChainFollowsPublicHosts(t *testing.T) {
+	img := pngBytes(t, 9, 9)
+	for _, loc := range []string{"https://ia800000.us.archive.org/0/items/x.jpg", "https://evil.example/x.jpg", "https://musicbrainz.org/x.jpg"} {
+		c, cs, f := caaChain(t, func(w http.ResponseWriter, r *http.Request) {
+			if r.Host == "coverartarchive.org" {
+				http.Redirect(w, r, loc, http.StatusTemporaryRedirect)
+				return
+			}
+			w.Write(img)
+		}, nil, nil)
+		got, err := c.ReleaseGroupFrontCover(context.Background(), chainGroupFor(t))
+		if err != nil || string(got.Data) != string(img) {
+			t.Errorf("%s: %d bytes, %v; want the image", loc, len(got.Data), err)
+		}
+		if n := len(cs.requests()); n != 2 {
+			t.Errorf("%s: requests %q", loc, cs.requests())
+		}
+		for _, d := range f.dials() {
+			if d != net.JoinHostPort(publicIP, "443") {
+				t.Errorf("%s: dialed %s, want only the validated address", loc, d)
+			}
+		}
+	}
+}
+
 // Anything else fails closed, with nothing sent where it was refused: a
-// redirect to an undocumented Internet Archive host, another host, plain
-// HTTP or credentials; an approved host resolving to a private address; a
-// proxy in the way. A front the archive does not have is ErrNoFrontCover,
+// redirect to plain HTTP or with credentials; a host resolving to a private
+// address; a proxy in the way. A front the archive does not have is ErrNoFrontCover,
 // and a service asking to slow down is ErrRateLimited. Each refusal is one
 // the caller can tell from a service failure.
 func TestCAAChainFailsClosed(t *testing.T) {
@@ -210,12 +237,10 @@ func TestCAAChainFailsClosed(t *testing.T) {
 		want  error
 		seen  int // requests the server received
 	}{
-		{name: "undocumented archive host", h: redirectTo("https://ia800000.us.archive.org/0/items/x.jpg", img), want: ErrRefused, seen: 1},
-		{name: "another host", h: redirectTo("https://evil.example/x.jpg", img), want: ErrRefused, seen: 1},
-		{name: "musicbrainz host", h: redirectTo("https://musicbrainz.org/x.jpg", img), want: ErrRefused, seen: 1},
 		{name: "downgrade to http", h: redirectTo("http://archive.org/download/x.jpg", img), want: musicbrainz.ErrRedirectRefused, seen: 1},
 		{name: "credentials", h: redirectTo("https://user@archive.org/download/x.jpg", img), want: ErrRefused, seen: 1},
 		{name: "archive resolves private", h: redirectTo(chainArchive, img), hosts: map[string][]string{"archive.org": {"10.1.2.3"}}, want: ErrRefused, seen: 1},
+		{name: "storage host resolves private", h: redirectTo("https://ia800000.us.archive.org/x.jpg", img), hosts: map[string][]string{"ia800000.us.archive.org": {"192.168.7.7"}}, want: ErrRefused, seen: 1},
 		{name: "caa resolves loopback", h: redirectTo(chainArchive, img), hosts: map[string][]string{"coverartarchive.org": {"127.0.0.1"}}, want: ErrRefused},
 		{name: "proxy applies", h: redirectTo(chainArchive, img), proxy: proxied, want: ErrRefused},
 		{name: "no front", h: func(w http.ResponseWriter, r *http.Request) { http.NotFound(w, r) }, want: musicbrainz.ErrNoFrontCover, seen: 1},
@@ -236,20 +261,5 @@ func TestCAAChainFailsClosed(t *testing.T) {
 				}
 			}
 		})
-	}
-}
-
-// The approved hosts are exactly the documented two, lowercase, without
-// suffixes, subdomains or a trailing dot.
-func TestCoverArtImageHost(t *testing.T) {
-	for host, want := range map[string]bool{
-		"coverartarchive.org": true, "archive.org": true,
-		"ia800000.us.archive.org": false, "www.archive.org": false, "archive.org.": false,
-		"coverartarchive.org.evil.example": false, "evilarchive.org": false, "musicbrainz.org": false,
-		"COVERARTARCHIVE.ORG": false, "": false,
-	} {
-		if got := musicbrainz.CoverArtImageHost(host); got != want {
-			t.Errorf("CoverArtImageHost(%q) = %v, want %v", host, got, want)
-		}
 	}
 }

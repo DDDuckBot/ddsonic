@@ -5,11 +5,14 @@ package model
 // The artwork package finds and loads a track's artwork; kittyimg draws it.
 // For a playing local track without artwork of its own, a cover of the
 // release MusicBrainz verified for it follows (metadata_lookup_ddsonic.go).
-// For live radio the view shows, best first, album artwork identified for
-// the recording playing now (RecordingArtworkMsg), the station artwork
-// permitted for it (stationArtworkMsg, from inside this package only), or
-// nothing (#38); both only with metadata_enrichment on, which, off, adds a
-// muted "Metadata enrichment disabled" to Track Info (#297).
+// For the live station playing now the view shows, best first, the image
+// the station named for its song, album artwork identified for the
+// recording (RecordingArtworkMsg, or a confirmed album's cover), the
+// station's directory favicon (stationArtworkMsg, from inside this package
+// only), or nothing (#38, radio_artwork_ddsonic.go). Identified album
+// artwork needs metadata_enrichment on, which, off, adds a muted "Metadata
+// enrichment disabled" to Track Info (#297); the station's own images need
+// the artwork setting alone.
 // This file lays the info view out with the artwork beside the metadata and
 // runs the load: opening the view asks for the selected track's artwork in
 // the background, the result is kept for the session under its key, and the
@@ -94,18 +97,21 @@ type libArt struct {
 	// stations is the station artwork permitted for each live station, by
 	// its track Path, as stationArtworkMsg set it.
 	stations map[string]artwork.Ref
+	// faviconAsked is the stations whose directory favicon is being looked
+	// up (radio_artwork_ddsonic.go).
+	faviconAsked map[string]bool
 	// failed is the keys whose load failed for now (not ErrNone) since the
 	// info view opened: the view falls back past them to the next
 	// candidate, and they are tried again at the next open.
 	failed []string
 }
 
-// stationArtworkMsg sets the station artwork permitted for the live station
-// whose track Path is station: URL, an http(s) or file:// URL, or "" for
-// none. It is unexported so that only a source this package wires in, once
-// its permission is established, can send it; track metadata (ProviderMeta
-// persisted in favorites or sent over IPC) never sets station artwork.
-// Nothing sends it yet (#38).
+// stationArtworkMsg sets the station artwork for the live station whose
+// track Path is station: url, an http(s) URL fetched only through the
+// guard, or "" (or anything else) for none. It is unexported so that only a
+// source this package wires in can send it: the directory favicon lookup
+// (SetStationFavicons); track metadata (ProviderMeta persisted in favorites
+// or sent over IPC) never sets station artwork.
 type stationArtworkMsg struct{ station, url string }
 
 // RecordingArtworkMsg reports the album artwork reliably identified for the
@@ -147,9 +153,10 @@ func (m *Model) SetArtwork(load func(context.Context, artwork.Ref) (image.Image,
 }
 
 // SetMetadataEnrichment sets whether Track Info takes metadata enrichment
-// (metadata_enrichment, off by default): RecordingArtworkMsg and
-// stationArtworkMsg. Off, it shows the track's own artwork or none, and
-// libInfoHint says enrichment is disabled. It turns no source on.
+// (metadata_enrichment, off by default): identified album artwork
+// (RecordingArtworkMsg, a confirmed album's cover). Off, it shows the
+// track's own artwork, a station's own, or none, and libInfoHint says
+// enrichment is disabled. It turns no source on.
 func (m *Model) SetMetadataEnrichment(on bool) {
 	m.lib.enrich = on
 	m.lookupEnable(on) // metadata_lookup_ddsonic.go
@@ -232,8 +239,8 @@ func (m *Model) handleArtworkMsg(msg tea.Msg) bool {
 		case m.albumCoverStale(msg.key): // ddsonic: another album's, or enrichment went off
 		case msg.err == nil:
 			a.keep(msg.key, msg.art, m.libArtRef().Key)
-		case errors.Is(msg.err, artwork.ErrNone):
-			a.miss(msg.key) // none: not asked for again while remembered
+		case errors.Is(msg.err, artwork.ErrNone), errors.Is(msg.err, artwork.ErrRefused), errors.Is(msg.err, artwork.ErrUndecodable):
+			a.miss(msg.key) // none, refused or not an image: not asked for again while remembered
 		default:
 			applog.Info("artwork: %v", msg.err) // tried again at the next open
 			if !slices.Contains(a.failed, msg.key) && len(a.failed) < artMissSize {
@@ -247,15 +254,8 @@ func (m *Model) handleArtworkMsg(msg tea.Msg) bool {
 		}
 		return true
 	case stationArtworkMsg:
-		if a != nil && m.lib.enrich && msg.station != "" {
-			if ref := artwork.URLRef(msg.url); ref.IsZero() {
-				delete(a.stations, msg.station)
-			} else {
-				if a.stations == nil {
-					a.stations = map[string]artwork.Ref{}
-				}
-				a.stations[msg.station] = ref
-			}
+		if a != nil && msg.station != "" {
+			a.setStation(msg.station, msg.url) // ddsonic: radio_artwork_ddsonic.go
 		}
 		return true
 	case uv.CellSizeEvent:
@@ -325,14 +325,13 @@ func (m Model) libArtRef() artwork.Ref {
 	if ref, ok := m.libArtAhead(track); ok {
 		return ref
 	}
-	// Off, metadata enrichment adds nothing: the track's own, or none.
-	var album, station artwork.Ref
+	// Off, metadata enrichment adds no album: the station's own artwork,
+	// which needs the artwork setting alone (dispatch §11), or none.
+	var album artwork.Ref
 	if m.lib.enrich {
 		album = m.albumCoverRef(track) // ddsonic: a station's confirmed album (radio_album_cover_ddsonic.go)
-		if track.IsLive() {
-			station = a.stations[track.Path]
-		}
 	}
+	station := m.stationArtRef(track) // ddsonic: radio_artwork_ddsonic.go
 	for _, ref := range []artwork.Ref{album, station} {
 		if a.usable(ref) {
 			return ref
@@ -342,8 +341,9 @@ func (m Model) libArtRef() artwork.Ref {
 }
 
 // libArtAhead is the first usable candidate ahead of a station's album
-// cover for track: the recording's identified artwork, the track's own, or
-// a verified release's cover. ok is false when there is none.
+// cover for track: the image the station named for its song, the
+// recording's identified artwork, the track's own, or a verified release's
+// cover. ok is false when there is none.
 func (m Model) libArtAhead(track playlist.Track) (artwork.Ref, bool) {
 	a := m.lib.art
 	if a == nil {
@@ -356,7 +356,10 @@ func (m Model) libArtAhead(track playlist.Track) (artwork.Ref, bool) {
 			recording = artwork.URLRef(r.URL)
 		}
 	}
-	for _, ref := range append(artwork.Candidates(track, recording, artwork.Ref{}), cover) {
+	// ddsonic: the image the station named for its song first, with the
+	// artwork setting alone (radio_artwork_ddsonic.go).
+	refs := append([]artwork.Ref{m.broadcasterArtRef(track)}, artwork.Candidates(track, recording, artwork.Ref{})...)
+	for _, ref := range append(refs, cover) {
 		if a.usable(ref) {
 			return ref, true
 		}
@@ -467,6 +470,9 @@ func (m *Model) libArtworkSync(msg tea.Msg, cmd tea.Cmd) tea.Cmd {
 		return tea.Sequence(tea.Raw(kittyimg.Delete(a.id)), cmd)
 	}
 	var out []tea.Cmd
+	if c := m.stationFaviconCmd(); c != nil { // ddsonic: radio_artwork_ddsonic.go
+		out = append(out, c)
+	}
 	selected := ""
 	if m.showInfo {
 		selected = m.libArtRef().Key
@@ -481,7 +487,7 @@ func (m *Model) libArtworkSync(msg tea.Msg, cmd tea.Cmd) tea.Cmd {
 		// Ticks and the like change nothing, unless something replaced the
 		// queue under the open view.
 		if selected == a.selected {
-			return cmd
+			return tea.Batch(append(out, cmd)...)
 		}
 	}
 	changed := selected != a.selected

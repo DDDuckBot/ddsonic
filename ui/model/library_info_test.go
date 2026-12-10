@@ -24,17 +24,24 @@ type fakeArt struct {
 	err   error
 	errs  map[string]error // per key, before have
 	calls int
+	refs  []artwork.Ref // every Ref loaded, in order
 }
 
+// fakeArt keys a guarded Ref by its URL, as the tests name it.
 func (f *fakeArt) load(_ context.Context, r artwork.Ref) (image.Image, error) {
 	f.calls++
+	f.refs = append(f.refs, r)
+	key := r.Key
+	if r.Guarded {
+		key = r.URL
+	}
 	if f.err != nil {
 		return nil, f.err
 	}
-	if err := f.errs[r.Key]; err != nil {
+	if err := f.errs[key]; err != nil {
 		return nil, err
 	}
-	if f.have[r.Key] {
+	if f.have[key] {
 		return image.NewRGBA(image.Rect(0, 0, 300, 300)), nil
 	}
 	return nil, artwork.ErrNone
@@ -95,7 +102,7 @@ func deliver(t *testing.T, m Model, cmd tea.Cmd) (Model, string) {
 	raw := rawOf(msgs)
 	for _, msg := range msgs {
 		switch msg.(type) {
-		case artworkLoadedMsg, artworkWrittenMsg:
+		case artworkLoadedMsg, artworkWrittenMsg, stationArtworkMsg:
 			updated, next := m.Update(msg)
 			var more string
 			m, more = deliver(t, updated.(Model), next)

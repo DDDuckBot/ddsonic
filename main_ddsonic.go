@@ -69,7 +69,10 @@ func librarySignIn(m *model.Model, spotify playlist.Authenticator) {
 }
 
 // artworkLoader loads album artwork for the track info view, or is nil when
-// artwork is off or the terminal cannot draw images (ui/kittyimg).
+// artwork is off or the terminal cannot draw images (ui/kittyimg). A
+// guarded Ref, a station's own image, is fetched only through
+// radioArtworkGuard (main_radio_artwork_ddsonic.go); any other remote
+// image through artworkClient.
 func artworkLoader(enabled bool) func(context.Context, artwork.Ref) (image.Image, error) {
 	if !enabled || !kittyimg.Supported(os.Getenv) {
 		return nil
@@ -78,11 +81,11 @@ func artworkLoader(enabled bool) func(context.Context, artwork.Ref) (image.Image
 	if err != nil {
 		return nil
 	}
-	l := &artwork.Loader{
-		Dir:    filepath.Join(dir, "artwork"),
-		Client: artworkClient(),
-	}
-	return l.Load
+	dir = filepath.Join(dir, "artwork")
+	return routeArtwork(
+		&artwork.Loader{Dir: dir, Client: artworkClient()},
+		&artwork.Loader{Dir: dir, Guard: radioArtworkGuard()},
+	)
 }
 
 // artworkClient fetches Track Info's ordinary remote artwork, within

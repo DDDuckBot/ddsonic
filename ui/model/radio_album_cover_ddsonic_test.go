@@ -490,8 +490,8 @@ func TestRadioAlbumCoverEnrichmentOffForgets(t *testing.T) {
 	m = update(m, nudge{})
 	fa.waitCancelled(t, 1)
 	albums.none(t, "opted out")
-	if shown(m) != "" {
-		t.Errorf("opted out: Track Info shows %q", shown(m))
+	if shown(m) != stationLogo { // the station's own artwork needs no enrichment (dispatch §11)
+		t.Errorf("opted out: Track Info shows %q, want the station's artwork", shown(m))
 	}
 }
 

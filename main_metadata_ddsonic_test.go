@@ -275,7 +275,7 @@ func TestAlbumCoverServiceIsGuarded(t *testing.T) {
 	if g.Resolver != nil || g.Dial != nil || g.Proxy != nil {
 		t.Error("the production guard carries an injected resolver, dialer or proxy")
 	}
-	for host, want := range map[string]bool{"coverartarchive.org": true, "archive.org": true, "musicbrainz.org": false, "ia800000.us.archive.org": false} {
+	for host, want := range map[string]bool{"coverartarchive.org": true, "archive.org": true, "ia800000.us.archive.org": true, "images.example": true, "": false} {
 		if g.Allow(host) != want {
 			t.Errorf("production guard Allow(%q) = %v, want %v", host, !want, want)
 		}

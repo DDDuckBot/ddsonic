@@ -67,13 +67,15 @@ func TestAdmittedTitleCarriesItsArtwork(t *testing.T) {
 	}
 }
 
-// Admitted broadcaster artwork is not shown: Track Info keeps the station
-// artwork, or nothing, and never asks for the broadcaster's address. Showing
-// it waits on the station's permission and a retrieval that refuses private
-// and local addresses.
-func TestBroadcasterArtworkIsNotShown(t *testing.T) {
+// Admitted broadcaster artwork is Track Info's first candidate for the
+// station playing it (dispatch §7): ahead of the station artwork, fetched
+// only through the guard, with the artwork setting alone (§11). Withdrawn
+// with its title, it gives way to the station artwork.
+func TestBroadcasterArtworkIsShownFirst(t *testing.T) {
 	f := &fakeArt{have: map[string]bool{stationA: true, broadcasterArt: true}}
 	m, eng := radioArtModel(t, f)
+	m.SetMetadataEnrichment(false) // not needed for the broadcaster's own
+	m, _ = send(t, m, stationArtworkMsg{station: radioA, url: stationA})
 	m.streamRequest = streamRequestRecord{gen: m.requests.stream, path: radioA, station: radioA, state: streamRequestStarted}
 	eng.titleEvidence = withArtwork(installed(21, m.requests.stream, radioA, 1, "Artist - Song"), synthBroadcasterArt)
 	if got, ok := m.admitStreamTitle(); !ok || got.artwork != synthBroadcasterArt {
@@ -81,17 +83,25 @@ func TestBroadcasterArtworkIsNotShown(t *testing.T) {
 	}
 
 	m, _ = press(t, m, "i")
-	if shown(m) != stationA {
-		t.Fatalf("Track Info shows %q, want the station artwork", shown(m))
+	if shown(m) != broadcasterArt {
+		t.Fatalf("Track Info shows %q, want the broadcaster's artwork", shown(m))
 	}
-	m, _ = press(t, m, "esc")
+	if len(f.refs) != 1 || !f.refs[0].Guarded {
+		t.Fatalf("loaded %+v, want the broadcaster's image, guarded", f.refs)
+	}
 
-	m, _ = send(t, m, stationArtworkMsg{station: radioA}) // no station artwork
-	m, _ = press(t, m, "i")
-	if hasArt(m) {
-		t.Fatalf("Track Info shows %q, want nothing", shown(m))
+	// The next song names none: the station artwork shows.
+	eng.titleEvidence = installed(21, m.requests.stream, radioA, 2, "Artist - Next")
+	m, _ = send(t, m, tickMsg{})
+	if shown(m) != stationA {
+		t.Fatalf("song without artwork: Track Info shows %q, want the station artwork", shown(m))
 	}
-	if f.calls != 1 {
-		t.Fatalf("%d loads, want only the station artwork's one", f.calls)
+	// A pending start of another station admits nothing: no broadcaster
+	// artwork, whatever the player still reports.
+	eng.titleEvidence = withArtwork(installed(21, m.requests.stream, radioA, 3, "Artist - Song"), synthBroadcasterArt)
+	m.streamRequest.state = streamRequestPending
+	m, _ = send(t, m, tickMsg{})
+	if shown(m) == broadcasterArt {
+		t.Fatalf("pending start shows the broadcaster's artwork")
 	}
 }

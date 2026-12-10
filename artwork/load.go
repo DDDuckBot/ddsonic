@@ -48,7 +48,8 @@ var coverNames = []string{"cover", "folder", "front", "album", "albumart"}
 //
 // With Guard set, a remote image is fetched only as Guard allows, with
 // Guard's own client (Client is not used), and a URL Guard refuses is not
-// read from the cache either.
+// read from the cache either. Without one, a Guarded Ref is refused
+// (ErrRefused), from the network and the cache alike.
 type Loader struct {
 	Dir    string
 	Client *http.Client
@@ -60,6 +61,8 @@ type Loader struct {
 // candidate is decoded once, by Decode.
 func (l *Loader) Load(ctx context.Context, r Ref) (image.Image, error) {
 	switch {
+	case r.Guarded && l.Guard == nil:
+		return nil, refused("a guarded image needs a guard")
 	case r.URL != "":
 		return l.remote(ctx, r.URL)
 	case r.File != "":
@@ -83,24 +86,28 @@ func Decode(data []byte) (image.Image, error) {
 	}
 	img, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
-		return nil, fmt.Errorf("artwork: decode: %w", err)
+		return nil, fmt.Errorf("artwork: decode: %w: %w", ErrUndecodable, err)
 	}
 	return scale(img, maxSide), nil
 }
 
 // header checks data as Decode does before decoding it, from its header
 // alone: at most maxBytes, an image in a format registered here (PNG, JPEG,
-// GIF), and at most maxPixels a side.
+// GIF), at most maxPixels a side, and within the decode budget
+// (checkBudget). Every refusal is ErrUndecodable.
 func header(data []byte) error {
 	if len(data) > maxBytes {
-		return fmt.Errorf("artwork: image over %d MB", maxBytes>>20)
+		return fmt.Errorf("artwork: %w: image over %d MB", ErrUndecodable, maxBytes>>20)
 	}
 	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil {
-		return fmt.Errorf("artwork: decode: %w", err)
+		return fmt.Errorf("artwork: decode: %w: %w", ErrUndecodable, err)
 	}
 	if cfg.Width > maxPixels || cfg.Height > maxPixels {
-		return fmt.Errorf("artwork: %dx%d image is too large", cfg.Width, cfg.Height)
+		return fmt.Errorf("artwork: %w: %dx%d image is too large", ErrUndecodable, cfg.Width, cfg.Height)
+	}
+	if err := checkBudget(data, cfg); err != nil {
+		return fmt.Errorf("artwork: %w", err)
 	}
 	return nil
 }

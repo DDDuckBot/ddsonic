@@ -64,13 +64,13 @@ func metadataService(rt http.RoundTripper) (*musicbrainz.Client, error) {
 func metadataTransport() *http.Transport { return httpclient.NewEnvProxyTransport() }
 
 // coverArtGuard is the station album cover's image transport policy (#38):
-// only the Cover Art Archive's documented image hosts
-// (musicbrainz.CoverArtImageHost), every request and redirect checked, only
-// public addresses dialed, and the environment's proxy honoured by refusing
-// through it (artwork.Guard). Any other host the chain reaches, an Internet
-// Archive storage host included, leaves the station's artwork or none.
+// the Cover Art Archive and any public host its redirects reach, with no
+// list of hosts (owner direction of 2026-12-10), every request and redirect
+// checked, only public addresses dialed, and the environment's proxy
+// honoured by refusing through it (artwork.Guard with artwork.AnyHost). A
+// refusal leaves the station's artwork or none.
 func coverArtGuard() *artwork.Guard {
-	return &artwork.Guard{Allow: musicbrainz.CoverArtImageHost}
+	return &artwork.Guard{Allow: artwork.AnyHost}
 }
 
 // albumCoverService fetches a confirmed album's representative front from the
