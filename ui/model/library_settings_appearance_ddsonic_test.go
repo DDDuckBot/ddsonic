@@ -2,7 +2,7 @@ package model
 
 // ddsonic (Omakase V §16, #318): Settings → Appearance → Keyboard Hints and
 // Theme. Keyboard Hints steps Full, Minimal, Off as H does, at once, and
-// saves hide_help_bar as H does. Theme lists Default and every theme,
+// saves key_hints as H does (#50). Theme lists Default and every theme,
 // and Enter on one saves theme and applies it at once, as the theme
 // operation does. A failed save changes nothing and says why.
 
@@ -69,7 +69,7 @@ func TestAppearanceListsKeyboardHintsAndTheme(t *testing.T) {
 }
 
 // Enter on Keyboard Hints steps Full, Minimal, Off and Full at once, as
-// H does, and saves hide_help_bar only when Off is entered or left.
+// H does, and saves each level as key_hints, Minimal included (#50).
 func TestKeyboardHintsSettingCyclesAtOnceAndSavesOffAsHDoes(t *testing.T) {
 	s := &recordingSaves{}
 	m := selectRow(t, appearanceModel(t, s), "Keyboard Hints")
@@ -85,30 +85,28 @@ func TestKeyboardHintsSettingCyclesAtOnceAndSavesOffAsHDoes(t *testing.T) {
 			t.Errorf("Enter %d moved to %q", i+1, libCrumb(m))
 		}
 	}
-	if want := []string{"hide_help_bar=true", "hide_help_bar=false"}; !slices.Equal(s.saved, want) {
+	if want := []string{`key_hints="minimal"`, `key_hints="off"`, `key_hints="full"`}; !slices.Equal(s.saved, want) {
 		t.Errorf("saved %q, want %q", s.saved, want)
 	}
 	m = enter(t, m)
-	if view := stripAnsi(m.View().Content); !strings.Contains(view, "Keyboard Hints: Minimal for this session") {
-		t.Errorf("the status does not say Minimal is for this session:\n%s", view)
+	if view := stripAnsi(m.View().Content); !strings.Contains(view, "Keyboard Hints: Minimal") || strings.Contains(view, "for this session") {
+		t.Errorf("the status does not say Keyboard Hints: Minimal, alone:\n%s", view)
 	}
 }
 
-// A failed save keeps the hints as they are and says why; Minimal, which
-// saves nothing, still applies.
+// A failed save keeps the hints as they are, at every level, and says why.
 func TestKeyboardHintsFailedSaveChangesNothing(t *testing.T) {
 	s := &recordingSaves{err: errors.New("disk full")}
 	m := selectRow(t, appearanceModel(t, s), "Keyboard Hints")
-	m = enter(t, m)
-	if m.keyHints != keyHintsMinimal {
-		t.Fatalf("Minimal saves nothing, yet hints are %v", m.keyHints)
-	}
-	m = enter(t, m)
-	if m.keyHints != keyHintsMinimal || screenRow(t, m, "Keyboard Hints") != "Keyboard Hints Minimal" {
-		t.Errorf("after a failed save: hints %v, row %q; want Minimal", m.keyHints, screenRow(t, m, "Keyboard Hints"))
-	}
-	if view := stripAnsi(m.View().Content); !strings.Contains(view, "Keyboard Hints not changed") || !strings.Contains(view, "disk full") {
-		t.Errorf("the failure is not shown:\n%s", view)
+	for _, from := range []keyHintMode{keyHintsFull, keyHintsMinimal, keyHintsOff} {
+		m.setKeyHints(from)
+		m = enter(t, m)
+		if m.keyHints != from || screenRow(t, m, "Keyboard Hints") != "Keyboard Hints "+from.String() {
+			t.Errorf("after a failed save from %v: hints %v, row %q", from, m.keyHints, screenRow(t, m, "Keyboard Hints"))
+		}
+		if view := stripAnsi(m.View().Content); !strings.Contains(view, "Keyboard Hints not changed") || !strings.Contains(view, "disk full") {
+			t.Errorf("from %v: the failure is not shown:\n%s", from, view)
+		}
 	}
 }
 
@@ -208,7 +206,7 @@ const syntheticMint = "accent = \"#3eb489\"\nbright_fg = \"#f0f0f0\"\nfg = \"#c0
 func TestAppearanceSettingsSaveConfigTomlInPlace(t *testing.T) {
 	m := appearanceModel(t, config.SaveFunc{})
 	path := filepath.Join(os.Getenv("DDSONIC_CONFIG_DIR"), "config.toml")
-	before := "# synthetic profile\nvolume = -6\ntheme = \"dracula\"\n\n[radio]\ncountry = \"NO\"\n"
+	before := "# synthetic profile\nvolume = -6\nhide_help_bar = false\ntheme = \"dracula\"\n\n[radio]\ncountry = \"NO\"\n"
 	if err := os.WriteFile(path, []byte(before), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -219,7 +217,7 @@ func TestAppearanceSettingsSaveConfigTomlInPlace(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := string(data)
-	for _, want := range []string{"# synthetic profile\n", "volume = -6\n", "theme = \"nord\"\n", "hide_help_bar = true\n", "[radio]\ncountry = \"NO\"\n"} {
+	for _, want := range []string{"# synthetic profile\n", "volume = -6\n", "theme = \"nord\"\n", "hide_help_bar = false\n", "key_hints = \"off\"\n", "[radio]\ncountry = \"NO\"\n"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("config.toml lacks %q:\n%s", want, got)
 		}
@@ -228,8 +226,8 @@ func TestAppearanceSettingsSaveConfigTomlInPlace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Theme != "nord" || !cfg.HideHelpBar || cfg.Radio.Country != "NO" || cfg.Volume != -6 {
-		t.Errorf("loaded theme %q, hide_help_bar %v, country %q, volume %v", cfg.Theme, cfg.HideHelpBar, cfg.Radio.Country, cfg.Volume)
+	if cfg.Theme != "nord" || cfg.KeyHints() != config.KeyHintsOff || cfg.Radio.Country != "NO" || cfg.Volume != -6 {
+		t.Errorf("loaded theme %q, key hints %q, country %q, volume %v", cfg.Theme, cfg.KeyHints(), cfg.Radio.Country, cfg.Volume)
 	}
 }
 
@@ -246,7 +244,7 @@ func TestKeyboardHintsRowFollowsH(t *testing.T) {
 			t.Errorf("after H: row %q, hints %v; want %s", got, m.keyHints, want)
 		}
 	}
-	if want := []string{"hide_help_bar=true", "hide_help_bar=false"}; !slices.Equal(s.saved, want) {
+	if want := []string{`key_hints="minimal"`, `key_hints="off"`, `key_hints="full"`}; !slices.Equal(s.saved, want) {
 		t.Errorf("saved %q, want %q as H saves", s.saved, want)
 	}
 }

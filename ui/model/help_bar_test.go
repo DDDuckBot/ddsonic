@@ -1,6 +1,7 @@
 package model
 
 import (
+	"errors"
 	"regexp"
 	"strings"
 	"testing"
@@ -8,6 +9,8 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	tea "charm.land/bubbletea/v2"
+
+	"github.com/bjarneo/cliamp/config"
 )
 
 // TestHideHelpBarReleasesFixedRow checks that hiding the hint bar hands its row
@@ -29,7 +32,7 @@ func TestHideHelpBarReleasesFixedRow(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			shown := newLayoutTestModel(tt.width, tt.height)
 			hidden := newLayoutTestModel(tt.width, tt.height)
-			hidden.SetHideHelpBar(true)
+			hidden.SetKeyHints(config.KeyHintsOff)
 
 			if got, want := hidden.layout.fixedRows, shown.layout.fixedRows-1; got != want {
 				t.Fatalf("fixed rows with hidden hint bar = %d, want %d", got, want)
@@ -50,7 +53,7 @@ func TestHideHelpBarLeavesSimplifiedLayoutAlone(t *testing.T) {
 
 	hidden := newLayoutTestModel(80, 24)
 	hidden.simplified = true
-	hidden.SetHideHelpBar(true)
+	hidden.SetKeyHints(config.KeyHintsOff)
 
 	if got, want := hidden.layout.fixedRows, shown.layout.fixedRows; got != want {
 		t.Fatalf("simplified fixed rows = %d, want %d", got, want)
@@ -62,7 +65,7 @@ func TestHideHelpBarLeavesSimplifiedLayoutAlone(t *testing.T) {
 func TestHideHelpBarOmitsHelpSection(t *testing.T) {
 	shown := newLayoutTestModel(80, 24)
 	hidden := newLayoutTestModel(80, 24)
-	hidden.SetHideHelpBar(true)
+	hidden.SetKeyHints(config.KeyHintsOff)
 
 	help := shown.renderTierHelp()
 	if help == "" {
@@ -114,7 +117,7 @@ func TestHCyclesKeyHints(t *testing.T) {
 // or --no-help-bar comes back whole with one press, as before.
 func TestHRestoresLegacyHiddenBar(t *testing.T) {
 	m := newLayoutTestModel(80, 24)
-	m.SetHideHelpBar(true)
+	m.SetKeyHints(config.KeyHintsOff)
 	if m.keyHints != keyHintsOff {
 		t.Fatalf("hide_help_bar gave %v, want Off", m.keyHints)
 	}
@@ -124,28 +127,57 @@ func TestHRestoresLegacyHiddenBar(t *testing.T) {
 	}
 }
 
-// TestKeyHintsPersistOnlyOff checks that the cycle writes the existing
-// hide_help_bar key only when it enters or leaves Off: Minimal is a choice for
-// the session and never reaches the config.
-func TestKeyHintsPersistOnlyOff(t *testing.T) {
+// TestKeyHintsPersistEachLevel checks that H saves every level it steps to
+// as key_hints, Minimal included (#50), and nothing else.
+func TestKeyHintsPersistEachLevel(t *testing.T) {
 	saver := &recordingConfigSaver{}
 	m := newColumnTestModel(80, 24)
 	m.configSaver = saver
 
-	m.cycleKeyHints() // Full -> Minimal
-	if len(saver.values) != 0 {
-		t.Fatalf("Minimal saved %v, want nothing", saver.values)
+	for _, want := range []string{`"minimal"`, `"off"`, `"full"`} {
+		m.handleKey(tea.KeyPressMsg{Code: 'H', Text: "H"})
+		if got := saver.values["key_hints"]; got != want {
+			t.Fatalf("H saved key_hints = %q, want %q", got, want)
+		}
+		if len(saver.values) != 1 {
+			t.Fatalf("saved keys %v, want only key_hints", saver.values)
+		}
 	}
-	m.cycleKeyHints() // Minimal -> Off
-	if got := saver.values["hide_help_bar"]; got != "true" {
-		t.Fatalf("saved hide_help_bar = %q, want %q", got, "true")
+}
+
+// TestHKeepsItsSaveFailureBehavior checks that H still applies the level at
+// once when the save fails, and says the save failed, as H always has.
+func TestHKeepsItsSaveFailureBehavior(t *testing.T) {
+	m := newColumnTestModel(80, 24)
+	m.configSaver = &recordingSaves{err: errors.New("disk full")}
+	m.handleKey(tea.KeyPressMsg{Code: 'H', Text: "H"})
+	if m.keyHints != keyHintsMinimal {
+		t.Fatalf("H with a failed save gave %v, want Minimal", m.keyHints)
 	}
-	m.cycleKeyHints() // Off -> Full
-	if got := saver.values["hide_help_bar"]; got != "false" {
-		t.Fatalf("saved hide_help_bar = %q, want %q", got, "false")
+	if view := ansi.Strip(m.View().Content); !strings.Contains(view, "Config save failed: disk full") {
+		t.Errorf("the failed save is not shown:\n%s", view)
 	}
-	if len(saver.values) != 1 {
-		t.Fatalf("saved keys %v, want only hide_help_bar", saver.values)
+}
+
+// TestStartupAppliesEachSavedLevel checks that each level config.toml
+// resolves to (config.Config.KeyHints) starts in effect, and that an
+// unknown one starts Full.
+func TestStartupAppliesEachSavedLevel(t *testing.T) {
+	for level, want := range map[string]keyHintMode{
+		config.KeyHintsFull: keyHintsFull, config.KeyHintsMinimal: keyHintsMinimal,
+		config.KeyHintsOff: keyHintsOff, "": keyHintsFull,
+	} {
+		m := newLayoutTestModel(80, 24)
+		m.SetKeyHints(level)
+		if m.keyHints != want {
+			t.Errorf("SetKeyHints(%q) gave %v, want %v", level, m.keyHints, want)
+		}
+	}
+	m := newLayoutTestModel(80, 24)
+	full := m.layout.bodyRows
+	m.SetKeyHints(config.KeyHintsOff)
+	if m.layout.bodyRows != full+1 {
+		t.Errorf("Off at startup: body rows %d, want %d", m.layout.bodyRows, full+1)
 	}
 }
 

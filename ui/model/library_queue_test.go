@@ -4,10 +4,12 @@ package model
 // its cliamp effect; overlays open over the queue and close back to it.
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/bjarneo/cliamp/playlist"
 )
@@ -289,5 +291,24 @@ func TestUpNextUndoesWithU(t *testing.T) {
 	}
 	if m = queuePress(m, "u"); m.playlist.QueueLen() != 1 || m.activeScreen() != screenQueue {
 		t.Errorf("u: queued %d on %v; want the track back in Up next", m.playlist.QueueLen(), m.activeScreen())
+	}
+}
+
+// The Metadata section's header in the queue's sidebar is the word alone
+// (Final Feathers §3, #318): the library has no Ctrl+I, so it names no key.
+func TestQueueMetadataHeaderNamesNoKey(t *testing.T) {
+	m, _ := newQueueModel(t)
+	m.SetShowMetadata(true)
+	m = resized(t, m, 160, 48)
+	view := ansi.Strip(m.View().Content)
+	if !regexp.MustCompile(`(?m)Metadata\s*─*\s*$`).MatchString(view) {
+		t.Fatalf("no Metadata header in the queue's sidebar:\n%s", view)
+	}
+	if strings.Contains(view, "Ctrl+I") {
+		t.Errorf("the queue names Ctrl+I:\n%s", view)
+	}
+	m = queuePress(m, "?")
+	if keymap := ansi.Strip(m.View().Content); !strings.Contains(keymap, "Hints") || strings.Contains(keymap, "Ctrl+I") {
+		t.Errorf("the queue's keymap names Ctrl+I, or is not open:\n%s", keymap)
 	}
 }

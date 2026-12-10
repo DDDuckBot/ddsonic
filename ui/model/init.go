@@ -123,17 +123,6 @@ func (m *Model) SetSimplified(v bool) {
 	m.normalizeMainFocus()
 }
 
-// SetHideHelpBar applies the legacy hide_help_bar setting: true sets the hint
-// bar Off and gives its row back to the body, false shows it Full. The full
-// keymap stays reachable with ?.
-func (m *Model) SetHideHelpBar(v bool) {
-	if v {
-		m.setKeyHints(keyHintsOff)
-	} else {
-		m.setKeyHints(keyHintsFull)
-	}
-}
-
 // SetHideSettingsPane closes the settings pane beside the playlist, returning
 // the playback screen to its single-column layout where the same settings are
 // drawn as stacked rows.

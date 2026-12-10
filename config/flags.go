@@ -68,6 +68,7 @@ func (o Overrides) Apply(cfg *Config) {
 	}
 	if o.HideHelpBar != nil {
 		cfg.HideHelpBar = *o.HideHelpBar
+		cfg.Ddsonic.KeyHints = "" // ddsonic (#50): the flag decides over key_hints
 	}
 	if o.Expanded != nil {
 		cfg.Expanded = *o.Expanded
