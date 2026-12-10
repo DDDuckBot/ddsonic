@@ -202,6 +202,14 @@ func (m *Model) lookupQuit() {
 	}
 }
 
+// release is the release verified for the playback followed, or nil.
+func (st *lookupState) release() *musicbrainz.VerifiedRelease {
+	if st.found == nil {
+		return nil
+	}
+	return st.found.Release
+}
+
 // forget drops what is known for the playback followed.
 func (st *lookupState) forget() {
 	st.want, st.found, st.rep = lookupIdentity{}, nil, radioRep{}
@@ -291,10 +299,8 @@ func (m *Model) handleLookupMsg(msg tea.Msg) bool {
 		if res := msg.r.Resolution; res.Match != musicbrainz.MatchNone && res.Recording != nil {
 			st.found = &res
 		}
-		if st.want.live() {
-			id, reason := msg.r.Resolution.RepresentativeRecording()
-			st.rep = radioRep{title: st.want.radio, id: id, reason: reason}
-		}
+		id, reason := msg.r.Resolution.RepresentativeRecording()
+		st.rep = radioRep{title: st.want.radio, id: id, reason: reason} // a station's, or a Local track's (zero title)
 		return true
 	}
 	return false
@@ -342,10 +348,10 @@ func (m Model) lookupInfoLines() []string {
 // station, or a service that fetches no covers.
 func (m Model) lookupCoverKey() string {
 	st := m.lib.lookup
-	if st == nil || st.cover == nil || !m.lib.enrich || st.found == nil || st.found.Release == nil || st.want.live() {
+	if st == nil || st.cover == nil || !m.lib.enrich || st.release() == nil || st.want.live() {
 		return ""
 	}
-	return fmt.Sprintf("%s%d:%s", coverKeyPrefix, st.seq, st.found.Release.ID())
+	return fmt.Sprintf("%s%d:%s", coverKeyPrefix, st.seq, st.release().ID())
 }
 
 // lookupCoverRef is the verified release's cover as Track Info's artwork
@@ -366,7 +372,7 @@ func (m Model) lookupCoverLoad(key string) func(context.Context, artwork.Ref) (i
 	if key == "" || key != m.lookupCoverKey() {
 		return nil
 	}
-	fetch, rel, optedIn := m.lib.lookup.cover, m.lib.lookup.found.Release, m.lib.lookup.covers
+	fetch, rel, optedIn := m.lib.lookup.cover, m.lib.lookup.release(), m.lib.lookup.covers
 	return func(ctx context.Context, _ artwork.Ref) (image.Image, error) {
 		ctx, cancel := context.WithCancel(ctx)
 		defer cancel()

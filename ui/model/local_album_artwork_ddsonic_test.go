@@ -104,3 +104,269 @@ func TestLocalNoOwnArtworkFallsToVerifiedRelease(t *testing.T) {
 	}
 }
 
+
+// fxEditionRec is "Edition Song" by The Example Band: on two editions of
+// "First Light" (one album, fxGroup) and on a compilation.
+const fxEditionRec = "99999999-9999-4999-8999-999999999999"
+
+const fxEditionReleases = `[
+   {"id": "` + fxRelease + `", "title": "First Light", "status": "Official", "release-group": {"id": "` + fxGroup + `", "title": "First Light", "primary-type": "Album", "secondary-types": []}},
+   {"id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", "title": "First Light", "status": "Official", "release-group": {"id": "` + fxGroup + `", "title": "First Light", "primary-type": "Album", "secondary-types": []}},
+   {"id": "` + fxOther + `", "title": "Examples Collected", "status": "Official", "release-group": {"id": "66666666-6666-4666-8666-666666666666", "title": "Examples Collected", "primary-type": "Album", "secondary-types": ["Compilation"]}}]`
+
+// fxEditions is the search reply naming fxEditionRec.
+const fxEditions = `{"count": 1, "recordings": [{"id": "` + fxEditionRec + `", "score": 100, "title": "Edition Song", "disambiguation": "",
+  "artist-credit": ` + fxCredit + `, "releases": ` + fxEditionReleases + `}]}`
+
+// fxEditionRecording is the lookup reply for fxEditionRec.
+const fxEditionRecording = `{"id": "` + fxEditionRec + `", "title": "Edition Song", "disambiguation": "",
+  "artist-credit": ` + fxCredit + `, "releases": ` + fxEditionReleases + `}`
+
+// localAlbum is track playing with the lookup on fx, the album cover on fa
+// (its answers in the returned inbox), its own artwork drawn by art, and
+// enrichment as on says; the lookup's answer, if any, is handled. Track
+// Info is closed.
+func localAlbum(t *testing.T, fx *fxService, fa *fxAlbum, art *fakeArt, on bool, track playlist.Track) (Model, inbox) {
+	t.Helper()
+	m, _, in := lookupModel(t, fx.client(t), on, track)
+	albums := make(inbox, 16)
+	c := fa.client(t)
+	if err := m.SetRadioAlbumCover(c.AlbumResolver(), c.ReleaseGroupFrontCover, albums.send); err != nil {
+		t.Fatal(err)
+	}
+	if art != nil {
+		m.SetArtwork(art.load)
+	}
+	m = resized(t, m, 120, 40)
+	m = playLocal(m, track)
+	if on {
+		m = update(m, in.next(t))
+	}
+	return m, albums
+}
+
+// noAlbumText checks that neither service was sent the track's album.
+func noAlbumText(t *testing.T, fx *fxService, fa *fxAlbum, album string) {
+	t.Helper()
+	if album == "" {
+		return
+	}
+	for _, h := range append(fx.hits(), fa.hits()...) {
+		if strings.Contains(h, album) {
+			t.Errorf("the local album was sent: %q", h)
+		}
+	}
+}
+
+// A Local track with no album title and no artwork of its own, whose
+// recording the artist and title search identified, shows the
+// representative cover of that recording's one original studio album: one
+// release browse for the recording MusicBrainz named and one release group
+// front, sent only once Track Info opened. The search stays artist and
+// title.
+func TestLocalRepresentativeAlbumCover(t *testing.T) {
+	fx, fa := newFxService(t), newFxAlbum(t)
+	fa.cover = fxCoverPNG(t)
+	song := localSong
+	song.Album = ""
+	m, albums := localAlbum(t, fx, fa, &fakeArt{}, true, song)
+	if strings.Contains(infoText(m), "MusicBrainz release") {
+		t.Fatalf("setup: a release verified without an album:\n%s", infoText(m))
+	}
+	if n := len(fa.hits()); n != 0 {
+		t.Fatalf("%d album requests before Track Info opened: %q", n, fa.hits())
+	}
+	m = openInfo(t, m)
+	m, _ = send(t, m, albums.next(t))
+	if got := shownSize(m); got != (image.Point{40, 30}) {
+		t.Fatalf("Track Info shows %v (%q), want the 40×30 group front", got, shown(m))
+	}
+	want := []string{"/ws/2/release?recording=" + fxRecording, "/caa/release-group/" + fxGroup + "/front-500?"}
+	if got := fa.hits(); strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("album requests %q, want %q", got, want)
+	}
+	if hits := fx.hits(); len(hits) != 1 || !strings.HasPrefix(hits[0], "/ws/2/recording?") || caaHits(fx) != 0 {
+		t.Errorf("text lookup requests %q, want the one search", hits)
+	}
+}
+
+// A Local album title naming several editions of one album: the recording
+// is looked up by the ID MusicBrainz gave, its releases with that title
+// are matched on this machine, and the one album they share gives its
+// cover. The album title is never sent.
+func TestLocalAlbumEditionsShowTheAlbumCover(t *testing.T) {
+	fx, fa := newFxService(t), newFxAlbum(t)
+	fa.cover = fxCoverPNG(t)
+	song := playlist.Track{Path: "/music/example-band/first-light/02-edition-song.flac", Title: "Edition Song", Artist: "The Example Band", Album: "First Light"}
+	m, albums := localAlbum(t, fx, fa, &fakeArt{}, true, song)
+	if got := infoText(m); strings.Contains(got, "MusicBrainz release") || !strings.Contains(got, "MusicBrainz recording: Edition Song") {
+		t.Fatalf("setup: want an identified recording on two editions, no single release:\n%s", got)
+	}
+	m = openInfo(t, m)
+	m, _ = send(t, m, albums.next(t))
+	if got := shownSize(m); got != (image.Point{40, 30}) {
+		t.Fatalf("Track Info shows %v (%q), want the 40×30 group front", got, shown(m))
+	}
+	want := []string{"/ws/2/recording/" + fxEditionRec + "?", "/caa/release-group/" + fxGroup + "/front-500?"}
+	if got := fa.hits(); strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("album requests %q, want %q", got, want)
+	}
+	noAlbumText(t, fx, fa, song.Album)
+}
+
+// Nothing is guessed: a Local album title that none of the identified
+// recording's releases carries (the studio album convention does not
+// override it), an ambiguous search, or no own artwork missing yet, sends
+// no album request and shows no independent cover.
+func TestLocalAlbumCoverNotGuessed(t *testing.T) {
+	other := localSong
+	other.Album = "Somewhere Else"
+	twin := playlist.Track{Path: "/music/example-band/twin-song.flac", Title: "Twin Song", Artist: "The Example Band"}
+	for _, tc := range []struct {
+		name  string
+		track playlist.Track
+		art   *fakeArt
+		want  string // the key shown
+	}{
+		{"a different local album", other, &fakeArt{}, ""},
+		{"an ambiguous recording", twin, &fakeArt{}, ""},
+		{"folder cover", func() playlist.Track { s := localSong; s.Album = ""; return s }(), &fakeArt{have: map[string]bool{"audio:" + localSong.Path: true}}, "audio:" + localSong.Path},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fx, fa := newFxService(t), newFxAlbum(t)
+			fa.cover = fxCoverPNG(t)
+			m, albums := localAlbum(t, fx, fa, tc.art, true, tc.track)
+			m = openInfo(t, m)
+			m, _ = send(t, m, nudge{})
+			albums.none(t, tc.name)
+			if key := shown(m); key != tc.want {
+				t.Errorf("Track Info shows %q, want %q", key, tc.want)
+			}
+			if n := len(fa.hits()); n != 0 {
+				t.Errorf("album requests %q", fa.hits())
+			}
+			noAlbumText(t, fx, fa, tc.track.Album)
+		})
+	}
+}
+
+// No album traffic without every condition: Metadata Enrichment off,
+// artwork off, Track Info closed, or a Spotify track.
+func TestLocalAlbumCoverSendsNothingUnlessShowing(t *testing.T) {
+	song := localSong
+	song.Album = ""
+	spotify := playlist.Track{Path: "spotify:track:0000000000000000000000", Title: "Example Song", Artist: "The Example Band", AlbumArtURL: "https://i.scdn.co/image/ab"}
+	for _, tc := range []struct {
+		name  string
+		track playlist.Track
+		art   *fakeArt
+		on    bool
+		open  bool
+		shows string
+	}{
+		{"enrichment off", song, &fakeArt{}, false, true, ""},
+		{"artwork off", song, nil, true, true, ""},
+		{"Track Info closed", song, &fakeArt{}, true, false, ""},
+		{"Spotify", spotify, &fakeArt{have: map[string]bool{"https://i.scdn.co/image/ab": true}}, true, true, "https://i.scdn.co/image/ab"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fx, fa := newFxService(t), newFxAlbum(t)
+			fa.cover = fxCoverPNG(t)
+			m, _, in := lookupModel(t, fx.client(t), tc.on, tc.track)
+			albums := make(inbox, 16)
+			c := fa.client(t)
+			if err := m.SetRadioAlbumCover(c.AlbumResolver(), c.ReleaseGroupFrontCover, albums.send); err != nil {
+				t.Fatal(err)
+			}
+			if tc.art != nil {
+				m.SetArtwork(tc.art.load)
+			}
+			m = resized(t, m, 120, 40)
+			m = playLocal(m, tc.track)
+			if tc.on && tc.track.Path == song.Path {
+				m = update(m, in.next(t))
+			}
+			if tc.open {
+				m = openInfo(t, m)
+			}
+			m, _ = send(t, m, nudge{})
+			albums.none(t, tc.name)
+			in.none(t, tc.name)
+			if n := len(fa.hits()); n != 0 {
+				t.Errorf("album requests %q", fa.hits())
+			}
+			if tc.track.Path == spotify.Path && len(fx.hits()) != 0 {
+				t.Errorf("a Spotify track was sent: %q", fx.hits())
+			}
+			if tc.open && tc.art != nil {
+				if key := shown(m); key != tc.shows {
+					t.Errorf("Track Info shows %q, want %q", key, tc.shows)
+				}
+			}
+		})
+	}
+}
+
+// A track change while the album lookup is pending cancels it, and its
+// answer, arriving late, is refused: the next track shows its own.
+func TestLocalAlbumCoverTrackChangeRefusesPending(t *testing.T) {
+	fx, fa := newFxService(t), newFxAlbum(t)
+	fa.cover = fxCoverPNG(t)
+	fa.held()
+	song := localSong
+	song.Album = ""
+	next := playlist.Track{Path: "/music/other/02-other.flac", Title: "Unknown Song", Artist: "Nobody"}
+	m, albums := localAlbum(t, fx, fa, &fakeArt{have: map[string]bool{"audio:" + next.Path: true}}, true, song)
+	m = openInfo(t, m)
+	fa.waitHits(t, "/ws/2/release", 1)
+	m = playLocal(m, next)
+	fa.waitCancelled(t, 1)
+	fa.release()
+	albums.none(t, "after the track changed")
+	m, _ = send(t, m, nudge{})
+	if key := shown(m); key != "" && key != "audio:"+next.Path {
+		t.Errorf("Track Info shows %q after the change", key)
+	}
+	if n := fa.count("/caa/"); n != 0 {
+		t.Errorf("%d cover requests for the earlier track", n)
+	}
+}
+
+// A group front that is missing, unavailable or not an image shows no
+// image and no error, and is not asked for again while Track Info stays
+// open.
+func TestLocalAlbumCoverLossShowsNothing(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		cover  []byte
+		status int
+	}{
+		{"missing", nil, 0},
+		{"corrupt", []byte("<html>not an image</html>"), 0},
+		{"unavailable", nil, 503},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var logged []string
+			prev := lookupFailureLog
+			lookupFailureLog = func(s string) { logged = append(logged, s) }
+			t.Cleanup(func() { lookupFailureLog = prev })
+			fx, fa := newFxService(t), newFxAlbum(t)
+			fa.cover, fa.status = tc.cover, tc.status
+			song := localSong
+			song.Album = ""
+			m, albums := localAlbum(t, fx, fa, &fakeArt{}, true, song)
+			m = openInfo(t, m)
+			m, _ = send(t, m, albums.next(t))
+			m, _ = send(t, m, nudge{})
+			if hasArt(m) || m.err != nil {
+				t.Errorf("shows %q, err %v", shown(m), m.err)
+			}
+			if n := fa.count("/caa/"); n != 1 {
+				t.Errorf("%d cover requests, want 1", n)
+			}
+			if tc.status != 0 && strings.Join(logged, "\n") != "local album artwork: service throttled or unavailable" {
+				t.Errorf("logged %q, want the one fixed-word failure line", logged)
+			}
+		})
+	}
+}

@@ -104,6 +104,8 @@ func newFxAlbum(t *testing.T) *fxAlbum {
 			 {"id": %q, "title": "First Light", "status": "Official", "release-group": {"id": %q, "title": "First Light", "primary-type": "Album", "secondary-types": []}},
 			 {"id": %q, "title": "Examples Collected", "status": "Official", "release-group": {"id": "66666666-6666-4666-8666-666666666666", "title": "Examples Collected", "primary-type": "Album", "secondary-types": ["Compilation"]}}]}`,
 				fxRelease, fxGroup, fxOther)
+		case r.URL.Path == "/ws/2/recording/"+fxEditionRec: // Final Feathers: a Local recording's editions
+			_, _ = w.Write([]byte(fxEditionRecording))
 		case strings.HasPrefix(r.URL.Path, "/ws/2/release-group/"), r.URL.Path == "/ws/2/release":
 			http.NotFound(w, r)
 		case r.URL.Path == "/ws/2/release-group" && strings.Contains(q, `releasegroup:"First Light"`):

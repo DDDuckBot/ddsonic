@@ -60,11 +60,13 @@ import (
 // albumKeyPrefix starts the artwork key of a release group's front cover.
 const albumKeyPrefix = "musicbrainz-album:"
 
-// albumIdentity is the station song an album lookup follows: equal only
-// for the same title identity on the same station.
+// albumIdentity is the station song or Local playback an album lookup
+// follows: equal only for the same title identity on the same station, or
+// the same start (gen) of the same Local file.
 type albumIdentity struct {
 	path  string
-	title radioTitleIdentity
+	gen   uint64             // a Local playback's start; zero on a station
+	title radioTitleIdentity // zero for a Local playback
 }
 
 // albumStage is which of the song's album evidence is followed.
@@ -138,8 +140,12 @@ func (al *albumState) setQuery(q musicbrainz.Query) {
 // album or an identified recording, so far). ok is false when no live
 // station plays an admitted title.
 func (m Model) albumEvidence() (id albumIdentity, definitive, matched musicbrainz.Query, ok bool) {
-	if !m.playingTrackActive || !m.playingTrack.IsLive() {
+	if !m.playingTrackActive {
 		return albumIdentity{}, musicbrainz.Query{}, musicbrainz.Query{}, false
+	}
+	if !m.playingTrack.IsLive() {
+		id, matched, ok = m.localAlbumEvidence()
+		return id, musicbrainz.Query{}, matched, ok
 	}
 	t, ok := m.admitStreamTitle()
 	if !ok {
@@ -161,6 +167,54 @@ func (m Model) albumEvidence() (id albumIdentity, definitive, matched musicbrain
 		}
 	}
 	return id, definitive, matched, true
+}
+
+// localAlbumEvidence is the Local playback the text lookup follows now and
+// its matched album query (Final Feathers, #41), zero while there is none.
+// A Local track has no definitive stage: the IDs in its tags are not sent
+// (docs/ddsonic/musicbrainz.md), and one its search reply lists is a
+// verified release already (metadata_lookup_ddsonic.go). Its album is the
+// one the identified recording is on, never searched by text:
+//
+//   - with an album title, the recording MusicBrainz identified, looked up
+//     by its ID with the title kept on this machine
+//     (musicbrainz.ResolveAlbum: its releases so titled must share one
+//     album), only when the search reply's releases so titled were
+//     several or may be incomplete; a title none carries, an ambiguous
+//     search or a verified release asks nothing;
+//   - without one, the recording's representative album, as a station's.
+func (m Model) localAlbumEvidence() (albumIdentity, musicbrainz.Query, bool) {
+	st := m.lib.lookup
+	want := st.want
+	if want.live() || want.path == "" || want.path != m.playingTrack.Path || want.gen != m.requests.stream {
+		return albumIdentity{}, musicbrainz.Query{}, false
+	}
+	id := albumIdentity{path: want.path, gen: want.gen}
+	found, album := st.found, want.q.Album
+	switch {
+	case found != nil && st.release() != nil:
+	case album == "":
+		if st.rep.id != "" {
+			return id, musicbrainz.Query{Source: lookupSourceLocal, RecordingID: st.rep.id}, true
+		}
+	case found != nil && found.Recording != nil && found.Recording.ID != "" &&
+		(found.Reason == musicbrainz.ReasonReleaseAmbiguous || found.Reason == musicbrainz.ReasonReleaseIncomplete):
+		return id, musicbrainz.Query{Source: lookupSourceLocal, RecordingID: found.Recording.ID, Album: album}, true
+	}
+	return id, musicbrainz.Query{}, true
+}
+
+// albumPlaying reports whether track is what the album lookup follows,
+// playing now: the live station, or the Local playback's start.
+func (m Model) albumPlaying(track playlist.Track) bool {
+	al := m.lib.lookup.album
+	switch {
+	case track.Path == "" || track.Path != al.want.path:
+		return false
+	case al.want.title.title != "":
+		return m.liveStationPlaying() == track.Path
+	}
+	return !track.IsLive() && m.playingTrackActive && m.playingTrack.Path == track.Path && al.want.gen == m.requests.stream
 }
 
 // albumSync follows the station song playing now and asks for its album
@@ -238,7 +292,7 @@ func (m Model) albumWanted() bool {
 	}
 	al := m.lib.lookup.album
 	track := m.selectedMetadataTrack()
-	if track.Path != al.want.path || m.liveStationPlaying() != track.Path {
+	if !m.albumPlaying(track) {
 		return false
 	}
 	if al.stage == albumDefinitive {
@@ -293,7 +347,7 @@ func (m Model) albumCoverKey() string {
 // definitive when a definitive identity named the album.
 func (m Model) albumCoverRef(track playlist.Track) (ref artwork.Ref, definitive bool) {
 	key := m.albumCoverKey()
-	if key == "" || track.Path != m.lib.lookup.album.want.path || m.liveStationPlaying() != track.Path {
+	if key == "" || !m.albumPlaying(track) {
 		return artwork.Ref{}, false
 	}
 	return artwork.Ref{Key: key}, m.lib.lookup.album.stage == albumDefinitive // located by its key alone: loaded by albumCoverLoad
