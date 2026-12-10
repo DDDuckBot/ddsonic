@@ -109,9 +109,10 @@ func TestPlaylistAndHistoryExplanationsKeepTheirPunctuation(t *testing.T) {
 		"No bookmarks yet. Press f on a track to bookmark it.")
 }
 
-// One of anything is singular in every human count of `ddsonic playlist` and
-// `ddsonic history`: "1 track", "1 duplicate", "1 bookmark", "1 directory-
-// sourced track"; more than one is plural (#318, Frozen Duck).
+// The counts in the `ddsonic playlist` and `ddsonic history` output and errors
+// exercised below are singular for one ("1 track", "1 duplicate", "1 bookmark",
+// "1 directory-sourced track") and plural for more (#318, Frozen Duck). Scope:
+// only these paths, not all CLI copy.
 func TestOneTrackCountsAreSingular(t *testing.T) {
 	home := setupTestEnv(t)
 	a := filepath.Join(home, "music", "a.mp3")
@@ -162,6 +163,20 @@ func TestOneTrackCountsAreSingular(t *testing.T) {
 	}
 	for _, s := range steps {
 		wantOutputLine(t, s.what, outputLines(t, s.what, s.fn), s.want)
+	}
+
+	// "again" holds exactly one track here.
+	for _, e := range []struct {
+		what string
+		fn   func() error
+	}{
+		{"remove out of range", func() error { return PlaylistRemove("again", 5) }},
+		{"bookmark out of range", func() error { return PlaylistBookmark("again", 5) }},
+	} {
+		err := e.fn()
+		if want := "track index 5 out of range (playlist has 1 track)"; err == nil || err.Error() != want {
+			t.Errorf("%s: error = %v, want %q", e.what, err, want)
+		}
 	}
 
 	store := history.New()

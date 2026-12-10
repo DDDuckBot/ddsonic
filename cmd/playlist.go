@@ -327,7 +327,7 @@ func PlaylistRemove(name string, index int) error {
 	// ddsonic: report the 1-based index the user gave; RemoveTrack's own error
 	// names the 0-based one.
 	if tracks, err := prov.Tracks(name); err == nil && (index < 1 || index > len(tracks)) {
-		return fmt.Errorf("track index %d out of range (playlist has %d tracks)", index, len(tracks))
+		return fmt.Errorf("track index %d out of range (playlist has %d track%s)", index, len(tracks), pluralS(len(tracks)))
 	}
 	if err := prov.RemoveTrack(name, index-1); err != nil {
 		return fmt.Errorf("removing track %d from %q: %w", index, name, err)
@@ -552,7 +552,7 @@ func PlaylistBookmark(name string, index int) error {
 		return fmt.Errorf("loading playlist %q: %w", name, err)
 	}
 	if index-1 < 0 || index-1 >= len(tracks) {
-		return fmt.Errorf("track index %d out of range (playlist has %d tracks)", index, len(tracks))
+		return fmt.Errorf("track index %d out of range (playlist has %d track%s)", index, len(tracks), pluralS(len(tracks)))
 	}
 	original := tracks[index-1]
 
@@ -577,7 +577,7 @@ func PlaylistBookmark(name string, index int) error {
 			return nil
 		}
 	}
-	return fmt.Errorf("track %d no longer exists in playlist (now has %d tracks)", index, len(tracks))
+	return fmt.Errorf("track %d no longer exists in playlist (now has %d track%s)", index, len(tracks), pluralS(len(tracks)))
 }
 
 // PlaylistBookmarks lists all bookmarked tracks across all playlists.
