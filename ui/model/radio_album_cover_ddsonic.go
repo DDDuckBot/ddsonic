@@ -51,7 +51,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/bjarneo/cliamp/applog"
 	"github.com/bjarneo/cliamp/artwork"
 	"github.com/bjarneo/cliamp/internal/musicbrainz"
 	"github.com/bjarneo/cliamp/player"
@@ -266,7 +265,7 @@ func (m *Model) handleAlbumMsg(msg tea.Msg) bool {
 		return true // superseded, opted out or closed
 	}
 	if msgA.r.Err != nil {
-		applog.Info("album lookup: %v", msgA.r.Err)
+		lookupFailureLog("album lookup: " + musicbrainz.FailureCategory(msgA.r.Err))
 		al.asked, al.failed = false, true
 		return true
 	}

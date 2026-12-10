@@ -71,6 +71,7 @@ const (
 	ReasonSearchIncomplete Reason = "search-incomplete" // the album search reply may leave out another exact match
 	ReasonNotOnAlbum       Reason = "not-on-album"      // the album is known, but the track is not confirmed on it
 	ReasonGroupUnknown     Reason = "group-unknown"     // a release the evidence names has no release group in the reply
+	ReasonNoStudioAlbum    Reason = "no-studio-album"   // the recording's only group is no original studio album (a single, EP, compilation, live…)
 )
 
 // Recording is a MusicBrainz recording as the service described it.

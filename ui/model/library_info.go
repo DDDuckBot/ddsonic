@@ -249,7 +249,11 @@ func (m *Model) handleArtworkMsg(msg tea.Msg) bool {
 			a.miss(msg.key) // none, refused or not an image: not asked for again while remembered
 			a.noteWhy(msg.key, msg.err)
 		default:
-			applog.Info("artwork: %v", msg.err) // tried again at the next open
+			if isRadioArtKey(msg.key) {
+				lookupFailureLog("radio artwork: " + radioArtFailure(msg.err)) // no address (Pretty Good Duck)
+			} else {
+				applog.Info("artwork: %v", msg.err) // tried again at the next open
+			}
 			if !slices.Contains(a.failed, msg.key) && len(a.failed) < artMissSize {
 				a.failed = append(a.failed, msg.key) // meanwhile the next candidate
 			}

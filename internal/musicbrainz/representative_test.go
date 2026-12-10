@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 )
 
 const (
@@ -89,6 +90,15 @@ func TestRepresentativeAlbumOfRecording(t *testing.T) {
 		{"no count: completeness unknown", "browse-no-count.json", MatchNone, ReasonReleaseIncomplete, ""},
 		{"no releases", "browse-empty.json", MatchNone, ReasonReleaseNoMatch, ""},
 		{"a group without a usable ID", "browse-bad-group.json", MatchNone, ReasonGroupUnknown, ""},
+		// A sole group is the album only when it is an original studio
+		// album: uniqueness alone promotes no other type (review F1).
+		{"sole single", "browse-sole-single.json", MatchNone, ReasonNoStudioAlbum, ""},
+		{"sole EP", "browse-sole-ep.json", MatchNone, ReasonNoStudioAlbum, ""},
+		{"sole compilation", "browse-sole-compilation.json", MatchNone, ReasonNoStudioAlbum, ""},
+		{"sole live album", "browse-sole-live.json", MatchNone, ReasonNoStudioAlbum, ""},
+		{"sole remix album", "browse-sole-remix.json", MatchNone, ReasonNoStudioAlbum, ""},
+		{"sole group of unknown type", "browse-sole-untyped.json", MatchNone, ReasonNoStudioAlbum, ""},
+		{"sole group of another type", "browse-sole-other.json", MatchNone, ReasonNoStudioAlbum, ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -164,5 +174,48 @@ func TestRepresentativeRecordingFromSearch(t *testing.T) {
 	var res Resolution
 	if id, reason := res.RepresentativeRecording(); id != "" || reason != ReasonMissingInput {
 		t.Fatalf("zero Resolution: %q, %q", id, reason)
+	}
+}
+
+// FailureCategory names a lookup failure in fixed words, never with the
+// request's address or the song it carried.
+func TestFailureCategory(t *testing.T) {
+	cases := []struct {
+		name  string
+		route route
+		mod   func(*Config)
+		want  string
+	}{
+		{"throttled", route{status: 503, headers: map[string]string{"Retry-After": "0"}}, nil, "service throttled or unavailable"},
+		{"rate limited", route{status: 429, headers: map[string]string{"Retry-After": "0"}}, nil, "service throttled or unavailable"},
+		{"server error", route{status: 500}, nil, "service error"},
+		{"undecodable reply", route{body: []byte("{")}, nil, "invalid reply"},
+		{"oversized reply", route{body: []byte(`{"count": 0, "recordings": []}`)}, func(c *Config) { c.MaxResponseBytes = 4 }, "response too large"},
+		{"timeout", route{body: []byte(`{}`), delay: 200 * time.Millisecond}, func(c *Config) { c.RequestTimeout = 20 * time.Millisecond }, "timeout"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFakeService(t)
+			f.route("/ws/2/recording", tc.route)
+			_, err := newTestClient(t, f, tc.mod).Resolve(context.Background(), Query{Source: "radio", Artist: "Example Band", Title: "Clock Song"})
+			if err == nil {
+				t.Fatal("no error")
+			}
+			if got := FailureCategory(err); got != tc.want {
+				t.Fatalf("FailureCategory(%v) = %q, want %q", err, got, tc.want)
+			}
+		})
+	}
+	t.Run("network", func(t *testing.T) {
+		f := newFakeService(t)
+		c := newTestClient(t, f, nil)
+		f.srv.Close()
+		_, err := c.Resolve(context.Background(), Query{Source: "radio", Artist: "Example Band", Title: "Clock Song"})
+		if got := FailureCategory(err); got != "network failure" {
+			t.Fatalf("FailureCategory(%v) = %q", err, got)
+		}
+	})
+	if got := FailureCategory(context.Canceled); got != "cancelled" {
+		t.Fatalf("cancelled: %q", got)
 	}
 }

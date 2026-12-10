@@ -41,7 +41,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/bjarneo/cliamp/applog"
 	"github.com/bjarneo/cliamp/artwork"
 	"github.com/bjarneo/cliamp/internal/musicbrainz"
 	"github.com/bjarneo/cliamp/playlist"
@@ -286,7 +285,7 @@ func (m *Model) handleLookupMsg(msg tea.Msg) bool {
 			return true // superseded, opted out or closed
 		}
 		if msg.r.Err != nil {
-			applog.Info("metadata lookup: %v", msg.r.Err) // shows nothing; asked again next playback
+			lookupFailureLog("metadata lookup: " + musicbrainz.FailureCategory(msg.r.Err)) // shows nothing; asked again next playback
 			return true
 		}
 		if res := msg.r.Resolution; res.Match != musicbrainz.MatchNone && res.Recording != nil {

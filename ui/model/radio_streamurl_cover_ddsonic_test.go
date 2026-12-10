@@ -91,7 +91,7 @@ func TestRadioStreamURLCoverFollowsItsAdmittedSong(t *testing.T) {
 		if strings.Contains(l, "://") || strings.Contains(l, "radioparadise") || strings.Contains(l, "S00000000") {
 			t.Errorf("provenance carries an address: %q", l)
 		}
-		sawCover = sawCover || strings.HasPrefix(l, "radio artwork: "+provBroadcaster)
+		sawCover = sawCover || strings.HasPrefix(l, "radio artwork: showing "+provBroadcaster)
 	}
 	if !sawCover {
 		t.Errorf("no broadcaster provenance logged: %q", logged)

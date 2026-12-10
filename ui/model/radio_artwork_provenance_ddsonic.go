@@ -2,8 +2,9 @@ package model
 
 // ddsonic: where a station's Track Info artwork comes from, for the debug
 // log (Pretty Good Duck, #38). While Track Info shows the live station
-// playing now, one line names the source of the artwork it shows (or is
-// loading) and why each better source did not show. It is logged when that
+// playing now, one line names the source of the artwork it selected, as
+// "loading" until the image is held and "showing" once it is, and why each
+// better source did not show. It is logged when that
 // changes, never per render, and carries no address, key, identifier or
 // title: only fixed words.
 
@@ -19,6 +20,19 @@ import (
 
 // artProvenanceLog writes a provenance line; tests replace it.
 var artProvenanceLog = func(line string) { applog.Debug("%s", line) }
+
+// lookupFailureLog writes a lookup or radio artwork failure line, in fixed
+// words (musicbrainz.FailureCategory, radioArtFailure); tests replace it.
+var lookupFailureLog = func(line string) { applog.Info("%s", line) }
+
+// radioArtFailure names a radio artwork load failure in fixed words, never
+// with the image's address.
+func radioArtFailure(err error) string {
+	if c := musicbrainz.FailureCategory(err); c != "lookup failure" {
+		return c
+	}
+	return "retrieval failure"
+}
 
 // Provenance sources, best first.
 const (
@@ -135,6 +149,13 @@ func (m Model) radioArtProvenance() string {
 		}
 	}
 	line := "radio artwork: " + source
+	if source != provNone {
+		state := "showing "
+		if a.images[shown.Key] == nil {
+			state = "loading " // selected, not yet held
+		}
+		line = "radio artwork: " + state + source
+	}
 	if len(notes) > 0 {
 		line += " (" + strings.Join(notes, "; ") + ")"
 	}
@@ -202,4 +223,10 @@ func reasonText(r musicbrainz.Reason) string {
 		return "source disabled"
 	}
 	return "no usable album identity"
+}
+
+// isRadioArtKey reports whether key is a radio source's artwork: a guarded
+// image (the broadcaster's or the station's) or a station album cover.
+func isRadioArtKey(key string) bool {
+	return strings.HasPrefix(key, "guarded:") || strings.HasPrefix(key, albumKeyPrefix)
 }

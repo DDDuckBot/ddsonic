@@ -17,7 +17,10 @@ package model
 // Loopback fakes only (fxService, fxAlbum); nothing reaches a real host.
 
 import (
+	"errors"
 	"image"
+	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"testing"
@@ -268,7 +271,7 @@ func TestRadioArtworkProvenanceLogged(t *testing.T) {
 		t.Fatal("nothing logged")
 	}
 	last := logged[len(logged)-1]
-	for _, want := range []string{"broadcaster-supplied current-track artwork", "definitive album: no available cover"} {
+	for _, want := range []string{"radio artwork: showing broadcaster-supplied current-track artwork", "definitive album: no available cover"} {
 		if !strings.Contains(last, want) {
 			t.Errorf("last provenance %q lacks %q", last, want)
 		}
@@ -282,9 +285,76 @@ func TestRadioArtworkProvenanceLogged(t *testing.T) {
 		}
 	}
 
+	// The selected image is reported loading until it is held, then
+	// showing: selection and display are told apart (review F2).
+	loadingAt, showingAt := -1, -1
+	for i, l := range logged {
+		if strings.HasPrefix(l, "radio artwork: loading "+provBroadcaster) && loadingAt < 0 {
+			loadingAt = i
+		}
+		if strings.HasPrefix(l, "radio artwork: showing "+provBroadcaster) {
+			showingAt = i
+		}
+	}
+	if loadingAt < 0 || showingAt < loadingAt {
+		t.Errorf("want the broadcaster's image loading, then showing: %q", logged)
+	}
+
 	m = observeID(t, m, engine, s, 1, 2, 2, songB, player.AlbumID{}, player.BroadcasterArtwork{})
 	m = settle(t, m)
-	if last := logged[len(logged)-1]; !strings.Contains(last, "station artwork") {
-		t.Errorf("next song: %q, want station artwork", last)
+	if last := logged[len(logged)-1]; !strings.HasPrefix(last, "radio artwork: showing "+provStation) {
+		t.Errorf("next song: %q, want the station artwork showing", last)
+	}
+}
+
+// A failed album lookup is logged as a fixed category, never with the
+// request it sent (review: raw lookup errors).
+func TestRadioLookupFailureLoggedAsCategory(t *testing.T) {
+	var logged []string
+	prev := lookupFailureLog
+	lookupFailureLog = func(s string) { logged = append(logged, s) }
+	t.Cleanup(func() { lookupFailureLog = prev })
+
+	fx, fa := newFxService(t), newFxAlbum(t)
+	fa.mbStatus = http.StatusServiceUnavailable
+	art := &fakeArt{have: map[string]bool{stationLogo: true}}
+	m, engine, _, albums, s := priorityStation(t, fx, fa, art, true)
+	m = observeID(t, m, engine, s, 1, 1, 1, songA, player.AlbumID{ReleaseGroup: fxGroup}, player.BroadcasterArtwork{})
+	m = openInfo(t, m)
+	m, _ = send(t, m, albums.next(t))
+	if !slices.Contains(logged, "album lookup: service throttled or unavailable") {
+		t.Fatalf("logged %q", logged)
+	}
+	for _, l := range logged {
+		if strings.Contains(l, "://") || strings.Contains(l, fxGroup) || strings.Contains(l, "Example") {
+			t.Errorf("failure line carries request data: %q", l)
+		}
+	}
+	if key := shown(m); key != stationLogo {
+		t.Errorf("Track Info shows %q, want the station's logo", key)
+	}
+}
+
+// A radio image that fails to load is logged as a fixed category, never
+// with its address, and the next candidate shows.
+func TestRadioArtworkFailureLoggedAsCategory(t *testing.T) {
+	var logged []string
+	prev := lookupFailureLog
+	lookupFailureLog = func(s string) { logged = append(logged, s) }
+	t.Cleanup(func() { lookupFailureLog = prev })
+
+	fx, fa := newFxService(t), newFxAlbum(t)
+	art := &fakeArt{have: map[string]bool{stationLogo: true}, errs: map[string]error{
+		nowArt.URL: &url.Error{Op: "Get", URL: nowArt.URL, Err: errors.New("connection refused")},
+	}}
+	m, engine, _, _, s := priorityStation(t, fx, fa, art, false)
+	m = observeID(t, m, engine, s, 1, 1, 1, songA, player.AlbumID{}, nowArt)
+	m = openInfo(t, m)
+	m = settle(t, m)
+	if !slices.Equal(logged, []string{"radio artwork: network failure"}) {
+		t.Fatalf("logged %q", logged)
+	}
+	if key := shown(m); key != stationLogo {
+		t.Errorf("Track Info shows %q, want the station's logo", key)
 	}
 }
