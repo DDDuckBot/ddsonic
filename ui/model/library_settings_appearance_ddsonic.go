@@ -4,9 +4,8 @@ package model
 // Theme, the controls H and the theme operation already have, in Settings.
 //
 // Keyboard Hints steps Full, Minimal, Off as H does and applies at once.
-// It saves the root hide_help_bar when Off is entered or left, as H does,
-// but saves first: a failed save keeps the hints as they are. Minimal
-// saves nothing and lasts for the session (key_hints.go).
+// It saves each level as the root key_hints, as H does, but saves first:
+// a failed save keeps the hints as they are (key_hints.go).
 //
 // Theme lists Default and every theme on disk now, A–Z, the one in effect
 // marked. Enter on one saves the root theme (its own name, "" for
@@ -29,21 +28,17 @@ import (
 // theme's name follows.
 const themeChoicePrefix = library.SettingTheme + "="
 
-// libStepKeyHints steps Keyboard Hints to the next level, saving
-// hide_help_bar first when Off is entered or left.
+// libStepKeyHints steps Keyboard Hints to the next level, saving it as
+// key_hints first.
 func (m *Model) libStepKeyHints() {
 	next := (m.keyHints + 1) % 3
-	if off := next == keyHintsOff; off != m.hintsOff() && m.configSaver != nil {
-		if err := m.configSaver.Save("hide_help_bar", fmt.Sprintf("%v", off)); err != nil {
+	if m.configSaver != nil {
+		if err := m.configSaver.Save("key_hints", next.saved()); err != nil {
 			m.status.Errorf(statusTTLDefault, "Keyboard Hints not changed: %s", err)
 			return
 		}
 	}
 	m.setKeyHints(next)
-	if next == keyHintsMinimal {
-		m.status.Showf(statusTTLMedium, "Keyboard Hints: %s for this session", next)
-		return
-	}
 	m.status.Showf(statusTTLMedium, "Keyboard Hints: %s", next)
 }
 

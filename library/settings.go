@@ -13,9 +13,9 @@ const SettingArtwork = "artwork"
 const SettingBorder = "border"
 
 // SettingKeyHints is Keyboard Hints: the hint bar's level, Full, Minimal
-// or Off, stepped by Enter as H steps it, at once. Off is saved in the
-// root hide_help_bar, as H saves it; Minimal lasts for the session.
-const SettingKeyHints = "hide_help_bar"
+// or Off, stepped by Enter as H steps it, at once, and saved as the root
+// key_hints, as H saves it.
+const SettingKeyHints = "key_hints"
 
 // SettingTheme is Theme: the root theme. Enter lists Default and every
 // theme, and Enter on one saves it and applies it at once.
