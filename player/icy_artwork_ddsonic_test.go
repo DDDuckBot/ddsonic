@@ -33,6 +33,11 @@ func TestICYMetadataArtworkIsOnlyTheNamedField(t *testing.T) {
 		// Never artwork: a URL that is not the named field.
 		{"url in a plain title", `StreamTitle='Example Artist - Example Song ` + synthArt + `';`, "Example Artist - Example Song " + synthArt, ""},
 		{"url in StreamUrl", `StreamTitle='Example Artist - Example Song';StreamUrl='` + synthArt + `';`, "Example Artist - Example Song", ""},
+		// Pretty Good Duck: no StreamUrl convention is grounded, so neither
+		// an image-shaped cover path nor a station homepage is artwork.
+		{"cover-shaped StreamUrl", `StreamTitle='Example Artist - Example Song';StreamUrl='https://img.example.invalid/covers/l/B000000001.jpg';`, "Example Artist - Example Song", ""},
+		{"homepage StreamUrl", `StreamTitle='Example Artist - Example Song';StreamUrl='https://station.example.invalid/';`, "Example Artist - Example Song", ""},
+		{"StreamUrl beside an envelope", `StreamTitle='Example Artist - text="Example Song" song_spot="M"';StreamUrl='` + synthArt + `';`, "Example Artist - Example Song", ""},
 		{"field before the envelope", `StreamTitle='amgArtworkURL="` + synthArt + `" text="Example Song" song_spot="M"';`, `amgArtworkURL="` + synthArt + `" Example Song`, ""},
 		{"field without text=", `StreamTitle='Example Song amgArtworkURL="` + synthArt + `"';`, `Example Song amgArtworkURL="` + synthArt + `"`, ""},
 		{"field quoted inside text", `StreamTitle='text="Song amgArtworkURL=" song_spot="M"';`, "Song amgArtworkURL=", ""},
