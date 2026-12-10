@@ -15,7 +15,7 @@ import (
 )
 
 const (
-	wantHint = "Metadata enrichment disabled"
+	wantHint = "Metadata Enrichment off"
 	ownArt   = "https://art.invalid/own.png" // the source's own cover URL
 )
 

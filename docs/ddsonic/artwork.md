@@ -39,7 +39,7 @@ artwork = false
 metadata_enrichment = false
 ```
 
-`metadata_enrichment` is off by default. Off, Track Info shows the source's own metadata and artwork, or none, and ends with a muted "Metadata enrichment disabled"; Station Details does not. On, the line is gone, and Track Info looks the track playing up on MusicBrainz: it shows the recording MusicBrainz identified and, only for a verified release, the release, and for a local track with no artwork of its own, that release's Cover Art Archive front cover, held in memory only. [musicbrainz.md](musicbrainz.md) says exactly what is sent where (#297).
+`metadata_enrichment` is off by default. Off, Track Info shows the source's own metadata and artwork, or none, and ends with a muted "Metadata Enrichment off"; Station Details does not. On, the line is gone, and Track Info looks the track playing up on MusicBrainz: it shows the recording MusicBrainz identified and, only for a verified release, the release, and for a local track with no artwork of its own, that release's Cover Art Archive front cover, held in memory only. [musicbrainz.md](musicbrainz.md) says exactly what is sent where (#297).
 
 ## For contributors
 

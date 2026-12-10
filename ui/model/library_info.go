@@ -11,7 +11,7 @@ package model
 // station's directory favicon (stationArtworkMsg, from inside this package
 // only), or nothing (#38, radio_artwork_ddsonic.go). Identified album
 // artwork needs metadata_enrichment on, which, off, adds a muted "Metadata
-// enrichment disabled" to Track Info (#297); the station's own images need
+// Enrichment off" to Track Info (#297); the station's own images need
 // the artwork setting alone.
 // This file lays the info view out with the artwork beside the metadata and
 // runs the load: opening the view asks for the selected track's artwork in
@@ -163,7 +163,7 @@ func (m *Model) SetMetadataEnrichment(on bool) {
 }
 
 // enrichHint is Track Info's last line while enrichment is off.
-const enrichHint = "Metadata enrichment disabled"
+const enrichHint = "Metadata Enrichment off"
 
 // libInfoHint is the muted line Track Info ends with while metadata
 // enrichment is off, or "": not with enrichment on, nor in Station Details.
