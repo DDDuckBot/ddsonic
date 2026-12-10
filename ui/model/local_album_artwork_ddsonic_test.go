@@ -580,7 +580,7 @@ func TestLocalStaleAlbumAnswerLogsLocal(t *testing.T) {
 	song := localSong
 	song.Album = ""
 	m, _ := localAlbum(t, fx, fa, &fakeArt{}, true, song)
-	m, _ = send(t, m, albumLookupMsg{musicbrainz.Result{Query: musicbrainz.Query{Source: lookupSourceLocal, RecordingID: fxEditionRec}}})
+	send(t, m, albumLookupMsg{musicbrainz.Result{Query: musicbrainz.Query{Source: lookupSourceLocal, RecordingID: fxEditionRec}}})
 	if want := "local album artwork: stale playback result dropped"; strings.Join(logged, "\n") != want {
 		t.Errorf("logged %q, want %q", logged, want)
 	}
