@@ -4,7 +4,7 @@
 # digest, the codec libraries from one Debian snapshot, and mpg123 from a
 # checksummed source archive. Debian 12 sets the glibc baseline (2.36).
 # To move any of them, change the pin here and cut a new candidate.
-FROM golang:1.27.4-bookworm@sha256:4fa7c968ba93f1635670522dbb01a2c78150443e1385746924566079f36570ea
+FROM golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f
 
 ARG DEBIAN_SNAPSHOT=20260918T000000Z
 ARG MPG123_VERSION=1.33.7
