@@ -1,0 +1,5 @@
+{"release-count": 3, "release-offset": 0, "releases": [
+  {"id": "c1000000-0000-4000-8000-000000000001", "title": "Dark Example", "status": "Official", "release-group": {"id": "c0000000-0000-4000-8000-000000000001", "title": "Dark Example", "primary-type": "Album", "secondary-types": []}},
+  {"id": "c1000000-0000-4000-8000-000000000002", "title": "Dark Example", "status": "Official", "release-group": {"id": "c0000000-0000-4000-8000-000000000001", "title": "Dark Example", "primary-type": "Album", "secondary-types": []}},
+  {"id": "c1000000-0000-4000-8000-000000000003", "title": "Dark Example (Deluxe Edition)", "status": "Official", "release-group": {"id": "c0000000-0000-4000-8000-000000000001", "title": "Dark Example", "primary-type": "Album", "secondary-types": []}}
+]}

@@ -51,6 +51,10 @@ type admittedStreamTitle struct {
 	// (a chained Ogg ALBUM comment): input for a later identification,
 	// shown nowhere.
 	album string
+	// albumID is the definitive album identity the station named for
+	// title in the same report (chained Ogg MusicBrainz IDs): input for a
+	// later identification, shown nowhere (Pretty Good Duck).
+	albumID player.AlbumID
 }
 
 // recordStreamRequest records a new start for track under the generation
@@ -90,5 +94,5 @@ func (m *Model) admitStreamTitle() (admittedStreamTitle, bool) {
 		e.Generation != r.gen || e.Path != r.path || !e.Installed || e.Title == "" {
 		return admittedStreamTitle{}, false
 	}
-	return admittedStreamTitle{station: r.station, gen: r.gen, pipeline: e.Pipeline, rev: e.Revision, titleRev: e.TitleRevision, title: e.Title, artwork: e.Artwork, album: e.Album}, true
+	return admittedStreamTitle{station: r.station, gen: r.gen, pipeline: e.Pipeline, rev: e.Revision, titleRev: e.TitleRevision, title: e.Title, artwork: e.Artwork, album: e.Album, albumID: e.AlbumID}, true
 }

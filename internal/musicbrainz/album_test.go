@@ -160,9 +160,11 @@ func TestResolveAlbumSearchQueries(t *testing.T) {
 }
 
 // TestResolveAlbumByIDs covers source IDs: a confirmed release names its
-// group; a recording names a group only when its complete release list
-// (narrowed by the album, if given) lies in exactly one group, so editions of
-// one album agree and an album and a compilation do not.
+// group; a recording with an album names a group only when its complete
+// release list, narrowed by the album, lies in exactly one group, so
+// editions of one album agree and an album and a compilation do not. A
+// recording without an album takes the representative convention
+// (representative_test.go).
 func TestResolveAlbumByIDs(t *testing.T) {
 	cases := []struct {
 		name     string
@@ -182,14 +184,14 @@ func TestResolveAlbumByIDs(t *testing.T) {
 		{"missing release", nil, Query{ReleaseID: relDarkEdition}, MatchNone, ReasonNotFound, "", "", false},
 		{"editions of one album agree", map[string]string{"/ws/2/recording/" + recClock: "recording-editions.json"},
 			Query{RecordingID: recClock, Album: "Dark Example"}, MatchRecording, ReasonNone, groupDark, "", true},
-		{"album and compilation without an album", map[string]string{"/ws/2/recording/" + recClock: "recording-editions.json"},
-			Query{RecordingID: recClock}, MatchRecording, ReasonReleaseAmbiguous, "", "", true},
+		{"two studio albums without an album", map[string]string{"/ws/2/release": "browse-two-studios.json"},
+			Query{RecordingID: recClock}, MatchNone, ReasonReleaseAmbiguous, "", "", false},
 		{"the compilation when the album names it", map[string]string{"/ws/2/recording/" + recClock: "recording-editions.json"},
 			Query{RecordingID: recClock, Album: "Greatest Examples"}, MatchRecording, ReasonNone, groupGreatest, "", true},
 		{"album the recording is not on", map[string]string{"/ws/2/recording/" + recClock: "recording-editions.json"},
 			Query{RecordingID: recClock, Album: "Other Example"}, MatchRecording, ReasonReleaseNoMatch, "", "", true},
-		{"recording on one album only", map[string]string{"/ws/2/recording/" + recClock: "recording-one-group.json"},
-			Query{RecordingID: recClock}, MatchRecording, ReasonNone, groupDark, "", true},
+		{"recording on one album only", map[string]string{"/ws/2/release": "browse-editions.json"},
+			Query{RecordingID: recClock}, MatchReleaseGroup, ReasonNone, groupDark, "", false},
 		{"two albums share the title", map[string]string{"/ws/2/recording/" + recClock: "recording-shared-title.json"},
 			Query{RecordingID: recClock, Album: "Dark Example"}, MatchRecording, ReasonReleaseAmbiguous, "", "", true},
 		{"truncated release list", map[string]string{"/ws/2/recording/" + recClock: "recording-truncated.json"},
@@ -307,7 +309,7 @@ func TestAlbumResolverInSession(t *testing.T) {
 // confirm: the release's own path stays on FrontCover.
 func TestReleaseGroupIsNotARelease(t *testing.T) {
 	f := newFakeService(t)
-	f.route("/ws/2/recording/"+recClock, route{file: "recording-one-group.json"})
+	f.route("/ws/2/release", route{file: "browse-editions.json"})
 	res, err := newTestClient(t, f, nil).ResolveAlbum(context.Background(), Query{RecordingID: recClock})
 	if err != nil || res.ReleaseGroup == nil || res.Release != nil {
 		t.Fatalf("%+v %v", res, err)

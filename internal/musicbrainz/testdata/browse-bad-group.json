@@ -1,0 +1,4 @@
+{"release-count": 2, "release-offset": 0, "releases": [
+  {"id": "c1000000-0000-4000-8000-000000000001", "title": "Dark Example", "status": "Official", "release-group": {"id": "c0000000-0000-4000-8000-000000000001", "title": "Dark Example", "primary-type": "Album", "secondary-types": []}},
+  {"id": "c1000000-0000-4000-8000-000000000005", "title": "Greatest Examples", "status": "Official", "release-group": {"id": "not-an-id", "title": "Greatest Examples", "primary-type": "Album", "secondary-types": ["Compilation"]}}
+]}

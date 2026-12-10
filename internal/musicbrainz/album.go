@@ -25,9 +25,14 @@ func (g *VerifiedReleaseGroup) Title() string { return g.title }
 //
 //   - A release ID the service confirms (and, if q also names a recording,
 //     that recording lists) names its own release group.
-//   - A recording ID names a group only when its complete release list,
-//     narrowed to releases titled q.Album if given, lies in exactly one group.
-//     Editions of one album agree; an album and a compilation do not.
+//   - A release-group ID the service confirms names itself. Given with a
+//     release ID, the release must be in it.
+//   - A recording ID with q.Album names a group only when its complete
+//     release list, narrowed to releases titled q.Album, lies in exactly
+//     one group. Editions of one album agree; an album and a compilation
+//     do not.
+//   - A recording ID without q.Album names its representative album
+//     (representativeAlbum): one bounded browse of its releases.
 //   - Otherwise artist, title and album are all required. In a reply that
 //     holds every match (a count no larger than what it returned), exactly
 //     one release group with that exact title must be one the artist could
@@ -46,7 +51,8 @@ func (c *Client) ResolveAlbum(ctx context.Context, q Query) (Resolution, error) 
 	}
 	relID, relOK := canonicalID(q.ReleaseID)
 	recID, recOK := canonicalID(q.RecordingID)
-	if (q.ReleaseID != "" && !relOK) || (q.RecordingID != "" && !recOK) {
+	groupID, groupOK := canonicalID(q.ReleaseGroupID)
+	if (q.ReleaseID != "" && !relOK) || (q.RecordingID != "" && !recOK) || (q.ReleaseGroupID != "" && !groupOK) {
 		res.Reason = ReasonInvalidID
 		return res, nil
 	}
@@ -56,12 +62,32 @@ func (c *Client) ResolveAlbum(ctx context.Context, q Query) (Resolution, error) 
 		if err != nil || res.Release == nil {
 			return res, err
 		}
-		if id, ok := canonicalID(res.Release.groupID); ok && id != "" {
-			res.ReleaseGroup = &VerifiedReleaseGroup{id: id, title: res.Release.groupTitle}
-		} else {
+		id, ok := canonicalID(res.Release.groupID)
+		switch {
+		case !ok || id == "":
 			res.Reason = ReasonGroupUnknown
+		case groupID != "" && id != groupID:
+			// The source names a release outside the group it names.
+			res.Match, res.Recording, res.Release = MatchNone, nil, nil
+			res.Reason = ReasonUnassociated
+		default:
+			res.ReleaseGroup = &VerifiedReleaseGroup{id: id, title: res.Release.groupTitle}
+			res.definitive = true
 		}
 		return res, nil
+	case groupID != "":
+		var g mbReleaseGroup
+		reason, err := c.lookup(ctx, "release-group", groupID, "", &g)
+		if err != nil || reason != ReasonNone {
+			res.Reason = reason
+			return res, err
+		}
+		res.Match = MatchReleaseGroup
+		res.ReleaseGroup = &VerifiedReleaseGroup{id: groupID, title: g.Title}
+		res.definitive = true
+		return res, nil
+	case recID != "" && strings.TrimSpace(q.Album) == "":
+		return c.representativeAlbum(ctx, res, recID)
 	case recID != "":
 		var r mbRecording
 		reason, err := c.lookup(ctx, "recording", recID, "artist-credits releases release-groups", &r)

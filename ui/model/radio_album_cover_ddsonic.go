@@ -1,21 +1,32 @@
 package model
 
-// ddsonic: a live station's representative album cover in Track Info
-// (Cover Duck, #38, dispatch §§10–13). When the station playing now has an
-// admitted title "Artist - Title" whose report also named an album (a
-// chained Ogg Vorbis ALBUM comment), that album is resolved to one
-// MusicBrainz release group (musicbrainz.Client.ResolveAlbum, through its
-// own Session) and the group's representative Cover Art Archive front is a
-// Track Info artwork candidate: after any artwork of the track's own or the
-// broadcaster's for the recording, before the station's permitted artwork,
-// which shows meanwhile. Anything short of one confident album, a group
-// without a front, or an image the transport refuses shows the station's
-// artwork or none.
+// ddsonic: a live station's album cover in Track Info (Cover Duck, #38;
+// Pretty Good Duck). The song the station playing now names is resolved,
+// through the album Session (musicbrainz.Client.ResolveAlbum), to one
+// MusicBrainz release group, whose representative Cover Art Archive front
+// is a Track Info artwork candidate. Two stages, in the owner's priority
+// (radio_artwork_ddsonic.go):
+//
+//   - definitive: the release or release-group ID the station's report
+//     named (chained Ogg MusicBrainz comments), confirmed by the service.
+//     Its cover comes before the broadcaster's artwork, so it is asked for
+//     even while that shows.
+//   - matched: the album the station named with "Artist - Title" (a
+//     chained Ogg ALBUM comment), or else the representative album of the
+//     one recording Track Info's lookup identified for that artist and
+//     title (metadata_lookup_ddsonic.go), so no search is sent twice. Its
+//     cover comes after the broadcaster's artwork, so it is asked for only
+//     while nothing better shows.
+//
+// A definitive identity not confirmed, or confirmed with no front, gives
+// way to the matched stage; anything short of one confident album, a group
+// without a front, or an image the transport refuses shows the next
+// candidate: the station's artwork or none.
 //
 // Nothing is sent unless metadata_enrichment and artwork are both on, the
 // terminal draws images, and Track Info is open showing that station,
-// playing now, with no better candidate ahead. The album's query is the
-// station's artist, title and album only.
+// playing now. The queries carry only the station's IDs, artist, title and
+// album, or the identified recording's ID.
 //
 // Identity, admission and memory are the Session's: an answer is shown
 // only for the request still followed (station, start, pipeline, title
@@ -35,26 +46,34 @@ import (
 	"fmt"
 	"image"
 	"net/url"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/bjarneo/cliamp/applog"
 	"github.com/bjarneo/cliamp/artwork"
 	"github.com/bjarneo/cliamp/internal/musicbrainz"
+	"github.com/bjarneo/cliamp/player"
 	"github.com/bjarneo/cliamp/playlist"
 )
 
 // albumKeyPrefix starts the artwork key of a release group's front cover.
 const albumKeyPrefix = "musicbrainz-album:"
 
-// albumIdentity is a station's song with its album, as an album lookup
-// follows it: equal only for the same title identity, album and station.
+// albumIdentity is the station song an album lookup follows: equal only
+// for the same title identity on the same station.
 type albumIdentity struct {
 	path  string
 	title radioTitleIdentity
-	q     musicbrainz.Query
 }
+
+// albumStage is which of the song's album evidence is followed.
+type albumStage uint8
+
+const (
+	albumDefinitive albumStage = iota // the station's release or release-group ID
+	albumMatched                      // its album name, or the identified recording
+)
 
 // albumState is the album cover's state, part of lookupState.
 type albumState struct {
@@ -62,11 +81,19 @@ type albumState struct {
 	// cover fetches a confirmed group's front through the guarded transport.
 	cover func(context.Context, *musicbrainz.VerifiedReleaseGroup) (musicbrainz.CoverImage, error)
 
-	want   albumIdentity                     // the song followed; zero: none
-	asked  bool                              // want has been requested
-	failed bool                              // a retryable failure for want; asked again at the next open
-	group  *musicbrainz.VerifiedReleaseGroup // the admitted album for want, if one
-	epoch  uint64                            // counts opt-outs: names cover keys
+	want     albumIdentity                     // the song followed; zero: none
+	stage    albumStage                        // the evidence followed for want
+	q        musicbrainz.Query                 // the stage's query; zero: none (yet)
+	asked    bool                              // q has been requested
+	failed   bool                              // a retryable failure for q; asked again at the next open
+	answered bool                              // q has a definitive answer
+	group    *musicbrainz.VerifiedReleaseGroup // the admitted album for q, if one
+	reason   musicbrainz.Reason                // why the answer for q named none
+	// doneQ is the definitive query that has given way to the matched
+	// stage, and skipped why, for provenance.
+	doneQ   musicbrainz.Query
+	skipped string
+	epoch   uint64 // counts opt-outs: names cover keys
 }
 
 // albumLookupMsg is the album Session's answer, admitted again when handled.
@@ -97,26 +124,43 @@ func (m *Model) SetRadioAlbumCover(resolve musicbrainz.Resolver, cover func(cont
 
 // forget drops what is known for the song followed.
 func (al *albumState) forget() {
-	al.want, al.asked, al.failed, al.group = albumIdentity{}, false, false, nil
+	al.want, al.stage, al.doneQ, al.skipped = albumIdentity{}, albumDefinitive, musicbrainz.Query{}, ""
+	al.setQuery(musicbrainz.Query{})
 }
 
-// albumPlayback is the station song playing now with its album, or ok
-// false: not a live station, no admitted "Artist - Title", or no album.
-func (m Model) albumPlayback() (albumIdentity, bool) {
+// setQuery makes q the stage's query, with nothing known for it yet.
+func (al *albumState) setQuery(q musicbrainz.Query) {
+	al.q, al.asked, al.failed, al.answered, al.group, al.reason = q, false, false, false, nil, musicbrainz.ReasonNone
+}
+
+// albumEvidence is the station song playing now and its album queries: the
+// definitive one (zero without an ID) and the matched one (zero without an
+// album or an identified recording, so far). ok is false when no live
+// station plays an admitted title.
+func (m Model) albumEvidence() (id albumIdentity, definitive, matched musicbrainz.Query, ok bool) {
 	if !m.playingTrackActive || !m.playingTrack.IsLive() {
-		return albumIdentity{}, false
+		return albumIdentity{}, musicbrainz.Query{}, musicbrainz.Query{}, false
 	}
 	t, ok := m.admitStreamTitle()
-	if !ok || strings.TrimSpace(t.album) == "" {
-		return albumIdentity{}, false
+	if !ok {
+		return albumIdentity{}, musicbrainz.Query{}, musicbrainz.Query{}, false
 	}
-	artist, title, ok := strings.Cut(t.title, " - ")
+	id = albumIdentity{path: m.playingTrack.Path, title: t.titleIdentity()}
+	if t.albumID != (player.AlbumID{}) {
+		definitive = musicbrainz.Query{Source: lookupSourceRadio, ReleaseID: t.albumID.Release, ReleaseGroupID: t.albumID.ReleaseGroup}
+	}
+	artist, title, split := strings.Cut(t.title, " - ")
 	artist, title = strings.TrimSpace(artist), strings.TrimSpace(title)
-	if !ok || artist == "" || title == "" {
-		return albumIdentity{}, false
+	switch album := strings.TrimSpace(t.album); {
+	case !split || artist == "" || title == "":
+	case album != "":
+		matched = musicbrainz.Query{Source: lookupSourceRadio, Artist: artist, Title: title, Album: album}
+	default:
+		if rep := m.lib.lookup.rep; rep.title == id.title && rep.id != "" {
+			matched = musicbrainz.Query{Source: lookupSourceRadio, RecordingID: rep.id}
+		}
 	}
-	return albumIdentity{path: m.playingTrack.Path, title: t.titleIdentity(),
-		q: musicbrainz.Query{Source: lookupSourceRadio, Artist: artist, Title: title, Album: strings.TrimSpace(t.album)}}, true
+	return id, definitive, matched, true
 }
 
 // albumSync follows the station song playing now and asks for its album
@@ -127,7 +171,7 @@ func (m *Model) albumSync() {
 		return
 	}
 	al := st.album
-	id, ok := m.albumPlayback()
+	id, definitive, matched, ok := m.albumEvidence()
 	if id != al.want {
 		al.forget()
 		al.session.Stop() // a new song or playback, even of the same query
@@ -138,6 +182,25 @@ func (m *Model) albumSync() {
 	if !ok {
 		return
 	}
+	if why, done := m.definitiveDone(definitive); done && definitive != al.doneQ {
+		al.doneQ, al.skipped = definitive, why
+	}
+	// The definitive stage is followed while the song names an identity
+	// that has not given way; one first named later is followed then.
+	q := definitive
+	al.stage = albumDefinitive
+	if definitive == (musicbrainz.Query{}) || definitive == al.doneQ {
+		al.stage, q = albumMatched, matched
+	}
+	if q != al.q {
+		if al.asked {
+			al.session.Stop()
+		}
+		al.setQuery(q)
+	}
+	if q == (musicbrainz.Query{}) {
+		return
+	}
 	if !m.showInfo {
 		al.failed = false // asked again at the next open
 		return
@@ -146,19 +209,40 @@ func (m *Model) albumSync() {
 		return
 	}
 	al.asked = true
-	al.session.Request(id.q)
+	al.session.Request(q)
+}
+
+// definitiveDone reports whether the definitive stage, following q, has
+// given way to the matched stage, and why: an identity not confirmed, or a
+// confirmed album whose front is known to be missing.
+func (m Model) definitiveDone(q musicbrainz.Query) (string, bool) {
+	al := m.lib.lookup.album
+	switch {
+	case q == (musicbrainz.Query{}) || al.stage != albumDefinitive || al.q != q || !al.answered:
+		return "", false
+	case al.group == nil:
+		return reasonText(al.reason), true
+	}
+	if key := m.albumCoverKey(); m.lib.art != nil && slices.Contains(m.lib.art.missing, key) {
+		return m.lib.art.whyMissing(key), true
+	}
+	return "", false
 }
 
 // albumWanted reports whether Track Info, open on the song followed, would
 // show its album cover: artwork drawn, the station selected and playing,
-// and no candidate ahead of the album's.
+// and, for a matched album, no candidate ahead of it.
 func (m Model) albumWanted() bool {
 	if m.lib.art == nil || m.lib.details != nil {
 		return false
 	}
+	al := m.lib.lookup.album
 	track := m.selectedMetadataTrack()
-	if track.Path != m.lib.lookup.album.want.path || m.liveStationPlaying() != track.Path {
+	if track.Path != al.want.path || m.liveStationPlaying() != track.Path {
 		return false
+	}
+	if al.stage == albumDefinitive {
+		return true // ahead of every other candidate
 	}
 	_, ahead := m.libArtAhead(track)
 	return !ahead
@@ -176,15 +260,21 @@ func (m *Model) handleAlbumMsg(msg tea.Msg) bool {
 		return true
 	}
 	al := st.album
-	if !al.session.Admit(msgA.r) || msgA.r.Query != al.want.q {
+	if !al.session.Admit(msgA.r) || msgA.r.Query != al.q {
+		artProvenanceLog("radio artwork: stale playback result dropped")
 		return true // superseded, opted out or closed
 	}
 	if msgA.r.Err != nil {
-		applog.Info("album lookup: %v", msgA.r.Err)
+		lookupFailureLog("album lookup: " + musicbrainz.FailureCategory(msgA.r.Err))
 		al.asked, al.failed = false, true
 		return true
 	}
-	al.group = msgA.r.Resolution.ReleaseGroup // nil: ambiguous or no match, kept as none
+	res := msgA.r.Resolution
+	al.answered, al.reason = true, res.Reason
+	al.group = res.ReleaseGroup // nil: ambiguous or no match, kept as none
+	if al.stage == albumDefinitive && !res.Definitive() {
+		al.group = nil // only a confirmed source ID is definitive
+	}
 	return true
 }
 
@@ -199,13 +289,14 @@ func (m Model) albumCoverKey() string {
 }
 
 // albumCoverRef is the album's front as Track Info's candidate for track,
-// or the zero Ref unless track is the station playing the song followed.
-func (m Model) albumCoverRef(track playlist.Track) artwork.Ref {
+// or the zero Ref unless track is the station playing the song followed;
+// definitive when a definitive identity named the album.
+func (m Model) albumCoverRef(track playlist.Track) (ref artwork.Ref, definitive bool) {
 	key := m.albumCoverKey()
 	if key == "" || track.Path != m.lib.lookup.album.want.path || m.liveStationPlaying() != track.Path {
-		return artwork.Ref{}
+		return artwork.Ref{}, false
 	}
-	return artwork.Ref{Key: key} // located by its key alone: loaded by albumCoverLoad
+	return artwork.Ref{Key: key}, m.lib.lookup.album.stage == albumDefinitive // located by its key alone: loaded by albumCoverLoad
 }
 
 // albumCoverLoad returns the load for the album front under key, the one
@@ -224,8 +315,10 @@ func (m Model) albumCoverLoad(key string) func(context.Context, artwork.Ref) (im
 		defer context.AfterFunc(optedIn, cancel)() // enrichment off cancels it
 		img, err := fetch(ctx, group)
 		switch {
-		case errors.Is(err, musicbrainz.ErrNoFrontCover), errors.Is(err, artwork.ErrRefused), errors.Is(err, musicbrainz.ErrRedirectRefused):
+		case errors.Is(err, musicbrainz.ErrNoFrontCover):
 			return nil, artwork.ErrNone
+		case errors.Is(err, artwork.ErrRefused), errors.Is(err, musicbrainz.ErrRedirectRefused):
+			return nil, artwork.ErrRefused // kept as none, as unsafe
 		case err != nil:
 			var ue *url.Error
 			if errors.As(err, &ue) {

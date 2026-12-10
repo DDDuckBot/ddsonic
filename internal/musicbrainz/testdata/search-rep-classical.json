@@ -1,0 +1,73 @@
+{
+ "count": 2,
+ "offset": 0,
+ "recordings": [
+  {
+   "id": "c2000000-0000-4000-8000-000000000021",
+   "score": 100,
+   "title": "Symphony No. 1: III. Adagio",
+   "disambiguation": "",
+   "artist-credit": [
+    {
+     "name": "Example Philharmonic",
+     "joinphrase": ", ",
+     "artist": {
+      "id": "c3000000-0000-4000-8000-000000000021",
+      "name": "Example Philharmonic",
+      "sort-name": "Example Philharmonic"
+     }
+    },
+    {
+     "name": "Anna Conductor",
+     "joinphrase": "",
+     "artist": {
+      "id": "c3000000-0000-4000-8000-000000000022",
+      "name": "Anna Conductor",
+      "sort-name": "Conductor, Anna"
+     }
+    }
+   ],
+   "releases": [
+    {
+     "id": "c1000000-0000-4000-8000-000000000021",
+     "title": "Symphonies 1 & 2",
+     "status": "Official",
+     "release-group": {
+      "id": "c0000000-0000-4000-8000-000000000021",
+      "primary-type": "Album",
+      "secondary-types": []
+     }
+    }
+   ]
+  },
+  {
+   "id": "c2000000-0000-4000-8000-000000000022",
+   "score": 100,
+   "title": "Symphony No. 1: III. Adagio",
+   "disambiguation": "",
+   "artist-credit": [
+    {
+     "name": "Example Chamber Orchestra",
+     "joinphrase": "",
+     "artist": {
+      "id": "c3000000-0000-4000-8000-000000000023",
+      "name": "Example Chamber Orchestra",
+      "sort-name": "Example Chamber Orchestra"
+     }
+    }
+   ],
+   "releases": [
+    {
+     "id": "c1000000-0000-4000-8000-000000000022",
+     "title": "Example Symphonies",
+     "status": "Official",
+     "release-group": {
+      "id": "c0000000-0000-4000-8000-000000000022",
+      "primary-type": "Album",
+      "secondary-types": []
+     }
+    }
+   ]
+  }
+ ]
+}

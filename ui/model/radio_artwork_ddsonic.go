@@ -1,22 +1,29 @@
 package model
 
-// ddsonic: practical radio artwork in Track Info (#38, owner direction of
-// 2026-12-10, dispatch §§7, 11–13). For the live station playing now,
-// Track Info shows, best first:
+// ddsonic: practical radio artwork in Track Info (#38; revised priority of
+// Pretty Good Duck, owner decision in issue 38 comment 7586140715). For the
+// live station playing now, Track Info shows, best first:
 //
-//  1. the image the station's own metadata names for the song it is
+//  1. the cover of the album a definitive identity names: a release or
+//     release-group ID the station's report named, confirmed by
+//     MusicBrainz (radio_album_cover_ddsonic.go), with metadata_enrichment
+//     on;
+//  2. the image the station's own metadata names for the song it is
 //     playing (player.BroadcasterArtwork), taken only with an admitted
 //     title (admitStreamTitle: the start the UI asked for last, succeeded,
 //     its installed pipeline), so it never outlives its song or lands on
-//     another station's;
-//  2. a confirmed album's representative cover (radio_album_cover_ddsonic.go),
-//     with metadata_enrichment on;
-//  3. the station's favicon from the Radio Browser directory, looked up
+//     another station's. An image that is the station's own favicon is
+//     the station's artwork, not the song's, and does not count here;
+//  3. a confidently matched album's representative cover: the album the
+//     station named, or the representative album of the recording Track
+//     Info's lookup identified by artist and title, with
+//     metadata_enrichment on;
+//  4. the station's favicon from the Radio Browser directory, looked up
 //     (SetStationFavicons) only for the station playing now while Track
 //     Info shows it, once per station;
-//  4. nothing.
+//  5. nothing.
 //
-// 1 and 3 need the artwork setting alone. Both are guarded Refs
+// 2 and 4 need the artwork setting alone; every tier needs it. Both are guarded Refs
 // (artwork.GuardedURLRef): fetched only through the artwork guard, from
 // any public host, every hop checked. An image refused, missing or not
 // decodable is remembered as none (handleArtworkMsg) and the next
@@ -56,7 +63,24 @@ func (m Model) broadcasterArtRef(track playlist.Track) artwork.Ref {
 	if !ok {
 		return artwork.Ref{}
 	}
-	return artwork.GuardedURLRef(t.artwork.URL)
+	ref := artwork.GuardedURLRef(t.artwork.URL)
+	if m.broadcasterNamesStation(track, ref) {
+		return artwork.Ref{} // the station's logo: shown as the station's artwork
+	}
+	return ref
+}
+
+// broadcasterNamesStation reports whether ref, the broadcaster's image for
+// track's song, is the station artwork known for track: a station logo,
+// not current-track artwork. Only an exact match counts; nothing is fetched
+// or compared to tell other images apart.
+func (m Model) broadcasterNamesStation(track playlist.Track, ref artwork.Ref) bool {
+	a := m.lib.art
+	if a == nil || ref.IsZero() {
+		return false
+	}
+	station, ok := a.stations[track.Path]
+	return ok && station.Key == ref.Key
 }
 
 // stationArtRef is the station artwork for track: its favicon, known for

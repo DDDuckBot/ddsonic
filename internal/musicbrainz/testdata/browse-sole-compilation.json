@@ -1,0 +1,32 @@
+{
+ "release-count": 2,
+ "release-offset": 0,
+ "releases": [
+  {
+   "id": "c1000000-0000-4000-8000-000000000031",
+   "title": "Greatest Examples",
+   "status": "Official",
+   "release-group": {
+    "id": "c0000000-0000-4000-8000-000000000005",
+    "title": "Greatest Examples",
+    "primary-type": "Album",
+    "secondary-types": [
+     "Compilation"
+    ]
+   }
+  },
+  {
+   "id": "c1000000-0000-4000-8000-000000000032",
+   "title": "Greatest Examples",
+   "status": "Official",
+   "release-group": {
+    "id": "c0000000-0000-4000-8000-000000000005",
+    "title": "Greatest Examples",
+    "primary-type": "Album",
+    "secondary-types": [
+     "Compilation"
+    ]
+   }
+  }
+ ]
+}

@@ -170,6 +170,9 @@ func endpoint(base *url.URL, q url.Values, segments ...string) string {
 	return u.String()
 }
 
+// errInvalidReply: a reply that does not decode as the JSON asked for.
+var errInvalidReply = errors.New("musicbrainz: decode reply")
+
 // statusError is a reply the client cannot use.
 type statusError struct{ code int }
 
@@ -209,7 +212,7 @@ func (c *Client) getJSON(ctx context.Context, rawURL string, v any) (found bool,
 		return false, err
 	}
 	if err := json.Unmarshal(body, v); err != nil {
-		return false, fmt.Errorf("musicbrainz: decode reply: %w", err)
+		return false, fmt.Errorf("%w: %w", errInvalidReply, err)
 	}
 	return true, nil
 }

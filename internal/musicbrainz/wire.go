@@ -50,7 +50,7 @@ type mbRecording struct {
 }
 
 type mbRecordingSearch struct {
-	Count      int           `json:"count"`
+	Count      *int          `json:"count"` // nil: absent, so completeness is unknown
 	Recordings []mbRecording `json:"recordings"`
 }
 
@@ -59,8 +59,15 @@ type mbReleaseGroupSearch struct {
 	ReleaseGroups []mbReleaseGroup `json:"release-groups"`
 }
 
-func (r *mbRelease) entityID() string   { return r.ID }
-func (r *mbRecording) entityID() string { return r.ID }
+// mbReleaseBrowse is a page of releases browsed by recording.
+type mbReleaseBrowse struct {
+	Count    *int        `json:"release-count"` // nil: absent, so completeness is unknown
+	Releases []mbRelease `json:"releases"`
+}
+
+func (r *mbRelease) entityID() string      { return r.ID }
+func (g *mbReleaseGroup) entityID() string { return g.ID }
+func (r *mbRecording) entityID() string    { return r.ID }
 
 func (r *mbRecording) recording() *Recording {
 	rec := &Recording{ID: r.ID, Title: r.Title, Disambiguation: r.Disambiguation, ArtistCredit: creditString(r.ArtistCredit)}

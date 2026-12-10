@@ -4,7 +4,8 @@ package player
 // (Cover Duck, #38). Only a field the station names as artwork, in the
 // key=value StreamTitle envelope #84 recorded (`text`, `song_spot`,
 // `cartcutId`, `amgArtworkURL`), is a candidate; a URL anywhere else, in the
-// title or in StreamUrl, never is. The displayed title is unchanged. Every
+// title or in a generic StreamUrl, never is (the one grounded StreamUrl
+// cover form is icy_streamurl_cover_ddsonic_test.go's). The displayed title is unchanged. Every
 // value here is synthetic: no real station's sample is retained, so the
 // envelope's shape follows #84's recorded key names and nothing more.
 
@@ -33,6 +34,11 @@ func TestICYMetadataArtworkIsOnlyTheNamedField(t *testing.T) {
 		// Never artwork: a URL that is not the named field.
 		{"url in a plain title", `StreamTitle='Example Artist - Example Song ` + synthArt + `';`, "Example Artist - Example Song " + synthArt, ""},
 		{"url in StreamUrl", `StreamTitle='Example Artist - Example Song';StreamUrl='` + synthArt + `';`, "Example Artist - Example Song", ""},
+		// Pretty Good Duck: no StreamUrl convention is grounded, so neither
+		// an image-shaped cover path nor a station homepage is artwork.
+		{"cover-shaped StreamUrl", `StreamTitle='Example Artist - Example Song';StreamUrl='https://img.example.invalid/covers/l/B000000001.jpg';`, "Example Artist - Example Song", ""},
+		{"homepage StreamUrl", `StreamTitle='Example Artist - Example Song';StreamUrl='https://station.example.invalid/';`, "Example Artist - Example Song", ""},
+		{"StreamUrl beside an envelope", `StreamTitle='Example Artist - text="Example Song" song_spot="M"';StreamUrl='` + synthArt + `';`, "Example Artist - Example Song", ""},
 		{"field before the envelope", `StreamTitle='amgArtworkURL="` + synthArt + `" text="Example Song" song_spot="M"';`, `amgArtworkURL="` + synthArt + `" Example Song`, ""},
 		{"field without text=", `StreamTitle='Example Song amgArtworkURL="` + synthArt + `"';`, `Example Song amgArtworkURL="` + synthArt + `"`, ""},
 		{"field quoted inside text", `StreamTitle='text="Song amgArtworkURL=" song_spot="M"';`, "Song amgArtworkURL=", ""},

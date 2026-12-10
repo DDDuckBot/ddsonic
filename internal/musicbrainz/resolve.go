@@ -19,6 +19,9 @@ type Query struct {
 	Album       string
 	RecordingID string // MusicBrainz recording ID from the source, if any
 	ReleaseID   string // MusicBrainz release ID from the source, if any
+	// ReleaseGroupID is a MusicBrainz release-group ID from the source, if
+	// any. Only ResolveAlbum reads it; Resolve ignores it.
+	ReleaseGroupID string
 }
 
 // Match is how far a Resolution got.
@@ -68,6 +71,7 @@ const (
 	ReasonSearchIncomplete Reason = "search-incomplete" // the album search reply may leave out another exact match
 	ReasonNotOnAlbum       Reason = "not-on-album"      // the album is known, but the track is not confirmed on it
 	ReasonGroupUnknown     Reason = "group-unknown"     // a release the evidence names has no release group in the reply
+	ReasonNoStudioAlbum    Reason = "no-studio-album"   // the recording's only group is no original studio album (a single, EP, compilation, live…)
 )
 
 // Recording is a MusicBrainz recording as the service described it.
@@ -117,6 +121,44 @@ type Resolution struct {
 	ReleaseGroup *VerifiedReleaseGroup
 	Candidates   int // exact-matching recordings (Resolve) or release groups (ResolveAlbum) found by a search
 	FetchedAt    time.Time
+
+	// definitive: ReleaseGroup came from a source's release or
+	// release-group ID the service confirmed, not from text.
+	definitive bool
+	// rep is what Resolve's artist/title search found for a representative
+	// album (RepresentativeRecording); zero on every other path.
+	rep repEvidence
+}
+
+// repEvidence is the one recording a search names for a representative
+// album, or why there is none.
+type repEvidence struct {
+	id     string
+	reason Reason
+	set    bool
+}
+
+// Definitive reports whether ReleaseGroup is the album a source's own
+// release or release-group ID names, confirmed by the service: definitive
+// album identity, as opposed to an album matched from text or a recording.
+func (r Resolution) Definitive() bool { return r.definitive && r.ReleaseGroup != nil }
+
+// RepresentativeRecording is the recording Resolve's artist/title search
+// identified for a representative album, with ReasonNone, or "" and why
+// not: ReasonNoMatch (none matches exactly), ReasonVersionConflict (only
+// versions the title does not name), ReasonAmbiguous (several plain
+// recordings), ReasonSearchIncomplete (the reply may leave a match out).
+// A Resolution from any other path gives ReasonMissingInput.
+//
+// A recording is a candidate when its title and artist credit match
+// exactly and its disambiguation names no version (live, remix, demo…) the
+// title does not. It identifies a recording, never an album: the caller
+// asks ResolveAlbum for its representative album.
+func (r Resolution) RepresentativeRecording() (string, Reason) {
+	if !r.rep.set {
+		return "", ReasonMissingInput
+	}
+	return r.rep.id, r.rep.reason
 }
 
 // Resolve identifies q's recording and, where it can be confirmed, release.
@@ -201,7 +243,11 @@ func (c *Client) resolveRecording(ctx context.Context, res Resolution, recID, al
 // different ID (MusicBrainz answers a merged ID with the surviving entity) is
 // ReasonStale, since the source's ID no longer names what it named.
 func (c *Client) lookup(ctx context.Context, entity, id, inc string, v interface{ entityID() string }) (Reason, error) {
-	found, err := c.getJSON(ctx, endpoint(c.base, url.Values{"fmt": {"json"}, "inc": {inc}}, entity, id), v)
+	params := url.Values{"fmt": {"json"}}
+	if inc != "" {
+		params.Set("inc", inc)
+	}
+	found, err := c.getJSON(ctx, endpoint(c.base, params, entity, id), v)
 	switch {
 	case err != nil:
 		return ReasonNone, err
@@ -287,24 +333,14 @@ func (c *Client) search(ctx context.Context, res Resolution, q Query) (Resolutio
 	}
 	if !found {
 		res.Reason = ReasonNoMatch
+		res.rep = repEvidence{reason: ReasonNoMatch, set: true}
 		return res, nil
 	}
 
 	title, artist := normalize(q.Title), normalize(q.Artist)
-	var exact []*mbRecording
-	seen := map[string]bool{}
-	for i := range reply.Recordings {
-		r := &reply.Recordings[i]
-		if seen[r.ID] || normalize(r.Title) != title || !creditMatches(r.ArtistCredit, artist) {
-			continue
-		}
-		if _, ok := canonicalID(r.ID); !ok || r.ID == "" {
-			continue
-		}
-		seen[r.ID] = true
-		exact = append(exact, r)
-	}
+	exact := exactRecordings(&reply, title, artist)
 	res.Candidates = len(exact)
+	res.rep = representativeOf(&reply, exact, title)
 	switch {
 	case len(exact) == 0:
 		res.Reason = ReasonNoMatch
@@ -336,6 +372,52 @@ func (c *Client) search(ctx context.Context, res Resolution, q Query) (Resolutio
 		res.Reason = ReasonAmbiguous
 	}
 	return res, nil
+}
+
+// exactRecordings are reply's recordings whose title and an artist name
+// match title and artist (normalized) exactly, each once.
+func exactRecordings(reply *mbRecordingSearch, title, artist string) []*mbRecording {
+	var exact []*mbRecording
+	seen := map[string]bool{}
+	for i := range reply.Recordings {
+		r := &reply.Recordings[i]
+		if seen[r.ID] || normalize(r.Title) != title || !creditMatches(r.ArtistCredit, artist) {
+			continue
+		}
+		if _, ok := canonicalID(r.ID); !ok || r.ID == "" {
+			continue
+		}
+		seen[r.ID] = true
+		exact = append(exact, r)
+	}
+	return exact
+}
+
+// representativeOf is the representative-album evidence of a search reply
+// whose exact matches are exact: the one that names no version title does
+// not, when the reply holds every match.
+func representativeOf(reply *mbRecordingSearch, exact []*mbRecording, title string) repEvidence {
+	ev := repEvidence{set: true}
+	var plain []*mbRecording
+	for _, r := range exact {
+		if !unnamedVersion(r.Disambiguation, title) {
+			plain = append(plain, r)
+		}
+	}
+	switch {
+	case reply.Count == nil || *reply.Count > len(reply.Recordings):
+		// Another exact match, plain or not, may be among those left out.
+		ev.reason = ReasonSearchIncomplete
+	case len(plain) == 1:
+		ev.id = plain[0].ID
+	case len(plain) > 1:
+		ev.reason = ReasonAmbiguous
+	case len(exact) > 0:
+		ev.reason = ReasonVersionConflict
+	default:
+		ev.reason = ReasonNoMatch
+	}
+	return ev
 }
 
 // listsAlbum reports whether one of rec's listed releases is titled album
