@@ -118,15 +118,6 @@ func TestAnyHostKeepsTheGuard(t *testing.T) {
 	}
 }
 
-func mustRequest(t *testing.T, u string) *http.Request {
-	t.Helper()
-	r, err := http.NewRequest(http.MethodGet, u, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return r
-}
-
 // GuardedURLRef locates an http(s) image only a Guard may fetch, under a key
 // of its own; anything else is the zero Ref.
 func TestGuardedURLRef(t *testing.T) {
