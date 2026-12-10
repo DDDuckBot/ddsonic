@@ -8,6 +8,7 @@ package main
 // default.
 
 import (
+	"context"
 	"net/http"
 	"sync/atomic"
 
@@ -75,6 +76,34 @@ func albumCoverService(g *artwork.Guard) (*musicbrainz.Client, error) {
 	})
 }
 
+// reasonCoverArtRefused: a station's album was not resolved because the
+// guard would refuse the Cover Art Archive request its cover needs.
+const reasonCoverArtRefused musicbrainz.Reason = "cover-art-refused"
+
+// coverArtGated resolves a station's album only while guard would send a
+// request to the Cover Art Archive (Guard.Permits, read afresh each time:
+// today that is refused when a proxy applies to it). Otherwise the album,
+// whose only use is that cover, is not sent to MusicBrainz: the answer is
+// "no album" at once, and the station's artwork shows. NO_PROXY naming
+// coverartarchive.org and archive.org lets it through, as it lets the
+// guard. The text lookup does not go through it.
+type coverArtGated struct {
+	musicbrainz.Resolver
+	guard *artwork.Guard
+}
+
+// stationAlbumResolver is svc's album resolver behind guard's gate.
+func stationAlbumResolver(svc *musicbrainz.Client, guard *artwork.Guard) musicbrainz.Resolver {
+	return coverArtGated{Resolver: svc.AlbumResolver(), guard: guard}
+}
+
+func (c coverArtGated) Resolve(ctx context.Context, q musicbrainz.Query) (musicbrainz.Resolution, error) {
+	if c.guard.Permits(coverArtBaseURL+"/") != nil {
+		return musicbrainz.Resolution{Reason: reasonCoverArtRefused}, nil
+	}
+	return c.Resolver.Resolve(ctx, q)
+}
+
 // programSend hands a message to the program once it exists, without
 // blocking: Track Info's lookup is wired before the program is made.
 type programSend struct{ p atomic.Pointer[tea.Program] }
@@ -100,9 +129,10 @@ func wireMetadataLookup(m *model.Model, send func(tea.Msg), rt http.RoundTripper
 	if err := m.SetMetadataLookup(svc, send); err != nil {
 		return err
 	}
-	caa, err := albumCoverService(coverArtGuard())
+	guard := coverArtGuard()
+	caa, err := albumCoverService(guard)
 	if err != nil {
 		return err
 	}
-	return m.SetRadioAlbumCover(svc.AlbumResolver(), caa.ReleaseGroupFrontCover, send)
+	return m.SetRadioAlbumCover(stationAlbumResolver(svc, guard), caa.ReleaseGroupFrontCover, send)
 }

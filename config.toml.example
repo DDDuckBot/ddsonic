@@ -121,9 +121,12 @@ eq = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 # disabled", and nothing is sent. On, the track playing is looked up on
 # MusicBrainz over HTTPS by its artist and title (a local file's tags, or a
 # station's "Artist - Title"); a local file's album is used locally and not
-# sent. Only a verified release ID is sent to the Cover Art Archive, and the
-# front cover it returns is kept in memory only. Spotify tracks are never
-# sent. Library → Settings → Metadata & Lyrics → Metadata Enrichment
+# sent. With artwork on too, Track Info open on a station whose song names
+# its album (a chained Ogg ALBUM) sends that station's artist, title and
+# album to MusicBrainz to identify the album, and the release group ID of
+# the one album found to the Cover Art Archive. Otherwise only a verified
+# release ID is sent to the Cover Art Archive. Covers are kept in memory
+# only. Spotify tracks are never sent. Library → Settings → Metadata & Lyrics → Metadata Enrichment
 # changes it, asking before it turns it on, and saves it here. See docs/ddsonic/musicbrainz.md.
 # metadata_enrichment = false
 

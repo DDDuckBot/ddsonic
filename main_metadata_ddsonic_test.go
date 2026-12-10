@@ -280,3 +280,45 @@ func TestAlbumCoverServiceIsGuarded(t *testing.T) {
 		}
 	}
 }
+
+// A station's album is sent to MusicBrainz only when the guard would send
+// the Cover Art Archive request its cover needs: with a proxy applying to
+// https://coverartarchive.org (the guard refuses through any proxy), album
+// resolution answers "no album" at once and sends nothing, so the
+// station's artwork shows. NO_PROXY naming the archive lets it through, as
+// it lets the guard. The proxy is read from the environment at each
+// resolution, with the guard's own logic.
+func TestAlbumResolverSendsNothingWhenCoverArtIsProxied(t *testing.T) {
+	q := musicbrainz.Query{Source: "radio", Artist: "Synthetic Artist", Title: "Synthetic Title", Album: "Synthetic Album"}
+	for _, tc := range []struct {
+		name, httpsProxy, noProxy string
+		sent                      int
+	}{
+		{"no proxy", "", "", 1},
+		{"proxy applies", "http://proxy.invalid:3128", "", 0},
+		{"proxy, archive excluded", "http://proxy.invalid:3128", "coverartarchive.org,archive.org", 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, k := range []string{"HTTP_PROXY", "http_proxy", "HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy", "NO_PROXY", "no_proxy"} {
+				t.Setenv(k, "")
+			}
+			t.Setenv("HTTPS_PROXY", tc.httpsProxy)
+			t.Setenv("NO_PROXY", tc.noProxy)
+			fake := &fakeServices{} // in process: answers 404, sends nothing anywhere
+			svc, err := musicbrainz.New(musicbrainz.Config{BaseURL: musicBrainzBaseURL, Transport: fake, Gate: musicbrainz.NewGate(0)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			res, err := stationAlbumResolver(svc, coverArtGuard()).Resolve(context.Background(), q)
+			if err != nil || res.ReleaseGroup != nil {
+				t.Fatalf("Resolve = %+v, %v; want no album and no error", res, err)
+			}
+			if n := len(fake.recorded()); n != tc.sent {
+				t.Errorf("MusicBrainz requests: %d, want %d", n, tc.sent)
+			}
+			if tc.sent == 0 && res.Reason != reasonCoverArtRefused {
+				t.Errorf("reason %q, want %q", res.Reason, reasonCoverArtRefused)
+			}
+		})
+	}
+}

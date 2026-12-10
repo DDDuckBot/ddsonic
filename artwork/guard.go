@@ -153,6 +153,13 @@ func (g *Guard) check(u *url.URL) error {
 	return nil
 }
 
+// Permits reports, without touching the network, whether the guard would
+// send a request for rawURL: nil when its scheme, credentials, host and the
+// proxy configuration allow it (its addresses are still checked when it
+// is dialed), else an ErrRefused. A caller can use it to skip work whose
+// only purpose is a fetch the guard would refuse.
+func (g *Guard) Permits(rawURL string) error { return g.checkRaw(rawURL) }
+
 // checkRaw is check for a URL not yet parsed.
 func (g *Guard) checkRaw(rawURL string) error {
 	u, err := url.Parse(rawURL)
