@@ -57,15 +57,11 @@ func metadataService(rt http.RoundTripper) (*musicbrainz.Client, error) {
 }
 
 // metadataTransport is metadataService's transport when none is given:
-// http.DefaultTransport's, its proxy resolved per request as
-// httpclient.EnvProxy resolves it (httpclient.ProxyFromEnvironment):
+// net/http's standard settings, its proxy resolved per request as
+// httpclient.EnvProxy resolves it (httpclient.NewEnvProxyTransport):
 // ALL_PROXY honoured, and a proxy setting it cannot read refusing the
 // request rather than letting it go directly.
-func metadataTransport() *http.Transport {
-	tr := http.DefaultTransport.(*http.Transport).Clone()
-	tr.Proxy = httpclient.ProxyFromEnvironment
-	return tr
-}
+func metadataTransport() *http.Transport { return httpclient.NewEnvProxyTransport() }
 
 // coverArtGuard is the station album cover's image transport policy (#38):
 // only the Cover Art Archive's documented image hosts

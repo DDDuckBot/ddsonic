@@ -56,32 +56,22 @@ type Loader struct {
 }
 
 // Load returns r's image, scaled to at most maxSide, or ErrNone when there
-// is none. A remote image comes from the cache when it is there.
+// is none. A remote image comes from the cache when it is there. Every
+// candidate is decoded once, by Decode.
 func (l *Loader) Load(ctx context.Context, r Ref) (image.Image, error) {
-	var (
-		data   []byte
-		err    error
-		cached string // the cache file data came from
-	)
 	switch {
 	case r.URL != "":
-		data, cached, err = l.remote(ctx, r.URL)
+		return l.remote(ctx, r.URL)
 	case r.File != "":
-		data, err = readCapped(r.File)
-	case r.Audio != "":
-		data, err = local(r.Audio)
-	default:
-		return nil, ErrNone
-	}
-	if err != nil {
-		return nil, err
-	}
-	if cached != "" {
-		if _, _, err := image.DecodeConfig(bytes.NewReader(data)); err != nil {
-			_ = os.Remove(cached) // damaged on disk: fetched again next time
+		data, err := readCapped(r.File)
+		if err != nil {
+			return nil, err
 		}
+		return Decode(data)
+	case r.Audio != "":
+		return local(r.Audio)
 	}
-	return Decode(data)
+	return nil, ErrNone
 }
 
 // Decode decodes an image already in memory as Load decodes one it read:
@@ -144,33 +134,41 @@ func (l *Loader) cachePath(rawURL string) string {
 	return filepath.Join(l.Dir, hex.EncodeToString(sum[:]))
 }
 
-// remote returns the image at rawURL, from the cache when it is there (and
-// the cache file's path), else downloaded and cached.
-func (l *Loader) remote(ctx context.Context, rawURL string) (data []byte, cached string, err error) {
+// remote returns the image at rawURL, decoded: from the cache when the
+// cached copy decodes, else downloaded once. A cached copy that does not
+// decode is dropped first; a download is cached only once it has decoded.
+func (l *Loader) remote(ctx context.Context, rawURL string) (image.Image, error) {
 	if l.Guard != nil {
 		if err := l.Guard.checkRaw(rawURL); err != nil {
-			return nil, "", err
+			return nil, err
 		}
 	}
 	path := l.cachePath(rawURL)
 	if l.Dir != "" {
 		if data, err := readCapped(path); err == nil {
-			now := time.Now()
-			_ = os.Chtimes(path, now, now) // recently used: trimmed last
-			return data, path, nil
+			if img, err := Decode(data); err == nil {
+				now := time.Now()
+				_ = os.Chtimes(path, now, now) // recently used: trimmed last
+				return img, nil
+			}
+			_ = os.Remove(path) // damaged on disk: fetched again, once
 		}
 	}
-	data, err = l.fetch(ctx, rawURL)
+	data, err := l.fetch(ctx, rawURL)
 	if err != nil {
-		return nil, "", err
+		return nil, err
+	}
+	img, err := Decode(data)
+	if err != nil {
+		return nil, fmt.Errorf("artwork: fetch: %w", err) // not cached: it would never show
 	}
 	if l.Dir != "" && os.MkdirAll(l.Dir, 0o700) == nil && fileutil.WriteFileAtomic(path, data, 0o600) == nil {
 		trim(l.Dir, cacheMaxBytes)
 	}
-	return data, "", nil
+	return img, nil
 }
 
-// fetch downloads the image at rawURL.
+// fetch downloads at most maxBytes from rawURL; remote decodes it.
 func (l *Loader) fetch(ctx context.Context, rawURL string) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
@@ -197,9 +195,6 @@ func (l *Loader) fetch(ctx context.Context, rawURL string) ([]byte, error) {
 	if len(data) > maxBytes {
 		return nil, fmt.Errorf("artwork: fetch: over %d MB", maxBytes>>20)
 	}
-	if err := header(data); err != nil {
-		return nil, fmt.Errorf("artwork: fetch: %w", err) // not cached: it would never show
-	}
 	return data, nil
 }
 
@@ -215,18 +210,20 @@ func NoDowngrade(req *http.Request, via []*http.Request) error {
 	return nil
 }
 
-// local returns an audio file's embedded picture, else its folder's cover
-// file, else ErrNone. A picture or file that is not an image Decode would
-// take (header) is passed over for the next.
-func local(audio string) ([]byte, error) {
+// local returns an audio file's embedded picture, else its folder's first
+// cover file, decoded, else ErrNone. A picture or file that does not decode
+// (Decode) is passed over for the next.
+func local(audio string) (image.Image, error) {
 	if info, err := os.Stat(audio); err != nil || !info.Mode().IsRegular() {
 		return nil, ErrNone
 	}
 	if f, err := os.Open(audio); err == nil {
 		m, err := tag.ReadFrom(f)
 		f.Close()
-		if err == nil && m.Picture() != nil && header(m.Picture().Data) == nil {
-			return m.Picture().Data, nil
+		if err == nil && m.Picture() != nil {
+			if img, err := Decode(m.Picture().Data); err == nil {
+				return img, nil
+			}
 		}
 	}
 	entries, err := os.ReadDir(filepath.Dir(audio))
@@ -238,8 +235,10 @@ func local(audio string) ([]byte, error) {
 			name := strings.ToLower(e.Name())
 			ext := filepath.Ext(name)
 			if strings.TrimSuffix(name, ext) == want && slices.Contains([]string{".jpg", ".jpeg", ".png"}, ext) {
-				if data, err := readCapped(filepath.Join(filepath.Dir(audio), e.Name())); err == nil && header(data) == nil {
-					return data, nil // a symlinked cover too; a directory so named is skipped
+				if data, err := readCapped(filepath.Join(filepath.Dir(audio), e.Name())); err == nil {
+					if img, err := Decode(data); err == nil {
+						return img, nil // a symlinked cover too; a directory so named is skipped
+					}
 				}
 			}
 		}

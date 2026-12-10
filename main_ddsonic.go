@@ -80,9 +80,19 @@ func artworkLoader(enabled bool) func(context.Context, artwork.Ref) (image.Image
 	}
 	l := &artwork.Loader{
 		Dir:    filepath.Join(dir, "artwork"),
-		Client: &http.Client{Timeout: artworkFetchTimeout, Transport: httpclient.Streaming.Transport, CheckRedirect: artwork.NoDowngrade},
+		Client: artworkClient(),
 	}
 	return l.Load
+}
+
+// artworkClient fetches Track Info's ordinary remote artwork, within
+// artworkFetchTimeout, never from https down to http, through the
+// environment's proxy as the MusicBrainz lookup is
+// (httpclient.NewEnvProxyTransport): ALL_PROXY honoured, an unreadable
+// setting refusing rather than going direct. Streaming's transport, built
+// for audio, is not used.
+func artworkClient() *http.Client {
+	return &http.Client{Timeout: artworkFetchTimeout, Transport: httpclient.NewEnvProxyTransport(), CheckRedirect: artwork.NoDowngrade}
 }
 
 // ambientStore keeps Sounds' ambient recordings (#47) in the cache

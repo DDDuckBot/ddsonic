@@ -11,8 +11,11 @@ import (
 	"image/color"
 	"image/gif"
 	"image/jpeg"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 )
 
@@ -104,11 +107,83 @@ func TestLocalUnreadablePictureFallsBack(t *testing.T) {
 		{"unreadable embedded", []byte("not an image"), map[string][]byte{"cover.png": pngBytes(t, 30, 30)}, 30},
 		{"embedded too large to show", pngBytes(t, maxPixels+1, 1), map[string][]byte{"cover.png": pngBytes(t, 30, 30)}, 30},
 		{"unreadable cover file", []byte("not an image"), map[string][]byte{"cover.png": []byte("<html>"), "folder.jpg": pngBytes(t, 40, 40)}, 40},
+		{"corrupt embedded body", corruptPNG(t), map[string][]byte{"cover.png": pngBytes(t, 30, 30)}, 30},
+		{"corrupt first cover file", corruptPNG(t), map[string][]byte{"cover.png": corruptPNG(t), "folder.jpg": pngBytes(t, 40, 40)}, 40},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			img, err := load(t, tc.embedded, tc.covers)
 			if err != nil || img.Bounds().Dx() != tc.width {
 				t.Fatalf("Load = %v, %v; want %d wide", img, err, tc.width)
+			}
+		})
+	}
+}
+
+// corruptPNG has a well-formed PNG header (an ordinary 16x16 image) but a
+// damaged body: its header passes, decoding it fails.
+func corruptPNG(t *testing.T) []byte {
+	t.Helper()
+	b := pngBytes(t, 16, 16)
+	return b[:len(b)-20]
+}
+
+// A download whose header passes but whose body does not decode is an
+// error and is not cached.
+func TestRemoteCorruptBodyNotCached(t *testing.T) {
+	body := corruptPNG(t)
+	if err := header(body); err != nil {
+		t.Fatalf("setup: header %v; want a passing header", err)
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write(body) }))
+	defer srv.Close()
+	l := &Loader{Dir: t.TempDir(), Client: srv.Client()}
+	if _, err := l.Load(context.Background(), Ref{Key: srv.URL, URL: srv.URL}); err == nil {
+		t.Error("a corrupt image loaded")
+	}
+	if entries, _ := os.ReadDir(l.Dir); len(entries) != 0 {
+		t.Errorf("cached %v", entries)
+	}
+}
+
+// A cached file whose body no longer decodes, its header intact, is
+// dropped and fetched again once: a good download replaces it, and a bad
+// one is an error after that one request, leaving nothing cached.
+func TestCachedCorruptBodyRefetchedOnce(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		served []byte
+		width  int // 0: an error
+	}{
+		{"good again", pngBytes(t, 24, 24), 24},
+		{"still corrupt", corruptPNG(t), 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var requests atomic.Int32
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				requests.Add(1)
+				w.Write(tc.served)
+			}))
+			defer srv.Close()
+			l := &Loader{Dir: t.TempDir(), Client: srv.Client()}
+			if err := os.WriteFile(l.cachePath(srv.URL), corruptPNG(t), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			img, err := l.Load(context.Background(), Ref{Key: srv.URL, URL: srv.URL})
+			if n := requests.Load(); n != 1 {
+				t.Errorf("requests = %d, want 1", n)
+			}
+			entries, _ := os.ReadDir(l.Dir)
+			if tc.width == 0 {
+				if err == nil || len(entries) != 0 {
+					t.Errorf("Load = %v, %v; cache %v; want an error and nothing cached", img, err, entries)
+				}
+				return
+			}
+			if err != nil || img.Bounds().Dx() != tc.width || len(entries) != 1 {
+				t.Fatalf("Load = %v, %v; cache %v", img, err, entries)
+			}
+			if _, err := l.Load(context.Background(), Ref{Key: srv.URL, URL: srv.URL}); err != nil || requests.Load() != 1 {
+				t.Errorf("second load: %v after %d requests; want the cached image", err, requests.Load())
 			}
 		})
 	}
