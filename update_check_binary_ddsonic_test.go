@@ -4,7 +4,9 @@ package main
 // against a synthetic GitHub on loopback. The executable is built with a
 // development version and reaches "api.github.com" only through the proxy
 // its environment names, which is this test's listener: it answers itself
-// and connects nowhere. The executable trusts only the test's CA.
+// and connects nowhere. The executable trusts only the test's CA, built in
+// by fixtureTrustOverlay, and verifies it as it verifies any certificate:
+// an unknown CA or another name is refused.
 
 import (
 	"bufio"
@@ -15,6 +17,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/json"
 	"encoding/pem"
 	"errors"
 	"fmt"
@@ -36,8 +39,9 @@ import (
 type loopbackGitHub struct {
 	ln      net.Listener
 	tls     *tls.Config
-	caFile  string
-	refuse  bool // answer CONNECT with 502
+	caPEM   []byte
+	refuse  bool   // answer CONNECT with 502
+	present string // "" for the api.github.com leaf; "untrusted" or "misnamed" for one the executable must refuse
 	mu      sync.Mutex
 	tunnels []string // CONNECT targets
 	gets    []*http.Request
@@ -45,42 +49,64 @@ type loopbackGitHub struct {
 
 func newLoopbackGitHub(t *testing.T) *loopbackGitHub {
 	t.Helper()
-	caKey, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	caTmpl := &x509.Certificate{
-		SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "update-check test CA"},
-		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour),
-		IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign,
-	}
-	caDER, err := x509.CreateCertificate(rand.Reader, caTmpl, caTmpl, &caKey.PublicKey, caKey)
+	ca, caKey, caDER := newFixtureCA(t, "update-check test CA")
+	other, otherKey, _ := newFixtureCA(t, "update-check untrusted CA")
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	ca, _ := x509.ParseCertificate(caDER)
+	g := &loopbackGitHub{
+		ln:    ln,
+		caPEM: pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: caDER}),
+	}
+	leaves := map[string]*tls.Certificate{
+		"":          newFixtureLeaf(t, ca, caKey, "api.github.com"),
+		"untrusted": newFixtureLeaf(t, other, otherKey, "api.github.com"),
+		"misnamed":  newFixtureLeaf(t, ca, caKey, "other.invalid"),
+	}
+	g.tls = &tls.Config{GetCertificate: func(*tls.ClientHelloInfo) (*tls.Certificate, error) {
+		g.mu.Lock()
+		defer g.mu.Unlock()
+		return leaves[g.present], nil
+	}}
+	t.Cleanup(func() { _ = ln.Close() })
+	go g.serve()
+	return g
+}
+
+// newFixtureCA makes a self-signed CA good for an hour.
+func newFixtureCA(t *testing.T, name string) (*x509.Certificate, *ecdsa.PrivateKey, []byte) {
+	t.Helper()
 	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	leafDER, err := x509.CreateCertificate(rand.Reader, &x509.Certificate{
-		SerialNumber: big.NewInt(2), DNSNames: []string{"api.github.com"},
+	tmpl := &x509.Certificate{
+		SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: name},
+		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour),
+		IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign,
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ca, err := x509.ParseCertificate(der)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ca, key, der
+}
+
+// newFixtureLeaf makes a server certificate for dnsName issued by ca.
+func newFixtureLeaf(t *testing.T, ca *x509.Certificate, caKey *ecdsa.PrivateKey, dnsName string) *tls.Certificate {
+	t.Helper()
+	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	der, err := x509.CreateCertificate(rand.Reader, &x509.Certificate{
+		SerialNumber: big.NewInt(2), DNSNames: []string{dnsName},
 		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour),
 		ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}, KeyUsage: x509.KeyUsageDigitalSignature,
 	}, ca, &key.PublicKey, caKey)
 	if err != nil {
 		t.Fatal(err)
 	}
-	caFile := filepath.Join(t.TempDir(), "ca.pem")
-	if err := os.WriteFile(caFile, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: caDER}), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	g := &loopbackGitHub{
-		ln:     ln,
-		tls:    &tls.Config{Certificates: []tls.Certificate{{Certificate: [][]byte{leafDER}, PrivateKey: key}}},
-		caFile: caFile,
-	}
-	t.Cleanup(func() { _ = ln.Close() })
-	go g.serve()
-	return g
+	return &tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}
 }
 
 func (g *loopbackGitHub) serve() {
@@ -127,8 +153,47 @@ func (g *loopbackGitHub) seen() (tunnels []string, gets []*http.Request) {
 	return append([]string(nil), g.tunnels...), append([]*http.Request(nil), g.gets...)
 }
 
-// runWithProxy runs bin with the proxy and CA of g and nothing else
-// inherited but PATH.
+// fixtureTrustOverlay returns a go build -overlay file that adds one
+// source file to package main for the test's build alone; the repository
+// and every other build are unchanged. The file makes caPEM the
+// executable's only roots on every platform: x509.SetFallbackRoots with
+// x509usefallbackroots=1 replaces the system pool, and on macOS (and
+// Windows) leaves the platform verifier for Go's own. SSL_CERT_FILE is not
+// enough there: go.mod's go line keeps x509sslcertoverrideplatform=0, so
+// macOS verifies with its keychain, which the test must not change.
+// Verification is otherwise as in a release: chain, name and validity are
+// all checked.
+func fixtureTrustOverlay(t *testing.T, caPEM []byte) string {
+	t.Helper()
+	pkgDir, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	src := filepath.Join(dir, "fixture_trust.go")
+	code := "//go:debug x509usefallbackroots=1\n\npackage main\n\nimport \"crypto/x509\"\n\n" +
+		"func init() {\n\troots := x509.NewCertPool()\n" +
+		"\tif !roots.AppendCertsFromPEM([]byte(" + fmt.Sprintf("%q", caPEM) + ")) {\n\t\tpanic(\"fixture CA\")\n\t}\n" +
+		"\tx509.SetFallbackRoots(roots)\n}\n"
+	if err := os.WriteFile(src, []byte(code), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	overlay, err := json.Marshal(map[string]map[string]string{
+		"Replace": {filepath.Join(pkgDir, "zz_fixture_trust_ddsonic.go"): src},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(dir, "overlay.json")
+	if err := os.WriteFile(file, overlay, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return file
+}
+
+// runWithProxy runs bin with the proxy of g and nothing else inherited but
+// PATH. No certificate variable is set: the fixture CA is trusted because
+// the executable was built with it (fixtureTrustOverlay), on every platform.
 func runWithProxy(t *testing.T, bin, configDir string, g *loopbackGitHub, args ...string) (stdout, stderr string, exit int) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -139,8 +204,6 @@ func runWithProxy(t *testing.T, bin, configDir string, g *loopbackGitHub, args .
 		"HOME=" + t.TempDir(),
 		appdir.ConfigDirEnv + "=" + configDir,
 		"HTTPS_PROXY=http://" + g.ln.Addr().String(),
-		"SSL_CERT_FILE=" + g.caFile,
-		"SSL_CERT_DIR=" + t.TempDir(),
 	}
 	var out, errOut strings.Builder
 	cmd.Stdout, cmd.Stderr = &out, &errOut
@@ -161,12 +224,14 @@ func TestUpdateCheckExecutable(t *testing.T) {
 		t.Skip("builds the executable")
 	}
 	const devVersion = "v1.2.0-56-g1a2b3c4"
+	g := newLoopbackGitHub(t)
 	bin := filepath.Join(t.TempDir(), appdir.Name)
-	if out, err := exec.Command("go", "build", "-ldflags", "-X main.version="+devVersion, "-o", bin, ".").CombinedOutput(); err != nil {
+	build := exec.Command("go", "build", "-overlay", fixtureTrustOverlay(t, g.caPEM),
+		"-ldflags", "-X main.version="+devVersion, "-o", bin, ".")
+	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("go build: %v\n%s", err, out)
 	}
 	configDir := shortConfigDir(t)
-	g := newLoopbackGitHub(t)
 
 	// Help, completion: offered, and nothing is sent.
 	help, _, exit := runWithProxy(t, bin, configDir, g, "--help")
@@ -215,15 +280,32 @@ func TestUpdateCheckExecutable(t *testing.T) {
 		}
 	}
 
+	// A certificate the executable must not accept: from a CA it does not
+	// trust, or for another name. The TLS handshake fails, so nothing is
+	// asked: a failure exit, one more tunnel, no GET.
+	for i, present := range []string{"untrusted", "misnamed"} {
+		g.mu.Lock()
+		g.present = present
+		g.mu.Unlock()
+		out, stderr, exit = runWithProxy(t, bin, configDir, g, "update-check")
+		if exit != 1 || out != "" || !strings.HasPrefix(stderr, "could not reach GitHub to check for updates: ") ||
+			!strings.Contains(stderr, "certificate") {
+			t.Errorf("%s certificate: exit %d, stdout %q, stderr %q", present, exit, out, stderr)
+		}
+		if tunnels, gets := g.seen(); len(tunnels) != 2+i || len(gets) != 1 {
+			t.Errorf("%s certificate: tunnels %q, %d GETs; want one more tunnel and no GET", present, tunnels, len(gets))
+		}
+	}
+
 	// Unreachable: a real failure exit, saying so, after one attempt.
 	g.mu.Lock()
-	g.refuse = true
+	g.present, g.refuse = "", true
 	g.mu.Unlock()
 	out, stderr, exit = runWithProxy(t, bin, configDir, g, "update-check")
 	if exit != 1 || out != "" || !strings.HasPrefix(stderr, "could not reach GitHub to check for updates: ") {
 		t.Errorf("refused: exit %d, stdout %q, stderr %q", exit, out, stderr)
 	}
-	if tunnels, _ := g.seen(); len(tunnels) != 2 {
+	if tunnels, _ := g.seen(); len(tunnels) != 4 {
 		t.Errorf("tunnels %q, want one more", tunnels)
 	}
 
@@ -232,7 +314,7 @@ func TestUpdateCheckExecutable(t *testing.T) {
 	if exit != 1 || !strings.Contains(stderr, "usage: ddsonic update-check") {
 		t.Errorf("update-check now: exit %d, stderr %q", exit, stderr)
 	}
-	if tunnels, _ := g.seen(); len(tunnels) != 2 {
+	if tunnels, _ := g.seen(); len(tunnels) != 4 {
 		t.Errorf("an argument was refused after sending: %q", tunnels)
 	}
 }
