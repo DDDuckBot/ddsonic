@@ -11,6 +11,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/bjarneo/cliamp/catalog"
 	"github.com/bjarneo/cliamp/favorites"
 	"github.com/bjarneo/cliamp/history"
 	"github.com/bjarneo/cliamp/playlist"
@@ -853,6 +854,9 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 		// search header/help are reflected in the visible-row budget.
 		m.refreshChrome()
 		m.applyHeightMode()
+		// ddsonic (#329): the whole queue, its highlighted track highlighted.
+		m.search.results = []int{m.plCursor}
+		m.updateSearch()
 
 	case "ctrl+f":
 		m.openProviderSearch()
@@ -1256,9 +1260,9 @@ func (m *Model) updateProvSearch() {
 	if m.provSearch.query == "" {
 		return
 	}
-	q := strings.ToLower(m.provSearch.query)
+	q := catalog.Fold(m.provSearch.query) // ddsonic (#329): accents fold
 	for i, pl := range m.providerLists {
-		if strings.Contains(strings.ToLower(pl.Name), q) {
+		if foldContains(pl.Name, q) {
 			m.provSearch.results = append(m.provSearch.results, i)
 		}
 	}
@@ -1430,6 +1434,11 @@ func (m *Model) handleSearchKey(msg tea.KeyPressMsg) tea.Cmd {
 
 	switch msg.Code {
 	case tea.KeyEscape:
+		// ddsonic (#329): the whole queue, the track highlighted in the
+		// filter still highlighted; with no match, the one before it.
+		if m.search.cursor >= 0 && m.search.cursor < len(m.search.results) {
+			m.plCursor = m.search.results[m.search.cursor]
+		}
 		m.search.active = false
 		m.focus = m.prevFocus
 		m.closeSearchLayout()

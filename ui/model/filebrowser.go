@@ -3,12 +3,11 @@ package model
 import (
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/bjarneo/cliamp/internal/fuzzy"
+	"github.com/bjarneo/cliamp/catalog"
 	"github.com/bjarneo/cliamp/player"
 	"github.com/bjarneo/cliamp/playlist"
 	"github.com/bjarneo/cliamp/resolve"
@@ -191,36 +190,24 @@ func (m *Model) loadFBDir() {
 }
 
 // fbUpdateFilter rebuilds the filtered view from the current search query.
-// With no query, entries keep their natural directory order; otherwise matches
-// are ranked by fuzzy relevance (best match first). The parent ("..") entry is
-// never shown while filtering.
+// ddsonic (#329, owner decision 7586331292): the entries whose shown name
+// holds the query, case and accents folded, in the folder's order, as a
+// library list's filter matches; no fuzzy match and no ranking. With no
+// query every entry shows. The parent ("..") entry is never shown while
+// filtering.
 func (m *Model) fbUpdateFilter() {
 	m.fileBrowser.filtered = nil
 	m.fileBrowser.cursor = 0
 	m.fileBrowser.scroll = 0
-	if m.fileBrowser.search == "" {
-		for i, e := range m.fileBrowser.entries {
-			if !e.isParent {
-				m.fileBrowser.filtered = append(m.fileBrowser.filtered, i)
-			}
-		}
-		return
+	needle := ""
+	if strings.TrimSpace(m.fileBrowser.search) != "" {
+		needle = catalog.Fold(m.fileBrowser.search)
 	}
-	type match struct{ idx, score int }
-	matches := make([]match, 0, len(m.fileBrowser.entries))
 	for i, e := range m.fileBrowser.entries {
-		if e.isParent {
+		if e.isParent || needle != "" && !strings.Contains(catalog.Fold(e.name), needle) {
 			continue
 		}
-		if score, ok := fuzzy.Match(m.fileBrowser.search, e.name); ok {
-			matches = append(matches, match{i, score})
-		}
-	}
-	sort.SliceStable(matches, func(a, b int) bool {
-		return matches[a].score > matches[b].score
-	})
-	for _, mt := range matches {
-		m.fileBrowser.filtered = append(m.fileBrowser.filtered, mt.idx)
+		m.fileBrowser.filtered = append(m.fileBrowser.filtered, i)
 	}
 }
 

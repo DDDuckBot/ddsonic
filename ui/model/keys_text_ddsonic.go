@@ -93,16 +93,22 @@ func (m *Model) handleHelpAndHintKeys(msg tea.KeyPressMsg) bool {
 
 // normalizeBackspace makes Shift+Backspace Backspace everywhere, as legacy
 // terminals already send it; the kitty keyboard protocol and xterm's
-// modifyOtherKeys, which ddsonic turns on, tell them apart. In a text input
-// Ctrl+H is Backspace too, as in readline: some terminals (rxvt-unicode,
-// or one set to send ^H for Backspace) send ^H for Shift+Backspace, which
-// is then indistinguishable from Ctrl+H.
+// modifyOtherKeys, which ddsonic turns on, tell them apart. The kitty
+// protocol also reports Caps Lock and Num Lock with Backspace, whose name
+// leaves them out: Shift with a lock key on is still Shift (#329, Pretty
+// Good Duck §12). In a text input Ctrl+H is Backspace too, as in readline:
+// some terminals (rxvt-unicode, or one set to send ^H for Backspace) send ^H
+// for Shift+Backspace, which is then indistinguishable from Ctrl+H.
 func (m Model) normalizeBackspace(msg tea.KeyPressMsg) tea.KeyPressMsg {
 	switch {
-	case msg.Code == tea.KeyBackspace && msg.Mod == tea.ModShift:
-		msg.Mod = 0
+	case msg.Code == tea.KeyBackspace && msg.Mod&^textLockMods == tea.ModShift:
+		msg.Mod &^= tea.ModShift
 	case msg.Code == 'h' && msg.Mod == tea.ModCtrl && msg.Text == "" && m.textEntry():
 		msg = tea.KeyPressMsg{Code: tea.KeyBackspace}
 	}
 	return msg
 }
+
+// textLockMods are the lock keys a terminal may report with a key; they
+// change no key's meaning here, and a key's name leaves them out.
+const textLockMods = tea.ModCapsLock | tea.ModNumLock | tea.ModScrollLock

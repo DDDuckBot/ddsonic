@@ -5,6 +5,8 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+
+	"github.com/bjarneo/cliamp/catalog"
 )
 
 // keymapEntry is a row in the keymap overlay that ? opens. Rows with `divider = true` are
@@ -340,13 +342,12 @@ func (m *Model) updateKeymapFilter() {
 	if m.keymap.search == "" {
 		return
 	}
-	query := strings.ToLower(m.keymap.search)
+	query := catalog.Fold(m.keymap.search) // ddsonic (#329): as every filter
 	for i, e := range m.keymap.entries {
 		if e.divider {
 			continue
 		}
-		if strings.Contains(strings.ToLower(e.key), query) ||
-			strings.Contains(strings.ToLower(e.action), query) {
+		if foldContains(e.key, query) || foldContains(e.action, query) {
 			m.keymap.filtered = append(m.keymap.filtered, i)
 		}
 	}
