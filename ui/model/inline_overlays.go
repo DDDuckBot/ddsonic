@@ -169,7 +169,7 @@ func (m Model) activeOverlay() (overlayView, bool) {
 		return overlayView{(*Model).plMgrHeaderLine, (*Model).plMgrHelpLine, (*Model).renderPlMgrBody}, true
 	case m.queue.visible:
 		return overlayView{
-			func(m *Model) string { return sepHeaderN("Queue", m.queue.cursor+1, m.playlist.QueueLen()) },
+			func(m *Model) string { return sepHeaderN("Up Next", m.queue.cursor+1, m.playlist.QueueLen()) },
 			(*Model).queueHelpLine, (*Model).renderQueueBody}, true
 	case m.subs.visible:
 		return overlayView{(*Model).subsHeaderLine, (*Model).subsHelpLine, (*Model).renderSubsBody}, true

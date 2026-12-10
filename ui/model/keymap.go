@@ -101,7 +101,7 @@ func (m Model) keymapContext() (commandMode, string) {
 		}
 		return commandModePlaylistManager, "Playlists"
 	case screenQueue:
-		return commandModeQueue, "Queue"
+		return commandModeQueue, "Up Next"
 	case screenSubs:
 		if m.subs.filtering {
 			return commandModeSubsFilter, "Subscription Filter"

@@ -205,7 +205,7 @@ func (s topLevelScreen) label() string {
 	case screenSpotSearch:
 		return "Search"
 	case screenQueue:
-		return "Queue"
+		return "Up Next"
 	case screenSubs:
 		return "Subscriptions"
 	case screenInfo:

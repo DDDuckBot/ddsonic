@@ -104,7 +104,7 @@ func TestPlaylistShowKeepsOrdinaryTitles(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PlaylistShow: %v", err)
 	}
-	want := "Playlist: plain (1 tracks)\n\n    1. " + title + "\n"
+	want := "Playlist: plain (1 track)\n\n    1. " + title + "\n"
 	if out != want {
 		t.Errorf("show output = %q, want %q", out, want)
 	}

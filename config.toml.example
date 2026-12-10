@@ -109,7 +109,7 @@ eq = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 # Library → Settings → Appearance → Border changes it at once and saves it here.
 # border = true
 
-# Album artwork in the track info view, in Kitty and Ghostty (default: true).
+# Album artwork in the Track Info view, in Kitty and Ghostty (default: true).
 # Library → Settings → Appearance → Artwork in Track Info changes it and saves it here.
 # artwork = true
 

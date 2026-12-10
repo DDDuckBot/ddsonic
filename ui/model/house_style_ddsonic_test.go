@@ -75,3 +75,49 @@ func TestShortMessagesEndWithoutAPeriod(t *testing.T) {
 		t.Errorf("Add to Playlist: no + New Playlist… row in:\n%s", ansi.Strip(body))
 	}
 }
+
+// Up next (A in the queue) is titled as its key and the docs name it, and
+// its bar uses the library's labels for the same keys (#318, Frozen Duck):
+// j k Move and u Undo. Its keys work as before.
+func TestUpNextIsTitledUpNextWithTheLibraryKeyLabels(t *testing.T) {
+	m, _ := newQueueModel(t)
+	for _, k := range []string{"j", "a", "j", "a", "A"} { // queue tracks II and III
+		m = queuePress(m, k)
+	}
+	if m.activeScreen() != screenQueue || m.playlist.QueueLen() != 2 {
+		t.Fatalf("setup: screen %v, queued %d; want Up next with 2", m.activeScreen(), m.playlist.QueueLen())
+	}
+	m = resized(t, m, 120, 40)
+	view := ansi.Strip(m.View().Content)
+	for _, want := range []string{"── Up Next  1/2 ─", "[Up Next]", "j k  Move", "u  Undo"} {
+		if !strings.Contains(view, want) {
+			t.Errorf("Up next: no %q in:\n%s", want, view)
+		}
+	}
+	for _, stale := range []string{"── Queue ", "[Queue]", "Up Down  Navigate", "Undo latest queue change"} {
+		if strings.Contains(view, stale) {
+			t.Errorf("Up next: still %q in:\n%s", stale, view)
+		}
+	}
+
+	keymap := ansi.Strip(queuePress(m, "?").View().Content)
+	for _, want := range []string{"— current: Up Next —", "Move", "Undo"} {
+		if !strings.Contains(keymap, want) {
+			t.Errorf("keymap over Up next: no %q in:\n%s", want, keymap)
+		}
+	}
+	for _, stale := range []string{"current: Queue", "Navigate", "Undo latest queue change"} {
+		if strings.Contains(keymap, stale) {
+			t.Errorf("keymap over Up next: still %q in:\n%s", stale, keymap)
+		}
+	}
+
+	for _, step := range []struct {
+		key  string
+		want int
+	}{{"j", 1}, {"k", 0}, {"down", 1}, {"up", 0}} {
+		if m = queuePress(m, step.key); m.queue.cursor != step.want || m.activeScreen() != screenQueue {
+			t.Errorf("%s: cursor %d on %v, want %d in Up next", step.key, m.queue.cursor, m.activeScreen(), step.want)
+		}
+	}
+}

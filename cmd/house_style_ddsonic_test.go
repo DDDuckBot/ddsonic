@@ -11,6 +11,10 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/bjarneo/cliamp/history"
+	"github.com/bjarneo/cliamp/playlist"
 )
 
 // outputLines runs fn under captureStdout and returns its trimmed lines.
@@ -103,4 +107,41 @@ func TestPlaylistAndHistoryExplanationsKeepTheirPunctuation(t *testing.T) {
 		"No history yet — listen to a track for at least 50% of its duration to record it.")
 	wantOutputLine(t, "bookmarks", outputLines(t, "bookmarks", PlaylistBookmarks),
 		"No bookmarks yet. Press f on a track to bookmark it.")
+}
+
+// One track is "1 track" in every human count of `ddsonic playlist` and
+// `ddsonic history` (#318, Frozen Duck).
+func TestOneTrackCountsAreSingular(t *testing.T) {
+	home := setupTestEnv(t)
+	a := filepath.Join(home, "music", "a.mp3")
+	b := filepath.Join(home, "music", "b.mp3")
+	writeAudioFile(t, a)
+	writeAudioFile(t, b)
+	exported := filepath.Join(home, "solo.m3u")
+
+	steps := []struct {
+		what string
+		fn   func() error
+		want string
+	}{
+		{"create empty", func() error { return PlaylistCreate("solo", nil, "", nil) }, `Created empty playlist "solo"`},
+		{"add", func() error { return PlaylistAdd("solo", []string{a}, nil) }, `Added 1 track to "solo"`},
+		{"add duplicate", func() error { return PlaylistAdd("solo", []string{a, b}, nil) }, `Added 1 track to "solo" (1 duplicate skipped)`},
+		{"remove", func() error { return PlaylistRemove("solo", 2) }, `Removed track 2 from "solo"`},
+		{"list", PlaylistList, `solo       1 track`},
+		{"show", func() error { return PlaylistShow("solo", false) }, `Playlist: solo (1 track)`},
+		{"enrich", func() error { return PlaylistEnrich("solo", "path") }, `Enriched 1 track in "solo"`},
+		{"export", func() error { return PlaylistExport("solo", "m3u", exported) }, `Exported "solo" to ` + exported},
+		{"import", func() error { return PlaylistImport(exported, "copy") }, `Imported 1 track into "copy"`},
+	}
+	for _, s := range steps {
+		wantOutputLine(t, s.what, outputLines(t, s.what, s.fn), s.want)
+	}
+
+	store := history.New()
+	if err := store.Record(playlist.Track{Path: a, Title: "A"}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	wantOutputLine(t, "history", outputLines(t, "history", func() error { return HistoryShow(0, false) }),
+		"Recently Played (1 track)")
 }

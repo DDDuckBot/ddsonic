@@ -44,7 +44,7 @@ func PlaylistList() error {
 		}
 	}
 	for _, pl := range lists {
-		fmt.Printf("  %-*s  %d tracks\n", maxName, library.CleanText(pl.Name), pl.TrackCount)
+		fmt.Printf("  %-*s  %d track%s\n", maxName, library.CleanText(pl.Name), pl.TrackCount, pluralS(pl.TrackCount))
 	}
 	return nil
 }
@@ -203,9 +203,9 @@ func PlaylistAdd(name string, paths []string, dirs []string) error {
 	if len(addedDirs) > 0 {
 		fmt.Printf("Added %d director%s and %d tracks to %q\n", len(addedDirs), plural(len(addedDirs)), added, name)
 	} else if skipped > 0 {
-		fmt.Printf("Added %d tracks to %q (%d duplicate skipped)\n", added, name, skipped)
+		fmt.Printf("Added %d track%s to %q (%d duplicate skipped)\n", added, pluralS(added), name, skipped)
 	} else {
-		fmt.Printf("Added %d tracks to %q\n", added, name)
+		fmt.Printf("Added %d track%s to %q\n", added, pluralS(added), name)
 	}
 	return nil
 }
@@ -305,7 +305,7 @@ func PlaylistShow(name string, jsonOutput bool) error {
 
 	// Titles come from imported playlists and tags, so control characters are
 	// dropped before they reach the terminal. The JSON form above keeps them.
-	fmt.Printf("Playlist: %s (%d tracks)\n\n", library.CleanText(name), len(tracks))
+	fmt.Printf("Playlist: %s (%d track%s)\n\n", library.CleanText(name), len(tracks), pluralS(len(tracks)))
 	for i, t := range tracks {
 		display := t.Title
 		if t.Artist != "" {
@@ -536,7 +536,7 @@ func PlaylistImport(path, name string) error {
 	if err := prov.SavePlaylist(name, tracks); err != nil {
 		return fmt.Errorf("saving playlist %q: %w", name, err)
 	}
-	fmt.Printf("Imported %d tracks into %q\n", len(tracks), name)
+	fmt.Printf("Imported %d track%s into %q\n", len(tracks), pluralS(len(tracks)), name)
 	return nil
 }
 
@@ -694,7 +694,7 @@ func PlaylistEnrich(name string, source string) error {
 		fmt.Printf("Enriched %d tracks in %q (%d directory-sourced tracks left to their files)\n", updated, name, dirSourced)
 		return nil
 	}
-	fmt.Printf("Enriched %d tracks in %q\n", updated, name)
+	fmt.Printf("Enriched %d track%s in %q\n", updated, pluralS(updated), name)
 	return nil
 }
 
