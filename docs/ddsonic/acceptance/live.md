@@ -45,7 +45,7 @@ Pass when the sync completes without an error line and the restart needs no sign
 
 Compare ddsonic with the Spotify app, on the same account:
 
-1. **Liked Songs:** the count, and the first and last few tracks.
+1. **Favorites** (Spotify's Liked Songs): the count, and the first and last few tracks.
 2. **Albums:** the count of saved albums, and a few you know you saved recently and long ago.
 3. **Artists:** the artists you follow.
 4. **Playlists:** the playlists you own and those you follow, and for two of them the tracks, in order.
@@ -56,7 +56,7 @@ These four are authoritative ([semantics.md](semantics.md)): after a sync they h
 
 *Case LIVE-SPOT-003. A person, listening.*
 
-Play a track from Liked Songs, one from an album and one from a playlist. Each starts within a few seconds and is audible. Pause, resume and skip work. Leave one playing through a track change.
+Play a track from Favorites (Liked Songs), one from an album and one from a playlist. Each starts within a few seconds and is audible. Pause, resume and skip work. Leave one playing through a track change.
 
 ## Spotify live search
 

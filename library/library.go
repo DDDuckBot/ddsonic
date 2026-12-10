@@ -34,7 +34,7 @@ type AuthLevel interface {
 }
 
 // SourceMenu is implemented by a synced source's own menu (Spotify's
-// Albums, Artists, Playlists, Liked Songs). The UI offers sign-in there when
+// Favorites, Playlists, Albums, Artists). The UI offers sign-in there when
 // the source needs it, whatever the catalog holds.
 type SourceMenu interface {
 	SourceProvider() string

@@ -1,9 +1,10 @@
 package library
 
-// ddsonic: Settings, last in the root.
+// ddsonic: Settings, last in the root, in categories A–Z (#318).
 
 import (
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -12,10 +13,52 @@ func TestRootListsSettingsLast(t *testing.T) {
 	if got, want := titles(load(t, root)), []string{"Local", "Radio", "Sounds", "Search", "Settings"}; !slices.Equal(got, want) {
 		t.Fatalf("root = %v, want %v", got, want)
 	}
-	rows := load(t, child(t, root, "Settings"))
-	if len(rows) != 2 ||
-		rows[0].Title != "Artwork in Track Info" || rows[0].Intent != IntentSetting || rows[0].Setting != SettingArtwork ||
-		rows[1].Title != "Metadata Enrichment" || rows[1].Intent != IntentSetting || rows[1].Setting != SettingMetadata {
-		t.Errorf("Settings = %+v, want Artwork in Track Info, then Metadata Enrichment", rows)
+	settings := child(t, root, "Settings")
+	if got, want := titles(load(t, settings)), []string{"Appearance", "General", "Metadata & Lyrics", "Music Sources"}; !slices.Equal(got, want) {
+		t.Fatalf("Settings = %v, want %v", got, want)
+	}
+	for _, tt := range []struct {
+		category string
+		settings []string // A–Z by title
+	}{
+		{"Appearance", []string{SettingArtwork, SettingBorder}},
+		{"General", []string{SettingAutoPlay}},
+		{"Metadata & Lyrics", []string{SettingMetadata}},
+	} {
+		var got []string
+		for _, r := range load(t, child(t, settings, tt.category)) {
+			if r.Intent != IntentSetting {
+				t.Errorf("%s → %s is not a setting", tt.category, r.Title)
+			}
+			got = append(got, r.Setting)
+		}
+		if !slices.Equal(got, tt.settings) {
+			t.Errorf("%s = %v, want %v", tt.category, got, tt.settings)
+		}
+	}
+	if n, ok := child(t, settings, "General").(NotedLevel); !ok || !strings.Contains(strings.Join(n.Note(false), " "), "next launch") {
+		t.Error("General does not say Auto Play applies from the next launch")
+	}
+}
+
+// Settings → Music Sources holds Radio, whose rows are Automatic Refresh
+// and Refresh Now, A–Z; Radio says when Automatic Refresh applies.
+func TestSettingsMusicSourcesRadio(t *testing.T) {
+	sources := child(t, Settings(), "Music Sources")
+	if got := titles(load(t, sources)); !slices.Equal(got, []string{"Radio"}) {
+		t.Fatalf("Music Sources = %v, want [Radio]", got)
+	}
+	radio := child(t, sources, "Radio")
+	rows := load(t, radio)
+	if got := titles(rows); !slices.Equal(got, []string{"Automatic Refresh", "Refresh Now"}) {
+		t.Fatalf("Radio = %v", got)
+	}
+	for i, want := range []string{SettingRadioRefresh, SettingRadioRefreshNow} {
+		if rows[i].Intent != IntentSetting || rows[i].Setting != want {
+			t.Errorf("row %d = %+v, want setting %q", i, rows[i], want)
+		}
+	}
+	if n, ok := radio.(NotedLevel); !ok || !strings.Contains(strings.Join(n.Note(false), " "), "next launch") {
+		t.Error("Radio does not say Automatic Refresh applies from the next launch")
 	}
 }

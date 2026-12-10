@@ -291,3 +291,58 @@ func TestFidelityStationsAreCachedPerList(t *testing.T) {
 		t.Fatalf("requests %q: want two more for High Quality", got)
 	}
 }
+
+// codecRows is n stations the directory reports in codec at bitrate kbps,
+// most voted first.
+func codecRows(codec string, bitrate, n int) string {
+	rows := make([]string, n)
+	for i := range rows {
+		rows[i] = fmt.Sprintf(`{"stationuuid":"%s%d","name":"%s %03d","url_resolved":"https://%s%d.example/live","codec":%q,"bitrate":%d,"votes":%d}`,
+			codec, i, codec, i, strings.ToLower(codec), i, codec, bitrate, n-i)
+	}
+	return "[" + strings.Join(rows, ",") + "]"
+}
+
+// High Quality's cap is per codec: each of its two requests keeps at most
+// fidelityLimit stations, so the list holds at most twice that, and says it
+// was cut when either reply reached the limit. ddsonic, Omakase III: the
+// note's wording rests on this.
+func TestHighQualityStationsAreCappedPerCodec(t *testing.T) {
+	for _, tc := range []struct {
+		opus, mp3         int
+		wantOpus, wantMP3 int
+		wantCut           bool
+	}{{150, 150, 100, 100, true}, {150, 20, 100, 20, true}, {20, 99, 20, 99, false}} {
+		t.Run(fmt.Sprint(tc.opus, "+", tc.mp3), func(t *testing.T) {
+			asked := fidelityServer(t, func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Query().Get("codec") {
+				case "OPUS":
+					_, _ = w.Write([]byte(codecRows("OPUS", 160, tc.opus)))
+				case "MP3":
+					_, _ = w.Write([]byte(codecRows("MP3", 320, tc.mp3)))
+				default:
+					t.Errorf("asked for codec %q", r.URL.Query().Get("codec"))
+				}
+			})
+			ranked, cut, err := newTestProvider(t).HighQualityStations(context.Background())
+			if err != nil {
+				t.Fatalf("HighQualityStations: %v", err)
+			}
+			var opus, mp3 int
+			for _, n := range rankedNames(ranked) {
+				switch {
+				case strings.HasPrefix(n, "OPUS "):
+					opus++
+				case strings.HasPrefix(n, "MP3 "):
+					mp3++
+				}
+			}
+			if opus != tc.wantOpus || mp3 != tc.wantMP3 || cut != tc.wantCut {
+				t.Errorf("kept %d Opus and %d MP3, cut %v; want %d, %d, %v", opus, mp3, cut, tc.wantOpus, tc.wantMP3, tc.wantCut)
+			}
+			if got := asked(); !slices.Equal(got, []string{"OPUS", "MP3"}) {
+				t.Errorf("asked for %q, want Opus then MP3, once each", got)
+			}
+		})
+	}
+}

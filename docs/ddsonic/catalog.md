@@ -82,6 +82,8 @@ directory_refresh = "168h"
 
 Durations are strings in Go's format, in quotes: `"30m"`, `"6h"`, `"168h"`. `"off"` and `"0s"` both mean manual: nothing syncs on its own, at startup or later, and a failed sync is not retried; `r` (and, for Spotify, signing in) still syncs, and Spotify's background album fill runs only after such a sync. A value shorter than the minimum, or invalid, keeps the default. A `[spotify]` section turns Spotify on, so add `refresh` only if you use it. These replace `spotify_refresh` and `radio_directory_refresh` in the retired `[ddsonic]` table, which ddsonic no longer reads ([files.md](files.md#the-configtoml-layout)).
 
+Settings → Music Sources → Radio sets `directory_refresh` too: **Automatic Refresh** saves Daily (`"24h"`), Weekly (`"168h"`) or Off (`"off"`), for the next launch, and **Refresh Now** shows the directory's status and checks it now, as `r` does ([navigation.md](navigation.md)).
+
 ## Starting over
 
 The catalog can always be rebuilt from Spotify and your music folder. To reset it, quit ddsonic and delete `~/.local/share/ddsonic/library.db`, along with the `library.db-wal` and `library.db-shm` files next to it. The next start syncs everything again.

@@ -396,6 +396,7 @@ type Model struct {
 	lastProgressReport time.Time // last interim provider progress report
 
 	loadedPlaylist string // name of the currently loaded local playlist (for resume)
+	audioDevice    string // ddsonic: the output device in use; empty is the system default (device_ddsonic.go)
 
 	// activeProviderPlaylistID is the ID of the most recently loaded playlist
 	// from a non-local provider (Spotify, Navidrome, …). Used to highlight that

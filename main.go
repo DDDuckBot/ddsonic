@@ -108,6 +108,13 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 	if err != nil {
 		return fmt.Errorf("config: %w", err)
 	}
+	savedAutoPlay := cfg.AutoPlay // ddsonic: Settings → Auto Play shows config.toml's, not a flag's
+	// ddsonic (#274 §10.7): --volume below the configured floor is refused,
+	// not clamped. The ceiling is refused with the other options.
+	if v := overrides.Volume; v != nil && *v < cfg.VolumeMin {
+		return fmt.Errorf("--volume %s is below volume_min (%s dB); give a value from %s to +%s, or lower volume_min in config.toml",
+			decimal(*v), decimal(cfg.VolumeMin), decimal(cfg.VolumeMin), decimal(player.MaxVolume))
+	}
 	overrides.Apply(&cfg)
 	retiredStart := hideProviders(&cfg) // ddsonic: only 1.0's providers (providers_ddsonic.go)
 	// ddsonic: the plain-HTTP NetEase lyrics only when asked for (#136).
@@ -245,8 +252,9 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 
 	pl := playlist.New()
 	if sound.chosen() {
-		// ddsonic: --sound (#274) plays in place of config.toml's playlist,
-		// as its list, from the sound chosen.
+		// ddsonic: --sound (#274) is the start queue, as its list, from the
+		// sound chosen. --sound beside --playlist is refused before this
+		// (chosenSound, sounds_ddsonic.go).
 		cfg.Playlist = ""
 		pl.Add(sound.tracks...)
 		pl.SetIndex(sound.index)
@@ -266,6 +274,12 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 		resolved.Pending = append(resolved.Pending, radio.BuiltinURL) // ddsonic: in the M3U's order; the library lists the channels A–Z
 	}
 	pl.Add(resolved.Tracks...)
+	// ddsonic: arguments that give nothing to play, with nothing else in
+	// the start queue (--playlist's tracks), say so in place of an empty
+	// player (cli_paths_ddsonic.go, #274).
+	if err := nothingToPlay(positional, resolved, pl.Len()); err != nil {
+		return err
+	}
 
 	restoredJellyfinChoice := false
 	restoredJellyfinIndex := 0
@@ -421,6 +435,7 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 	m.SetLyricsOffset(cfg.LyricsOffsetMs)
 	m.SetInitialDirectory(cfg.InitialDirectory)
 	m.SetPendingURLs(resolved.Pending)
+	m.SetAudioDevice(cfg.AudioDevice) // ddsonic: what "ddsonic device" reports (ui/model/device_ddsonic.go)
 	if cfg.Playlist != "" && len(resolved.Tracks) == 0 && len(resolved.Pending) == 0 {
 		m.SetLoadedPlaylist(cfg.Playlist)
 	}
@@ -438,6 +453,15 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 	src.RecentlyPlayed = m.SetRecentStations(radio.LoadRecentStations())
 	m.SetLibrary(library.Root(src))
 	m.SetFrameBorder(cfg.Ddsonic.Border)
+	// ddsonic: Settings → Border applies at once and saves the root border;
+	// Settings → Auto Play saves the root auto_play for the next launch
+	// only (ui/model/library_settings.go).
+	m.SetBorderSetting(config.SaveBorder)
+	m.SetAutoPlaySetting(savedAutoPlay, config.SaveAutoPlay)
+	// ddsonic: Settings → Music Sources → Radio → Automatic Refresh saves
+	// [radio] directory_refresh for the next launch's directory schedule;
+	// its Refresh Now is the catalog runtime's refresh (cat.configure).
+	m.SetRadioRefreshSetting(cfg.Ddsonic.RadioDirectoryRefresh, config.SaveRadioDirectoryRefresh)
 	// ddsonic: artwork as configured, changed in Settings and saved to
 	// the root artwork alone (main_ddsonic.go, ui/model/library_settings.go)
 	m.SetArtworkSetting(cfg.Ddsonic.Artwork, artworkLoader(true), config.SaveArtwork)
@@ -681,6 +705,11 @@ func ipcSendWithContext(ctx context.Context, operation string, params ipc.Reques
 	if err != nil {
 		return ipc.Response{}, fmt.Errorf("marshal %s parameters: %w", operation, err)
 	}
+	return ipcSendRaw(ctx, operation, raw)
+}
+
+// ipcSendRaw is ipcSendWithContext with the parameters already encoded.
+func ipcSendRaw(ctx context.Context, operation string, raw json.RawMessage) (ipc.Response, error) {
 	response, err := ipc.SendV2(ipc.DefaultSocketPath(), ipc.V2Request{
 		ID:        json.RawMessage(`"cliamp"`),
 		Method:    "operation.submit",
@@ -751,8 +780,9 @@ func stateResult(snapshot ipc.RuntimeSnapshot) ipc.Response {
 
 func main() {
 	appmeta.SetVersion(version)
-	app := ddsonicApp() // ddsonic: the 1.0 surface (cli_ddsonic.go)
-	if err := app.Run(context.Background(), os.Args); err != nil {
+	// ddsonic: the 1.0 surface (cli_ddsonic.go), with "--" before paths
+	// (cli_paths_ddsonic.go)
+	if err := runCLI(context.Background(), os.Args); err != nil {
 		fmt.Fprintln(os.Stderr, cliError(err)) // ddsonic
 		os.Exit(1)
 	}

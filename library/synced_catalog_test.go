@@ -247,7 +247,7 @@ func TestSpotifyCatalogReadsTheCatalog(t *testing.T) {
 		t.Errorf("uncached album = %+v, calls %v", uncached, live.calls)
 	}
 
-	liked := load(t, child(t, root, "Liked Songs"))
+	liked := load(t, child(t, root, "Favorites"))
 	if len(liked) != 1 || liked[0].Track.Path != "spotify:track:t12" {
 		t.Errorf("liked = %+v", liked)
 	}
@@ -371,7 +371,7 @@ func TestSpotifyCatalogCachesUncachedAlbums(t *testing.T) {
 func TestSpotifyCatalogBrowsesOffline(t *testing.T) {
 	cat, live, root := newCatalogFixture()
 	live.offline = true
-	for _, name := range []string{"Albums", "Artists", "Playlists", "Liked Songs"} {
+	for _, name := range []string{"Favorites", "Playlists", "Albums", "Artists"} {
 		if rows := load(t, child(t, root, name)); len(rows) == 0 {
 			t.Errorf("%s is empty offline", name)
 		}
@@ -444,9 +444,9 @@ func TestSyncedMenuFollowsCollections(t *testing.T) {
 		src  SyncedSource
 		want []string
 	}{
-		{"everything", spotifySource(live), []string{"Albums", "Artists", "Playlists", "Liked Songs"}},
+		{"everything", spotifySource(live), []string{"Favorites", "Playlists", "Albums", "Artists"}},
 		{"playlists and liked", SyncedSource{Provider: "beta", Title: "Beta Music", Player: live, LikedTitle: "Liked Music",
-			Collections: []string{catalog.CollectionLiked, catalog.CollectionPlaylists}}, []string{"Playlists", "Liked Music"}},
+			Collections: []string{catalog.CollectionPlaylists, catalog.CollectionLiked}}, []string{"Liked Music", "Playlists"}},
 		{"nothing synced", SyncedSource{Provider: "x", Title: "X", Player: live}, nil},
 	}
 	for _, tt := range tests {

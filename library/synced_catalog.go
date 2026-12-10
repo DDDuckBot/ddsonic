@@ -85,7 +85,7 @@ type SyncedSource struct {
 	// catalog.AlbumTrackFetcher), a playlist whose items could not be
 	// synced, and an artist's full discography, which only its live API has.
 	Player playlist.Provider
-	// LikedTitle names the liked list; "Liked Songs" when empty.
+	// LikedTitle names the liked list; FavoritesTitle when empty.
 	LikedTitle string
 	// AlbumDates reads when each saved album joined the library, by
 	// catalog album ID, from the catalog alone; nil dates when they are
@@ -95,19 +95,20 @@ type SyncedSource struct {
 }
 
 // SyncedMenu returns a synced source's menu, backed by the catalog. It
-// offers, in this order, Albums, Artists, Playlists and the liked list, each
-// only if the source syncs that collection.
+// offers, in this order (ddsonic, Omakase III), the liked list (Favorites),
+// Playlists, Albums and Artists, each only if the source syncs that
+// collection.
 func SyncedMenu(cat catalog.Catalog, src SyncedSource) Level {
 	b := syncedBrowser(cat, src)
-	liked := cmp.Or(src.LikedTitle, "Liked Songs")
+	liked := cmp.Or(src.LikedTitle, FavoritesTitle)
 	lists := []struct {
 		collection string
 		entry      Entry
 	}{
+		{catalog.CollectionLiked, Entry{Title: liked, Open: b.list(liked, b.liked)}},
+		{catalog.CollectionPlaylists, Entry{Title: "Playlists", Open: b.list("Playlists", b.playlists)}},
 		{catalog.CollectionAlbums, Entry{Title: "Albums", Open: b.albumsList("Albums", b.albums)}},
 		{catalog.CollectionArtists, Entry{Title: "Artists", Open: b.sortedList("Artists", sortsAlphabetical, b.artists)}},
-		{catalog.CollectionPlaylists, Entry{Title: "Playlists", Open: b.list("Playlists", b.playlists)}},
-		{catalog.CollectionLiked, Entry{Title: liked, Open: b.list(liked, b.liked)}},
 	}
 	var entries []Entry
 	for _, l := range lists {

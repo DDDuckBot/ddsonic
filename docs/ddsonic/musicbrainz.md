@@ -1,6 +1,6 @@
 # MusicBrainz resolver and Cover Art Archive
 
-`internal/musicbrainz` resolves a track to MusicBrainz identifiers and fetches a release's front cover from the Cover Art Archive. Track Info's lookup (`ui/model/metadata_lookup_ddsonic.go`) uses it. **The app sends nothing unless metadata enrichment is on**, through `metadata_enrichment = true` in `config.toml` or **Library → Settings → Metadata Enrichment**, and it is off by default (see [Production wiring](#production-wiring) and [Turning it on and off](#turning-it-on-and-off)). The package itself has no default service hosts: `main` names them. Its tests, and every other offline test, use only local `httptest` servers, in-process fakes and synthetic fixtures; the one test that reaches the real services is the [qualification probe](#qualification-probe), skipped unless it is asked for.
+`internal/musicbrainz` resolves a track to MusicBrainz identifiers and fetches a release's front cover from the Cover Art Archive. Track Info's lookup (`ui/model/metadata_lookup_ddsonic.go`) uses it. **The app sends nothing unless metadata enrichment is on**, through `metadata_enrichment = true` in `config.toml` or **Library → Settings → Metadata & Lyrics → Metadata Enrichment**, and it is off by default (see [Production wiring](#production-wiring) and [Turning it on and off](#turning-it-on-and-off)). The package itself has no default service hosts: `main` names them. Its tests, and every other offline test, use only local `httptest` servers, in-process fakes and synthetic fixtures; the one test that reaches the real services is the [qualification probe](#qualification-probe), skipped unless it is asked for.
 
 `plan.md` lists "No automatic metadata correction or MusicBrainz enrichment" as a non-goal "until explicitly scheduled". This work was scheduled (#297). It corrects nothing: source tags and provider metadata are never changed, and nothing is written to them or to disk.
 
@@ -134,7 +134,7 @@ defer m.CloseMetadataLookup()                                       // after the
 
 ## Turning it on and off
 
-**Library → Settings → Metadata Enrichment** shows `On` or `Off`. Enter on it:
+**Library → Settings → Metadata & Lyrics → Metadata Enrichment** shows `On` or `Off`. Enter on it:
 
 - **Off → On asks first.** A question over the list says what would be sent: the playing track's artist and title go to MusicBrainz, a local file's album stays on this machine, a verified release ID goes to the Cover Art Archive for its cover, and Spotify tracks are never sent. `y` turns it on; `n`, `Esc` or any other key keeps it off and sends nothing. On, it is saved as `metadata_enrichment = true` at the top of `config.toml` and takes effect at once: the track playing now is looked up. If the save fails, it stays off and the status line says why.
 - **On → Off asks nothing** and takes effect before the save: the lookup in flight and any cover on its way are cancelled, an answer already on its way is refused, what Track Info showed from MusicBrainz is forgotten with the session's cache, and nothing more is sent. It is saved as `metadata_enrichment = false`. If that save fails, it stays off for this session and the status line says it was not saved; the next start reads `config.toml` again.

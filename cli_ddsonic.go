@@ -17,6 +17,7 @@ import (
 	"github.com/bjarneo/cliamp/internal/appdir"
 	"github.com/bjarneo/cliamp/internal/appmeta"
 	"github.com/bjarneo/cliamp/ipc"
+	"github.com/bjarneo/cliamp/ui/model"
 )
 
 // Removed for 1.0 by the owner (2026-10-01): the hidden providers' commands
@@ -25,7 +26,8 @@ import (
 // to the player as any other word does, a FILE argument, so a file or
 // folder of that name plays and a missing one gets the path diagnostic.
 // buildApp no longer lists the commands whose code ddsonic removed (mono,
-// open, plugins, protocol, radio, upgrade, youtube); qobuz and tidal are
+// open, plugins, protocol, radio, upgrade, youtube, and load, which
+// "playlist play" replaced with no alias); qobuz and tidal are
 // upstream's and are taken out here. --mono is gone from buildApp too.
 var (
 	removedCommands = []string{"qobuz", "tidal"}
@@ -72,10 +74,29 @@ func ddsonicApp() *cli.Command {
 			s.Validator = validProvider // providers_ddsonic.go
 		}
 	}
-	// "--sound NAME" starts with a sound from Sounds; "--sound list" names
-	// them (sounds_ddsonic.go, #274).
+	// "--sound NAME" starts with a sound from Sounds (sounds_ddsonic.go,
+	// #274); "sound list" names them.
 	app.Flags = append(app.Flags, soundFlag())
-	app.Action = withSoundList(app.Action)
+	app.Action = withoutDeviceList(app.Action)
+	for _, f := range app.Flags {
+		s, ok := f.(*cli.StringFlag)
+		switch {
+		case ok && s.Name == "device":
+			s.Usage = "audio output device, by name ('" + appdir.Name + " device list' shows them)"
+		case ok && s.Name == "eq":
+			s.Usage = "EQ preset ('" + appdir.Name + " eq list' shows them)"
+			s.Validator = validEQ
+		}
+	}
+	// The preference commands as ddsonic ships them, in place of
+	// upstream's (cli_prefs_ddsonic.go, #274), and "sound".
+	for _, c := range preferenceCommands() {
+		if i := slices.IndexFunc(app.Commands, func(old *cli.Command) bool { return old.Name == c.Name }); i >= 0 {
+			app.Commands[i] = c
+		} else {
+			app.Commands = append(app.Commands, c)
+		}
+	}
 	if c := app.Command("setup"); c != nil {
 		c.Usage = "set up Spotify and your Local music folder"
 		c.Description = "Writes ~/.config/" + appdir.Name + "/config.toml, keeping what else is in it."
@@ -93,7 +114,11 @@ func ddsonicApp() *cli.Command {
 				return action(ctx, c)
 			}
 		}
-		r.Commands = append(r.Commands, remoteSoundCommand()) // ddsonic: #274 (sounds_ddsonic.go)
+	}
+	// "playlist play NAME" plays a saved playlist in the running player, in
+	// place of "load" (cli_paths_ddsonic.go, #274).
+	if pl := app.Command("playlist"); pl != nil {
+		pl.Commands = append(pl.Commands, playlistPlayCommand())
 	}
 	// history's options are for listing; "history clear" takes none.
 	if h := app.Command("history"); h != nil {
@@ -106,7 +131,28 @@ func ddsonicApp() *cli.Command {
 			}
 		}
 	}
+	groupHelp(app) // cli_help_ddsonic.go
 	return app
+}
+
+// withoutDeviceList refuses "--device list", which listed the devices
+// before "device list" did (#274): no device is called list, and nothing
+// starts.
+func withoutDeviceList(action cli.ActionFunc) cli.ActionFunc {
+	return func(ctx context.Context, c *cli.Command) error {
+		if c.IsSet("device") && strings.EqualFold(strings.TrimSpace(c.String("device")), "list") {
+			return fmt.Errorf("--device takes a device name; \"%s device list\" shows them", appmeta.ClientName())
+		}
+		return action(ctx, c)
+	}
+}
+
+// validEQ is --eq's check: a built-in preset or Custom, in any case.
+func validEQ(name string) error {
+	if slices.ContainsFunc(model.EQPresetNames(), func(n string) bool { return strings.EqualFold(n, strings.TrimSpace(name)) }) {
+		return nil
+	}
+	return fmt.Errorf("no EQ preset is called %q; \"%s eq list\" shows them", name, appmeta.ClientName())
 }
 
 // cliError is err as ddsonic prints it: upstream's usage messages name its own

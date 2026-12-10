@@ -33,7 +33,9 @@ func TestDiscoverShelvesAppearOnceTheDirectoryIsImported(t *testing.T) {
 		t.Errorf("with the directory failing Discover = %q, want %q", got, online)
 	}
 	dir.err = nil
-	if got, want := titles(load(t, d)), append(slices.Clone(online), "Genres & Moods"); !slices.Equal(got, want) {
+	// ddsonic, Omakase III: Genres & Moods comes after the online lists,
+	// before Surprise Me.
+	if got, want := titles(load(t, d)), []string{"Trending Stations", "Genres & Moods", "Surprise Me"}; !slices.Equal(got, want) {
 		t.Errorf("after an import Discover = %q, want %q", got, want)
 	}
 	if len(dir.calls) != 0 {

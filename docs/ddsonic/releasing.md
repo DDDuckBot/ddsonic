@@ -85,12 +85,12 @@ The AUR package is `ddsonic-bin`. `ddmus-bin` was never pushed to the AUR, so th
 
 ## Versioning
 
-ddsonic follows [Semantic Versioning](https://semver.org/) (owner, 2026-11-03):
+ddsonic follows [Semantic Versioning](https://semver.org/) (owner, 2026-11-03): compatible bug fixes, security fixes and maintenance go in a patch release (x.y.Z), when they are needed; compatible features go in a minor release (x.Y.0); a change that breaks an established compatibility commitment goes in a major release (X.0.0).
 
-- **v1.0.0** is the published stable release. Its tag and artifacts are never altered. One exception (owner, 2026-11-07; extended 2026-11-08): a new macOS ARM64 file set (its archive, its own checksum file, its SBOM, its third-party notices and an archive of its build sources, checksummed separately from the existing `SHA256SUMS`) may be added to the existing v1.0.0 release while the tag, the source and the existing assets stay unchanged. The exception is narrow (owner, 2026-11-08): it covers only this provisional file set, it is not macOS support, and it waives neither future macOS qualification nor restoring macOS CI ([details](macos-arm64-validation.md#owner-decisions-2026-11-08)). This exception does not itself authorize building, uploading, replacing files, altering existing checksums, or publishing any artifact; separate owner approval remains mandatory before publication.
-- **v1.0.x** is reserved for compatible bug fixes, security fixes and maintenance releases, when they are needed.
-- **v1.1.0** is the next planned feature release. It takes post-1.0 usability improvements, such as P-27 (alphabetical radio sorting). Its scope and timing stay deliberately open: no fixed feature count, date or milestone threshold.
-- **v2.0.0** is reserved for changes that break an established compatibility commitment.
+- **v1.2.0** is the current published stable release. A published release's tag and artifacts are never altered.
+- **v1.0.0** has one exception (owner, 2026-11-07; extended 2026-11-08): a new macOS ARM64 file set (its archive, its own checksum file, its SBOM, its third-party notices and an archive of its build sources, checksummed separately from the existing `SHA256SUMS`) may be added to the existing v1.0.0 release while the tag, the source and the existing assets stay unchanged. The exception is narrow (owner, 2026-11-08): it covers only this provisional file set, it is not macOS support, and it waives neither future macOS qualification nor restoring macOS CI ([details](macos-arm64-validation.md#owner-decisions-2026-11-08)). This exception does not itself authorize building, uploading, replacing files, altering existing checksums, or publishing any artifact; separate owner approval remains mandatory before publication.
+- **v2.0.0, Radio Duck,** is the next planned release (owner designation; it was planned as v1.3.0). Its scope is still the owner's to settle; work toward it is not a release decision.
+- **v2.1.0, Provider Expansion,** follows it (owner designation; it was planned as v1.4.0). The new number does not widen its scope.
 
 A change moves through three separate statuses: development complete (reviewed, and accepted by the owner), integrated (merged into `main`), and released (published as part of a version). Reaching one does not imply the next.
 

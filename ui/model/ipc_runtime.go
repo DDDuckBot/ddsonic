@@ -548,7 +548,7 @@ func (m *Model) replyV2(reply chan V2RequestResult, result ipc.V2Result, err *ip
 }
 
 func (m *Model) runtimeSnapshot() ipc.RuntimeSnapshot {
-	snapshot := ipc.RuntimeSnapshot{}
+	snapshot := ipc.RuntimeSnapshot{Device: m.audioDevice} // ddsonic: device_ddsonic.go
 	if m.ipcRuntime != nil {
 		snapshot.Revision = m.ipcRuntime.revision
 	}

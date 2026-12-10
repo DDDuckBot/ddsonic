@@ -1,13 +1,21 @@
 package model
 
-// ddsonic: the Library's Settings menu (library.Settings). Its first row is
-// Artwork in Track Info, the root artwork preference. Enter saves the
-// new value, then applies it at once: off frees the image the terminal
-// holds and stops loading artwork; on loads it again at the next open of
-// the info view. A save that fails changes nothing, in the file or on
-// screen, and says why. Metadata Enrichment, the second, asks before it
-// turns on (library_settings_metadata_ddsonic.go). The save is the same
-// small read-modify-write of config.toml as cliamp's own settings
+// ddsonic: the Library's Settings menu (library.Settings), in categories.
+// Appearance → Artwork in Track Info is the root artwork preference. Enter
+// saves the new value, then applies it at once: off frees the image the
+// terminal holds and stops loading artwork; on loads it again at the next
+// open of the info view. Appearance → Border, the root border, is saved
+// and then redrawn at once, through the layout's own border
+// (library_frame.go). General → Auto Play, the root auto_play, is only
+// saved: it is the default the next launch starts with, so changing it
+// plays nothing and leaves this launch's auto-play (and a --auto-play or
+// --no-auto-play) as it was. A save that fails changes nothing, in the
+// file or on screen, and says why. Metadata & Lyrics → Metadata
+// Enrichment asks before it turns on
+// (library_settings_metadata_ddsonic.go). Music Sources → Radio saves
+// [radio] directory_refresh for the next launch and refreshes the radio
+// directory when asked (library_settings_radio_ddsonic.go). The save is the same small
+// read-modify-write of config.toml as cliamp's own settings
 // (saveConfigKey), so it runs on the UI goroutine, as they do, one at a
 // time.
 
@@ -62,6 +70,29 @@ func (m *Model) SetArtworkSetting(on bool, load func(context.Context, artwork.Re
 	s.live = m.lib.art
 }
 
+// libAutoPlaySetting is Auto Play: the saved default, never this launch's.
+type libAutoPlaySetting struct {
+	// on is auto_play as config.toml holds it: as read before the
+	// command line's flags, then as last saved.
+	on bool
+	// save persists a new value; nil persists nothing.
+	save func(on bool) error
+}
+
+// SetBorderSetting sets what persists Border changed in Settings: save, or
+// nothing when nil. Its value is the border as SetFrameBorder set it.
+func (m *Model) SetBorderSetting(save func(on bool) error) {
+	m.lib.borderSave = save
+}
+
+// SetAutoPlaySetting sets up Auto Play: saved is auto_play as config.toml
+// holds it, before --auto-play or --no-auto-play, and save what persists a
+// change made in Settings. It does not touch this launch's auto-play
+// (SetAutoPlay).
+func (m *Model) SetAutoPlaySetting(saved bool, save func(on bool) error) {
+	m.lib.autoPlay = libAutoPlaySetting{on: saved, save: save}
+}
+
 // artworkLeft returns the artworks whose image the terminal may still hold
 // at exit, any of them nil: the model's own, and, where Settings is set up,
 // the one in effect now and the one last turned off. They share the
@@ -82,13 +113,26 @@ func (m Model) libSettingValue(setting string) string {
 			return "On"
 		}
 		return "Off"
+	case library.SettingBorder:
+		return onOff(m.lib.border)
+	case library.SettingAutoPlay:
+		return onOff(m.lib.autoPlay.on)
 	case library.SettingMetadata: // ddsonic: library_settings_metadata_ddsonic.go
-		if m.lib.enrich {
-			return "On"
-		}
-		return "Off"
+		return onOff(m.lib.enrich)
+	case library.SettingRadioRefresh: // ddsonic: library_settings_radio_ddsonic.go
+		return radioRefreshLabel(m.lib.radioRefresh.period)
+	case library.SettingRadioRefreshNow:
+		return m.libRadioDirectoryStatus()
 	}
 	return ""
+}
+
+// onOff is a setting's value as its row shows it.
+func onOff(on bool) string {
+	if on {
+		return "On"
+	}
+	return "Off"
 }
 
 // libSettingValues returns entries with each setting row showing its value,
@@ -116,11 +160,34 @@ func (m Model) libSettingSelected() bool {
 		f.entries[f.cursor].Intent == library.IntentSetting
 }
 
+// libSettingKey is Enter's row on the highlighted setting: Change, or
+// Refresh on Refresh Now (library_settings_radio_ddsonic.go).
+func (m Model) libSettingKey() libKeyHelp {
+	if f := m.libTop(); f.entries[f.cursor].Setting == library.SettingRadioRefreshNow {
+		return libRefreshNowKey
+	}
+	return libChangeKey
+}
+
 // libToggleSetting turns setting over: saved first, then applied, and the
 // rows that show it updated. A failed save keeps the value in effect.
 func (m *Model) libToggleSetting(setting string) tea.Cmd {
 	if setting == library.SettingMetadata { // ddsonic: asks first (library_settings_metadata_ddsonic.go)
 		m.libToggleMetadata()
+		return nil
+	}
+	switch setting {
+	case library.SettingBorder:
+		m.libToggleBorder()
+		return nil
+	case library.SettingAutoPlay:
+		m.libToggleAutoPlay()
+		return nil
+	case library.SettingRadioRefresh: // ddsonic: library_settings_radio_ddsonic.go
+		m.libToggleRadioRefresh()
+		return nil
+	case library.SettingRadioRefreshNow:
+		m.libRefreshRadioDirectory()
 		return nil
 	}
 	a := m.lib.artwork
@@ -138,6 +205,37 @@ func (m *Model) libToggleSetting(setting string) tea.Cmd {
 	m.libShowSettingValues()
 	m.status.Showf(statusTTLMedium, "Artwork in Track Info: %s", m.libSettingValue(setting))
 	return cmd
+}
+
+// libToggleBorder saves Border turned over, then redraws the frame with
+// or without it at once. A failed save keeps the border as it is.
+func (m *Model) libToggleBorder() {
+	on := !m.lib.border
+	if save := m.lib.borderSave; save != nil {
+		if err := save(on); err != nil {
+			m.status.Errorf(statusTTLDefault, "Border not changed: %s", err)
+			return
+		}
+	}
+	m.SetFrameBorder(on)
+	m.libShowSettingValues()
+	m.status.Showf(statusTTLMedium, "Border: %s", onOff(on))
+}
+
+// libToggleAutoPlay saves Auto Play turned over, for the next launch. It
+// starts and stops nothing now. A failed save keeps the value it had.
+func (m *Model) libToggleAutoPlay() {
+	s := &m.lib.autoPlay
+	on := !s.on
+	if s.save != nil {
+		if err := s.save(on); err != nil {
+			m.status.Errorf(statusTTLDefault, "Auto Play not changed: %s", err)
+			return
+		}
+	}
+	s.on = on
+	m.libShowSettingValues()
+	m.status.Showf(statusTTLMedium, "Auto Play: %s from the next launch", onOff(on))
 }
 
 // libShowSettingValues updates the rows that show a setting's value.

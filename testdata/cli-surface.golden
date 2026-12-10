@@ -1,24 +1,33 @@
 command ddsonic
-ddsonic flag vol float64 default=0
-ddsonic flag shuffle,no-shuffle bool+no default=false
-ddsonic flag repeat string default=
 ddsonic flag auto-play,no-auto-play bool+no default=false
+ddsonic flag bit-depth int default=0
+ddsonic flag buffer-ms int default=0
+ddsonic flag device string default=
+ddsonic flag eq string default=
 ddsonic flag help-bar,no-help-bar bool+no default=true
+ddsonic flag log-level string default=
+ddsonic flag low-power,no-low-power bool+no default=false
+ddsonic flag playlist string default=
 ddsonic flag provider string default=
+ddsonic flag repeat string default=
+ddsonic flag resample-quality int default=0
+ddsonic flag sample-rate int default=0
+ddsonic flag shuffle,no-shuffle bool+no default=false
+ddsonic flag sleep int default=0
+ddsonic flag sound string default=
 ddsonic flag start-theme string default=
 ddsonic flag visualizer string default=
 ddsonic flag visualizer-60fps bool default=false
-ddsonic flag eq-preset string default=
-ddsonic flag sample-rate int default=0
-ddsonic flag buffer-ms int default=0
-ddsonic flag resample-quality int default=0
-ddsonic flag bit-depth int default=0
-ddsonic flag audio-device string default=
-ddsonic flag playlist string default=
-ddsonic flag log-level string default=
-ddsonic flag low-power,no-low-power bool+no default=false
-ddsonic flag sleep int default=0
-ddsonic flag sound string default=
+ddsonic flag volume float64 default=0
+command ddsonic device
+command ddsonic eq
+command ddsonic history
+ddsonic history flag limit int default=50 local
+ddsonic history flag json bool default=false local
+command ddsonic history clear
+command ddsonic next
+command ddsonic pause
+command ddsonic play
 command ddsonic playlist
 command ddsonic playlist list
 command ddsonic playlist create
@@ -48,33 +57,9 @@ ddsonic playlist bookmark flag index int default=0
 command ddsonic playlist bookmarks
 command ddsonic playlist enrich
 ddsonic playlist enrich flag source string default="path"
-command ddsonic history
-ddsonic history flag limit int default=50 local
-ddsonic history flag json bool default=false local
-command ddsonic history clear
-command ddsonic setup
-command ddsonic spotify
-command ddsonic spotify reset
-command ddsonic play
-command ddsonic pause
-command ddsonic toggle
-command ddsonic next
+command ddsonic playlist play
 command ddsonic prev
-command ddsonic stop
-command ddsonic status
-ddsonic status flag json bool default=false
-command ddsonic volume
-command ddsonic seek
-command ddsonic load
 command ddsonic queue
-command ddsonic theme
-command ddsonic vis
-command ddsonic shuffle
-command ddsonic repeat
-command ddsonic speed
-command ddsonic eq
-command ddsonic device
-command ddsonic sleep
 command ddsonic remote
 command ddsonic remote state
 command ddsonic remote capabilities
@@ -84,4 +69,19 @@ ddsonic remote call flag wait bool default=false
 command ddsonic remote job
 command ddsonic remote cancel
 command ddsonic remote events
-command ddsonic remote sound
+command ddsonic repeat
+command ddsonic seek
+command ddsonic setup
+command ddsonic shuffle
+command ddsonic sleep
+command ddsonic sound
+command ddsonic speed
+command ddsonic spotify
+command ddsonic spotify reset
+command ddsonic status
+ddsonic status flag json bool default=false
+command ddsonic stop
+command ddsonic theme
+command ddsonic toggle
+command ddsonic vis
+command ddsonic volume
