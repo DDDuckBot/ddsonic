@@ -651,6 +651,10 @@ func (r *runner) scratchModule(staged string) (string, []byte, error) {
 		return "", nil, &stepError{7, "go.mod does not hold the one expected replace line: " + strings.TrimSpace(repoReplace), ""}
 	}
 	goMod = bytes.Replace(goMod, []byte(repoReplace), nil, 1)
+	// Any other tracked replacement (third_party/dhowden-tag) stays the
+	// repository's tree; the scratch module is elsewhere, so its path is
+	// made absolute.
+	goMod = bytes.ReplaceAll(goMod, []byte("=> ./"), []byte("=> "+filepath.ToSlash(r.repo)+"/"))
 	goMod = append(goMod, []byte(fmt.Sprintf("\nreplace %s %s => %s\n%s", sdkModule, sdkPin, staged, r.extraGoMod))...)
 	if err := errors.Join(os.WriteFile(filepath.Join(scratch, "go.mod"), goMod, 0o644), os.WriteFile(filepath.Join(scratch, "go.sum"), goSum, 0o644)); err != nil {
 		return "", nil, &stepError{7, err.Error(), ""}

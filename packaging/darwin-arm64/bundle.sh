@@ -86,8 +86,8 @@ It holds what that build used besides ddsonic's own source:
                           of https://github.com/DaphnisDuck/ddsonic
 
 ddsonic's own source, its Go dependencies (vendor/) and the modified
-go-librespot (third_party/go-librespot) are in ddsonic-$v-source.tar.gz on the
-same release. The executable was built from commit
+go-librespot (third_party/go-librespot) and dhowden/tag (third_party/dhowden-tag)
+are in ddsonic-$v-source.tar.gz on the same release. The executable was built from commit
 $commit, which it names in
 \`ddsonic --version\`.
 
