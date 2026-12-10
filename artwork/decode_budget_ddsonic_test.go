@@ -18,6 +18,7 @@ import (
 	"image/jpeg"
 	"image/png"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -32,6 +33,16 @@ func allocated(f func()) uint64 {
 	f()
 	runtime.ReadMemStats(&after)
 	return after.TotalAlloc - before.TotalAlloc
+}
+
+// stdImageTestdata is the standard library's image test files' directory.
+func stdImageTestdata(t *testing.T) string {
+	t.Helper()
+	out, err := exec.Command("go", "env", "GOROOT").Output()
+	if err != nil {
+		t.Fatalf("go env GOROOT: %v", err)
+	}
+	return filepath.Join(strings.TrimSpace(string(out)), "src", "image", "testdata")
 }
 
 // decoderSlack is what a decoder allocates whatever the image's size:
@@ -60,7 +71,7 @@ func checkEstimate(t *testing.T, name string, data []byte) {
 // The estimate is at or above the standard library's test images' actual
 // decode allocation, each layout and progression.
 func TestDecodeCostCoversStandardFixtures(t *testing.T) {
-	dir := filepath.Join(runtime.GOROOT(), "src", "image", "testdata")
+	dir := stdImageTestdata(t)
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		t.Fatalf("the standard library's image test files: %v", err)
@@ -181,7 +192,7 @@ func TestDecodeBudgetRefusesFromHeader(t *testing.T) {
 // A JPEG's progression is read from its frame marker; a stream it cannot
 // follow counts as progressive, the costlier.
 func TestJPEGProgressive(t *testing.T) {
-	dir := filepath.Join(runtime.GOROOT(), "src", "image", "testdata")
+	dir := stdImageTestdata(t)
 	for name, want := range map[string]bool{
 		"video-001.jpeg":                      false,
 		"video-001.progressive.jpeg":          true,
