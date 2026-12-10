@@ -91,8 +91,6 @@ fields support these editor keys:
 | `Ctrl+W` | Delete previous word |
 | `Ctrl+U` | Clear text before cursor |
 
-The Metadata shortcut is inactive while a text input is active.
-
 ## EQ and Appearance
 
 | Key | Action |
@@ -140,9 +138,9 @@ and `Esc` clears it.
 | `B` | Open Audiobookshelf provider |
 
 Metadata belongs to the main playback view, not provider browsers, and follows
-the highlighted playlist row even when another item is playing. Enabling it
-without a usable Settings sidebar opens the full info overlay instead; the
-preference remains saved for a wider layout. See
+the highlighted playlist row even when another item is playing. Without a
+usable Settings sidebar the section stays hidden; `show_metadata` remains saved
+for a wider layout. See
 [Metadata](configuration.md#metadata) for fields and layout behavior.
 
 ## Playlist and Queue
