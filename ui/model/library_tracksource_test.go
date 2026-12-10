@@ -116,7 +116,7 @@ func TestLibrarySearchRendersEachRowsSource(t *testing.T) {
 	for _, panel := range []int{146, 76} {
 		defer ui.WithPanelWidth(panel)()
 		m := newLibraryModel(library.Menu("Music", library.Entry{Title: "Search", Open: search}))
-		m = libPress(t, m, "/")
+		m = libEnter(t, m, "Search")
 		m = typeText(t, m, "shared")
 
 		body := m.renderLibraryBody()

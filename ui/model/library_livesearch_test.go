@@ -43,7 +43,7 @@ func liveSearchModel(t *testing.T, name, query string) Model {
 	}}
 	m := newLibraryModel(library.Menu("Music", library.Entry{Title: "Search", Open: search}))
 	m = resized(t, m, 80, 24)
-	m = libPress(t, m, "/")
+	m = libEnter(t, m, "Search") // #329: Search opens from its row only
 	m = typeText(t, m, query)
 	m = libPress(t, m, "enter") // to the results
 	return libPress(t, m, "G")  // the provider's row

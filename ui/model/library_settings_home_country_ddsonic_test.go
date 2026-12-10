@@ -148,8 +148,8 @@ func TestHomeCountryFailedSaveKeepsTheCountry(t *testing.T) {
 func TestHomeCountryFilters(t *testing.T) {
 	s, r := &fakeCountrySaver{}, &fakeRefresh{}
 	m := homeCountryModel(t, "", s, r)
-	if got := libKeyLabel(m, "/"); got != "Search" {
-		t.Errorf("/ in Settings' Radio menu is %q, want Search", got)
+	if got := libKeyLabel(m, "/"); got != "" { // #329: a menu has no /
+		t.Errorf("/ in Settings' Radio menu is %q, want no / key", got)
 	}
 	m = selectRow(t, m, "Home Country")
 	m = enter(t, m)

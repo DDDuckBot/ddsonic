@@ -26,7 +26,7 @@ func libViews(t *testing.T) map[string]Model {
 	queue := libPress(t, newLibraryModel(testLibraryRoot()), "tab")
 
 	input, _ := newSearchModel(t)
-	input = libPress(t, input, "/")
+	input = libEnter(t, input, "Search") // #329: Search opens from its row only
 	input = typeText(t, input, "x")
 	results := libPress(t, libClone(input), "enter")
 
@@ -132,9 +132,10 @@ func TestLibraryKeyBarListsTable(t *testing.T) {
 		view      string
 		want, not []string
 	}{
-		{"Library", []string{"Move", "Open", "Search", "Queue", "Sync", "Quit", "Stop", "Prev, next", "Volume", "Hints", "All keys"},
-			[]string{"Back", "Order", "Help", "Info", "Shuffle", "Seek far", "Clear queue"}},
-		{"Library below the root", []string{"Back", "Quit"}, nil},
+		// #329 (owner 7571189253): a menu has no /; Search is its row at Music.
+		{"Library", []string{"Move", "Open", "Queue", "Sync", "Quit", "Stop", "Prev, next", "Volume", "Hints", "All keys"},
+			[]string{"Search", "Filter", "Back", "Order", "Help", "Info", "Shuffle", "Seek far", "Clear queue"}},
+		{"Library below the root", []string{"Back", "Quit"}, []string{"Search", "Filter"}},
 		{"sorted Albums list", []string{"Sort"}, []string{"Order", "Sync"}},
 		{"Queue", []string{"Library", "Play", "Filter", "Seek", "Shuffle", "Repeat", "Play next", "Up next", "Remove",
 			"Reorder", "Undo", "Clear queue", "EQ", "Speed", "Info", "Lyrics", "Jump", "Quit", "Stop", "Volume", "Hints", "All keys", "Prev, next", "Seek far"},
@@ -218,8 +219,8 @@ func barHas(plain, label string) bool {
 func TestLibraryMinimalKeyBar(t *testing.T) {
 	space := regexp.MustCompile(`\s+`)
 	tests := []struct{ view, want string }{
-		{"Library", "j k Move Enter l Open / Search Space Pause Tab Queue q Quit H Hints ? All keys"},
-		{"Library below the root", "j k Move Enter l Open Esc h Back / Search Space Pause Tab Queue q Quit H Hints ? All keys"},
+		{"Library", "j k Move Enter l Open Space Pause Tab Queue q Quit H Hints ? All keys"},
+		{"Library below the root", "j k Move Enter l Open Esc h Back Space Pause Tab Queue q Quit H Hints ? All keys"},
 		{"Queue", "Tab Esc Library j k Move Enter Play Space Pause / Filter q Quit H Hints ? All keys"},
 		{"Library Search", "Enter Tab Results Esc Close"},
 		{"Search Results", "j k Move Enter l Open / Esc h Query Space Pause Tab Queue q Quit H Hints ? All keys"},

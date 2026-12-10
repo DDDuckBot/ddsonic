@@ -30,7 +30,7 @@ func TestQQuitsFromEveryLibraryScreen(t *testing.T) {
 		}},
 		{"search results", func(t *testing.T) Model {
 			m, _ := newSearchModel(t)
-			m = typeText(t, libPress(t, m, "/"), "mahler")
+			m = typeText(t, libEnter(t, m, "Search"), "mahler")
 			return libPress(t, m, "enter")
 		}},
 		{"queue", func(t *testing.T) Model { m, _ := newQueueModel(t); return m }},
@@ -60,7 +60,7 @@ func TestQQuitsFromEveryLibraryScreen(t *testing.T) {
 // Where the keyboard is typing, q is a letter.
 func TestQIsTextInInputs(t *testing.T) {
 	m, _ := newSearchModel(t)
-	m = libPress(t, m, "/")
+	m = libEnter(t, m, "Search")
 	if quitsOn(m, "q") {
 		t.Error("q in the library search input quit")
 	}
@@ -99,7 +99,7 @@ func TestEscGoesBackToTheRootAndNeverQuits(t *testing.T) {
 	}
 
 	s, _ := newSearchModel(t)
-	s = libPress(t, typeText(t, libPress(t, s, "/"), "x"), "enter")
+	s = libPress(t, typeText(t, libEnter(t, s, "Search"), "x"), "enter")
 	s = libPress(t, s, "enter") // open the album result
 	for range 6 {
 		s = libPress(t, s, "esc")

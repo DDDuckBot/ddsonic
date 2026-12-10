@@ -40,32 +40,6 @@ func (m *Model) libSearchLevel() (library.SearchLevel, bool) {
 	return sl, ok
 }
 
-// librarySearch opens search from anywhere in the library, with the input
-// focused. It returns to a search already on the stack rather than stacking
-// another; without a catalog it opens the provider's own search.
-func (m *Model) librarySearch() tea.Cmd {
-	for i, f := range m.lib.stack {
-		if _, ok := f.level.(library.SearchLevel); ok {
-			var cmd tea.Cmd
-			for len(m.lib.stack) > i+1 {
-				cmd = m.libraryPop() // only the last, the new top's, matters
-			}
-			m.lib.searchInput = true
-			return cmd
-		}
-	}
-	for _, e := range m.lib.stack[0].entries {
-		if sl, ok := e.Open.(library.SearchLevel); ok {
-			return m.libraryOpenSearch(sl)
-		}
-		if e.Intent == library.IntentSearch {
-			m.openProviderSearchWith(e.Provider)
-			return nil
-		}
-	}
-	return nil
-}
-
 // libraryOpenSearch pushes a search frame showing the last query's results.
 func (m *Model) libraryOpenSearch(sl library.SearchLevel) tea.Cmd {
 	m.lib.searchInput = true

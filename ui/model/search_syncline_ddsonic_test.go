@@ -14,7 +14,7 @@ func TestSyncLineAboveSearchRows(t *testing.T) {
 	m, _ := newSelectorSearch(t, selectorRows)
 	m = resized(t, m, 80, 24)
 	m.SetCatalogSync(map[string]CatalogStatus{"local": {LastSuccess: time.Now().Add(-time.Hour)}}, func(string) {})
-	m = libPress(t, m, "/")
+	m = libEnter(t, m, "Search")
 	m = typeText(t, m, "b")
 	before := searchBodyLines(m)
 	if strings.Contains(before[0], "ync") {

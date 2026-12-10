@@ -284,7 +284,7 @@ func (m *Model) searchHelpLine() string {
 }
 
 func (m *Model) searchVisible() int {
-	return m.effectivePlaylistVisible()
+	return max(m.effectivePlaylistVisible()-1, 1) // ddsonic: less the filter's line (#329)
 }
 
 // closeSearchLayout restores playlist sizing after the inline search header and

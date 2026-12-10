@@ -57,7 +57,7 @@ func TestLibrarySearchTabsStayPut(t *testing.T) {
 		}
 		return nil
 	})
-	m = libPress(t, m, "/")
+	m = libEnter(t, m, "Search")
 	m = typeText(t, m, "b")
 	if got := libRowTitles(m); !slices.Equal(got, []string{"Bach"}) || m.lib.searchTab != catalog.Spotify {
 		t.Fatalf("first results = %v in %q, want Spotify's, the first tab with matches", got, m.lib.searchTab)
@@ -99,7 +99,7 @@ func TestLibrarySearchTabCursors(t *testing.T) {
 	m := newTabbedSearch(t, func(string) tabRows {
 		return tabRows{catalog.Local: slices.Clone(local), catalog.Spotify: slices.Clone(spotify)}
 	})
-	m = libPress(t, m, "/")
+	m = libEnter(t, m, "Search")
 	m = typeText(t, m, "b")
 	m = libPress(t, m, "enter")
 	libSelect(t, &m, "Berg")
@@ -139,7 +139,7 @@ func TestLibrarySearchTabsNarrow(t *testing.T) {
 	m := newTabbedSearch(t, func(string) tabRows {
 		return tabRows{catalog.Spotify: {result("Bach", "Artists")}, catalog.Radio: {result("BBC", "Stations")}}
 	})
-	m = libPress(t, m, "/")
+	m = libEnter(t, m, "Search")
 	m = typeText(t, m, "b")
 	defer ui.WithPanelWidth(20)()
 	if got := libSearchTabLine(m); !strings.Contains(got, "◂ Spotify ▸") || strings.Contains(got, "Local") {
@@ -157,7 +157,7 @@ func TestLibrarySearchTabsNarrow(t *testing.T) {
 // A single source needs no tabs: search is as it was.
 func TestLibrarySearchSingleSourceHasNoTabs(t *testing.T) {
 	m, _ := newSearchModel(t)
-	m = libPress(t, m, "/")
+	m = libEnter(t, m, "Search")
 	m = typeText(t, m, "x")
 	budget := m.libListBudget()
 	if libSearchTabLine(m) != "" || m.libTop().tabs != nil {
@@ -168,7 +168,7 @@ func TestLibrarySearchSingleSourceHasNoTabs(t *testing.T) {
 		t.Errorf("single source binds a source key: %+v", v.own)
 	}
 	tabbed := newTabbedSearch(t, func(string) tabRows { return nil })
-	tabbed = libPress(t, tabbed, "/")
+	tabbed = libEnter(t, tabbed, "Search")
 	if tabbed.libListBudget() != budget-1 {
 		t.Errorf("list budget %d with tabs, %d without; want one line for the strip", tabbed.libListBudget(), budget)
 	}
@@ -193,7 +193,7 @@ func TestLibrarySearchEnterBeforeResultsStartsAtTop(t *testing.T) {
 		}
 		return rows
 	})
-	m = libPress(t, m, "/")
+	m = libEnter(t, m, "Search")
 	m = typeText(t, m, "b")
 	m = libPress(t, m, "enter")
 	m = libPress(t, m, "/")
@@ -248,7 +248,7 @@ func TestLibrarySearchTabsStepFromQuery(t *testing.T) {
 	m := newTabbedSearch(t, func(string) tabRows {
 		return tabRows{catalog.Local: slices.Clone(local), catalog.Spotify: {result("Bach", "Artists")}}
 	})
-	m = libPress(t, m, "/")
+	m = libEnter(t, m, "Search")
 	m = typeText(t, m, "b1")
 	m = libPress(t, m, "enter")
 	m = libPress(t, m, "j") // Vim down, onto Berg
@@ -296,7 +296,7 @@ func TestLibrarySearchTabsStepManySources(t *testing.T) {
 		return out
 	}}}
 	m := newLibraryModel(library.Menu("Music", library.Entry{Title: "Search", Open: search}))
-	m = libPress(t, m, "/")
+	m = libEnter(t, m, "Search")
 	m = typeText(t, m, "q")
 	m = libPress(t, m, "enter")
 	m = libPress(t, m, "shift+up")

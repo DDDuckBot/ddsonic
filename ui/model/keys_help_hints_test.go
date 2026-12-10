@@ -94,7 +94,7 @@ func TestTerminalKeysInSearch(t *testing.T) {
 	for _, kt := range keyTerminals {
 		t.Run(kt.name, func(t *testing.T) {
 			m, loads := newSelectorSearch(t, selectorRows)
-			m = libPress(t, m, "/")
+			m = libEnter(t, m, "Search") // #329: Search opens from its row only
 			// ddsonic (#325, 7541959767): with the query empty, ? opens
 			// Search's help; closing it returns to the empty query.
 			m = feed(t, m, kt.term, kt.question)
@@ -298,7 +298,7 @@ func TestHelpAndHintKeysOnLibraryViews(t *testing.T) {
 // query, then the query syntax, then the view's other keys.
 func TestSearchHelpLeadsWithSearch(t *testing.T) {
 	m, _ := newSelectorSearch(t, selectorRows)
-	m = libPress(t, m, "/")
+	m = libEnter(t, m, "Search") // #329: Search opens from its row only
 	m = typeText(t, m, "b")
 	m = libPress(t, m, "enter")
 	m = libPress(t, m, "?")
@@ -373,7 +373,7 @@ func TestRetiredHelpAndHintBindings(t *testing.T) {
 // results would take q and s as keys.
 func TestSearchHelpFromAPatternError(t *testing.T) {
 	m, _ := newPatternSearch(t)
-	m = libPress(t, m, "/")
+	m = libEnter(t, m, "Search") // #329: Search opens from its row only
 	m = libPress(t, m, "enter")
 	if !m.lib.searchInput {
 		t.Fatal("Enter on an empty query left the input")
@@ -402,7 +402,7 @@ func TestSearchHelpSpacingFitsAndScrolls(t *testing.T) {
 		t.Run(fmt.Sprintf("%dx%d", size.w, size.h), func(t *testing.T) {
 			m, _ := newSelectorSearch(t, selectorRows)
 			m = resized(t, m, size.w, size.h)
-			m = libPress(t, m, "/")
+			m = libEnter(t, m, "Search") // #329: Search opens from its row only
 			m = libPress(t, m, "?")
 			if !m.keymap.visible {
 				t.Fatal("? on the empty query did not open the help")

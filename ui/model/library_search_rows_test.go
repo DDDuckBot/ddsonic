@@ -24,7 +24,7 @@ func searchBodyLines(m Model) []string {
 // row too narrow for its options shows the chosen one alone.
 func TestSearchThreeRowLayout(t *testing.T) {
 	m, _ := newSelectorSearch(t, selectorRows)
-	m = libPress(t, m, "/")
+	m = libEnter(t, m, "Search")
 	m = typeText(t, m, "b")
 	for _, width := range []int{200, 120, 80, 50, 24} {
 		restore := ui.WithPanelWidth(width)
@@ -78,7 +78,7 @@ func TestSearchThreeRowLayout(t *testing.T) {
 			return []library.Entry{{ID: "Berg", Title: "Berg", Section: "Artists", Source: catalog.Local, Open: library.Menu("Berg")}}
 		}}}
 	single := newLibraryModel(library.Menu("Music", library.Entry{Title: "Search", Open: search}))
-	single = libPress(t, single, "/")
+	single = libEnter(t, single, "Search")
 	single = typeText(t, single, "b")
 	lines = searchBodyLines(single)
 	if !strings.HasPrefix(strings.TrimSpace(lines[0]), "Search: b") || !strings.Contains(lines[1], "[All]") || strings.Contains(lines[1], "Local") {
@@ -90,7 +90,7 @@ func TestSearchThreeRowLayout(t *testing.T) {
 // about what is searched: the selected source says where (#325).
 func TestSearchEmptyQueryHasNoIdleSentence(t *testing.T) {
 	m, _ := newSelectorSearch(t, selectorRows)
-	m = libPress(t, m, "/")
+	m = libEnter(t, m, "Search")
 	body := ansi.Strip(m.renderLibraryBody())
 	for _, sentence := range []string{"Type to search", "your library."} {
 		if strings.Contains(body, sentence) {
@@ -118,7 +118,7 @@ func TestSearchTypesStableWithoutMatches(t *testing.T) {
 		}
 		return selectorRows(q) // Local: artists and albums, no tracks
 	})
-	m = libPress(t, m, "/")
+	m = libEnter(t, m, "Search")
 	m = typeText(t, m, "b")
 	typeRow := func() string {
 		_, typ := m.libSearchSelectorPlain()

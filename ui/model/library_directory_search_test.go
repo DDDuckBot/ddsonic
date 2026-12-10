@@ -39,7 +39,7 @@ func openDirectorySearch(t *testing.T, dir *pagedDirectory, live *atomic.Int32, 
 	t.Cleanup(func() { store.Close() })
 	m := newLibraryModel(library.Root(library.Sources{Radio: liveSearchRadio{plainProv: &plainProv{}, live: live}, RadioDirectory: dir, Catalog: store}))
 	m = resized(t, m, 120, 40)
-	m = libPress(t, m, "/")
+	m = libEnter(t, m, "Search") // #329: Search opens from its row only
 	m = libPress(t, typeText(t, m, text), "enter")
 	libSelect(t, &m, "Search the radio directory for “"+text+"”")
 	return libPress(t, m, "enter")

@@ -871,7 +871,7 @@ func (m Model) renderPlaybackHeader() string {
 
 	headerStyle := dimStyle
 	headerLabel := "── Playlist ── "
-	if m.focus == focusPlaylist {
+	if m.focus == focusPlaylist || m.search.active { // ddsonic: its filter is the playlist's (#329)
 		headerStyle = activeToggle
 		headerLabel = "▸─ Playlist ── "
 	}
