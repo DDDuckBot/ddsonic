@@ -1,0 +1,4 @@
+{"count": 1, "offset": 0, "recordings": [
+  {"id": "c2000000-0000-4000-8000-000000000021", "title": "Symphony No. 1: III. Adagio", "disambiguation": "", "artist-credit": [{"name": "Example Philharmonic", "joinphrase": ", ", "artist": {"id": "c3000000-0000-4000-8000-000000000005", "name": "Example Philharmonic", "sort-name": "Example Philharmonic"}}, {"name": "Anna Example", "joinphrase": "", "artist": {"id": "c3000000-0000-4000-8000-000000000006", "name": "Anna Example", "sort-name": "Example, Anna"}}], "releases": [
+    {"id": "c1000000-0000-4000-8000-000000000021", "title": "Symphonies 1 & 2", "status": "Official", "release-group": {"id": "c0000000-0000-4000-8000-000000000024", "title": "Symphonies 1 & 2", "primary-type": "Album", "secondary-types": []}}]}
+]}

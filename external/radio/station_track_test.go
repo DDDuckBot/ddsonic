@@ -87,3 +87,21 @@ func TestBrowseTracksCanBeFavoritedWithoutCatalog(t *testing.T) {
 		})
 	}
 }
+
+// ddsonic: a station's Radio Browser UUID travels with its track as
+// radio.uuid, and back to the station a favorite or Recently Played saves,
+// so the station's directory favicon can be found wherever it is played
+// from (#38).
+func TestStationTrackKeepsItsUUID(t *testing.T) {
+	station := CatalogStation{Name: "Jazz", URL: "https://radio.example/live", StationUUID: "00000000-0000-4000-8000-000000000001"}
+	track := stationTrack(station)
+	if got := track.Meta("radio.uuid"); got != station.StationUUID {
+		t.Fatalf("radio.uuid = %q, want the station's", got)
+	}
+	if got, ok := StationFromTrack(track); !ok || got != station {
+		t.Fatalf("StationFromTrack = %+v, %v; want %+v", got, ok, station)
+	}
+	if _, ok := stationTrack(CatalogStation{Name: "Jazz", URL: "https://radio.example/live"}).ProviderMeta["radio.uuid"]; ok {
+		t.Error("a station without a UUID has radio.uuid")
+	}
+}

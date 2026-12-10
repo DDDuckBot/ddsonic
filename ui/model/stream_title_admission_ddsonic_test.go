@@ -47,9 +47,10 @@ func deliverStart(m Model, msg streamPlayedMsg) Model {
 }
 
 // installed is the evidence the player publishes for a pipeline installed
-// for path under gen.
+// for path under gen, its title revision rev: a title change moves both
+// revisions.
 func installed(pipeline, gen uint64, path string, rev uint64, title string) player.StreamTitleEvidence {
-	return player.StreamTitleEvidence{Pipeline: pipeline, Installed: true, Generation: gen, Path: path, Revision: rev, Title: title}
+	return player.StreamTitleEvidence{Pipeline: pipeline, Installed: true, Generation: gen, Path: path, Revision: rev, TitleRevision: rev, Title: title}
 }
 
 // playingStation starts track and delivers its success, with the player
@@ -65,7 +66,7 @@ func playingStation(t *testing.T, m Model, engine *playbackFakeEngine, track pla
 func wantAdmitted(t *testing.T, m Model, station string, pipeline, rev uint64, title string) admittedStreamTitle {
 	t.Helper()
 	got, ok := m.admitStreamTitle()
-	want := admittedStreamTitle{station: station, gen: m.requests.stream, pipeline: pipeline, rev: rev, title: title}
+	want := admittedStreamTitle{station: station, gen: m.requests.stream, pipeline: pipeline, rev: rev, titleRev: rev, title: title}
 	if !ok || got != want {
 		t.Fatalf("admitStreamTitle() = %+v, %v; want %+v, true", got, ok, want)
 	}

@@ -30,7 +30,13 @@ var (
 	ErrResponseTooLarge  = errors.New("musicbrainz: response exceeds the size bound")
 	ErrRateLimited       = errors.New("musicbrainz: service asked to slow down")
 	ErrUnverifiedRelease = errors.New("musicbrainz: cover art needs a verified release")
-	ErrNoFrontCover      = errors.New("musicbrainz: release has no front cover")
+	// ErrUnverifiedReleaseGroup: representative art needs a release group
+	// ResolveAlbum confirmed.
+	ErrUnverifiedReleaseGroup = errors.New("musicbrainz: cover art needs a verified release group")
+	ErrNoFrontCover           = errors.New("musicbrainz: release has no front cover")
+	// ErrRedirectRefused: a reply redirected past the bound, or from https
+	// to http. Asking again would be refused again.
+	ErrRedirectRefused = errors.New("musicbrainz: redirect refused")
 )
 
 // Config is everything a Client needs. There are no default service hosts:
@@ -145,10 +151,10 @@ func serviceURL(field, raw string) (*url.URL, error) {
 // checkRedirect bounds redirects and refuses a downgrade from https to http.
 func checkRedirect(req *http.Request, via []*http.Request) error {
 	if len(via) >= maxRedirects {
-		return errors.New("musicbrainz: too many redirects")
+		return fmt.Errorf("%w: too many redirects", ErrRedirectRefused)
 	}
 	if via[len(via)-1].URL.Scheme == "https" && req.URL.Scheme != "https" {
-		return errors.New("musicbrainz: refusing redirect from https to http")
+		return fmt.Errorf("%w: from https to http", ErrRedirectRefused)
 	}
 	return nil
 }

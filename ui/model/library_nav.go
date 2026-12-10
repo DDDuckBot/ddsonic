@@ -39,6 +39,9 @@ type libraryState struct {
 	artwork *libArtworkSetting
 	// enrich is the metadata_enrichment setting (ddsonic: library_info.go).
 	enrich bool
+	// favicons looks up a station's directory favicon, nil when none is
+	// wired in (ddsonic: radio_artwork_ddsonic.go).
+	favicons func(context.Context, playlist.Track) (string, error)
 	// lookup is Track Info's metadata lookup, nil when no service is wired
 	// in (ddsonic: metadata_lookup_ddsonic.go).
 	lookup *lookupState
@@ -559,6 +562,9 @@ func (m *Model) handleLibraryMsg(msg tea.Msg) (tea.Cmd, bool) {
 		return nil, true
 	}
 	if m.handleLookupMsg(msg) { // Track Info's metadata lookup (metadata_lookup_ddsonic.go)
+		return nil, true
+	}
+	if m.handleAlbumMsg(msg) { // a station's album cover (radio_album_cover_ddsonic.go)
 		return nil, true
 	}
 	switch msg := msg.(type) {

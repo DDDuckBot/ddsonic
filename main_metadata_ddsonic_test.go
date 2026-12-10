@@ -2,8 +2,12 @@ package main
 
 import (
 	"context"
+	"errors"
 	"io"
+	"net"
 	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync"
 	"testing"
@@ -11,6 +15,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/bjarneo/cliamp/artwork"
 	"github.com/bjarneo/cliamp/internal/appmeta"
 	"github.com/bjarneo/cliamp/internal/musicbrainz"
 	"github.com/bjarneo/cliamp/ui/model"
@@ -195,5 +200,291 @@ func TestMetadataLookupTeardownIsBounded(t *testing.T) {
 	case r := <-delivered:
 		t.Fatalf("delivered %+v after Close", r)
 	default:
+	}
+}
+
+// releaseWithGroup answers a release lookup with its release group, so a
+// test can have ResolveAlbum confirm a group without a network.
+type releaseWithGroup struct{}
+
+const fakeGroupID = "66666666-7777-4888-8999-aaaaaaaaaaaa"
+
+func (releaseWithGroup) RoundTrip(req *http.Request) (*http.Response, error) {
+	body := `{"id":"` + fakeReleaseID + `","title":"Synthetic Album","release-group":{"id":"` + fakeGroupID + `","title":"Synthetic Album"}}`
+	return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(body)), Request: req}, nil
+}
+
+// guardNet resolves every name to addr and records the addresses dialed,
+// failing every dial: nothing leaves the process.
+type guardNet struct {
+	addr   string
+	mu     sync.Mutex
+	dialed []string
+}
+
+func (g *guardNet) LookupIPAddr(context.Context, string) ([]net.IPAddr, error) {
+	return []net.IPAddr{{IP: net.ParseIP(g.addr)}}, nil
+}
+
+func (g *guardNet) Dial(_ context.Context, _, addr string) (net.Conn, error) {
+	g.mu.Lock()
+	g.dialed = append(g.dialed, addr)
+	g.mu.Unlock()
+	return nil, errors.New("guardNet: no network")
+}
+
+// The station album cover's image client asks the documented Cover Art
+// Archive host over HTTPS, through the guard: a name resolving to a
+// loopback address is refused without a dial, and a public one is dialed
+// only at the validated address and port 443. The production guard
+// approves only the documented image hosts and takes the environment's
+// proxy, refusing through it.
+func TestAlbumCoverServiceIsGuarded(t *testing.T) {
+	svc, err := musicbrainz.New(musicbrainz.Config{BaseURL: musicBrainzBaseURL, Transport: releaseWithGroup{}, Gate: musicbrainz.NewGate(0)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := svc.ResolveAlbum(context.Background(), musicbrainz.Query{Source: "radio", ReleaseID: fakeReleaseID})
+	if err != nil || res.ReleaseGroup == nil {
+		t.Fatalf("setup: ResolveAlbum = %+v, %v", res, err)
+	}
+	for _, tc := range []struct {
+		addr, dial string
+	}{{"127.0.0.1", ""}, {"11.22.33.44", "11.22.33.44:443"}} {
+		n := &guardNet{addr: tc.addr}
+		g := coverArtGuard()
+		g.Resolver, g.Dial = n, n.Dial
+		g.Proxy = func(*url.URL) (*url.URL, error) { return nil, nil }
+		caa, err := albumCoverService(g)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = caa.ReleaseGroupFrontCover(context.Background(), res.ReleaseGroup)
+		if err == nil {
+			t.Fatalf("%s: a cover arrived with no network", tc.addr)
+		}
+		if tc.dial == "" && !errors.Is(err, artwork.ErrRefused) {
+			t.Errorf("%s: err = %v, want refused", tc.addr, err)
+		}
+		if got := strings.Join(n.dialed, ","); got != tc.dial {
+			t.Errorf("%s: dialed %q, want %q", tc.addr, got, tc.dial)
+		}
+	}
+
+	g := coverArtGuard()
+	if g.Resolver != nil || g.Dial != nil || g.Proxy != nil {
+		t.Error("the production guard carries an injected resolver, dialer or proxy")
+	}
+	for host, want := range map[string]bool{"coverartarchive.org": true, "archive.org": true, "ia800000.us.archive.org": true, "images.example": true, "": false} {
+		if g.Allow(host) != want {
+			t.Errorf("production guard Allow(%q) = %v, want %v", host, !want, want)
+		}
+	}
+}
+
+// A station's album is sent to MusicBrainz only when the guard would send
+// the Cover Art Archive request its cover needs: with a proxy applying to
+// https://coverartarchive.org (the guard refuses through any proxy), album
+// resolution answers "no album" at once and sends nothing, so the
+// station's artwork shows. NO_PROXY naming the archive lets it through, as
+// it lets the guard. The proxy is read from the environment at each
+// resolution, with the guard's own logic.
+func TestAlbumResolverSendsNothingWhenCoverArtIsProxied(t *testing.T) {
+	q := musicbrainz.Query{Source: "radio", Artist: "Synthetic Artist", Title: "Synthetic Title", Album: "Synthetic Album"}
+	for _, tc := range []struct {
+		name, httpsProxy, noProxy string
+		sent                      int
+	}{
+		{"no proxy", "", "", 1},
+		{"proxy applies", "http://proxy.invalid:3128", "", 0},
+		{"proxy, archive excluded", "http://proxy.invalid:3128", "coverartarchive.org,archive.org", 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, k := range []string{"HTTP_PROXY", "http_proxy", "HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy", "NO_PROXY", "no_proxy"} {
+				t.Setenv(k, "")
+			}
+			t.Setenv("HTTPS_PROXY", tc.httpsProxy)
+			t.Setenv("NO_PROXY", tc.noProxy)
+			fake := &fakeServices{} // in process: answers 404, sends nothing anywhere
+			svc, err := musicbrainz.New(musicbrainz.Config{BaseURL: musicBrainzBaseURL, Transport: fake, Gate: musicbrainz.NewGate(0)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			res, err := stationAlbumResolver(svc, coverArtGuard()).Resolve(context.Background(), q)
+			if err != nil || res.ReleaseGroup != nil {
+				t.Fatalf("Resolve = %+v, %v; want no album and no error", res, err)
+			}
+			if n := len(fake.recorded()); n != tc.sent {
+				t.Errorf("MusicBrainz requests: %d, want %d", n, tc.sent)
+			}
+			if tc.sent == 0 && res.Reason != reasonCoverArtRefused {
+				t.Errorf("reason %q, want %q", res.Reason, reasonCoverArtRefused)
+			}
+		})
+	}
+}
+
+// albumWiring takes what wireMetadataLookup hands Track Info, as
+// *model.Model would, and keeps the station album resolver.
+type albumWiring struct{ resolve musicbrainz.Resolver }
+
+func (w *albumWiring) SetMetadataLookup(model.MetadataService, func(tea.Msg)) error { return nil }
+
+func (w *albumWiring) SetRadioAlbumCover(r musicbrainz.Resolver, _ func(context.Context, *musicbrainz.VerifiedReleaseGroup) (musicbrainz.CoverImage, error), _ func(tea.Msg)) error {
+	w.resolve = r
+	return nil
+}
+
+// The production wiring gives Track Info the gated station album resolver,
+// not the service's own: with a proxy applying to the Cover Art Archive,
+// the album wireMetadataLookup wires sends nothing to MusicBrainz; with the
+// archive excluded, it goes out on the transport the lookup was wired with.
+func TestWiredStationAlbumResolverIsGated(t *testing.T) {
+	q := musicbrainz.Query{Source: "radio", Artist: "Synthetic Artist", Title: "Synthetic Title", Album: "Synthetic Album"}
+	for _, tc := range []struct {
+		name, noProxy string
+		sent          int
+	}{
+		{"proxy applies", "", 0},
+		{"archive excluded", "coverartarchive.org,archive.org", 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			clearProxyEnv(t)
+			t.Setenv("HTTPS_PROXY", "http://proxy.invalid:3128")
+			t.Setenv("NO_PROXY", tc.noProxy)
+			fake := &fakeServices{} // in process: answers 404, sends nothing anywhere
+			var w albumWiring
+			if err := wireMetadataLookup(&w, func(tea.Msg) {}, fake); err != nil || w.resolve == nil {
+				t.Fatalf("wireMetadataLookup: %v, resolver %v", err, w.resolve)
+			}
+			res, err := w.resolve.Resolve(context.Background(), q)
+			if err != nil || res.ReleaseGroup != nil {
+				t.Fatalf("Resolve = %+v, %v; want no album and no error", res, err)
+			}
+			if n := len(fake.recorded()); n != tc.sent {
+				t.Errorf("MusicBrainz requests: %d, want %d", n, tc.sent)
+			}
+			if tc.sent == 0 && res.Reason != reasonCoverArtRefused {
+				t.Errorf("reason %q, want %q", res.Reason, reasonCoverArtRefused)
+			}
+		})
+	}
+}
+
+// clearProxyEnv empties every proxy variable for the test.
+func clearProxyEnv(t *testing.T) {
+	t.Helper()
+	for _, k := range []string{"HTTP_PROXY", "http_proxy", "HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy", "NO_PROXY", "no_proxy", "REQUEST_METHOD"} {
+		t.Setenv(k, "")
+	}
+}
+
+// dialRecorder fails every dial and records its address: whether a request
+// went to a proxy or directly, with no network.
+type dialRecorder struct {
+	mu     sync.Mutex
+	dialed []string
+}
+
+func (d *dialRecorder) dial(_ context.Context, _, addr string) (net.Conn, error) {
+	d.mu.Lock()
+	d.dialed = append(d.dialed, addr)
+	d.mu.Unlock()
+	return nil, errors.New("dialRecorder: no network")
+}
+
+// The lookup's own transport resolves the proxy as the rest of ddsonic's
+// environment handling does (httpclient.EnvProxy): ALL_PROXY when the
+// scheme's own variable is unset, the scheme's ahead of it, NO_PROXY's
+// bypass, and a setting it cannot read or SOCKS5 credentials refused
+// before any connection rather than going direct.
+func TestMetadataTransportHonoursTheProxyEnvironment(t *testing.T) {
+	const target = "https://musicbrainz.org/ws/2/release/" + fakeReleaseID
+	for _, tc := range []struct {
+		name string
+		env  map[string]string
+		dial string // "": no connection at all
+	}{
+		{"no proxy", nil, "musicbrainz.org:443"},
+		{"ALL_PROXY socks5h", map[string]string{"ALL_PROXY": "socks5h://all.example:1080"}, "all.example:1080"},
+		{"all_proxy http", map[string]string{"all_proxy": "http://all.example:3128"}, "all.example:3128"},
+		{"HTTPS_PROXY ahead of ALL_PROXY", map[string]string{"HTTPS_PROXY": "http://https.example:3128", "ALL_PROXY": "socks5h://all.example:1080"}, "https.example:3128"},
+		{"HTTP_PROXY does not apply to https", map[string]string{"HTTP_PROXY": "http://http.example:3128"}, "musicbrainz.org:443"},
+		{"ALL_PROXY, host in NO_PROXY", map[string]string{"ALL_PROXY": "socks5h://all.example:1080", "NO_PROXY": "musicbrainz.org"}, "musicbrainz.org:443"},
+		{"malformed ALL_PROXY", map[string]string{"ALL_PROXY": "http://%zz"}, ""},
+		{"malformed HTTPS_PROXY, valid ALL_PROXY", map[string]string{"HTTPS_PROXY": "http://%zz", "ALL_PROXY": "socks5h://all.example:1080"}, ""},
+		{"SOCKS5 credentials", map[string]string{"ALL_PROXY": "socks5h://user:secret@all.example:1080"}, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			clearProxyEnv(t)
+			for k, v := range tc.env {
+				t.Setenv(k, v)
+			}
+			rec := &dialRecorder{}
+			tr := metadataTransport()
+			tr.DialContext = rec.dial
+			req, _ := http.NewRequest(http.MethodGet, target, nil)
+			if resp, err := tr.RoundTrip(req); err == nil {
+				resp.Body.Close()
+				t.Fatal("a reply arrived with no network")
+			} else if strings.Contains(err.Error(), "secret") || strings.Contains(err.Error(), "%zz") {
+				t.Errorf("error %q repeats the proxy setting", err)
+			}
+			if got := strings.Join(rec.dialed, ","); got != tc.dial {
+				t.Errorf("dialed %q, want %q", got, tc.dial)
+			}
+		})
+	}
+}
+
+// connectRecorder is a loopback HTTP proxy that records each CONNECT and
+// refuses it: nothing goes further.
+func connectRecorder(t *testing.T) (addr string, connects func() []string) {
+	t.Helper()
+	var mu sync.Mutex
+	var got []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		got = append(got, r.Method+" "+r.Host)
+		mu.Unlock()
+		http.Error(w, "refused", http.StatusForbidden)
+	}))
+	t.Cleanup(srv.Close)
+	return srv.Listener.Addr().String(), func() []string {
+		mu.Lock()
+		defer mu.Unlock()
+		return append([]string(nil), got...)
+	}
+}
+
+// Built as main builds it (no transport given), the service sends both the
+// text lookup and a verified release's Cover Art Archive front through the
+// proxy ALL_PROXY names; neither goes directly.
+func TestMetadataServiceDefaultHonoursAllProxy(t *testing.T) {
+	setup, err := musicbrainz.New(musicbrainz.Config{BaseURL: musicBrainzBaseURL, Transport: &fakeServices{}, Gate: musicbrainz.NewGate(0)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := setup.Resolve(context.Background(), musicbrainz.Query{Source: "local", ReleaseID: fakeReleaseID})
+	if err != nil || res.Release == nil {
+		t.Fatalf("setup: Resolve = %+v, %v", res, err)
+	}
+
+	addr, connects := connectRecorder(t)
+	clearProxyEnv(t)
+	t.Setenv("ALL_PROXY", "http://"+addr)
+	svc, err := metadataService(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Resolve(context.Background(), musicbrainz.Query{Source: "local", ReleaseID: fakeReleaseID}); err == nil {
+		t.Error("the text lookup succeeded through a proxy refusing it")
+	}
+	if _, err := svc.FrontCover(context.Background(), res.Release); err == nil {
+		t.Error("the cover arrived through a proxy refusing it")
+	}
+	want := "CONNECT musicbrainz.org:443,CONNECT coverartarchive.org:443"
+	if got := strings.Join(connects(), ","); got != want {
+		t.Errorf("proxy saw %q, want %q", got, want)
 	}
 }

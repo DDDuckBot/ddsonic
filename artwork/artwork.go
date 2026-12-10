@@ -25,6 +25,9 @@ type Ref struct {
 	URL   string // a remote image
 	File  string // a local image file
 	Audio string // a local audio file: its embedded picture, or its folder's cover file
+	// Guarded is set for a URL only a Guard may fetch (GuardedURLRef):
+	// an identified radio source's (radio_sources_ddsonic.go).
+	Guarded bool
 }
 
 // IsZero reports whether r locates no artwork.

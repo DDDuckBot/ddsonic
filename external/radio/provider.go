@@ -306,6 +306,9 @@ func stationTrack(s CatalogStation) playlist.Track {
 	if s.Homepage != "" {
 		meta["radio.homepage"] = s.Homepage
 	}
+	if s.StationUUID != "" { // ddsonic: finds its directory favicon (#38)
+		meta["radio.uuid"] = s.StationUUID
+	}
 	track.ProviderMeta = meta
 	return track
 }
@@ -329,6 +332,7 @@ func StationFromTrack(track playlist.Track) (CatalogStation, bool) {
 		Name: name, URL: path, Tags: track.Genre,
 		Country: track.Meta("radio.country"), Codec: track.Meta("radio.codec"),
 		Bitrate: bitrate, State: track.Meta("radio.state"), Homepage: track.Meta("radio.homepage"),
+		StationUUID: track.Meta("radio.uuid"), // ddsonic (#38)
 	}, true
 }
 

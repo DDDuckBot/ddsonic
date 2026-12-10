@@ -161,6 +161,15 @@ func (rt *socks5RoundTripper) RoundTrip(req *http.Request) (*http.Response, erro
 // clients that expose a SOCKS5 endpoint on the machine itself) doesn't
 // have that exposure, so credentials are allowed there.
 func socks5DialerFromURL(u *url.URL) (proxy.Dialer, error) {
+	if err := refuseSOCKS5Credentials(u); err != nil {
+		return nil, err
+	}
+	return proxy.SOCKS5("tcp", u.Host, nil, proxy.Direct)
+}
+
+// refuseSOCKS5Credentials fails for a SOCKS5 proxy URL u carrying
+// credentials.
+func refuseSOCKS5Credentials(u *url.URL) error {
 	if u.User != nil {
 		// RFC 1929 SOCKS5 username/password authentication is sent in
 		// cleartext on the wire. A loopback-only restriction still limits
@@ -168,9 +177,9 @@ func socks5DialerFromURL(u *url.URL) (proxy.Dialer, error) {
 		// unprivileged process capturing loopback traffic -- so it is not
 		// a safe enough bar to forward credentials on. Fail clearly
 		// instead of silently sending (or silently dropping) them.
-		return nil, fmt.Errorf("SOCKS5 credentials in proxy URL for %q are not supported: RFC 1929 auth is sent in cleartext, even over loopback", u.Host)
+		return fmt.Errorf("SOCKS5 credentials in proxy URL for %q are not supported: RFC 1929 auth is sent in cleartext, even over loopback", u.Host)
 	}
-	return proxy.SOCKS5("tcp", u.Host, nil, proxy.Direct)
+	return nil
 }
 
 // socks5DialerFor returns a SOCKS5 dialer to use for a request of the
@@ -296,4 +305,101 @@ func dialWithDecision(ctx context.Context, network, addr string) (net.Conn, erro
 		return nil, fmt.Errorf("dial %s via SOCKS5: %w", addr, err)
 	}
 	return conn, nil
+}
+
+// EnvProxy returns the proxy the environment configures for u, or nil when
+// none applies: HTTP_PROXY/HTTPS_PROXY, else ALL_PROXY, with NO_PROXY's
+// bypass, as Streaming resolves it (resolveEnvProxy). Unlike Streaming, a
+// setting that would apply to u but cannot be read is an error, not a
+// direct connection or a fall back to ALL_PROXY (unreadableEnvProxy).
+//
+// ddsonic: for callers that must know whether a request would be proxied
+// (artwork.Guard refuses a proxied fetch rather than lose its address
+// check), and through ProxyFromEnvironment for those that send through it.
+func EnvProxy(u *url.URL) (*url.URL, error) {
+	if err := unreadableEnvProxy(u); err != nil {
+		return nil, err
+	}
+	return resolveEnvProxy(u.Scheme, canonicalAddr(u))
+}
+
+// unreadableEnvProxy is an error when the proxy setting resolveEnvProxy
+// would consult for u (its scheme's, else ALL_PROXY) is set, cannot be
+// parsed, and NO_PROXY does not exempt u: golang.org/x/net/http/httpproxy
+// treats such a value as unset. The error names the variable, never its
+// value, which may hold credentials.
+func unreadableEnvProxy(u *url.URL) error {
+	env := httpproxy.FromEnvironment()
+	name, raw := "ALL_PROXY", firstNonEmpty(os.Getenv("ALL_PROXY"), os.Getenv("all_proxy"))
+	switch {
+	case u.Scheme == "https" && env.HTTPSProxy != "":
+		name, raw = "HTTPS_PROXY", env.HTTPSProxy
+	case u.Scheme == "http" && env.HTTPProxy != "":
+		name, raw = "HTTP_PROXY", env.HTTPProxy
+	}
+	if raw == "" || proxyParses(raw) {
+		return nil
+	}
+	// Whether it would apply: NO_PROXY's own matching, a readable stand-in
+	// in its place.
+	const standIn = "http://unreadable.invalid"
+	cfg := &httpproxy.Config{HTTPProxy: standIn, HTTPSProxy: standIn, NoProxy: env.NoProxy}
+	if p, _ := cfg.ProxyFunc()(u); p == nil {
+		return nil
+	}
+	return fmt.Errorf("resolve environment proxy for %s://%s: %s is not a readable proxy URL", u.Scheme, u.Host, name)
+}
+
+// proxyParses reports whether httpproxy reads v as a proxy URL: as itself,
+// or failing that as "http://" + v.
+func proxyParses(v string) bool {
+	if _, err := url.Parse(v); err == nil {
+		return true
+	}
+	_, err := url.Parse("http://" + v)
+	return err == nil
+}
+
+// ProxyFromEnvironment is an http.Transport Proxy resolving each request's
+// proxy afresh as EnvProxy does: ALL_PROXY honoured, a setting that cannot
+// be read an error, and, as for Streaming, a SOCKS5 proxy carrying
+// credentials refused. net/http speaks to http(s) and socks5(h) proxies
+// itself.
+//
+// ddsonic: for a client's default transport (the MusicBrainz lookup's);
+// a transport a caller injects keeps its own proxy handling.
+func ProxyFromEnvironment(req *http.Request) (*url.URL, error) {
+	u, err := EnvProxy(req.URL)
+	if err != nil || u == nil {
+		return nil, err
+	}
+	if u.Scheme == "socks5" || u.Scheme == "socks5h" {
+		if err := refuseSOCKS5Credentials(u); err != nil {
+			return nil, err
+		}
+	}
+	return u, nil
+}
+
+// NewEnvProxyTransport is a new transport with net/http's standard
+// settings (those of http.DefaultTransport as shipped, built here rather
+// than copied, so whatever DefaultTransport has been replaced with does
+// not matter) and ProxyFromEnvironment as its proxy.
+//
+// ddsonic: the transport of clients that send through the environment's
+// proxy, never around it: the MusicBrainz lookup and Track Info's ordinary
+// remote artwork. Streaming keeps its own.
+func NewEnvProxyTransport() *http.Transport {
+	return &http.Transport{
+		Proxy: ProxyFromEnvironment,
+		DialContext: (&net.Dialer{
+			Timeout:   30 * time.Second,
+			KeepAlive: 30 * time.Second,
+		}).DialContext,
+		ForceAttemptHTTP2:     true,
+		MaxIdleConns:          100,
+		IdleConnTimeout:       90 * time.Second,
+		TLSHandshakeTimeout:   10 * time.Second,
+		ExpectContinueTimeout: 1 * time.Second,
+	}
 }

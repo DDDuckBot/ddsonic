@@ -82,11 +82,14 @@ func TestRemoteLoadCaches(t *testing.T) {
 	}
 }
 
-// A failed or non-image download is an error and caches nothing.
+// A failed or non-image download, or an image too large to show, is an
+// error and caches nothing.
 func TestRemoteLoadFailures(t *testing.T) {
+	huge := pngBytes(t, maxPixels+1, 1)
 	for name, handler := range map[string]http.HandlerFunc{
 		"404":       func(w http.ResponseWriter, r *http.Request) { http.NotFound(w, r) },
 		"not image": func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("<html>")) },
+		"too large": func(w http.ResponseWriter, r *http.Request) { w.Write(huge) },
 	} {
 		srv := httptest.NewServer(handler)
 		l := &Loader{Dir: t.TempDir(), Client: srv.Client()}
@@ -166,7 +169,8 @@ var (
 	timeStep = time.Hour
 )
 
-// A cached file that no longer decodes is dropped and fetched again.
+// A cached file that no longer decodes is dropped and fetched again, once,
+// in the same load.
 func TestCorruptCacheRefetched(t *testing.T) {
 	var requests atomic.Int32
 	body := pngBytes(t, 10, 10)
@@ -178,11 +182,10 @@ func TestCorruptCacheRefetched(t *testing.T) {
 	l := &Loader{Dir: t.TempDir(), Client: srv.Client()}
 	ref := Ref{Key: srv.URL, URL: srv.URL}
 	os.WriteFile(l.cachePath(ref.URL), []byte("damaged"), 0o600)
-	if _, err := l.Load(context.Background(), ref); err == nil {
-		t.Fatal("a damaged cache file decoded")
-	}
-	if _, err := l.Load(context.Background(), ref); err != nil || requests.Load() != 1 {
-		t.Errorf("after eviction: %v, %d requests; want one fetch", err, requests.Load())
+	for range 2 { // dropped and fetched once, then from the cache
+		if img, err := l.Load(context.Background(), ref); err != nil || img.Bounds().Dx() != 10 || requests.Load() != 1 {
+			t.Errorf("Load = %v, %v after %d requests; want the image after one fetch", img, err, requests.Load())
+		}
 	}
 }
 
