@@ -158,10 +158,20 @@ func TestDecodeBudgetRefusesFromHeader(t *testing.T) {
 	if got > 4<<20 {
 		t.Errorf("refusing it allocated %d bytes", got)
 	}
-	// Under the pixels, over the bytes: 5000×5000 NRGBA64 is 25 MP,
-	// estimated 400 MB.
-	if c := layoutCost(image.Config{ColorModel: color.NRGBA64Model, Width: 5000, Height: 5000}, "png", false); c <= maxDecodeBytes {
-		t.Fatalf("estimate %d is within the budget", c)
+	// Under the pixels, over the bytes: a plain 16-bit 4200×4200 PNG is
+	// 17.6 MP, estimated about 270 MiB. It is encoded from an image drawn
+	// as it is read, so the test never holds it decoded.
+	b.Reset()
+	if err := png.Encode(&b, plain64{image.Rect(0, 0, 4200, 4200)}); err != nil {
+		t.Fatal(err)
+	}
+	data = b.Bytes()
+	got = allocated(func() { _, err = Decode(data) })
+	if !errors.Is(err, ErrUndecodable) || !strings.Contains(err.Error(), "MB to decode") {
+		t.Fatalf("17.6 MP 16-bit: %v, want refused over the byte budget", err)
+	}
+	if got > 4<<20 {
+		t.Errorf("refusing it allocated %d bytes", got)
 	}
 	if maxDecodePixels*6 > maxDecodeBytes {
 		t.Errorf("a baseline colour JPEG at the pixel limit is over the byte budget")
@@ -193,3 +203,10 @@ func TestJPEGProgressive(t *testing.T) {
 		}
 	}
 }
+
+// plain64 is a plain opaque 16-bit image of r, drawn as it is read.
+type plain64 struct{ r image.Rectangle }
+
+func (p plain64) ColorModel() color.Model { return color.RGBA64Model }
+func (p plain64) Bounds() image.Rectangle { return p.r }
+func (p plain64) At(x, y int) color.Color { return color.RGBA64{0x4000, 0x8000, 0xc000, 0xffff} }
