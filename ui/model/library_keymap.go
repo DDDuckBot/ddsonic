@@ -40,7 +40,6 @@ var (
 	}
 	libOpenKey    = libKeyHelp{[]string{"enter", "l", "right"}, "Enter l", "Open"}
 	libBackKey    = libKeyHelp{[]string{"esc", "h", "left", "backspace"}, "Esc h", "Back"}
-	libSearchKey  = libKeyHelp{[]string{"/"}, "/", "Search"}
 	libPauseKey   = libKeyHelp{[]string{"space"}, "Space", "Pause"}
 	libQuitKey    = libKeyHelp{[]string{"q"}, "q", "Quit"}
 	libQueueKey   = libKeyHelp{[]string{"tab"}, "Tab", "Queue"}
@@ -155,10 +154,21 @@ func (m Model) libraryKeyView() libKeyView {
 		}
 		return libKeyView{title: "Search Results", own: slices.Concat(own, m.libSearchTabsKey(), libResultBackKeys), pass: libPlayerKeys}
 	}
-	if len(m.lib.stack) > 1 {
-		own = append(own, libBackKey)
+	if f := m.libTop(); f.filter.input { // ddsonic: the filter's line takes every other key as text (#329)
+		return libKeyView{title: "Filter", own: libFilterInputKeys}
 	}
-	own = append(own, libSearchKey)
+	if m.libTop().filter.on {
+		own = append(own, libFilterClearKey)
+	}
+	if back := libBackKey; len(m.lib.stack) > 1 {
+		if m.libTop().filter.on { // Esc clears the filter first
+			back = libKeyHelp{[]string{"h", "left", "backspace"}, "h", "Back"}
+		}
+		own = append(own, back)
+	}
+	if m.libFilterable() { // a menu has no / (#329, owner 7571189253)
+		own = append(own, libFilterKey)
+	}
 	own = append(own, m.libSortKeys()...) // ddsonic: #297
 	// ddsonic: X clears Recently Played (library_recent.go).
 	own = append(own, m.libClearKeys()...)
@@ -205,6 +215,9 @@ func (m Model) libraryQuitsOnQ() bool {
 	if m.lib.visible && (m.lib.adding != nil || m.lib.removing != nil || m.lib.enrichAsking) {
 		return false // the add-station form takes q as text, the question as No
 	}
+	if m.lib.visible && m.libTop().filter.input { // ddsonic: the filter's text (#329)
+		return false
+	}
 	_, searching := m.libSearchLevel()
 	return !(m.lib.visible && searching && m.lib.searchInput)
 }
@@ -228,7 +241,7 @@ func (m Model) libKeyBar(width int) (bar string, ok bool) {
 }
 
 // libMinimalKeys are the keys whose rows a library view's bar keeps in
-// Minimal: moving, open or play, back, search or filter, pause, the queue
+// Minimal: moving, open or play, back, the filter, pause, the queue
 // switch, quit, the hint toggle and the keymap. A row stays when it handles
 // any of them.
 var libMinimalKeys = []string{"up", "enter", "esc", "/", "space", "tab", "q", "H", "?"}

@@ -31,11 +31,49 @@ type StreamTitleEvidence struct {
 	Generation uint64
 	// Path is the path Pipeline was started for.
 	Path string
-	// Revision counts the changes of Pipeline's title; 0 before its first.
+	// Revision counts every change of what Pipeline reported: its title,
+	// Artwork or Album; 0 before its first.
 	Revision uint64
+	// TitleRevision counts the changes of Pipeline's title identity: a new
+	// title, or a present Album replaced or withdrawn under the same title.
+	// An artwork-only change, and an album first named for a title already
+	// reported, are not; 0 before the first title. What follows a song, not
+	// every observation of it (a metadata lookup), keys on it.
+	TitleRevision uint64
 	// Title is Pipeline's latest title; "" when it has reported none.
 	Title string
+	// Artwork is the image the station named for Title in the same report,
+	// unretrieved and unverified; zero when it named none. It changes only
+	// with a new Revision, and a report without artwork clears it.
+	Artwork BroadcasterArtwork
+	// Album is the album the station named for Title in the same report (a
+	// chained Ogg stream's ALBUM comment); "" when it named none. Like
+	// Artwork, it changes only with a new Revision.
+	Album string
 }
+
+// streamReport is one report of a stream's metadata: an ICY block, a chained
+// Ogg stream's comments, or a now-playing poll. Title is the displayed title;
+// the other fields are what the same report named for it, or zero.
+type streamReport struct {
+	Title   string
+	Artwork BroadcasterArtwork // ICY envelope only
+	Album   string             // chained Ogg ALBUM only
+	from    reportSource
+}
+
+// reportSource is the kind of source a report came from. A report of the
+// title already reported clears only the field its own source names: an
+// ICY block names artwork or none, an Ogg comment header an album or none,
+// and a poll neither. So a stream reporting one song both ways does not
+// have each report undo the other's. A report of a new title clears all.
+type reportSource uint8
+
+const (
+	reportTitleOnly reportSource = iota // the NTS/FIP poller
+	reportICY
+	reportOgg
+)
 
 // streamTitleSlot holds the latest title one pipeline's source reported.
 type streamTitleSlot struct {
@@ -45,6 +83,9 @@ type streamTitleSlot struct {
 
 	// guarded by p.titleMu
 	last       string
+	art        BroadcasterArtwork
+	album      string
+	titleRev   uint64
 	rev        uint64
 	installed  bool
 	generation uint64
@@ -71,7 +112,7 @@ func (s *streamTitleSlot) evidence() StreamTitleEvidence {
 	}
 	return StreamTitleEvidence{
 		Pipeline: s.id, Installed: s.installed, Generation: s.generation,
-		Path: s.path, Revision: s.rev, Title: s.last,
+		Path: s.path, Revision: s.rev, TitleRevision: s.titleRev, Title: s.last, Artwork: s.art, Album: s.album,
 	}
 }
 
@@ -81,18 +122,41 @@ func (p *Player) publishStreamTitleLocked() {
 }
 
 // set records title as the slot's latest, and shows it when the slot is the
-// one shown. It is the ICY reader's callback and the poller's publisher.
+// one shown. It is the poller's publisher, which names nothing else: a new
+// title clears any artwork and album, and the same title keeps them.
 func (s *streamTitleSlot) set(title string) {
+	s.setReport(streamReport{Title: title})
+}
+
+// setReport records one report, all its fields together; it is the ICY
+// reader's and the chained Ogg streamer's callback. A change of any field is
+// a new Revision; a change of title identity also a new TitleRevision.
+func (s *streamTitleSlot) setReport(m streamReport) {
 	if s == nil {
 		return
 	}
 	p := s.p
 	p.titleMu.Lock()
 	defer p.titleMu.Unlock()
-	if title != s.last {
+	art, album := m.Artwork, m.Album
+	newTitle := m.Title != s.last
+	if !newTitle {
+		switch m.from { // the same title: only the reporting source's field changes
+		case reportICY:
+			album = s.album
+		case reportOgg:
+			art = s.art
+		default:
+			art, album = s.art, s.album
+		}
+	}
+	if newTitle || (s.album != "" && album != s.album) {
+		s.titleRev++
+	}
+	if newTitle || art != s.art || album != s.album {
 		s.rev++
 	}
-	s.last = title
+	s.last, s.art, s.album = m.Title, art, album
 	if p.titleShown == s {
 		p.publishStreamTitleLocked()
 	}

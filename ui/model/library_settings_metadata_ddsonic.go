@@ -26,8 +26,9 @@ var libMetadataAskKeys = []libKeyHelp{
 // metadataDisclosureLines say, under the question, what turning it on
 // sends where.
 var metadataDisclosureLines = []string{
-	"  Artist and title go to MusicBrainz; the album stays on this machine.",
-	"  A verified release ID goes to the Cover Art Archive for its cover.",
+	"  Artist and title go to MusicBrainz. A local file's album stays here.",
+	"  With artwork on, a station's album goes too, for its cover.",
+	"  A verified release or album ID goes to the Cover Art Archive.",
 	"  Spotify tracks are never sent.",
 }
 

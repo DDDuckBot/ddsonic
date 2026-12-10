@@ -43,8 +43,8 @@ func localAlbumFavorite(a catalog.Album) *favorites.LocalItem {
 // catalog lists of Local, reread when an index lands or f changes them.
 func (b *catalogBrowser) localFavoritesMenu(favs *favorites.Local) Level {
 	return Menu(FavoritesTitle,
-		Entry{Title: "Tracks", Open: b.favoritesList("Tracks", b.localFavoriteTracks(favs))},
-		Entry{Title: "Albums", Open: b.albumsList("Albums", b.localFavoriteAlbums(favs))},
+		Entry{ID: DestTracks, Title: "Tracks", Open: b.favoritesList("Tracks", b.localFavoriteTracks(favs))},
+		Entry{ID: DestAlbums, Title: "Albums", Open: b.albumsList("Albums", b.localFavoriteAlbums(favs))},
 	)
 }
 

@@ -23,7 +23,7 @@ const SoundsSource = catalog.Sounds
 func sounds(recordings []ambient.Recording) Level {
 	return Menu("Sounds",
 		Entry{ID: DestAmbientSounds, Title: "Ambient Sounds", Open: ambientSounds(recordings)},
-		Entry{Title: "Generated Noise", Open: generatedNoise()},
+		Entry{ID: DestGeneratedNoise, Title: "Generated Noise", Open: generatedNoise()},
 	)
 }
 

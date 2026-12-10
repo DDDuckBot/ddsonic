@@ -1,0 +1,13 @@
+# ddsonic: provenance of the tracked dhowden/tag replacement (third_party/dhowden-tag).
+# The base is the upstream module (upstream commit 3d75831295e8a3dfbf59ed763169b22da6451186),
+# authenticated by its go.sum hashes; the active tree is the base with the patches
+# below applied in order. active-h1 is the module dirhash (h1) of third_party/dhowden-tag
+# under the base's module path and version, computed locally (it is not an upstream
+# hash; base-h1 is, and Go authenticates it). TestTagReplacementIsTheBaseWithTheRecordedPatches
+# re-derives it. docs/ddsonic/upstream.md describes the procedure.
+module github.com/dhowden/tag
+base-version v0.0.0-20240417053706-3d75831295e8
+base-h1 h1:OtSeLS5y0Uy01jaKK4mA/WVIYtpzVm63vLVAPzJXigg=
+base-gomod-h1 h1:apkPC/CR3s48O2D7Y++n1XWEpgPNNCjXYga3PPbJe2E=
+active-h1 h1:tLRTStu3v0iVUeSpKDgtMEMAqe5jOPMJthDWU4m3Uw4=
+patch patches/dhowden-tag/0001-picture-data-bounded-read.patch sha256:860a5032f49834cd77fdeb3f67208eaeeb7180e0a0970ae88eaec602b4ff1c89

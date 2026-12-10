@@ -60,7 +60,7 @@ func shown(m Model) string {
 		return ""
 	}
 	_, key := m.libInfoArt()
-	return key
+	return strings.TrimPrefix(key, "guarded:") // a guarded Ref's, by its URL
 }
 
 func TestInfoShowsStationArtwork(t *testing.T) {
@@ -139,11 +139,12 @@ func TestInfoRecordingArtworkFirstAndNeverStale(t *testing.T) {
 		t.Errorf("next song identified: %q", shown(m))
 	}
 
-	// Stopped: the recording is no longer playing.
+	// Stopped: the recording is no longer playing, and the station's
+	// artwork is for the station playing now only (dispatch §12).
 	eng.playing = false
 	m, _ = send(t, m, tickMsg{})
-	if shown(m) != stationA {
-		t.Errorf("stopped: %q, want the station artwork", shown(m))
+	if hasArt(m) {
+		t.Errorf("stopped: %q, want nothing", shown(m))
 	}
 	eng.playing = true
 	m, _ = send(t, m, tickMsg{})

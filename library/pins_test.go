@@ -53,7 +53,7 @@ func TestRootListsPinsFirstAndSettingsLast(t *testing.T) {
 func TestRootWithoutPinsHasNoSection(t *testing.T) {
 	src := Sources{Radio: &fakeProvider{name: "Radio"}, Settings: true, Pins: NewPins(nil)}
 	entries := load(t, Root(src))
-	if got := titles(entries); !slices.Equal(got, []string{"Radio", "Search", "Settings"}) {
+	if got := titles(entries); !slices.Equal(got, []string{"Radio", "Settings"}) {
 		t.Fatalf("root = %v", got)
 	}
 	for _, e := range entries {
@@ -68,7 +68,7 @@ func TestRootHidesPinsOfDisabledSourcesAndKeepsThem(t *testing.T) {
 	pins := NewPins(saved)
 	// Spotify and Local are off: only the Sounds pin can show.
 	entries := load(t, Root(Sources{Sounds: true, Settings: true, Pins: pins}))
-	if got := titles(entries); !slices.Equal(got, []string{"Ambient Sounds", "Sounds", "Search", "Settings"}) {
+	if got := titles(entries); !slices.Equal(got, []string{"Ambient Sounds", "Sounds", "Settings"}) { // no catalog: nothing for Search
 		t.Fatalf("root = %v", got)
 	}
 	if got := pins.List(); !slices.Equal(got, saved) {
@@ -84,7 +84,7 @@ func TestPinKeysRoundTrip(t *testing.T) {
 		}
 	}
 	// Only the approved destinations: no items, paths or unknown names.
-	for _, s := range []string{"", "local/", "/albums", "local/albums/rock", "local/playlists", "nowhere/albums", "radio/genre:rock"} {
+	for _, s := range []string{"", "local/", "/albums", "local/albums/rock", "local/folders", "nowhere/albums", "radio/genre:rock"} {
 		if p, ok := ParsePin(s); ok {
 			t.Errorf("ParsePin(%q) = %v, want refused", s, p)
 		}

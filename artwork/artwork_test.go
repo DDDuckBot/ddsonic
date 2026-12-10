@@ -82,11 +82,14 @@ func TestRemoteLoadCaches(t *testing.T) {
 	}
 }
 
-// A failed or non-image download is an error and caches nothing.
+// A failed or non-image download, or an image too large to show, is an
+// error and caches nothing.
 func TestRemoteLoadFailures(t *testing.T) {
+	huge := pngBytes(t, maxPixels+1, 1)
 	for name, handler := range map[string]http.HandlerFunc{
 		"404":       func(w http.ResponseWriter, r *http.Request) { http.NotFound(w, r) },
 		"not image": func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("<html>")) },
+		"too large": func(w http.ResponseWriter, r *http.Request) { w.Write(huge) },
 	} {
 		srv := httptest.NewServer(handler)
 		l := &Loader{Dir: t.TempDir(), Client: srv.Client()}
@@ -166,7 +169,8 @@ var (
 	timeStep = time.Hour
 )
 
-// A cached file that no longer decodes is dropped and fetched again.
+// A cached file that no longer decodes is dropped and fetched again, once,
+// in the same load.
 func TestCorruptCacheRefetched(t *testing.T) {
 	var requests atomic.Int32
 	body := pngBytes(t, 10, 10)
@@ -178,11 +182,10 @@ func TestCorruptCacheRefetched(t *testing.T) {
 	l := &Loader{Dir: t.TempDir(), Client: srv.Client()}
 	ref := Ref{Key: srv.URL, URL: srv.URL}
 	os.WriteFile(l.cachePath(ref.URL), []byte("damaged"), 0o600)
-	if _, err := l.Load(context.Background(), ref); err == nil {
-		t.Fatal("a damaged cache file decoded")
-	}
-	if _, err := l.Load(context.Background(), ref); err != nil || requests.Load() != 1 {
-		t.Errorf("after eviction: %v, %d requests; want one fetch", err, requests.Load())
+	for range 2 { // dropped and fetched once, then from the cache
+		if img, err := l.Load(context.Background(), ref); err != nil || img.Bounds().Dx() != 10 || requests.Load() != 1 {
+			t.Errorf("Load = %v, %v after %d requests; want the image after one fetch", img, err, requests.Load())
+		}
 	}
 }
 
@@ -218,13 +221,41 @@ func TestLocalSymlinkAndFIFO(t *testing.T) {
 }
 
 func TestNoDowngrade(t *testing.T) {
-	https, _ := http.NewRequest("GET", "https://a.example/x", nil)
-	for target, ok := range map[string]bool{"https://b.example/y": true, "http://b.example/y": false} {
-		req, _ := http.NewRequest("GET", target, nil)
-		if err := NoDowngrade(req, []*http.Request{https}); (err == nil) != ok {
-			t.Errorf("redirect to %s: %v", target, err)
+	for _, tt := range redirectChains {
+		rs := requestsOf(t, tt.chain)
+		if err := NoDowngrade(rs[len(rs)-1], rs[:len(rs)-1]); (err == nil) != tt.ok {
+			t.Errorf("%s: %v, want allowed %v", tt.name, err, tt.ok)
 		}
 	}
+}
+
+// redirectChains are redirect sequences, each the chain so far and the
+// next hop: a hop to plain http is refused once any hop was https.
+var redirectChains = []struct {
+	name  string
+	chain []string // the chain so far, then the next hop
+	ok    bool
+}{
+	{"https→https", []string{"https://a.example/x", "https://b.example/y"}, true},
+	{"https→http", []string{"https://a.example/x", "http://b.example/y"}, false},
+	{"http→http", []string{"http://a.example/x", "http://b.example/y"}, true},
+	{"http→https", []string{"http://a.example/x", "https://b.example/y"}, true},
+	{"http→https→https", []string{"http://a.example/x", "https://b.example/y", "https://c.example/z"}, true},
+	{"http→https→http", []string{"http://a.example/x", "https://b.example/y", "http://c.example/z"}, false},
+	{"http→http→https→http", []string{"http://a.example/x", "http://b.example/y", "https://c.example/z", "http://d.example/w"}, false},
+}
+
+func requestsOf(t *testing.T, urls []string) []*http.Request {
+	t.Helper()
+	var rs []*http.Request
+	for _, u := range urls {
+		r, err := http.NewRequest(http.MethodGet, u, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rs = append(rs, r)
+	}
+	return rs
 }
 
 // The info view's artwork policy (#38): album artwork reliably identified

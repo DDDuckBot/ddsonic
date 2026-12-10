@@ -2,9 +2,10 @@ package model
 
 // ddsonic: the metadata_enrichment setting in Track Info, from synthetic
 // fixtures only. Off (the default), Track Info shows the track's own
-// artwork or nothing, takes no identified or station artwork, and ends with
-// a muted hint; on, the hint is gone and the dormant enrichment inputs are
-// taken. Nothing here reaches any service.
+// artwork, else the station's own (which needs the artwork setting alone,
+// dispatch §11), or nothing; it takes no identified artwork, and ends with
+// a muted hint; on, the hint is gone and identified artwork is taken.
+// Nothing here reaches any service.
 
 import (
 	"strings"
@@ -40,9 +41,9 @@ func enrichModel(t *testing.T, f *fakeArt, ownURL string, on bool) Model {
 	return m
 }
 
-// Off by default: identified album artwork and permitted station artwork
-// are not taken, so Track Info shows the source's own artwork, and nothing
-// when it has none or it is missing; nothing else is loaded.
+// Off by default: identified album artwork is not taken, so Track Info
+// shows the source's own artwork, and the station's own when it has none
+// or it is missing.
 func TestInfoEnrichmentOffShowsOnlyOwnArtwork(t *testing.T) {
 	f := &fakeArt{have: map[string]bool{ownArt: true, stationA: true, albumSong: true}}
 	m := enrichModel(t, f, ownArt, false)
@@ -75,29 +76,29 @@ func TestInfoEnrichmentOffShowsOnlyOwnArtwork(t *testing.T) {
 		t.Errorf("turned off: %q, want the source's own artwork", shown(m))
 	}
 
-	// The source's own artwork missing: nothing, no fallback to enrichment.
+	// The source's own artwork missing: the station's own, not enrichment.
 	f = &fakeArt{have: map[string]bool{stationA: true, albumSong: true}}
 	m = enrichModel(t, f, ownArt, false)
 	m, _ = send(t, m, stationArtworkMsg{station: radioA, url: stationA})
 	m, _ = press(t, m, "i")
-	if hasArt(m) || f.calls != 1 {
-		t.Errorf("own artwork missing: shows %q after %d loads, want nothing", shown(m), f.calls)
+	if shown(m) != stationA || f.calls != 2 {
+		t.Errorf("own artwork missing: shows %q after %d loads, want the station's", shown(m), f.calls)
 	}
 
-	// None of its own: nothing, and nothing loaded.
+	// None of its own: the station's own, and no identified artwork.
 	f = &fakeArt{have: map[string]bool{stationA: true, albumSong: true}}
 	m = enrichModel(t, f, "", false)
 	m, _ = send(t, m, stationArtworkMsg{station: radioA, url: stationA})
 	m, _ = send(t, m, RecordingArtworkMsg{Station: radioA, StreamTitle: "Artist - Song", URL: albumSong})
-	m, raw := press(t, m, "i")
-	if hasArt(m) || f.calls != 0 || strings.Contains(raw, "\x1b_G") {
-		t.Errorf("no own artwork: shows %q after %d loads, sent %q", shown(m), f.calls, raw)
+	m, _ = press(t, m, "i")
+	if shown(m) != stationA || f.calls != 1 {
+		t.Errorf("no own artwork: shows %q after %d loads, want the station's", shown(m), f.calls)
 	}
-	// Station artwork sent while off is not kept for when it is on.
+	// The identification sent while off is not kept for when it is on.
 	m.SetMetadataEnrichment(true)
 	m, _ = send(t, m, tickMsg{})
-	if hasArt(m) || f.calls != 0 {
-		t.Errorf("station artwork taken while off shows %q once on (%d loads)", shown(m), f.calls)
+	if shown(m) != stationA || f.calls != 1 {
+		t.Errorf("identification taken while off shows %q once on (%d loads)", shown(m), f.calls)
 	}
 }
 

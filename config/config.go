@@ -173,6 +173,8 @@ type RadioConfig struct {
 	// Unset ("", or the "none" an earlier version saved) is no home
 	// country; nothing is detected. ddsonic: Omakase V §17.
 	Country string
+	// Disabled is [radio] enabled = false (config/sources_ddsonic.go).
+	Disabled bool
 }
 
 // PodcastConfig tunes the always-available public podcast directory.
@@ -292,6 +294,7 @@ type Config struct {
 	Emby             EmbyConfig           // optional Emby server credentials
 	Audiobookshelf   AudiobookshelfConfig // optional Audiobookshelf server credentials
 	Radio            RadioConfig          // built-in Radio provider settings
+	Local            LocalConfig          // ddsonic: [local] (config/sources_ddsonic.go)
 	Podcast          PodcastConfig        // built-in podcast directory settings
 	Yandex           YandexConfig         // Yandex Music provider (opt-in via enabled = true)
 	LogLevel         string               // log level: debug, info, warn, error (default "info")
@@ -378,8 +381,14 @@ func Load() (Config, error) {
 			case "refresh": // ddsonic: the catalog's sync (#318)
 				setRefresh(&cfg.Ddsonic.SpotifyRefresh, val, MinSpotifyRefresh)
 			}
+		case "local": // ddsonic: config/sources_ddsonic.go
+			if key == "enabled" {
+				cfg.Local.Disabled = strings.ToLower(val) == "false"
+			}
 		case "radio":
 			switch key {
+			case "enabled": // ddsonic: config/sources_ddsonic.go
+				cfg.Radio.Disabled = strings.ToLower(val) == "false"
 			case "country":
 				cfg.Radio.Country = strings.TrimSpace(parseString(val))
 			case "directory_refresh": // ddsonic: the Radio Browser directory (#318)

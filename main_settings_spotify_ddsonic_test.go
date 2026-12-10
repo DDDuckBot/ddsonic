@@ -66,8 +66,8 @@ func (h *signInHome) spotifySync() (manual, retrying bool) {
 func TestSettingsSpotifyChangesSendNothing(t *testing.T) {
 	const initial = "volume = -3\n\n[spotify]\nclient_id = \"synthetic\"\n"
 	home, account, path := startSpotifySettings(t, initial, config.DefaultSpotifyRefresh)
-	home.want("Settings → Spotify", []string{"Automatic Refresh", "Every 6 hours", "Refresh Now", "Synced just now",
-		"Spotify syncs at launch when its last sync is older than Automatic Refresh."})
+	home.want("Settings → Spotify", []string{"Automatic Refresh", "Every 6 hours", "Refresh Now", "Synced just now"},
+		"Spotify syncs at launch") // no note above the rows (#318)
 
 	// A failed sync arms the runtime's automatic retry (an hour away here).
 	account.edit(func() { account.unavailable = errors.New("503") })
@@ -86,12 +86,12 @@ func TestSettingsSpotifyChangesSendNothing(t *testing.T) {
 		label, value, status string
 		period               time.Duration
 	}{
-		{"Every 12 hours", `"12h"`, "Every 12 hours from the next launch", 12 * h},
-		{"Daily", `"24h"`, "Daily from the next launch", 24 * h},
+		{"Every 12 hours", `"12h"`, "Automatic Refresh: Every 12 hours at next launch", 12 * h},
+		{"Daily", `"24h"`, "Automatic Refresh: Daily at next launch", 24 * h},
 		{"Manual only", `"off"`, "Automatic Refresh: Manual only", 0},
-		{"Every 2 hours", `"2h"`, "Every 2 hours from the next launch", 2 * h},
-		{"Every 4 hours", `"4h"`, "Every 4 hours from the next launch", 4 * h},
-		{"Every 6 hours", `"6h"`, "Every 6 hours from the next launch", 6 * h},
+		{"Every 2 hours", `"2h"`, "Automatic Refresh: Every 2 hours at next launch", 2 * h},
+		{"Every 4 hours", `"4h"`, "Automatic Refresh: Every 4 hours at next launch", 4 * h},
+		{"Every 6 hours", `"6h"`, "Automatic Refresh: Every 6 hours", 6 * h},
 	} {
 		home.press("enter")
 		home.want("after choosing "+tt.label, []string{"Automatic Refresh", tt.label, tt.status})
@@ -122,7 +122,7 @@ func TestSettingsSpotifyChangesSendNothing(t *testing.T) {
 	}
 
 	// Refresh Now is the runtime's sync of Spotify.
-	home.press("j", "enter")
+	home.press("j", "j", "enter") // past Enabled
 	if err := home.syncEnds(); err != nil {
 		t.Fatalf("Refresh Now's sync failed: %v", err)
 	}

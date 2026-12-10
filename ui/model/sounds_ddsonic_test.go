@@ -152,7 +152,7 @@ func TestSoundsSearchPlaysARecording(t *testing.T) {
 	}
 	t.Cleanup(func() { store.Close() })
 	m := newLibraryModel(library.Root(library.Sources{Radio: &plainProv{}, Catalog: store, Sounds: true, AmbientSounds: ambient.Recordings}))
-	m = libPress(t, m, "/")
+	m = libEnter(t, m, "Search")
 	m = typeText(t, m, "cockpit")
 	eng := m.player.(*playbackFakeEngine)
 	if got := libRowTitles(m); !slices.Equal(got, []string{"Spaceship 1", "Spaceship 2"}) || m.lib.searchTab != library.SoundsSource {

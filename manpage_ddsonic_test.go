@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -257,8 +258,14 @@ func TestManPageRendersCleanly(t *testing.T) {
 // TestManPageInstallsWithTheShareTree runs packaging/desktop.sh, which lays
 // out share/ for the release archive (packaging/release.sh) and for `make
 // install`, and the AUR recipe's package() on an archive laid out that way:
-// both put the page where man(1) looks for it.
+// both put the page where man(1) looks for it. The share tree and the AUR
+// package are Linux packaging, and both use GNU install's -D; the macOS
+// archive carries neither (packaging/darwin-arm64).
 func TestManPageInstallsWithTheShareTree(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("the share tree and the AUR package are Linux packaging")
+	}
+
 	want, err := os.ReadFile(manPagePath)
 	if err != nil {
 		t.Fatal(err)

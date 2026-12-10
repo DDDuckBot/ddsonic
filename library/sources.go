@@ -96,15 +96,17 @@ func Root(src Sources) Level {
 	} else if searchEntry.Provider == nil {
 		searchEntry.Provider = src.Local
 	}
-	entries = append(entries, searchEntry)
+	if searchEntry.Open != nil || searchEntry.Provider != nil { // ddsonic: nothing to search with every source off (#318)
+		entries = append(entries, searchEntry)
+	}
 	if src.Settings {
 		entries = append(entries, Entry{Title: "Settings", Open: Settings()})
 	}
 	if src.Pins == nil {
 		return Menu("Music", entries...)
 	}
-	return NewLevel("Music", func(ctx context.Context) ([]Entry, error) { // ddsonic: #319
-		return withPins(ctx, src.Pins, entries), nil
+	return navMenu("Music", func(context.Context) ([]Entry, error) { // ddsonic: #319, #329
+		return withPins(src.Pins, entries), nil
 	})
 }
 
@@ -130,7 +132,7 @@ func Spotify(prov playlist.Provider) Level {
 		{ID: DestFavorites, Title: FavoritesTitle, Open: favoriteTracksLevel(FavoritesTitle, prov, func(context.Context) ([]playlist.Track, error) {
 			return prov.Tracks(SpotifyLikedSongsID)
 		}, spotifyLikedAt)},
-		{Title: "Playlists", Open: playlistsLevel("Playlists", prov, func(info playlist.PlaylistInfo) bool {
+		{ID: DestPlaylists, Title: "Playlists", Open: playlistsLevel("Playlists", prov, func(info playlist.PlaylistInfo) bool {
 			return info.Section == SpotifyOwnPlaylistsSection || info.Section == SpotifyFollowedPlaylistsSection
 		}, spotifyPlaylistEntry(prov))},
 	}
@@ -355,9 +357,9 @@ func radioWithRecent(prov, channels playlist.Provider, channelFavs func() []Chan
 		entries = append(entries, Entry{ID: DestRecentlyPlayed, Title: "Recently Played", Open: recentlyPlayed(recent, channels)})
 	}
 	if d, ok := prov.(stationDiscovery); ok { // ddsonic: #297
-		entries = append(entries, Entry{Title: "Discover", Open: discover(prov, d, dir)})
+		entries = append(entries, Entry{ID: DestDiscover, Title: "Discover", Open: discover(prov, d, dir)})
 	}
-	entries = append(entries, Entry{Title: "Browse Stations", Open: browseStations(prov, channels, dir)})
+	entries = append(entries, Entry{ID: DestBrowseStations, Title: "Browse Stations", Open: browseStations(prov, channels, dir)})
 	return Menu("Radio", entries...)
 }
 
@@ -389,7 +391,7 @@ func browseStations(prov, channels playlist.Provider, dir StationDirectory) Leve
 				if idx, ok := prov.(provider.DirectoryIndexer); ok { // ddsonic: local indexes
 					open = withDirectoryIndex(online, prov, idx, idx.DirectoryIndexFor(be.ID), dir)
 				}
-				entries = append(entries, Entry{Title: title, Open: open})
+				entries = append(entries, Entry{ID: be.ID, Title: title, Open: open}) // ddsonic: a pin's ID (#319)
 			}
 		}
 	}
@@ -398,7 +400,7 @@ func browseStations(prov, channels playlist.Provider, dir StationDirectory) Leve
 		// channels (main.go, streams.m3u) is a separate list and keeps the
 		// server's order. ddsonic (Omakase III): after the directory's
 		// categories, titled ChannelsTitle.
-		entries = append(entries, Entry{Title: ChannelsTitle, Open: playlistsLevel(ChannelsTitle, sortedPlaylists{channels}, nil, func(info playlist.PlaylistInfo) Entry {
+		entries = append(entries, Entry{ID: DestChannels, Title: ChannelsTitle, Open: playlistsLevel(ChannelsTitle, sortedPlaylists{channels}, nil, func(info playlist.PlaylistInfo) Entry {
 			return channelRow(channels, info) // ddsonic: f favorites it (#135)
 		})})
 	}
@@ -569,9 +571,9 @@ func localWith(prov playlist.Provider, fav *Entry, indexed ...Entry) Level {
 	if lists, ok := prov.(localPlaylists); ok {
 		entries = append(entries,
 			Entry{ID: DestRecentlyPlayed, Title: RecentlyPlayedTitle, Open: TrackLevel(RecentlyPlayedTitle, prov, recentlyPlayedTracks(lists))},
-			Entry{Title: "Playlists", Open: savedPlaylistsLevel(prov, lists)})
+			Entry{ID: DestPlaylists, Title: "Playlists", Open: savedPlaylistsLevel(prov, lists)})
 	} else if prov != nil {
-		entries = append(entries, Entry{Title: "Playlists", Open: playlistsLevel("Playlists", prov, nil, playlistEntry(prov))})
+		entries = append(entries, Entry{ID: DestPlaylists, Title: "Playlists", Open: playlistsLevel("Playlists", prov, nil, playlistEntry(prov))})
 	}
 	entries = append(entries, indexed...)
 	entries = append(entries, Entry{Title: "Folders", Intent: IntentFolders, Provider: prov})

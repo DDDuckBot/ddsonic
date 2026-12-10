@@ -229,7 +229,7 @@ func TestSkipKeysInTheLibrary(t *testing.T) {
 	}
 
 	s, _ := newSearchModel(t)
-	s = typeText(t, libPress(t, s, "/"), "pn")
+	s = typeText(t, libEnter(t, s, "Search"), "pn") // #329: Search opens from its row only
 	if sl, _ := s.libSearchLevel(); sl.Query() != "pn" {
 		t.Errorf("query = %q, want p and n typed", sl.Query())
 	}

@@ -193,7 +193,9 @@ func (m Model) activeOverlay() (overlayView, bool) {
 			func(m *Model) string { return m.commandHelp(commandModeURL) },
 			(*Model).renderURLBody}, true
 	case m.search.active:
-		return overlayView{(*Model).searchHeaderLine, (*Model).searchHelpLine, (*Model).renderSearchList}, true
+		// ddsonic (#329, owner 7571189253): the playlist keeps its header;
+		// the filter's line heads its rows (renderSearchList).
+		return overlayView{(*Model).renderPlaybackHeader, (*Model).searchHelpLine, (*Model).renderSearchList}, true
 	case m.libraryVisible(): // ddsonic: lowest priority, so overlays it opens draw on top
 		return overlayView{(*Model).libHeaderLine, (*Model).libHelpLine, (*Model).renderLibraryBody}, true
 	}
@@ -211,6 +213,7 @@ func (m Model) renderMainBody() string {
 
 // — search —
 
+// searchHeaderLine is the playlist filter's line, the first of its rows.
 func (m Model) searchHeaderLine() string {
 	return m.filterCountHeader("playlist-search", m.search.query, m.formatListMatchCount(len(m.search.results), m.playlist.Len()))
 }

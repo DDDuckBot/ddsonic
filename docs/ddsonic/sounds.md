@@ -9,7 +9,7 @@ Music
     └── Generated Noise   White noise · Pink noise · Brown noise · Gray noise
 ```
 
-Search (`/`) has a **Sounds** tab, after Radio, that finds a sound by its name or its description, and lists every recording offered whether or not it has been downloaded. Searching and browsing read only what ddsonic holds and download nothing. Enter on a result plays it with the rest of its list queued, as in the menu. See [search.md](search.md).
+Search (at Music) has a **Sounds** tab, after Radio, that finds a sound by its name or its description, and lists every recording offered whether or not it has been downloaded. Searching and browsing read only what ddsonic holds and download nothing. Enter on a result plays it with the rest of its list queued, as in the menu. See [search.md](search.md).
 
 ## On the command line
 

@@ -141,3 +141,27 @@ func TestHomeCountryFailedSaveKeepsTheCountry(t *testing.T) {
 		t.Errorf("row %q after a failed save", got)
 	}
 }
+
+// ddsonic (#329): Home Country is a long list, which / filters; Enter on a
+// match chooses it as from the whole list. Settings' menus do not filter:
+// / there opens Search.
+func TestHomeCountryFilters(t *testing.T) {
+	s, r := &fakeCountrySaver{}, &fakeRefresh{}
+	m := homeCountryModel(t, "", s, r)
+	if got := libKeyLabel(m, "/"); got != "" { // #329: a menu has no /
+		t.Errorf("/ in Settings' Radio menu is %q, want no / key", got)
+	}
+	m = selectRow(t, m, "Home Country")
+	m = enter(t, m)
+	m = typeText(t, libPress(t, m, "/"), "nor")
+	if got := pickerRows(m); strings.Join(got, ",") != "Europe / Norway" {
+		t.Fatalf("filtered Home Country = %q", got)
+	}
+	m = libPress(t, m, "enter")
+	if len(s.saved) != 1 || s.saved[0] != "NO" {
+		t.Fatalf("saved %q, want NO", s.saved)
+	}
+	if got := radioRow(t, m, "Home Country"); got != "Home Country Norway" {
+		t.Errorf("row %q after choosing", got)
+	}
+}

@@ -24,7 +24,7 @@ package model
 //
 // What is looked up follows the playback, not the text. The playback
 // identity is the stream generation of the start (and, on a station, the
-// player's admitted title evidence: pipeline and revision); a new playback
+// player's admitted title evidence: pipeline and title revision); a new playback
 // stops the Session and asks again even for the same Query, so a delayed
 // answer for an earlier playback (A, B, A again) is refused by the
 // Session's generation admission. Lookups run on the Session's own
@@ -57,13 +57,33 @@ const (
 )
 
 // lookupIdentity is one playback and what it is looked up as. Two are equal
-// only for the same start (gen) and, on a station, the same revision of the
-// same pipeline's admitted title; the Query alone never makes them equal.
+// only for the same start (gen) and, on a station, the same title identity
+// of the same pipeline's admitted title; the Query alone never makes them
+// equal.
 type lookupIdentity struct {
 	gen   uint64
 	path  string
-	radio admittedStreamTitle // zero for a local track
+	radio radioTitleIdentity // zero for a local track
 	q     musicbrainz.Query
+}
+
+// radioTitleIdentity is the part of an admitted title a lookup follows: the
+// song, not every observation of it (Cover Duck, #38, review N1/N2). Its
+// title revision moves with a new title and with a present album replaced
+// or withdrawn, so an answer for an old album is never kept for a new one;
+// artwork, and an album first named for the song, leave it as it is, so
+// they neither ask again nor blank what Track Info shows.
+type radioTitleIdentity struct {
+	station  string
+	gen      uint64
+	pipeline uint64
+	titleRev uint64
+	title    string
+}
+
+// titleIdentity is t's title identity.
+func (t admittedStreamTitle) titleIdentity() radioTitleIdentity {
+	return radioTitleIdentity{station: t.station, gen: t.gen, pipeline: t.pipeline, titleRev: t.titleRev, title: t.title}
 }
 
 func (id lookupIdentity) live() bool { return id.radio.title != "" }
@@ -84,6 +104,10 @@ type lookupState struct {
 	// its way when enrichment goes off is cancelled with it.
 	covers     context.Context
 	stopCovers context.CancelFunc
+
+	// album is a station's album cover, or nil when none is wired
+	// (radio_album_cover_ddsonic.go).
+	album *albumState
 }
 
 // frontCoverer is a service that fetches covers: *musicbrainz.Client.
@@ -131,6 +155,10 @@ func (m Model) CloseMetadataLookup() {
 		st.forget()
 		st.stopCovers()
 		st.session.Close()
+		if st.album != nil {
+			st.album.forget()
+			st.album.session.Close()
+		}
 	}
 }
 
@@ -145,6 +173,7 @@ func (m *Model) lookupEnable(on bool) {
 	if !on {
 		st.forget()
 		st.session.Request(musicbrainz.Query{}) // opted out: stops and empties the cache
+		st.albumOff()                           // and the album's (radio_album_cover_ddsonic.go)
 		st.stopCovers()                         // and cancels the covers on their way
 		st.covers, st.stopCovers = context.WithCancel(context.Background())
 	}
@@ -155,6 +184,10 @@ func (m *Model) lookupQuit() {
 	if st := m.lib.lookup; st != nil {
 		st.forget()
 		st.session.Stop()
+		if st.album != nil {
+			st.album.forget()
+			st.album.session.Stop()
+		}
 	}
 }
 
@@ -202,7 +235,7 @@ func (m Model) lookupPlayback() (lookupIdentity, bool) {
 		if !ok || artist == "" || title == "" {
 			return lookupIdentity{}, false
 		}
-		return lookupIdentity{gen: t.gen, path: track.Path, radio: t,
+		return lookupIdentity{gen: t.gen, path: track.Path, radio: t.titleIdentity(),
 			q: musicbrainz.Query{Source: lookupSourceRadio, Artist: artist, Title: title}}, true
 	}
 	if track.Stream || track.Path == "" || hasURIScheme(track.Path) {

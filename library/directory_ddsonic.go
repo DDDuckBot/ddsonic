@@ -41,7 +41,11 @@ type DirectoryQuery struct {
 	// tag, likewise.
 	Country string
 	Tag     string
-	Order   DirectoryOrder
+	// Contains, when it holds more than spaces, keeps the stations whose
+	// name holds it anywhere, case and accents folded: the inline
+	// filter's text (ddsonic #329).
+	Contains string
+	Order    DirectoryOrder
 	// After is the page token of the page before ("" for the first), read
 	// for the same query.
 	After string
@@ -110,6 +114,18 @@ type CountedLevel interface {
 	LoadFirstPage(ctx context.Context, s Sort) (entries []Entry, next string, total int, err error)
 }
 
+// NarrowableLevel is a PagedLevel that narrows where it reads: the
+// persistent directory's lists, which the inline filter narrows by asking
+// the directory for the stations whose name holds its text, so it covers
+// the whole list, not the rows loaded, and counts it (ddsonic #329).
+type NarrowableLevel interface {
+	PagedLevel
+	// Narrowed is the level listing only the rows whose name holds text,
+	// case and accents folded; a blank text lists every row. It is the
+	// same list otherwise: its title, its note, its orders.
+	Narrowed(text string) Level
+}
+
 // directoryEntryPrefix makes a directory station's Entry.ID, which keeps
 // the cursor on the station across reloads.
 const directoryEntryPrefix = "radio-directory:"
@@ -117,7 +133,10 @@ const directoryEntryPrefix = "radio-directory:"
 // allStationsLevel is All Stations: every station of the directory, A–Z
 // or Z–A by name (S), a page at a time. It says nothing of a limit (no
 // NotedLevel): it lists the whole directory.
-type allStationsLevel struct{ dir StationDirectory }
+type allStationsLevel struct {
+	dir      StationDirectory
+	contains string // the inline filter's text (#329)
+}
 
 func (*allStationsLevel) Title() string { return "All Stations" }
 
@@ -137,8 +156,15 @@ func (l *allStationsLevel) LoadFirstPage(ctx context.Context, s Sort) ([]Entry, 
 	return directoryCountedPage(ctx, l.dir, l.query(s, ""))
 }
 
-func (*allStationsLevel) query(s Sort, after string) DirectoryQuery {
-	return DirectoryQuery{Order: nameOrder(s), After: after}
+func (l *allStationsLevel) query(s Sort, after string) DirectoryQuery {
+	return DirectoryQuery{Contains: l.contains, Order: nameOrder(s), After: after}
+}
+
+// Narrowed implements NarrowableLevel.
+func (l *allStationsLevel) Narrowed(text string) Level {
+	n := *l
+	n.contains = text
+	return &n
 }
 
 // nameOrder is the directory's order of a list's S order A–Z or Z–A.
@@ -198,12 +224,12 @@ func withAllStations(entries []Entry, dir StationDirectory) Level {
 		return Menu("Browse Stations", entries...)
 	}
 	all := Entry{Title: "All Stations", Open: &allStationsLevel{dir: dir}}
-	return NewLevel("Browse Stations", func(ctx context.Context) ([]Entry, error) {
+	return &gatedMenu{funcLevel{"Browse Stations", func(ctx context.Context) ([]Entry, error) { // a navigation menu (IsMenu, #329)
 		if ok, err := dir.Imported(ctx); err != nil || !ok {
 			return entries, nil
 		}
 		return append([]Entry{all}, entries...), nil
-	})
+	}}, entries}
 }
 
 // importedDirectory is the persistent station directory the radio
@@ -226,8 +252,9 @@ func (s *catalogView) importedDirectory(ctx context.Context) StationDirectory {
 // ranks; S turns it A–Z, then Z–A. Like All Stations it says nothing of a
 // limit (no NotedLevel): it lists every match.
 type directorySearchLevel struct {
-	dir  StationDirectory
-	text string
+	dir      StationDirectory
+	text     string
+	contains string // the inline filter's text (#329)
 }
 
 // Title is the online search's, which this search stands in for.
@@ -254,7 +281,14 @@ func (l *directorySearchLevel) query(s Sort, after string) DirectoryQuery {
 	if s == SortAZ || s == SortZA {
 		order = nameOrder(s)
 	}
-	return DirectoryQuery{Text: l.text, Order: order, After: after}
+	return DirectoryQuery{Text: l.text, Contains: l.contains, Order: order, After: after}
+}
+
+// Narrowed implements NarrowableLevel.
+func (l *directorySearchLevel) Narrowed(text string) Level {
+	n := *l
+	n.contains = text
+	return &n
 }
 
 // Ranking implements SortableLevel.
@@ -321,7 +355,7 @@ func withDirectoryIndex(online categoriesLevel, prov playlist.Provider, idx prov
 type categoryStationsLevel struct {
 	dir   StationDirectory
 	title string
-	q     DirectoryQuery // the category: Country or Tag
+	q     DirectoryQuery // the category: Country or Tag, and the inline filter's Contains (#329)
 }
 
 func (l *categoryStationsLevel) Title() string { return l.title }
@@ -346,6 +380,13 @@ func (l *categoryStationsLevel) query(s Sort, after string) DirectoryQuery {
 	q := l.q
 	q.Order, q.After = nameOrder(s), after
 	return q
+}
+
+// Narrowed implements NarrowableLevel.
+func (l *categoryStationsLevel) Narrowed(text string) Level {
+	n := *l
+	n.q.Contains = text
+	return &n
 }
 
 // Ranking implements SortableLevel.

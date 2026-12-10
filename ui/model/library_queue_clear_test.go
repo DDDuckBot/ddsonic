@@ -254,7 +254,7 @@ func TestQueueXIsTextInInputs(t *testing.T) {
 	t.Run("library search", func(t *testing.T) {
 		m, _ := newSearchModel(t)
 		m.playlist.Add(playlist.Track{Path: "q", Title: "Queued"})
-		m = libPress(t, m, "/")
+		m = libEnter(t, m, "Search") // #329: Search opens from its row only
 		m = libPress(t, m, "X")
 		sl, ok := m.libSearchLevel()
 		if !ok || !m.lib.searchInput || m.playlist.Len() != 1 {

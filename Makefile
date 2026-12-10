@@ -31,11 +31,15 @@ staticcheck:
 	@command -v staticcheck >/dev/null 2>&1 || { echo "staticcheck is required: make tools"; exit 1; }
 	staticcheck ./...
 
+# ddsonic: the tracked upstream trees in third_party are bound byte for byte
+# to their provenance, so they are never reformatted.
+GOFMT_FILES = $$(find . -path ./third_party -prune -o -name '*.go' -print)
+
 fmt:
-	gofmt -l -w .
+	gofmt -l -w $(GOFMT_FILES)
 
 fmt-check:
-	@test -z "$$(gofmt -l .)" || { gofmt -l .; exit 1; }
+	@test -z "$$(gofmt -l $(GOFMT_FILES))" || { gofmt -l $(GOFMT_FILES); exit 1; }
 
 coverage:
 	go test -count=1 -coverprofile=coverage.out ./...

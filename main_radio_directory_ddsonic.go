@@ -40,7 +40,7 @@ var _ library.DirectoryIndexes = radioDirectory{}
 // stations q selects, each as the track that plays it
 // (radio.DirectoryTrack) under its directory UUID.
 func (d radioDirectory) Stations(ctx context.Context, q library.DirectoryQuery) (library.DirectoryPage, error) {
-	p, err := d.store.Query(ctx, radiodir.Query{Text: q.Text, AnyTags: q.AnyTags, Country: q.Country, Tag: q.Tag,
+	p, err := d.store.Query(ctx, radiodir.Query{Text: q.Text, AnyTags: q.AnyTags, Country: q.Country, Tag: q.Tag, Contains: q.Contains,
 		Order: radioDirectoryOrders[q.Order], Limit: radioDirectoryPage, After: radiodir.Cursor(q.After)})
 	if errors.Is(err, radiodir.ErrGenerationChanged) {
 		return library.DirectoryPage{}, library.ErrPageExpired

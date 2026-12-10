@@ -121,9 +121,12 @@ eq = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 # disabled", and nothing is sent. On, the track playing is looked up on
 # MusicBrainz over HTTPS by its artist and title (a local file's tags, or a
 # station's "Artist - Title"); a local file's album is used locally and not
-# sent. Only a verified release ID is sent to the Cover Art Archive, and the
-# front cover it returns is kept in memory only. Spotify tracks are never
-# sent. Library → Settings → Metadata & Lyrics → Metadata Enrichment
+# sent. With artwork on too, Track Info open on a station whose song names
+# its album (a chained Ogg ALBUM) sends that station's artist, title and
+# album to MusicBrainz to identify the album, and the release group ID of
+# the one album found to the Cover Art Archive. Otherwise only a verified
+# release ID is sent to the Cover Art Archive. Covers are kept in memory
+# only. Spotify tracks are never sent. Library → Settings → Metadata & Lyrics → Metadata Enrichment
 # changes it, asking before it turns it on, and saves it here. See docs/ddsonic/musicbrainz.md.
 # metadata_enrichment = false
 
@@ -155,8 +158,9 @@ eq = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 # album_sort = "album_az"
 
 # Up to five Library destinations pinned to the top of Music, in order. P in
-# the Library pins and unpins them and saves them here.
-# See docs/ddsonic/navigation.md.
+# the Library pins and unpins them and saves them here, each named by the
+# rows that lead to it, e.g. ["radio", "sounds/generated-noise",
+# "radio/discover/trending-stations"]. See docs/ddsonic/navigation.md.
 # library_pins = []
 
 # --- Spotify (optional; needs a Premium account) ---
@@ -176,6 +180,12 @@ eq = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 # `r` in the library or sign in. Settings → Music Sources → Spotify →
 # Automatic Refresh saves it, sending nothing. See docs/ddsonic/catalog.md.
 # refresh = "6h"
+#
+# false turns Spotify off from the next launch: it is left out of the
+# library and Search and does not sign in or sync. Its sign-in, settings,
+# favorites and pins are kept. Settings → Music Sources → Spotify → Enabled
+# saves it.
+# enabled = true
 
 # YouTube Music was retired: a [ytmusic] section left in your file is
 # ignored, and you may delete it.
@@ -193,3 +203,19 @@ eq = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 # on `r`. Settings → Music Sources → Radio → Automatic Refresh saves it and
 # applies it at once, sending nothing. See docs/ddsonic/catalog.md.
 # directory_refresh = "168h"
+#
+# false turns Radio off from the next launch, as [spotify] enabled does
+# Spotify: no Radio in the library or Search, no directory checks, and the
+# cliamp radio channels never start on their own. Favorites, Recently
+# Played, your stations and pins are kept. Settings → Music Sources →
+# Radio → Enabled saves it.
+# enabled = true
+
+# --- Local music, on or off ---
+#
+# [local]
+# false turns Local off from the next launch: no Local in the library or
+# Search, and your music folder is not indexed. Files and playlists given
+# on the command line still play. Settings → Music Sources → Local →
+# Enabled saves it.
+# enabled = true

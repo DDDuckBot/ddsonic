@@ -23,8 +23,16 @@ const directoryPatternPage = 100
 // directoryPatternLevel is the persistent directory's stations matching q,
 // which holds a /pattern/, A–Z or Z–A by name (S), a page at a time.
 type directoryPatternLevel struct {
-	dir StationDirectory
-	q   catalog.Query
+	dir      StationDirectory
+	q        catalog.Query
+	contains string // the inline filter's text (#329)
+}
+
+// Narrowed implements NarrowableLevel.
+func (l *directoryPatternLevel) Narrowed(text string) Level {
+	n := *l
+	n.contains = text
+	return &n
 }
 
 // Title is the directory search's, which this search stands in for.
@@ -40,7 +48,7 @@ func (l *directoryPatternLevel) Load(ctx context.Context) ([]Entry, error) {
 // from after on, until a page's worth have matched or the directory ends.
 // The token is the directory's, after the last page read.
 func (l *directoryPatternLevel) LoadPage(ctx context.Context, s Sort, after string) ([]Entry, string, error) {
-	q := DirectoryQuery{Order: DirectoryByName, After: after}
+	q := DirectoryQuery{Contains: l.contains, Order: DirectoryByName, After: after}
 	if s == SortZA {
 		q.Order = DirectoryByNameDesc
 	}

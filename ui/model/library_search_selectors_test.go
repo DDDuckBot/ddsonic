@@ -87,7 +87,7 @@ func TestSearchSelectorsFromTerminalSequences(t *testing.T) {
 	} {
 		t.Run(term.name, func(t *testing.T) {
 			m, _ := newSelectorSearch(t, selectorRows)
-			m = libPress(t, m, "/")
+			m = libEnter(t, m, "Search")
 			m = typeText(t, m, "b")
 			if m.lib.searchTab != catalog.Local {
 				t.Fatalf("first tab %q, want Local", m.lib.searchTab)
@@ -115,7 +115,7 @@ func TestSearchSelectorsFromTerminalSequences(t *testing.T) {
 	}
 
 	m, _ := newSelectorSearch(t, selectorRows)
-	m = libPress(t, m, "/")
+	m = libEnter(t, m, "Search")
 	m = typeText(t, m, "be")
 	m = pressSeq(t, m, "\x1b[D") // Left: the text cursor
 	m = typeText(t, m, "x")
@@ -158,7 +158,7 @@ func TestSearchSourceSelector(t *testing.T) {
 		}
 		return rows
 	})
-	m = libPress(t, m, "/")
+	m = libEnter(t, m, "Search")
 	m = typeText(t, m, "b")
 	m = libPress(t, m, "shift+right") // Local: Artists
 	m = libPress(t, m, "left")
@@ -203,7 +203,7 @@ func TestSearchSourceSelector(t *testing.T) {
 // no type selector, and the keys change nothing there.
 func TestSearchTypeSelector(t *testing.T) {
 	m, loads := newSelectorSearch(t, selectorRows)
-	m = libPress(t, m, "/")
+	m = libEnter(t, m, "Search")
 	m = typeText(t, m, "b")
 	m = libPress(t, m, "enter")
 	libSelect(t, &m, "Bolero")
@@ -276,7 +276,7 @@ func TestSearchTypeSelector(t *testing.T) {
 		}
 		return selectorRows(q)
 	})
-	m = libPress(t, m, "/")
+	m = libEnter(t, m, "Search")
 	m = typeText(t, m, "b")
 	m = libPress(t, m, "shift+left")
 	m = libPress(t, m, "shift+left") // Tracks, then Albums
@@ -291,7 +291,7 @@ func TestSearchTypeSelector(t *testing.T) {
 // gives up a row for each selector row.
 func TestSearchSelectorLayout(t *testing.T) {
 	m, _ := newSelectorSearch(t, selectorRows)
-	m = libPress(t, m, "/")
+	m = libEnter(t, m, "Search")
 	m = typeText(t, m, "b")
 	for _, c := range []struct {
 		width int
@@ -333,7 +333,7 @@ func TestSearchSelectorLayout(t *testing.T) {
 // they are, and only there.
 func TestSearchContextualHints(t *testing.T) {
 	m, _ := newSelectorSearch(t, selectorRows)
-	m = libPress(t, m, "/")
+	m = libEnter(t, m, "Search")
 	body := m.renderLibraryBody()
 	if strings.Contains(body, "Local, Spotify and Radio") || strings.Contains(body, "Type to search") {
 		t.Errorf("empty search body %q, want no sentence naming the sources", body)
@@ -355,7 +355,7 @@ func TestSearchContextualHints(t *testing.T) {
 	}
 
 	single, _ := newSearchModel(t)
-	single = libPress(t, single, "/")
+	single = libEnter(t, single, "Search")
 	single = typeText(t, single, "x")
 	if bar := strings.Join(single.libKeyBarLines(200), " "); strings.Contains(bar, "Source") || strings.Contains(bar, "Type") {
 		t.Errorf("single-source bar %q names a selector", bar)
@@ -368,7 +368,7 @@ func TestSearchContextualHints(t *testing.T) {
 // field terms and the rest of the query are untouched.
 func TestSearchRetiredOperatorsChooseNothing(t *testing.T) {
 	m, loads := newSelectorSearch(t, selectorRows)
-	m = libPress(t, m, "/")
+	m = libEnter(t, m, "Search")
 	m = typeText(t, m, "artist:bo source:radio ")
 	if sl, _ := m.libSearchLevel(); sl.Query() != "artist:bo source:radio " || m.lib.searchTab != catalog.Local {
 		t.Errorf("after source:radio: query %q in %q, want it as typed, in Local", sl.Query(), m.lib.searchTab)
@@ -408,7 +408,7 @@ func TestSearchSourceWithoutMatchesStaysReachable(t *testing.T) {
 	m, loads := newSelectorSearch(t, func(q string) tabRows {
 		return tabRows{catalog.Local: {result("Berg", "Artists")}}
 	})
-	m = libPress(t, m, "/")
+	m = libEnter(t, m, "Search")
 	m = typeText(t, m, "b")
 	before := len(*loads)
 	m = libPress(t, m, "shift+down")
@@ -435,7 +435,7 @@ func TestSearchSourceWithoutMatchesStaysReachable(t *testing.T) {
 // seek pass through, and an overlay over search keeps its keys.
 func TestSearchSelectorsLeaveGlobalKeys(t *testing.T) {
 	m, _ := newSelectorSearch(t, selectorRows)
-	m = libPress(t, m, "/")
+	m = libEnter(t, m, "Search")
 	m = typeText(t, m, "b")
 	m = libPress(t, m, "enter")
 	m.lib.visible = false // the queue has the screen
@@ -469,7 +469,7 @@ func TestSearchTypeChosenBeforeFirstLoad(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			m, _ := newSelectorSearch(t, c.rows)
-			m = libPress(t, m, "/")
+			m = libEnter(t, m, "Search")
 			updated, pending := m.Update(libKey("b")) // the query's pause not yet over
 			m = libPress(t, updated.(Model), "shift+right")
 			if m.lib.searchType != "Artists" {
@@ -492,7 +492,7 @@ func TestSearchBodyTeachesNoKeys(t *testing.T) {
 	for _, mode := range []keyHintMode{keyHintsFull, keyHintsMinimal, keyHintsOff} {
 		m, _ := newSelectorSearch(t, selectorRows)
 		m.keyHints = mode
-		m = libPress(t, m, "/")
+		m = libEnter(t, m, "Search")
 		for _, body := range []string{m.renderLibraryBody(), func() string { m = typeText(t, m, "b"); return m.renderLibraryBody() }()} {
 			for _, key := range []string{"Shift", "↑", "←", "Ctrl"} {
 				if strings.Contains(body, key) {

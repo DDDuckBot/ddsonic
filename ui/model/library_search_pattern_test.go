@@ -48,7 +48,7 @@ func newPatternSearch(t *testing.T) (Model, *[]string) {
 // selectors stay where they were.
 func TestSearchBadPatternSaysWhy(t *testing.T) {
 	m, _ := newPatternSearch(t)
-	m = libPress(t, m, "/")
+	m = libEnter(t, m, "Search")
 	m = typeText(t, m, "b")
 	m = libPress(t, m, "shift+right") // Local: Artists
 	m = typeText(t, m, " /(b/")
@@ -70,7 +70,7 @@ func TestSearchBadPatternSaysWhy(t *testing.T) {
 // operator, and the status line says nothing.
 func TestSearchPatternIsNoRetiredOperator(t *testing.T) {
 	m, _ := newSelectorSearch(t, selectorRows)
-	m = libPress(t, m, "/")
+	m = libEnter(t, m, "Search")
 	m = typeText(t, m, `/a source:local b/ `)
 	if m.status.text != "" {
 		t.Errorf("status %q, want none", m.status.text)
@@ -85,7 +85,7 @@ func TestSearchPatternIsNoRetiredOperator(t *testing.T) {
 // keymap lists it in search, while the screen and its key bar do not.
 func TestSearchSyntaxInKeymapOnly(t *testing.T) {
 	m, _ := newSelectorSearch(t, selectorRows)
-	m = libPress(t, m, "/")
+	m = libEnter(t, m, "Search")
 	for _, focus := range []string{"query", "results"} {
 		if focus == "results" {
 			m = typeText(t, m, "b")

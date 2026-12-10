@@ -37,8 +37,8 @@ type fidelityDiscovery interface {
 func fidelityEntries(prov playlist.Provider, f fidelityDiscovery) []Entry {
 	limit := f.FidelityLimit()
 	return []Entry{
-		{Title: "Lossless", Open: fidelityLevel("Lossless", prov, limitNote(limit), sortsLossless, f.LosslessStations)},
-		{Title: "High Quality", Open: fidelityLevel("High Quality", prov, "", sortsHighQuality, f.HighQualityStations)},
+		{ID: DestLossless, Title: "Lossless", Open: fidelityLevel("Lossless", prov, limitNote(limit), sortsLossless, f.LosslessStations)},
+		{ID: DestHighQuality, Title: "High Quality", Open: fidelityLevel("High Quality", prov, "", sortsHighQuality, f.HighQualityStations)},
 	}
 }
 

@@ -39,6 +39,9 @@ type libraryState struct {
 	artwork *libArtworkSetting
 	// enrich is the metadata_enrichment setting (ddsonic: library_info.go).
 	enrich bool
+	// favicons looks up a station's directory favicon, nil when none is
+	// wired in (ddsonic: radio_artwork_ddsonic.go).
+	favicons func(context.Context, playlist.Track) (string, error)
 	// lookup is Track Info's metadata lookup, nil when no service is wired
 	// in (ddsonic: metadata_lookup_ddsonic.go).
 	lookup *lookupState
@@ -52,6 +55,9 @@ type libraryState struct {
 	borderSave func(on bool) error
 	// autoPlay is the Auto Play setting (ddsonic: library_settings.go).
 	autoPlay libAutoPlaySetting
+	// sources are Settings → Music Sources → each source's Enabled, by
+	// source (library_settings_sources_ddsonic.go).
+	sources map[string]*libSourceSetting
 	// radioRefresh is Settings → Music Sources → Radio → Automatic
 	// Refresh (library_settings_radio_ddsonic.go).
 	radioRefresh libRadioRefreshSetting
@@ -102,7 +108,8 @@ type libraryState struct {
 	searchInput   bool
 	lastQuery     string
 	searchGen     uint64
-	searchPending bool // a typed query is waiting for its debounce tick
+	filterGen     uint64 // ddsonic: a paged list's filter still settling (#329)
+	searchPending bool   // a typed query is waiting for its debounce tick
 	// searchTab is the source whose search tab shows, once one is chosen
 	// (library_search_tabs.go).
 	searchTab string
@@ -314,6 +321,15 @@ type libFrame struct {
 	total    int
 	moreGen  uint64
 	moreStop context.CancelFunc
+	// ddsonic (#329): the inline filter (library_filter_ddsonic.go). all
+	// are the rows in the order shown before it narrows them, allNumbers
+	// their track numbers; entries are the rows it keeps and shown which
+	// row of all each is (nil while it keeps every row).
+	all        []library.Entry
+	allNumbers []int
+	shown      []int
+	folded     []string // each row of all's name as the filter matches it, once asked
+	filter     libFilter
 }
 
 func (f *libFrame) loading() bool { return f.cancel != nil }
@@ -403,7 +419,11 @@ func (m *Model) libraryPush(level library.Level, source string) tea.Cmd {
 }
 
 // libraryLoad (re)loads the top level, superseding any load in flight.
-func (m *Model) libraryLoad() tea.Cmd {
+func (m *Model) libraryLoad() tea.Cmd { return m.libraryLoadAt("") }
+
+// libraryLoadAt is libraryLoad, which in a paged list reads on until the
+// row whose ID is seek is loaded, so it can be highlighted (#329).
+func (m *Model) libraryLoadAt(seek string) tea.Cmd {
 	f := m.libTop()
 	if f.cancel != nil {
 		f.cancel()
@@ -417,7 +437,7 @@ func (m *Model) libraryLoad() tea.Cmd {
 	return func() tea.Msg {
 		defer cancel()
 		if pl, ok := level.(library.PagedLevel); ok { // ddsonic: library_paging.go
-			return libFirstPage(ctx, pl, sort, gen)
+			return libSeekPages(ctx, pl, sort, libFirstPage(ctx, pl, sort, gen).(libraryLoadedMsg), seek)
 		}
 		if cl, ok := level.(library.CappedLevel); ok {
 			entries, cut, err := cl.LoadCapped(ctx)
@@ -544,6 +564,9 @@ func (m *Model) handleLibraryMsg(msg tea.Msg) (tea.Cmd, bool) {
 	if m.handleLookupMsg(msg) { // Track Info's metadata lookup (metadata_lookup_ddsonic.go)
 		return nil, true
 	}
+	if m.handleAlbumMsg(msg) { // a station's album cover (radio_album_cover_ddsonic.go)
+		return nil, true
+	}
 	switch msg := msg.(type) {
 	case libraryLoadedMsg:
 		// The load goes to the frame that asked for it, which may no longer
@@ -664,6 +687,8 @@ func (m *Model) handleLibraryMsg(msg tea.Msg) (tea.Cmd, bool) {
 
 	case librarySearchTickMsg:
 		return m.handleLibrarySearchTick(msg), true
+	case libFilterTickMsg: // ddsonic: #329
+		return m.handleLibFilterTick(msg), true
 
 	case libraryAuthDoneMsg:
 		if msg.gen != m.lib.authGen || !m.libraryEnabled() {
@@ -743,6 +768,10 @@ func (m *Model) handleLibraryKey(msg tea.KeyPressMsg) (cmd tea.Cmd, handled bool
 		}
 	}
 
+	if m.libTop().filter.input && m.lib.visible { // ddsonic: the filter's line takes the keys (#329)
+		return m.handleLibFilterInput(msg), true
+	}
+
 	if key != "X" {
 		m.lib.clearArmed = false // ddsonic: a second X clears (library_recent.go)
 	}
@@ -777,6 +806,9 @@ func (m *Model) handleLibraryKey(msg tea.KeyPressMsg) (cmd tea.Cmd, handled bool
 	case "p", "n":
 		return m.librarySkip(key == "n"), true
 	case "esc", "h", "left", "backspace":
+		if key == "esc" && f.filter.on { // ddsonic: Esc clears the filter first (#329)
+			return m.libClearFilter(), true
+		}
 		cmd := m.libraryPop()
 		m.libAdjustScroll()
 		return cmd, true
@@ -791,7 +823,12 @@ func (m *Model) handleLibraryKey(msg tea.KeyPressMsg) (cmd tea.Cmd, handled bool
 		m.focus = focusPlaylist
 		return nil, true
 	case "/":
-		return m.librarySearch(), true
+		// ddsonic: / is a list's filter and nothing else; Search opens from
+		// its row at Music (#329, owner 7571189253).
+		if m.libFilterable() {
+			m.libOpenFilter()
+		}
+		return nil, true
 	case "space":
 		return m.togglePlayPause(), true
 	case "f":
@@ -837,7 +874,7 @@ func (m *Model) handleLibraryKey(msg tea.KeyPressMsg) (cmd tea.Cmd, handled bool
 // On an error screen it signs in or retries instead.
 func (m *Model) libraryActivate() tea.Cmd {
 	f := m.libTop()
-	if f.loading() || m.libSigningInHere(f) {
+	if f.loading() || m.libSigningInHere(f) || f.libFilterPending() { // ddsonic: rows of an older filter text (#329)
 		return nil
 	}
 	if provider, ok := m.libPending(f); ok {
@@ -869,7 +906,8 @@ func (m *Model) libraryActivate() tea.Cmd {
 	case e.Track != nil && e.PlayFrom != nil:
 		return m.libraryPlayFrom(e, source)
 	case e.Track != nil:
-		tracks, at := library.Tracks(f.entries, f.cursor)
+		// The whole list plays, as from it unfiltered (#329).
+		tracks, at := library.Tracks(f.all, f.allIndex(f.cursor))
 		return m.libraryPlayTracks(tracks, at, source)
 	case e.Play != nil:
 		gen := nextRequest(&m.lib.gen)

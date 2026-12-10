@@ -18,14 +18,14 @@ Music
 └── Search
 ```
 
-Each source has its own entry. Search (`/`) finds music across all of them, each source in its own tab.
+Each source has its own entry. Search (at Music) finds music across all of them, each source in its own tab, and `/` in any long list (Artists, Albums, a station list, the queue) filters it in place.
 
 ## Why ddsonic
 
 - **A few sources, done well.** ddsonic is a thoughtfully designed, cohesive listening experience for a carefully chosen set of sources, with the depth, reliability and sound quality each deserves, rather than a gateway to as many services as possible.
 - **Your music in one terminal.** Browse Spotify, local music and internet radio without leaving ddsonic.
 - **Instant and offline.** Your libraries are kept in a local catalog and synced in the background, so lists open at once and browsing and search work without a network. ([catalog](docs/ddsonic/catalog.md))
-- **Search as you type.** `/` searches your Spotify library, your local music and your radio stations at once, with operators such as `artist:` and `album:` and `/regular expressions/`, and shows one source's results at a time, narrowed by type if you like: `Shift+↑` `Shift+↓` choose the source and `Shift+←` `Shift+→` the type. Rows at the end of a tab search Spotify itself or the radio station directory. ([search](docs/ddsonic/search.md))
+- **Search as you type.** Search (at Music) searches your Spotify library, your local music and your radio stations at once, with operators such as `artist:` and `album:` and `/regular expressions/`, and shows one source's results at a time, narrowed by type if you like: `Shift+↑` `Shift+↓` choose the source and `Shift+←` `Shift+→` the type. Rows at the end of a tab search Spotify itself or the radio station directory. ([search](docs/ddsonic/search.md))
 - **Keyboard all the way.** Vim-style movement, consistent navigation keys, and a bar at the bottom that lists exactly the keys that work where you are. ([navigation](docs/ddsonic/navigation.md))
 - **A real player underneath.** Gapless playback, a 10-band equalizer with presets, spectrum visualizers, themes, lyrics, playback speed, shuffle and repeat, all inherited from cliamp, plus a sleep timer that fades the music out before it pauses.
 - **Fits your desktop.** Media keys and desktop widgets work through MPRIS, and `ddsonic pause`, `ddsonic next`, `ddsonic status` and friends control the running player from a script or a keybinding.
@@ -149,7 +149,7 @@ In the library:
 | `l` `Enter` | Open, or play |
 | `h` `Esc` | Back (never quits) |
 | `g` `G` | Top, bottom |
-| `/` | Search |
+| `/` | Filter the list you are in |
 | `Space` | Play or pause |
 | `p` `n` | Previous, next track |
 | `Tab` | Switch between the library and the queue |
@@ -168,7 +168,7 @@ ddsonic reads `~/.config/ddsonic/config.toml`. `ddsonic setup` writes the parts 
 - **Local music:** one folder is indexed: `initial_directory` in `config.toml`, else `$XDG_MUSIC_DIR`, else `~/Music`. Only changed files are reread at each start.
 - **Radio:** add your own stations with `a` in Radio → Favorites, and edit or remove them there with `e` and `x`, or in `~/.config/ddsonic/radios.toml`; see [Custom Radio Stations](docs/configuration.md#custom-radio-stations).
 - **Lyrics:** looked up on LRCLIB over HTTPS. The NetEase fallback is off by default because it sends the artist and title over unencrypted HTTP; `netease_lyrics = true` at the top of `config.toml` turns it on. Without it, "No lyrics found" can mean a song's lyrics are only on NetEase; "Lyrics service unavailable" means LRCLIB could not be reached, and `r` in the lyrics view tries again ([lyrics](docs/ddsonic/lyrics.md)).
-- **Metadata enrichment:** off by default. `metadata_enrichment = true` at the top of `config.toml` has Track Info look up the track playing on MusicBrainz and show a verified release's Cover Art Archive front cover, in memory only; Spotify tracks are never sent ([what is sent](docs/ddsonic/musicbrainz.md#data-transmission)).
+- **Metadata enrichment:** off by default. `metadata_enrichment = true` at the top of `config.toml` has Track Info look up the track playing on MusicBrainz and show a verified release's Cover Art Archive front cover or, for a station whose song names its album, with artwork on, the album's representative cover (the station's artist, title and album go to MusicBrainz, the album's release group ID to the Cover Art Archive), in memory only; Spotify tracks are never sent ([what is sent](docs/ddsonic/musicbrainz.md#data-transmission)).
 - **Artwork, the border, and how often sources sync:**
 
   ```toml

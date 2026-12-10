@@ -68,7 +68,7 @@ func (m Model) libThemeLevel() library.Level {
 	for _, t := range theme.LoadAll() {
 		entries = append(entries, themeRow(t.Name))
 	}
-	return library.Menu("Theme", entries...)
+	return library.List("Theme", entries...) // filters (#329)
 }
 
 // themeRow is the Theme list's row choosing name.

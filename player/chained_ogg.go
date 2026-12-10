@@ -38,12 +38,12 @@ type chainedOggStreamer struct {
 	targetSR        beep.SampleRate
 	resampleQuality int
 	stream          beep.Streamer                // raw or resampled (fed to gapless)
-	onMeta          func(string)                 // called with "Artist - Title" on chain
+	onMeta          func(streamReport)           // ddsonic: called with each logical stream's report
 	source          atomic.Pointer[SourceFormat] // ddsonic: the logical stream playing (#297)
 	err             error
 }
 
-func newChainedOggStreamer(rc io.ReadCloser, targetSR beep.SampleRate, resampleQuality int, onMeta func(string)) (*chainedOggStreamer, beep.Format, error) {
+func newChainedOggStreamer(rc io.ReadCloser, targetSR beep.SampleRate, resampleQuality int, onMeta func(streamReport)) (*chainedOggStreamer, beep.Format, error) {
 	reader, err := oggvorbis.NewReader(noCloseReader{rc})
 	if err != nil {
 		return nil, beep.Format{}, err
@@ -84,14 +84,15 @@ func (cs *chainedOggStreamer) initDecoder(reader *oggvorbis.Reader) {
 	cs.stream = resampleWithHeadroom(cs.resampleQuality, cs.format.SampleRate, cs.targetSR, cs.raw)
 }
 
-// notifyMeta extracts ARTIST/TITLE from Vorbis comments and fires onMeta.
+// notifyMeta extracts ARTIST/TITLE (and ddsonic: ALBUM) from Vorbis
+// comments and fires onMeta.
 func (cs *chainedOggStreamer) notifyMeta() {
 	if cs.onMeta == nil {
 		return
 	}
-	title := vorbisCommentTitle(cs.reader.CommentHeader().Comments)
-	if title != "" {
-		cs.onMeta(title)
+	r := vorbisCommentReport(cs.reader.CommentHeader().Comments)
+	if r.Title != "" {
+		cs.onMeta(r)
 	}
 }
 

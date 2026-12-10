@@ -52,7 +52,7 @@ func TestMuteKeyTogglesOnEveryScreen(t *testing.T) {
 func TestMuteKeyIsTextWhereTyping(t *testing.T) {
 	m, _ := newSearchModel(t)
 	r := rigFor(t, m, 0)
-	r.key("/")
+	r.m = libEnter(t, r.m, "Search") // #329: Search opens from its row only
 	r.key("M")
 	if sl, ok := r.m.libSearchLevel(); !ok || sl.Query() != "M" || r.e.Muted() {
 		t.Errorf("M in the search input: muted %v, want the query M", r.e.Muted())

@@ -71,7 +71,7 @@ func typeText(t *testing.T, m Model, text string) Model {
 
 func TestLibrarySearchTypingAndFocus(t *testing.T) {
 	m, loads := newSearchModel(t)
-	m = libPress(t, m, "/")
+	m = libEnter(t, m, "Search")
 	if _, ok := m.libSearchLevel(); !ok || !m.lib.searchInput || len(*loads) != 0 {
 		t.Fatalf("after /: search %v, input %v, loads %v", ok, m.lib.searchInput, *loads)
 	}
@@ -100,7 +100,7 @@ func TestLibrarySearchTypingAndFocus(t *testing.T) {
 		t.Errorf("esc in the input left %d frames", len(m.lib.stack))
 	}
 	// Reopening keeps the last query and its results.
-	m = libPress(t, m, "/")
+	m = libEnter(t, m, "Search")
 	if sl, _ := m.libSearchLevel(); sl.Query() != "jq k" || len(m.libTop().entries) == 0 {
 		t.Errorf("reopened search: query %q, %d rows", sl.Query(), len(m.libTop().entries))
 	}
@@ -109,7 +109,7 @@ func TestLibrarySearchTypingAndFocus(t *testing.T) {
 // Fast typing runs only the last query: a superseded tick does nothing.
 func TestLibrarySearchSupersedesStaleQueries(t *testing.T) {
 	m, loads := newSearchModel(t)
-	m = libPress(t, m, "/")
+	m = libEnter(t, m, "Search")
 	var ticks []tea.Cmd
 	for _, key := range []string{"b", "e"} {
 		updated, cmd := m.Update(libKey(key))
@@ -132,7 +132,7 @@ func TestLibrarySearchSupersedesStaleQueries(t *testing.T) {
 
 func TestLibrarySearchResultActions(t *testing.T) {
 	m, _ := newSearchModel(t)
-	m = libPress(t, m, "/")
+	m = libEnter(t, m, "Search")
 	m = typeText(t, m, "x")
 	m = libPress(t, m, "enter") // to the results
 
@@ -143,15 +143,20 @@ func TestLibrarySearchResultActions(t *testing.T) {
 		t.Errorf("queue %d tracks at %d, want the album from its second track", m.playlist.Len(), m.playlist.Index())
 	}
 
-	// / from a level opened from the results returns to the search input.
+	// Back from a level opened from the results returns to them, and /
+	// there to the search input. ddsonic (#329, owner 7571189253): / in
+	// the opened level is not a way back to Search.
 	m = libPress(t, m, "k")
 	m = libPress(t, m, "enter")
 	if m.libTop().level.Title() != "An Album" {
 		t.Fatalf("opened %q", m.libTop().level.Title())
 	}
-	m = libPress(t, m, "/")
+	if m = libPress(t, m, "/"); m.libTop().level.Title() != "An Album" {
+		t.Fatalf("/ in the opened level went to %q", m.libTop().level.Title())
+	}
+	m = libPress(t, libPress(t, m, "esc"), "/")
 	if _, ok := m.libSearchLevel(); !ok || !m.lib.searchInput || len(m.lib.stack) != 2 {
-		t.Errorf("/ from a result: search %v, input %v, %d frames", ok, m.lib.searchInput, len(m.lib.stack))
+		t.Errorf("Back and /: search %v, input %v, %d frames", ok, m.lib.searchInput, len(m.lib.stack))
 	}
 
 	// The Spotify row opens Spotify's own search, already running.
@@ -165,7 +170,7 @@ func TestLibrarySearchResultActions(t *testing.T) {
 
 func TestLibrarySearchRenders(t *testing.T) {
 	m, _ := newSearchModel(t)
-	m = libPress(t, m, "/")
+	m = libEnter(t, m, "Search")
 	if body := m.renderLibraryBody(); !strings.Contains(body, "Search: _") || strings.Contains(body, "Type to search") || strings.Contains(body, "artist:") {
 		t.Errorf("empty search body = %q, want the prompt alone (#325)", body)
 	}
@@ -214,7 +219,7 @@ func TestStationRowsHaveNoNumber(t *testing.T) {
 // results; the late tick changes nothing.
 func TestLibrarySearchEnterRunsPendingQuery(t *testing.T) {
 	m, loads := newSearchModel(t)
-	m = libPress(t, m, "/")
+	m = libEnter(t, m, "Search")
 	m = typeText(t, m, "a") // settled: rows for "a"
 	updated, tick := m.Update(libKey("b"))
 	m = updated.(Model)
