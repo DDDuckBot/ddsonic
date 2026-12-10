@@ -545,3 +545,16 @@ func TestRadioAlbumCoverNewPipelineSameSongAsksAgain(t *testing.T) {
 		t.Errorf("shows %v (%q), want the front", got, shown(m))
 	}
 }
+
+// A confirmed album's front whose bytes are not an image Track Info can
+// decode (artwork.Decode) leaves the station's logo showing.
+func TestRadioAlbumCoverUndecodableShowsTheLogo(t *testing.T) {
+	fx, fa := newFxService(t), newFxAlbum(t)
+	fa.cover = []byte("<html>not an image</html>")
+	m, _, albums, _ := albumStation(t, fx, fa, logoArt(), true, fxAlbumTitle)
+	m = openInfo(t, m)
+	m, _ = send(t, m, albums.next(t))
+	if key := shown(m); key != stationLogo || fa.count("/caa/") != 1 {
+		t.Errorf("Track Info shows %q after %d cover requests; want the station's logo after 1", key, fa.count("/caa/"))
+	}
+}

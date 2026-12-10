@@ -15,6 +15,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/bjarneo/cliamp/artwork"
+	"github.com/bjarneo/cliamp/internal/httpclient"
 	"github.com/bjarneo/cliamp/internal/musicbrainz"
 	"github.com/bjarneo/cliamp/ui/model"
 )
@@ -38,11 +39,14 @@ var (
 )
 
 // metadataService is Track Info's lookup service. Building it sends
-// nothing. rt carries its requests; nil is
-// http.DefaultTransport, which honours the proxy environment. The
+// nothing. rt carries its requests; nil is metadataTransport, which
+// honours the proxy environment. The
 // User-Agent is the project's (appmeta.UserAgent), and Spotify-sourced
 // tracks stay unsent (musicbrainz.DefaultDisabledSources).
 func metadataService(rt http.RoundTripper) (*musicbrainz.Client, error) {
+	if rt == nil {
+		rt = metadataTransport()
+	}
 	return musicbrainz.New(musicbrainz.Config{
 		BaseURL:         musicBrainzBaseURL,
 		CoverArtBaseURL: coverArtBaseURL,
@@ -50,6 +54,17 @@ func metadataService(rt http.RoundTripper) (*musicbrainz.Client, error) {
 		Gate:            musicBrainzGate,
 		CoverArtGate:    coverArtGate,
 	})
+}
+
+// metadataTransport is metadataService's transport when none is given:
+// http.DefaultTransport's, its proxy resolved per request as
+// httpclient.EnvProxy resolves it (httpclient.ProxyFromEnvironment):
+// ALL_PROXY honoured, and a proxy setting it cannot read refusing the
+// request rather than letting it go directly.
+func metadataTransport() *http.Transport {
+	tr := http.DefaultTransport.(*http.Transport).Clone()
+	tr.Proxy = httpclient.ProxyFromEnvironment
+	return tr
 }
 
 // coverArtGuard is the station album cover's image transport policy (#38):
@@ -114,14 +129,21 @@ func (s *programSend) send(msg tea.Msg) {
 	}
 }
 
+// metadataWiring is what wireMetadataLookup wires into: *model.Model's
+// lookup and station album cover setters.
+type metadataWiring interface {
+	SetMetadataLookup(svc model.MetadataService, send func(tea.Msg)) error
+	SetRadioAlbumCover(resolve musicbrainz.Resolver, cover func(context.Context, *musicbrainz.VerifiedReleaseGroup) (musicbrainz.CoverImage, error), send func(tea.Msg)) error
+}
+
 // wireMetadataLookup gives Track Info its lookup service, its requests
-// carried by rt (nil: http.DefaultTransport), opted in only as
+// carried by rt (nil: metadataTransport), opted in only as
 // SetMetadataEnrichment says, and a live station's album cover: the album
 // resolved by the same service, its front fetched through coverArtGuard.
 // Call it after SetMetadataEnrichment and before the program is made from
 // m; send must not block (programSend's).
 // Once the program has ended, the caller calls m.CloseMetadataLookup.
-func wireMetadataLookup(m *model.Model, send func(tea.Msg), rt http.RoundTripper) error {
+func wireMetadataLookup(m metadataWiring, send func(tea.Msg), rt http.RoundTripper) error {
 	svc, err := metadataService(rt)
 	if err != nil {
 		return err

@@ -243,3 +243,16 @@ func TestCoverLossKeepsTrackInfo(t *testing.T) {
 		}
 	})
 }
+
+// A verified release's front that the Cover Art Archive serves as an image
+// type but whose bytes are not an image Track Info can decode
+// (artwork.Decode) shows no image and no error: Track Info is as it was.
+func TestCoverUndecodableKeepsTrackInfo(t *testing.T) {
+	fx := newFxService(t)
+	fx.cover = []byte("<html>not an image</html>")
+	m, _ := coverModel(t, fx, &fakeArt{})
+	m, _ = press(t, m, "i")
+	if hasArt(m) || m.err != nil || caaHits(fx) != 1 {
+		t.Errorf("shows %q, err %v, %d cover requests", shown(m), m.err, caaHits(fx))
+	}
+}

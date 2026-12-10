@@ -45,8 +45,8 @@ type Guard struct {
 	// Dial connects to a validated address; nil is a net.Dialer.
 	Dial func(ctx context.Context, network, addr string) (net.Conn, error)
 	// Proxy returns the proxy configured for a URL, or nil; a fetch a
-	// proxy applies to is refused. nil is the environment's, as for the rest
-	// of ddsonic (httpclient.EnvProxy).
+	// proxy applies to is refused. nil is the environment's
+	// (httpclient.EnvProxy).
 	Proxy func(*url.URL) (*url.URL, error)
 	// Timeout bounds one fetch, redirects included; zero is guardTimeout.
 	Timeout time.Duration

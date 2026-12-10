@@ -82,11 +82,14 @@ func TestRemoteLoadCaches(t *testing.T) {
 	}
 }
 
-// A failed or non-image download is an error and caches nothing.
+// A failed or non-image download, or an image too large to show, is an
+// error and caches nothing.
 func TestRemoteLoadFailures(t *testing.T) {
+	huge := pngBytes(t, maxPixels+1, 1)
 	for name, handler := range map[string]http.HandlerFunc{
 		"404":       func(w http.ResponseWriter, r *http.Request) { http.NotFound(w, r) },
 		"not image": func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("<html>")) },
+		"too large": func(w http.ResponseWriter, r *http.Request) { w.Write(huge) },
 	} {
 		srv := httptest.NewServer(handler)
 		l := &Loader{Dir: t.TempDir(), Client: srv.Client()}

@@ -88,21 +88,31 @@ func (l *Loader) Load(ctx context.Context, r Ref) (image.Image, error) {
 // at most maxBytes and maxPixels a side, scaled to at most maxSide. It keeps
 // nothing on disk.
 func Decode(data []byte) (image.Image, error) {
-	if len(data) > maxBytes {
-		return nil, fmt.Errorf("artwork: image over %d MB", maxBytes>>20)
-	}
-	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
-	if err != nil {
-		return nil, fmt.Errorf("artwork: decode: %w", err)
-	}
-	if cfg.Width > maxPixels || cfg.Height > maxPixels {
-		return nil, fmt.Errorf("artwork: %dx%d image is too large", cfg.Width, cfg.Height)
+	if err := header(data); err != nil {
+		return nil, err
 	}
 	img, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
 		return nil, fmt.Errorf("artwork: decode: %w", err)
 	}
 	return scale(img, maxSide), nil
+}
+
+// header checks data as Decode does before decoding it, from its header
+// alone: at most maxBytes, an image in a format registered here (PNG, JPEG,
+// GIF), and at most maxPixels a side.
+func header(data []byte) error {
+	if len(data) > maxBytes {
+		return fmt.Errorf("artwork: image over %d MB", maxBytes>>20)
+	}
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil {
+		return fmt.Errorf("artwork: decode: %w", err)
+	}
+	if cfg.Width > maxPixels || cfg.Height > maxPixels {
+		return fmt.Errorf("artwork: %dx%d image is too large", cfg.Width, cfg.Height)
+	}
+	return nil
 }
 
 // readCapped reads a regular file (a symlink to one included) of at most
@@ -187,8 +197,8 @@ func (l *Loader) fetch(ctx context.Context, rawURL string) ([]byte, error) {
 	if len(data) > maxBytes {
 		return nil, fmt.Errorf("artwork: fetch: over %d MB", maxBytes>>20)
 	}
-	if _, _, err := image.DecodeConfig(bytes.NewReader(data)); err != nil {
-		return nil, fmt.Errorf("artwork: fetch: not an image: %w", err)
+	if err := header(data); err != nil {
+		return nil, fmt.Errorf("artwork: fetch: %w", err) // not cached: it would never show
 	}
 	return data, nil
 }
@@ -206,7 +216,8 @@ func NoDowngrade(req *http.Request, via []*http.Request) error {
 }
 
 // local returns an audio file's embedded picture, else its folder's cover
-// file, else ErrNone.
+// file, else ErrNone. A picture or file that is not an image Decode would
+// take (header) is passed over for the next.
 func local(audio string) ([]byte, error) {
 	if info, err := os.Stat(audio); err != nil || !info.Mode().IsRegular() {
 		return nil, ErrNone
@@ -214,7 +225,7 @@ func local(audio string) ([]byte, error) {
 	if f, err := os.Open(audio); err == nil {
 		m, err := tag.ReadFrom(f)
 		f.Close()
-		if err == nil && m.Picture() != nil && len(m.Picture().Data) > 0 && len(m.Picture().Data) <= maxBytes {
+		if err == nil && m.Picture() != nil && header(m.Picture().Data) == nil {
 			return m.Picture().Data, nil
 		}
 	}
@@ -227,7 +238,7 @@ func local(audio string) ([]byte, error) {
 			name := strings.ToLower(e.Name())
 			ext := filepath.Ext(name)
 			if strings.TrimSuffix(name, ext) == want && slices.Contains([]string{".jpg", ".jpeg", ".png"}, ext) {
-				if data, err := readCapped(filepath.Join(filepath.Dir(audio), e.Name())); err == nil {
+				if data, err := readCapped(filepath.Join(filepath.Dir(audio), e.Name())); err == nil && header(data) == nil {
 					return data, nil // a symlinked cover too; a directory so named is skipped
 				}
 			}
