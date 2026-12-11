@@ -44,15 +44,16 @@ func TestNewNormalizesQualityAndCredentials(t *testing.T) {
 		{
 			name:        "defaults",
 			wantQuality: qualityLossless,
-			wantID:      fallbackClientID,
-			wantSecret:  fallbackClientSecret,
+		},
+		{
+			name:         "secret without id is dropped",
+			clientSecret: "orphan-secret",
+			wantQuality:  qualityLossless,
 		},
 		{
 			name:        "invalid quality falls back to lossless",
 			quality:     "ultra",
 			wantQuality: qualityLossless,
-			wantID:      fallbackClientID,
-			wantSecret:  fallbackClientSecret,
 		},
 		{
 			name:         "custom credentials",

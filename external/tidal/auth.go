@@ -125,15 +125,41 @@ func requestToken(ctx context.Context, httpc *http.Client, endpoint string, form
 	return tok, nil
 }
 
+// ErrNoClientID reports that [tidal] client_id is not configured. There is no
+// built-in client: without a configured one, nothing signs in or sends a
+// request.
+var ErrNoClientID = errors.New("tidal: set [tidal] client_id in config.toml")
+
+// clientCreds applies the config conventions to [tidal] client_id and
+// client_secret. A client without a secret uses its ID as one (python-tidal
+// convention); a secret without a client ID is dropped.
+func clientCreds(clientID, clientSecret string) (string, string) {
+	if clientID == "" {
+		return "", ""
+	}
+	if clientSecret == "" {
+		return clientID, clientID
+	}
+	return clientID, clientSecret
+}
+
 // newClientSilent builds an authenticated client from stored credentials only.
 // It never opens a browser; if no usable credentials exist it returns an error.
-func newClientSilent(ctx context.Context) (*client, error) {
+// Stored credentials are used only when the configured client (as returned by
+// clientCreds) minted them, because a token refresh reuses the stored client.
+func newClientSilent(ctx context.Context, clientID, clientSecret string) (*client, error) {
+	if clientID == "" {
+		return nil, ErrNoClientID
+	}
 	creds, err := loadCreds()
 	if err != nil {
 		return nil, fmt.Errorf("tidal: no stored credentials: %w", err)
 	}
 	if creds.ClientID == "" || creds.RefreshToken == "" {
 		return nil, fmt.Errorf("tidal: incomplete stored credentials")
+	}
+	if creds.ClientID != clientID || creds.ClientSecret != clientSecret {
+		return nil, fmt.Errorf("tidal: stored credentials are for a different client")
 	}
 
 	c := newClient(creds.ClientID, creds.ClientSecret)
@@ -159,6 +185,9 @@ func newClientSilent(ctx context.Context) (*client, error) {
 // URL (and opens it in a browser, best-effort), then polls the token endpoint
 // until the user approves the device, persisting the result on success.
 func newClientInteractive(ctx context.Context, clientID, clientSecret string) (*client, error) {
+	if clientID == "" {
+		return nil, ErrNoClientID
+	}
 	c := newClient(clientID, clientSecret)
 
 	var da deviceAuth

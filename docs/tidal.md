@@ -6,7 +6,7 @@ Tidal delivers lossless FLAC. cliamp uses the same buffer-while-playing and `ffm
 
 ## Setup
 
-Run `cliamp setup` for the fastest setup. Select **Tidal**, select a stream quality, and let the wizard write the `[tidal]` block.
+Run `cliamp setup` for the fastest setup. Select **Tidal**, select a stream quality, and let the wizard write the `[tidal]` block. Then add your client credentials to it (see [Client credentials](#client-credentials)).
 
 Or configure Tidal in `~/.config/cliamp/config.toml`:
 
@@ -14,9 +14,11 @@ Or configure Tidal in `~/.config/cliamp/config.toml`:
 [tidal]
 enabled = true
 quality = "lossless"
+client_id = "your-client-id"
+client_secret = "your-client-secret"
 ```
 
-You do not need developer credentials. cliamp includes OAuth client credentials.
+cliamp does not include OAuth client credentials. Without `client_id`, Tidal sign-in stops with an error and cliamp sends no request to Tidal.
 
 Run `cliamp`, select Tidal, and press `Enter` to sign in. cliamp shows a `link.tidal.com` URL and a short device code. It also opens the URL in a browser. Approve the device there. cliamp waits for up to 5 minutes. After authorization, cliamp stores credentials in `~/.config/cliamp/tidal_credentials.json`. Later launches refresh them without a message.
 
@@ -36,17 +38,9 @@ Any other value uses `"lossless"`.
 
 For hi-res playback settings, see [audio-quality.md](audio-quality.md). Use `bit_depth = 32` with a matching `sample_rate` for lossless playback.
 
-### Custom client credentials
+### Client credentials
 
-The cliamp OAuth client credentials are shared with other open-source Tidal clients. Tidal sometimes revokes these client IDs. If sign-in fails with a client error, set a new pair without waiting for a cliamp release:
-
-```toml
-[tidal]
-client_id = "your-client-id"
-client_secret = "your-client-secret"
-```
-
-After you change credentials, run `cliamp tidal reset` and sign in again.
+Sign-in uses the OAuth client set by `client_id` and `client_secret` in `[tidal]`. If you set only `client_id`, cliamp uses it as the secret too. Stored sign-ins are reused only with the client that created them; after you change credentials, cliamp asks you to sign in again. Run `cliamp tidal reset` to remove the old stored sign-in.
 
 ## Usage
 
@@ -86,7 +80,8 @@ After you load a playlist or album, cliamp returns to the standard playlist view
 
 ## Troubleshooting
 
-- **Sign-in fails immediately / "client_id may be revoked"**: Tidal sometimes revokes the shared cliamp client credentials. Set `client_id` and `client_secret` in `[tidal]`, run `cliamp tidal reset`, and sign in again.
+- **"set [tidal] client_id in config.toml"**: No client is configured. Set `client_id` (and `client_secret`) in `[tidal]` and sign in again.
+- **Sign-in fails immediately / "client_id may be revoked"**: Tidal rejected the configured client. Set working `client_id` and `client_secret` values in `[tidal]`, run `cliamp tidal reset`, and sign in again.
 - **Device code expired**: The `link.tidal.com` code is valid for about 5 minutes. Press `Enter` on the Tidal provider again to get a new code.
 - **Re-authenticate**: Run `cliamp tidal reset` to clear stored credentials. Then restart cliamp, select Tidal, and sign in again. This is the same as deleting `~/.config/cliamp/tidal_credentials.json`.
 - **Track is unplayable / skipped**: The track might not stream in the region, or its stream might be encrypted for this client type. cliamp marks the track unplayable and continues.
@@ -97,7 +92,7 @@ After you load a playlist or album, cliamp returns to the standard playlist view
 
 - A paid Tidal subscription
 - `ffmpeg` on `PATH` for FLAC/AAC decoding
-- No developer/API registration: cliamp uses built-in credentials automatically
+- Tidal OAuth client credentials in `[tidal]` (`client_id`, and `client_secret` if the client has one)
 
 ## A note on the API
 
