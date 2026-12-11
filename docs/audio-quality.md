@@ -1,6 +1,6 @@
 # Audio Quality
 
-Set the output sample rate, speaker buffer size, resample quality, and FFmpeg transport in `~/.config/cliamp/config.toml`.
+Set the output sample rate, speaker buffer size, resample quality, and FFmpeg transport in `config.toml` in ddsonic's config directory, `~/.config/ddsonic` unless [another applies](configuration.md#config-directory).
 
 ## Configuration
 
@@ -31,7 +31,7 @@ All settings are optional. The defaults are shown above.
 | `resample_quality` | How closely the player converts natively decoded audio (MP3, FLAC, WAV, Ogg Vorbis, Spotify) whose rate differs from `sample_rate`: Lagrange polynomial interpolation through 2 × `resample_quality` neighbouring samples. 4 gives the best quality; 1 is fastest. FFmpeg converts the audio it decodes to `sample_rate` itself, so this does not apply to it. |
 | `bit_depth`        | How FFmpeg hands decoded audio to the player. `32`, the default when `bit_depth` is not set, is 32-bit float PCM: it keeps detail below 16-bit resolution and levels above full scale for the player's own volume and EQ. `16` is 16-bit integer PCM, which rounds to 16-bit resolution and clips at full scale, at half the data rate. FFmpeg decodes m4a, aac, alac, opus, wma, webm and aiff files, files the native decoders cannot open, and the streams that need it. Natively decoded formats (MP3, FLAC, WAV, Ogg Vorbis) are not affected. This is a transport precision, not the source's bit depth or the device's. |
 
-After its volume and EQ, the player hands its output to the operating system as 16-bit integer samples, whichever `bit_depth` is set. No setting makes playback bit-perfect: volume, EQ and sample rate conversion change the samples, and the operating system and device may convert them again.
+After its volume and EQ, the player hands its output to its audio library, Oto, as 32-bit float samples limited to full scale, whichever `bit_depth` is set. The operating system and the device settle the format the device plays, and may convert the samples again. No setting makes playback bit-perfect: volume, EQ and sample rate conversion change the samples.
 
 ## Quick recipes
 
