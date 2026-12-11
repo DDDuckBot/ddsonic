@@ -147,14 +147,13 @@ func (q QobuzConfig) IsSet() bool {
 
 // TidalConfig holds settings for the Tidal provider. Requires a paid Tidal
 // subscription (all paid plans include lossless FLAC). Sign-in is an OAuth
-// device flow (link.tidal.com). Built-in fallback client credentials are used
-// when none are configured; Tidal revokes leaked client IDs periodically, so
-// client_id/client_secret can be overridden without waiting for a release.
+// device flow (link.tidal.com) with the configured OAuth client; there is no
+// built-in client, so sign-in requires client_id.
 type TidalConfig struct {
 	Disabled     bool   // true only when user explicitly sets enabled = false
 	Enabled      bool   // true when [tidal] section exists
-	ClientID     string // OAuth client ID (overrides built-in fallback)
-	ClientSecret string // OAuth client secret (overrides built-in fallback)
+	ClientID     string // OAuth client ID (required to sign in)
+	ClientSecret string // OAuth client secret (empty: the client ID is used)
 	Quality      string // preferred quality: "low", "high", "lossless", "hires"
 }
 

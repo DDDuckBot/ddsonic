@@ -75,20 +75,16 @@ type TidalProvider struct {
 
 // New creates a TidalProvider. Authentication is deferred until the user first
 // selects the provider. quality is a [tidal] config quality name (see
-// NormalizeQuality); unrecognized values fall back to lossless. Empty client
-// credentials fall back to the built-in pair.
+// NormalizeQuality); unrecognized values fall back to lossless. The client
+// credentials come only from [tidal] config (see clientCreds); without a
+// client_id, sign-in fails with ErrNoClientID.
 func New(quality, clientID, clientSecret string) *TidalProvider {
 	q, ok := normalizeQuality(quality)
 	if !ok {
 		applog.UserError("tidal: unknown quality %q, using \"lossless\" (valid: low, high, lossless, hires)", quality)
 		q = qualityLossless
 	}
-	if clientID == "" {
-		clientID, clientSecret = fallbackClientID, fallbackClientSecret
-	} else if clientSecret == "" {
-		// Matches python-tidal: a client without a secret uses its ID as one.
-		clientSecret = clientID
-	}
+	clientID, clientSecret = clientCreds(clientID, clientSecret)
 	return &TidalProvider{
 		quality:      q,
 		clientID:     clientID,
@@ -112,7 +108,7 @@ func (p *TidalProvider) ensureClient() (*client, error) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	c, err := newClientSilent(ctx)
+	c, err := newClientSilent(ctx, p.clientID, p.clientSecret)
 	if err != nil {
 		applog.Debug("tidal: silent auth failed, prompting sign-in: %v", err)
 		return nil, playlist.ErrNeedsAuth
@@ -127,6 +123,9 @@ func (p *TidalProvider) ensureClient() (*client, error) {
 // Authenticate runs the interactive device-flow sign-in (shows a
 // link.tidal.com URL, waits for approval). Implements playlist.Authenticator.
 func (p *TidalProvider) Authenticate() error {
+	if p.clientID == "" {
+		return ErrNoClientID
+	}
 	p.mu.Lock()
 	if p.client != nil {
 		p.mu.Unlock()

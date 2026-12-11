@@ -21,17 +21,17 @@ var probeQualities = []string{qualityLow, qualityHigh, qualityLossless, qualityH
 // codec, bit depth, sample rate, and the CDN host/extension. Tokens and
 // signed URLs are never printed, so the output is safe to share verbatim.
 //
-// It authenticates from stored credentials, falling back to an interactive
-// device-flow sign-in with the URL printed to w. clientID/clientSecret follow
-// the same fallback rules as New.
+// It authenticates from stored credentials minted by the configured client,
+// falling back to an interactive device-flow sign-in with the URL printed to
+// w. clientID/clientSecret follow the same rules as New; without a client_id
+// it returns ErrNoClientID before any sign-in or request.
 func Probe(ctx context.Context, w io.Writer, query, clientID, clientSecret string) error {
+	clientID, clientSecret = clientCreds(clientID, clientSecret)
 	if clientID == "" {
-		clientID, clientSecret = fallbackClientID, fallbackClientSecret
-	} else if clientSecret == "" {
-		clientSecret = clientID
+		return ErrNoClientID
 	}
 
-	c, err := newClientSilent(ctx)
+	c, err := newClientSilent(ctx, clientID, clientSecret)
 	if err != nil {
 		fmt.Fprintln(w, "No stored credentials; starting device-flow sign-in.")
 		SetAuthURLObserver(func(u string) {
@@ -55,11 +55,7 @@ func Probe(ctx context.Context, w io.Writer, query, clientID, clientSecret strin
 
 	fmt.Fprintf(w, "Track: %s — %s (id %s, streamReady=%v allowStreaming=%v)\n",
 		trackArtist(t, t.Album), t.Title, t.ID.String(), t.StreamReady, t.AllowStreaming)
-	clientKind := "embedded fallback"
-	if c.clientID != fallbackClientID {
-		clientKind = "user-configured"
-	}
-	fmt.Fprintf(w, "Client: %s credentials (client_id ends %q)\n\n", clientKind, tail(c.clientID, 4))
+	fmt.Fprintf(w, "Client: user-configured credentials (client_id ends %q)\n\n", tail(c.clientID, 4))
 
 	for _, q := range probeQualities {
 		fmt.Fprintf(w, "requested=%s\n", q)

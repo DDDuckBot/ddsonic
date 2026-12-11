@@ -12,16 +12,6 @@ import (
 	"github.com/bjarneo/cliamp/internal/fileutil"
 )
 
-// Built-in fallback OAuth client credentials: the device ("TV") client pair
-// that the python-tidal ecosystem ships. Tidal revokes leaked client IDs
-// periodically; when that happens, users can set client_id/client_secret in
-// the [tidal] config section to a fresh pair without waiting for a cliamp
-// release.
-const (
-	fallbackClientID     = "fX2JxdmntZWK0ixT"
-	fallbackClientSecret = "1Nn9AfDAjxrgJFJbKNWLeAyKGVGmINuXPPLHVXAvxAg="
-)
-
 // storedCreds holds persisted Tidal OAuth tokens so the user only signs in
 // once. The client credentials that minted the tokens are stored alongside
 // them because token refresh must use the same client.
