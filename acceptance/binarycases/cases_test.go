@@ -40,10 +40,13 @@ func at(e *harness.Env, breadcrumb string) harness.View {
 }
 
 // open moves the cursor to the row holding text and opens it, then waits
-// for the level it leads to.
+// for the level it leads to. It starts from wherever the cursor is: the
+// list wraps, and a key sent without waiting for its redraw (a "g" to the
+// top) could still be pending when the screen is read, so the selection
+// read would be stale and the Enter would land on the row it moved to.
+// Each "j" here is waited for before the screen is read again.
 func open(t *testing.T, e *harness.Env, text, leadsTo string) harness.View {
 	t.Helper()
-	e.Keys("g")
 	for i := 0; ; i++ {
 		v := e.View()
 		// The list wraps, so every row comes under the cursor within one
