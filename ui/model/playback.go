@@ -200,6 +200,7 @@ func (m *Model) appendTrack(track playlist.Track) tea.Cmd {
 	idx := m.playlist.Len() - 1
 	m.status.Showf(statusTTLMedium, "Added: %s", track.DisplayName())
 	if wasEmpty || !m.player.IsPlaying() {
+		m.retireLibraryPlay() // ddsonic: an append that starts playback is a newer queue
 		m.playlist.SetIndex(idx)
 		m.plCursor = idx
 		m.adjustScroll()
@@ -240,6 +241,7 @@ func (m *Model) appendAlbum(album playlist.Track, tracks []playlist.Track) tea.C
 	m.addToHeaderState(tracks)
 	m.status.Showf(statusTTLMedium, "Added album: %s (%d tracks)", album.Title, len(tracks))
 	if wasEmpty || !m.player.IsPlaying() {
+		m.retireLibraryPlay() // ddsonic: an append that starts playback is a newer queue
 		m.playlist.SetIndex(idx)
 		m.plCursor = idx
 		m.adjustScroll()

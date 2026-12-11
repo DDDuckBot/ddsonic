@@ -31,6 +31,7 @@ func (m *Model) appendTracksToPlaylist(tracks []playlist.Track, what string) tea
 	}
 	if wasEmpty {
 		// An empty playlist has nothing playing to protect, so start there.
+		m.retireLibraryPlay() // ddsonic: an append that starts playback is a newer queue
 		m.plCursor = 0
 		m.playlist.SetIndex(0)
 		m.adjustScroll()

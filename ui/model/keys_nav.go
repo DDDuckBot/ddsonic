@@ -577,6 +577,7 @@ func (m *Model) handleNavTrackListKey(msg tea.KeyPressMsg) tea.Cmd {
 			m.addToHeaderState(tracks)
 			m.status.Showf(statusTTLMedium, "Added %d tracks", len(tracks))
 			if wasEmpty || !m.player.IsPlaying() {
+				m.retireLibraryPlay() // ddsonic: an append that starts playback is a newer queue
 				m.playlist.SetIndex(0)
 				cmd := m.playCurrentTrack()
 				m.notifyPlayback()
