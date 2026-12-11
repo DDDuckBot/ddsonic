@@ -342,6 +342,39 @@ func TestInfoArtworkMissesAreBounded(t *testing.T) {
 	}
 }
 
+// A remembered miss keeps why it has none, with the miss, however many
+// misses came before it (#330): every miss still remembered reports the
+// failure it was recorded with.
+func TestInfoArtworkMissesKeepTheirReasons(t *testing.T) {
+	m := artModel(t, 120, 40, &fakeArt{})
+	classes := []struct {
+		err error
+		why string
+	}{
+		{artwork.ErrNone, "no available cover"},
+		{artwork.ErrRefused, "unsafe destination"},
+		{artwork.ErrUndecodable, "invalid image"},
+	}
+	n := 2*artMissSize + 5
+	for i := range n {
+		updated, _ := m.Update(artworkLoadedMsg{key: fmt.Sprint("audio:other", i), err: fmt.Errorf("load: %w", classes[i%len(classes)].err)})
+		m = updated.(Model)
+	}
+	a := m.lib.art
+	if len(a.missing) != artMissSize {
+		t.Fatalf("%d misses kept, want %d", len(a.missing), artMissSize)
+	}
+	for i := n - artMissSize; i < n; i++ {
+		key := fmt.Sprint("audio:other", i)
+		if got, want := a.refWhy(artwork.Ref{Key: key}), classes[i%len(classes)].why; got != want {
+			t.Errorf("%s: why %q, want %q", key, got, want)
+		}
+	}
+	if got := a.refWhy(artwork.Ref{Key: "audio:other0"}); got != "loading" {
+		t.Errorf("a forgotten miss: why %q, want it looked up again (loading)", got)
+	}
+}
+
 // Misses do not push loaded artwork out of the image cache.
 func TestInfoArtworkMissesKeepImages(t *testing.T) {
 	f := &fakeArt{have: map[string]bool{"audio:I": true}}
