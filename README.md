@@ -107,7 +107,7 @@ An AUR package, `ddsonic-bin`, is planned; it is not in the AUR yet.
 
 **From source**
 
-You need [Go](https://go.dev/dl/) 1.26.6 or later (ddsonic is built and tested with 1.27.5), a C compiler, `pkg-config`, and the ALSA and codec headers:
+You need [Go](https://go.dev/dl/) 1.26.6 or later, a C compiler, `pkg-config`, and the ALSA and codec headers:
 
 ```sh
 # Debian/Ubuntu
@@ -115,6 +115,8 @@ sudo apt install build-essential pkg-config libasound2-dev libflac-dev libvorbis
 # Arch
 sudo pacman -S base-devel alsa-lib flac libvorbis libogg mpg123
 ```
+
+Go 1.26.6 is the compatibility floor `go.mod` declares. Releases are built and qualified with Go 1.27.5, the version `mise.toml` pins.
 
 ```sh
 git clone https://github.com/DaphnisDuck/ddsonic.git

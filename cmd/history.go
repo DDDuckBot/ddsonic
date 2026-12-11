@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/bjarneo/cliamp/history"
+	"github.com/bjarneo/cliamp/library"
 )
 
 // HistoryShow prints recently played tracks, newest first. limit <= 0 prints all.
@@ -61,7 +62,7 @@ func HistoryShow(limit int, jsonOutput bool) error {
 	fmt.Printf("Recently Played (%d track%s)\n\n", len(entries), pluralS(len(entries)))
 	now := time.Now()
 	for i, e := range entries {
-		fmt.Printf("  %3d. %s  (%s)\n", i+1, e.Track.DisplayName(), formatRelative(now, e.PlayedAt))
+		fmt.Printf("  %3d. %s  (%s)\n", i+1, library.CleanText(e.Track.DisplayName()), formatRelative(now, e.PlayedAt))
 	}
 	return nil
 }
