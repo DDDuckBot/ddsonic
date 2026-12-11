@@ -11,7 +11,8 @@ const libraryScreen = `╭──────────────────
 │  ♫ Test Artist - First Song · Test Album                                     │
 │  00:01 / 00:02                                                    ▶ Playing  │
 │  ●─────────────────────────────────────────────────────────────────────────  │
-│  ── Music / Local / Albums · by title  ✓ synced just now  2/3 ─────────────  │
+│  ── Music / Local / Albums · Album A–Z  2/3 ───────────────────────────────  │
+│    Local ✓ Synced                                                            │
 │    A note about this level.                                                  │
 │    Keep Album                                                     Keeper ›   │
 │  > Added Album                                                  Newcomer ›   │
@@ -21,25 +22,83 @@ const libraryScreen = `╭──────────────────
 ╰──────────────────────────────────────────────────────────────────────────────╯
 `
 
+// musicScreen is the first start's Music level while the startup syncs'
+// line shows: the sources' status above the rows, not one of them.
+const musicScreen = `╭──────────────────────────────────────────────────────────────────────────────╮
+│  🦆 ddsonic dev                                                   [Library]  │
+│  ♫ No track loaded                                                           │
+│  00:00 / 00:00                                                    ■ Stopped  │
+│  ●─────────────────────────────────────────────────────────────────────────  │
+│  ── Music  1/5 ────────────────────────────────────────────────────────────  │
+│    Local ✓ Synced · Radio Not synced                                         │
+│  > Local ›                                                                   │
+│    Radio ›                                                                   │
+│    Sounds ›                                                                  │
+│    Search ›                                                                  │
+│    Settings ›                                                                │
+│                                                                              │
+│  ──────────────────────────────────────────────────────────────────────────  │
+│   j k  Move  g G  Top, bottom  Enter l  Open  q  Quit                        │
+╰──────────────────────────────────────────────────────────────────────────────╯
+`
+
 func TestParseView(t *testing.T) {
 	v := ParseView(libraryScreen)
-	if !v.At("Music / Local / Albums · by title") {
+	if !v.At("Music / Local / Albums · Album A–Z") {
 		t.Errorf("breadcrumb = %q", v.Breadcrumb)
 	}
-	if !strings.Contains(v.Heading, "✓ synced just now") || strings.Contains(v.Heading, "─") {
-		t.Errorf("heading = %q, want the badge and no rule", v.Heading)
+	if !strings.Contains(v.Heading, "2/3") || strings.Contains(v.Heading, "─") {
+		t.Errorf("heading = %q, want the position and no rule", v.Heading)
+	}
+	if v.SyncLine != "Local ✓ Synced" {
+		t.Errorf("sync line = %q", v.SyncLine)
 	}
 	if want := []string{"A note about this level.", "Keep Album Keeper", "Added Album Newcomer"}; !slices.Equal(v.Rows, want) {
 		t.Errorf("rows = %q, want %q", v.Rows, want)
 	}
-	if !v.HasRow("Added Album") || v.HasRow("Quit") {
+	if !v.HasRow("Added Album") || v.HasRow("Quit") || v.HasRow("Synced") {
 		t.Errorf("HasRow reads outside the list: rows %q", v.Rows)
 	}
 	if v.NowPlaying != "♫ Test Artist - First Song · Test Album" || !strings.Contains(v.Transport, "Playing") {
 		t.Errorf("now playing %q, transport %q", v.NowPlaying, v.Transport)
 	}
-	if len(v.Lines) != 3 || !strings.HasPrefix(v.Lines[2], "> ") {
+	if len(v.Lines) != 4 || !strings.HasPrefix(v.Lines[3], "> ") {
 		t.Errorf("lines = %q, want the cursor kept on the selected line", v.Lines)
+	}
+}
+
+// The sync line is the sources' status, not a row: the rows are what the
+// cursor can select.
+func TestParseViewSyncLineIsNoRow(t *testing.T) {
+	v := ParseView(musicScreen)
+	if !v.At("Music") {
+		t.Errorf("breadcrumb = %q", v.Breadcrumb)
+	}
+	if v.SyncLine != "Local ✓ Synced · Radio Not synced" {
+		t.Errorf("sync line = %q", v.SyncLine)
+	}
+	if want := []string{"Local", "Radio", "Sounds", "Search", "Settings"}; !slices.Equal(v.Rows, want) {
+		t.Errorf("rows = %q, want %q", v.Rows, want)
+	}
+
+	// Only the line under the heading, and only in the sync line's shape: a
+	// row that merely mentions a state stays a row.
+	for _, tt := range []struct {
+		body     string
+		syncLine string
+		rows     []string
+	}{
+		{"  Spotify ✗ Sync failed · cached\n> Liked Songs ›\n", "Spotify ✗ Sync failed · cached", []string{"Liked Songs"}},
+		{"  Jellyfin Cached · Local ↻ Syncing… · Radio Unavailable · Spotify Sign-in required\n> All Music ›\n", "Jellyfin Cached · Local ↻ Syncing… · Radio Unavailable · Spotify Sign-in required", []string{"All Music"}},
+		{"  Local ✓ Current\n> Local ›\n", "Local ✓ Current", []string{"Local"}},
+		{"> Not synced ›\n  Cached ›\n", "", []string{"Not synced", "Cached"}},
+		{"  Radio Not synced ›\n> Local ›\n", "", []string{"Radio Not synced", "Local"}},
+		{"> Album · cached\n", "", []string{"Album · cached"}},
+	} {
+		v := ParseView("── Music  1/2 ───\n" + tt.body + "──────\n")
+		if v.SyncLine != tt.syncLine || !slices.Equal(v.Rows, tt.rows) {
+			t.Errorf("%q: sync line %q, rows %q; want %q, %q", tt.body, v.SyncLine, v.Rows, tt.syncLine, tt.rows)
+		}
 	}
 }
 

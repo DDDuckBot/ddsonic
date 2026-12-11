@@ -199,12 +199,13 @@ func (m Model) matchUnavailable(al *albumState) string {
 // refWhy is why ref, a candidate that does not show, does not: known to
 // have none, failed for now, or still loading.
 func (a *libArt) refWhy(ref artwork.Ref) string {
-	switch {
-	case ref.IsZero():
+	if ref.IsZero() {
 		return ""
-	case slices.Contains(a.missing, ref.Key):
-		return a.whyMissing(ref.Key)
-	case slices.Contains(a.failed, ref.Key):
+	}
+	if why, ok := a.missed(ref.Key); ok {
+		return why.String()
+	}
+	if slices.Contains(a.failed, ref.Key) {
 		return "retrieval failure"
 	}
 	return "loading"

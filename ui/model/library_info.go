@@ -70,7 +70,7 @@ type libArt struct {
 	load    func(context.Context, artwork.Ref) (image.Image, error)
 	images  map[string]*libArtImage // decoded artworks, by Ref.Key
 	loaded  []string                // keys of images, oldest first
-	missing []string                // keys known to have none, oldest first
+	missing []artMiss               // keys known to have none and why, oldest first
 	busy    map[string]bool         // loads in flight
 
 	// The terminal's cell size in pixels, once it answers; 1×2 until then.
@@ -104,9 +104,6 @@ type libArt struct {
 	// info view opened: the view falls back past them to the next
 	// candidate, and they are tried again at the next open.
 	failed []string
-	// why is why a key in missing has none, for provenance: "no available
-	// cover", "unsafe destination" or "invalid image"; bounded with missing.
-	why map[string]string
 	// provenance is the radio artwork provenance last logged while the
 	// info view showed a station; "" when none (radio_artwork_provenance_ddsonic.go).
 	provenance string
@@ -207,7 +204,7 @@ func (m *Model) libArtworkOpen() tea.Cmd {
 		cmds = append(cmds, tea.Raw(kittyimg.CellSizeQuery))
 	}
 	ref := m.libArtRef()
-	if ref.IsZero() || a.images[ref.Key] != nil || slices.Contains(a.missing, ref.Key) || a.busy[ref.Key] {
+	if ref.IsZero() || a.images[ref.Key] != nil || a.isMissing(ref.Key) || a.busy[ref.Key] {
 		return tea.Batch(cmds...)
 	}
 	a.busy[ref.Key] = true
@@ -246,8 +243,7 @@ func (m *Model) handleArtworkMsg(msg tea.Msg) bool {
 		case msg.err == nil:
 			a.keep(msg.key, msg.art, m.libArtRef().Key)
 		case errors.Is(msg.err, artwork.ErrNone), errors.Is(msg.err, artwork.ErrRefused), errors.Is(msg.err, artwork.ErrUndecodable):
-			a.miss(msg.key) // none, refused or not an image: not asked for again while remembered
-			a.noteWhy(msg.key, msg.err)
+			a.miss(msg.key, missReasonOf(msg.err)) // none, refused or not an image: not asked for again while remembered
 		default:
 			if isRadioArtKey(msg.key) {
 				what := "radio artwork: "
@@ -302,16 +298,73 @@ func (a *libArt) keep(key string, art *libArtImage, pinned string) {
 	}
 }
 
-// miss remembers that key has no artwork, forgetting the oldest beyond
-// artMissSize. The decoded images are kept apart, under their own cap.
-func (a *libArt) miss(key string) {
-	if slices.Contains(a.missing, key) {
+// missReason is why a key known to have no artwork has none: decisions
+// compare it; its text is for provenance only.
+type missReason uint8
+
+const (
+	missNoCover     missReason = iota // none there (artwork.ErrNone): a 404
+	missRefused                       // an unsafe destination (artwork.ErrRefused)
+	missUndecodable                   // not an image (artwork.ErrUndecodable)
+)
+
+// missReasonOf is the reason a load that failed with err has none.
+func missReasonOf(err error) missReason {
+	switch {
+	case errors.Is(err, artwork.ErrRefused):
+		return missRefused
+	case errors.Is(err, artwork.ErrUndecodable):
+		return missUndecodable
+	}
+	return missNoCover
+}
+
+// String is r in the provenance's words.
+func (r missReason) String() string {
+	switch r {
+	case missRefused:
+		return "unsafe destination"
+	case missUndecodable:
+		return "invalid image"
+	}
+	return "no available cover"
+}
+
+// artMiss is a key known to have no artwork, with why: remembered and
+// forgotten together.
+type artMiss struct {
+	key    string
+	reason missReason
+}
+
+// miss remembers that key has no artwork and why, forgetting the oldest
+// beyond artMissSize, reason and all. A key already remembered keeps its
+// place with the latest reason. The decoded images are kept apart, under
+// their own cap.
+func (a *libArt) miss(key string, reason missReason) {
+	if i := slices.IndexFunc(a.missing, func(e artMiss) bool { return e.key == key }); i >= 0 {
+		a.missing[i].reason = reason
 		return
 	}
-	a.missing = append(a.missing, key)
+	a.missing = append(a.missing, artMiss{key, reason})
 	if over := len(a.missing) - artMissSize; over > 0 {
 		a.missing = slices.Delete(a.missing, 0, over)
 	}
+}
+
+// missed is why key has no artwork, and whether it is remembered as
+// having none.
+func (a *libArt) missed(key string) (missReason, bool) {
+	if i := slices.IndexFunc(a.missing, func(e artMiss) bool { return e.key == key }); i >= 0 {
+		return a.missing[i].reason, true
+	}
+	return 0, false
+}
+
+// isMissing reports whether key is remembered as having no artwork.
+func (a *libArt) isMissing(key string) bool {
+	_, ok := a.missed(key)
+	return ok
 }
 
 // libInfoArt returns the selected track's loaded artwork and its key, when
@@ -388,33 +441,10 @@ func (m Model) libArtAhead(track playlist.Track) (artwork.Ref, bool) {
 	return artwork.Ref{}, false
 }
 
-// noteWhy records why key, just missed, has none.
-func (a *libArt) noteWhy(key string, err error) {
-	why := "no available cover"
-	switch {
-	case errors.Is(err, artwork.ErrRefused):
-		why = "unsafe destination"
-	case errors.Is(err, artwork.ErrUndecodable):
-		why = "invalid image"
-	}
-	if a.why == nil || len(a.why) >= artMissSize {
-		a.why = map[string]string{} // forgotten: reported as no available cover
-	}
-	a.why[key] = why
-}
-
-// whyMissing is why key, in missing, has none.
-func (a *libArt) whyMissing(key string) string {
-	if why := a.why[key]; why != "" {
-		return why
-	}
-	return "no available cover"
-}
-
 // usable reports whether ref is a candidate not known to have none and not
 // failed since the view opened.
 func (a *libArt) usable(ref artwork.Ref) bool {
-	return !ref.IsZero() && !slices.Contains(a.missing, ref.Key) && !slices.Contains(a.failed, ref.Key)
+	return !ref.IsZero() && !a.isMissing(ref.Key) && !slices.Contains(a.failed, ref.Key)
 }
 
 // liveStationPlaying is the Path of the live station playing now, as the

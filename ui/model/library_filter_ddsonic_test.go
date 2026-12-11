@@ -8,6 +8,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -477,4 +478,79 @@ func TestFilterEscOnAPagedListFindsTheStationOrShowsTheTop(t *testing.T) {
 	if f := m.libTop(); f.filter.on || f.libTotal() != 700 || f.cursor != 0 || highlighted(m) != "Station 000" {
 		t.Fatalf("Esc with the station gone: filter %v, %d in all, cursor %d at %q; want the top", f.filter.on, f.libTotal(), f.cursor, highlighted(m))
 	}
+}
+
+// ddsonic (#330, F1): a changed filter on a paged list retires the old
+// list's next page. A page still in flight from before the text changed is
+// dropped when it lands, and moving during the pause asks nothing with the
+// old token, so no stale page is read and no false error shows; the query
+// reads its matches from the first page, as before.
+func TestFilterChangeRetiresTheOldNextPage(t *testing.T) {
+	staleReads := func(t *testing.T, dir *pagedDirectory) {
+		t.Helper()
+		for _, call := range dir.callLog() {
+			if strings.Contains(call, "{") && !strings.HasSuffix(call, ":") {
+				t.Errorf("a filtered read continued from an old page: %q", call)
+			}
+		}
+	}
+	settle := func(t *testing.T, m Model, tick tea.Cmd) Model {
+		t.Helper()
+		updated, load := m.Update(tick())
+		m = libRun(t, updated.(Model), load)
+		if f := m.libTop(); len(f.entries) != 20 || highlighted(m) != "Station 007" || f.hasMore() {
+			t.Fatalf("the matches: %d rows at %q, more %v", len(f.entries), highlighted(m), f.hasMore())
+		}
+		if m.status.text != "" {
+			t.Errorf("status %q after the matches landed", m.status.text)
+		}
+		return m
+	}
+
+	t.Run("a page in flight lands during the pause", func(t *testing.T) {
+		dir := &pagedDirectory{n: 1000, size: 100, imported: true, strict: true}
+		m := openAllStations(t, dir)
+		var more tea.Cmd
+		for more == nil && m.libTop().cursor < 99 {
+			m, more = pressKey(m, "down") // held: the next page of the whole list
+		}
+		if more == nil {
+			t.Fatal("moving down asked for no next page")
+		}
+		m = libPress(t, m, "/")
+		var tick tea.Cmd
+		for _, k := range []string{"0", "7"} {
+			m, tick = pressKey(m, k)
+		}
+		m = libRun(t, m, more) // the old page lands before the query runs
+		if f := m.libTop(); len(f.entries) != 100 || f.hasMore() {
+			t.Fatalf("the old page landed: %d rows, more %v; want it dropped", len(f.entries), f.hasMore())
+		}
+		if m.status.text != "" {
+			t.Errorf("status %q after the old page", m.status.text)
+		}
+		settle(t, m, tick)
+		staleReads(t, dir)
+	})
+
+	t.Run("moving during the pause", func(t *testing.T) {
+		dir := &pagedDirectory{n: 1000, size: 100, imported: true, strict: true}
+		m := openAllStations(t, dir)
+		m = libPress(t, m, "/")
+		var tick tea.Cmd
+		for _, k := range []string{"0", "7"} {
+			m, tick = pressKey(m, k)
+		}
+		for range 70 { // near the end of the old rows, where a next page loads
+			m = libPress(t, m, "down")
+		}
+		if m.status.text != "" {
+			t.Errorf("status %q from moving during the pause", m.status.text)
+		}
+		staleReads(t, dir)
+		settle(t, m, tick)
+		if want := []string{"az:", "az{07}:"}; !slices.Equal(dir.callLog(), want) {
+			t.Errorf("reads %q, want %q", dir.callLog(), want)
+		}
+	})
 }

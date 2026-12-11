@@ -76,7 +76,7 @@ make check        # fmt + vet + test
 make install      # installs binary into ~/.local/bin
 ```
 
-- Go version: **1.27.5**, pinned in `mise.toml` (bumped deliberately; `go.mod` keeps upstream's minimum, 1.26).
+- Go version: **1.27.5**, pinned in `mise.toml` (bumped deliberately), is the release qualification: releases are built and tested with it. `go.mod`'s `go 1.26.6` is the compatibility floor, the minimum Go it declares; it is not a qualified release toolchain.
 - Linux build needs `libasound2-dev` / `alsa-lib` at build time.
 - For audio at runtime on PipeWire or PulseAudio, install `pipewire-alsa` or `pulseaudio-alsa` (README, Troubleshooting).
 - Optional runtime dep: `ffmpeg` (AAC/ALAC/Opus/WMA/AIFF, HLS). ddsonic does not use yt-dlp: web page URLs are refused ([yt-dlp.md](yt-dlp.md)).

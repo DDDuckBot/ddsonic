@@ -19,6 +19,7 @@ import (
 	"github.com/bjarneo/cliamp/external/tidal"
 	"github.com/bjarneo/cliamp/internal/appmeta"
 	"github.com/bjarneo/cliamp/ipc"
+	"github.com/bjarneo/cliamp/library"
 	"github.com/bjarneo/cliamp/player"
 	"github.com/bjarneo/cliamp/theme"
 	"github.com/bjarneo/cliamp/ui"
@@ -574,18 +575,18 @@ func statusCommand() *cli.Command {
 			if state == "" {
 				state = "stopped"
 			}
-			fmt.Printf("State: %s\n", state)
+			fmt.Printf("State: %s\n", library.CleanText(state))
 			if resp.Track != nil {
-				fmt.Printf("Track: %s\n", resp.Track.Title)
+				fmt.Printf("Track: %s\n", library.CleanText(resp.Track.Title))
 				if resp.Track.Artist != "" {
-					fmt.Printf("Artist: %s\n", resp.Track.Artist)
+					fmt.Printf("Artist: %s\n", library.CleanText(resp.Track.Artist))
 				}
 				// ddsonic (Homeward §17, #274): the source of what is
 				// playing or paused, as the SRC row names it; none when
 				// stopped or unknown. --json stays the snapshot.
 				if state == "playing" || state == "paused" {
 					if source := model.PlaybackSource(*resp.Track); source != "" {
-						fmt.Printf("Source: %s\n", source)
+						fmt.Printf("Source: %s\n", library.CleanText(source))
 					}
 				}
 			}
@@ -601,14 +602,14 @@ func statusCommand() *cli.Command {
 				}
 			}
 			if resp.Repeat != "" {
-				fmt.Printf("Repeat: %s\n", resp.Repeat)
+				fmt.Printf("Repeat: %s\n", library.CleanText(resp.Repeat))
 			}
 			// ddsonic: no Mono line; mono isn't a ddsonic feature.
 			if resp.Speed > 0 {
 				fmt.Printf("Speed: %.2fx\n", resp.Speed)
 			}
 			if resp.EQPreset != "" {
-				fmt.Printf("EQ: %s\n", resp.EQPreset)
+				fmt.Printf("EQ: %s\n", library.CleanText(resp.EQPreset))
 			}
 			return nil
 		},

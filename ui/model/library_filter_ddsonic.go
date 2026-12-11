@@ -167,6 +167,10 @@ func (m *Model) libSetFilter(text string) tea.Cmd {
 	if nl, ok := f.level.(library.NarrowableLevel); ok {
 		f.filter.text = text
 		f.level = nl.Narrowed(text)
+		// ddsonic (#330): the old text's next page is not the new text's;
+		// drop its token and any page of it still in flight.
+		f.stopMore()
+		f.next = ""
 		gen := nextRequest(&m.lib.filterGen)
 		f.filter.gen = gen
 		return tea.Tick(librarySearchDebounce, func(time.Time) tea.Msg { return libFilterTickMsg{gen: gen} })

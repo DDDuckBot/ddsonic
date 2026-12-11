@@ -53,7 +53,6 @@ import (
 	"fmt"
 	"image"
 	"net/url"
-	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -234,7 +233,10 @@ func (m Model) localAlbumGroup() *musicbrainz.VerifiedReleaseGroup {
 	}
 	if rel := st.release(); rel != nil {
 		key, a := m.lookupCoverKey(), m.lib.art
-		if key == "" || a == nil || !slices.Contains(a.missing, key) || a.whyMissing(key) != "no available cover" {
+		if key == "" || a == nil {
+			return nil
+		}
+		if why, ok := a.missed(key); !ok || why != missNoCover {
 			return nil
 		}
 		return rel.Group()
@@ -328,8 +330,10 @@ func (m Model) definitiveDone(q musicbrainz.Query) (string, bool) {
 	case al.group == nil:
 		return reasonText(al.reason), true
 	}
-	if key := m.albumCoverKey(); m.lib.art != nil && slices.Contains(m.lib.art.missing, key) {
-		return m.lib.art.whyMissing(key), true
+	if m.lib.art != nil {
+		if why, ok := m.lib.art.missed(m.albumCoverKey()); ok {
+			return why.String(), true
+		}
 	}
 	return "", false
 }

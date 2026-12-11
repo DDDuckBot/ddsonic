@@ -15,6 +15,7 @@ package model
 import (
 	"bytes"
 	"encoding/binary"
+	"fmt"
 	"image"
 	"os"
 	"path/filepath"
@@ -522,19 +523,24 @@ func TestLocalUnlistedTagReleaseGroupIDIsNotTrusted(t *testing.T) {
 // asked of MusicBrainz. That album is the verified release's own, so a
 // file whose album title verifies the compilation gets the compilation's
 // cover, never the studio album's. A front that is refused or not an image
-// is no absence of one: nothing follows it.
+// is no absence of one: nothing follows it, even after more misses than
+// are remembered, while the release front's own is (#330).
 func TestLocalVerifiedReleaseWithoutFrontShowsItsAlbum(t *testing.T) {
 	compilation := localSong
 	compilation.Album = "Examples Collected"
+	invalid := []byte("<html>not an image</html>")
 	for _, tc := range []struct {
 		name    string
 		track   playlist.Track
 		release []byte // the release front fx serves; nil: 404
 		group   string // the group asked for; "": none
+		many    bool   // other tracks' misses around the release front's, more than are remembered in all
 	}{
-		{"album title", localSong, nil, fxGroup},
-		{"compilation title", compilation, nil, fxCompilation},
-		{"invalid release front", localSong, []byte("<html>not an image</html>"), ""},
+		{"album title", localSong, nil, fxGroup, false},
+		{"compilation title", compilation, nil, fxCompilation, false},
+		{"invalid release front", localSong, invalid, "", false},
+		{"no release front after many misses", localSong, nil, fxGroup, true},
+		{"invalid release front after many misses", localSong, invalid, "", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			fx, fa := newFxService(t), newFxAlbum(t)
@@ -544,7 +550,25 @@ func TestLocalVerifiedReleaseWithoutFrontShowsItsAlbum(t *testing.T) {
 			if !strings.Contains(infoText(m), "MusicBrainz release: "+tc.track.Album) {
 				t.Fatalf("setup: no verified release:\n%s", infoText(m))
 			}
+			miss := func(i int) {
+				m, _ = send(t, m, artworkLoadedMsg{key: fmt.Sprint("audio:other", i), err: artwork.ErrNone})
+			}
+			if tc.many {
+				for i := range artMissSize - 2 { // with the track's own and the release front's: all remembered
+					miss(i)
+				}
+			}
 			m = openInfo(t, m)
+			if tc.many {
+				miss(artMissSize) // one more: the oldest other forgotten, the release front's remembered
+				want := "no available cover"
+				if tc.release != nil {
+					want = "invalid image"
+				}
+				if got := m.lib.art.refWhy(artwork.Ref{Key: m.lookupCoverKey()}); got != want {
+					t.Errorf("the release front's miss: why %q, want %q", got, want)
+				}
+			}
 			m, _ = send(t, m, nudge{})
 			m, _ = send(t, m, nudge{})
 			albums.none(t, "a verified release's album")

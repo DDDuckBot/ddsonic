@@ -25,6 +25,9 @@ type pagedDirectory struct {
 	imported bool
 	// expire makes the next continued page fail with ErrPageExpired.
 	expire bool
+	// strict fails a continued page whose token is past the query's rows,
+	// as a store does with a token from another query.
+	strict bool
 
 	mu        sync.Mutex
 	calls     []string
@@ -65,6 +68,9 @@ func (d *pagedDirectory) Stations(ctx context.Context, q library.DirectoryQuery)
 		}
 	}
 	from, _ := strconv.Atoi(cmpOr(after, "0"))
+	if d.strict && after != "" && from >= len(ks) {
+		return library.DirectoryPage{}, fmt.Errorf("page token %s is not this query's", after)
+	}
 	to := min(from+d.size, len(ks))
 	var page library.DirectoryPage
 	for i := from; i < to; i++ {
