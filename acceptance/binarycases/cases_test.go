@@ -27,7 +27,7 @@ const (
 
 	levelMusic       = "Music"
 	levelLocal       = "Music / Local"
-	levelLocalAlbums = "Music / Local / Albums · by title"
+	levelLocalAlbums = "Music / Local / Albums · Album A–Z"
 )
 
 // at waits for the library level with this breadcrumb, loaded: a level

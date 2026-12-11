@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -457,10 +458,14 @@ func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''
 // View is the library panel as the screen shows it.
 type View struct {
 	// Breadcrumb is the panel's heading: where you are ("Music / Local /
-	// Albums · by title"), without the sync badge and the position.
+	// Albums · Album A–Z"), without the position.
 	Breadcrumb string
-	// Heading is the whole heading line, badge included.
+	// Heading is the whole heading line, position included.
 	Heading string
+	// SyncLine is the sources' sync status the panel shows under its
+	// heading while it matters ("Local ✓ Synced · Radio Not synced"), or "".
+	// It is no row: nothing there is selectable.
+	SyncLine string
 	// Rows are the list's rows, without the cursor and the open marker.
 	Rows []string
 	// Lines are the panel's lines as shown, cursor and markers included: a
@@ -501,10 +506,40 @@ func ParseView(screen string) View {
 			break
 		}
 		v.Lines = append(v.Lines, line)
+		if len(v.Lines) == 1 && isSyncLine(line) {
+			v.SyncLine = line
+			continue
+		}
 		row := strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(line, "> "), "›"))
 		v.Rows = append(v.Rows, strings.Join(strings.Fields(row), " "))
 	}
 	return v
+}
+
+// syncStates are the states a source shows in the sync line, as the
+// player words them.
+var syncStates = []string{"Sign-in required", "↻ Syncing…", "Unavailable", "✗ Sync failed", "✓ Synced", "Not synced", "✓ Current", "Cached"}
+
+// isSyncLine reports whether a panel line is the sync line: sources, each
+// named and in one of its states, joined by " · ", a state possibly
+// followed by "· cached". A row is never in that shape alone, and a line cut
+// short ("…") is not recognized, so it stays a row and fails a case closed.
+func isSyncLine(line string) bool {
+	if strings.HasPrefix(line, "> ") || strings.HasSuffix(line, "›") {
+		return false
+	}
+	for i, part := range strings.Split(line, " · ") {
+		if part == "cached" && i > 0 {
+			continue
+		}
+		if !slices.ContainsFunc(syncStates, func(state string) bool {
+			label, ok := strings.CutSuffix(part, " "+state)
+			return ok && strings.TrimSpace(label) != ""
+		}) {
+			return false
+		}
+	}
+	return true
 }
 
 // HasRow reports whether a row contains text.
