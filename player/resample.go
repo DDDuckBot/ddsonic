@@ -32,8 +32,12 @@ func (h *headroomStreamer) Err() error { return h.s.Err() }
 
 // resampleWithHeadroom resamples s from 'from' to 'to', applying a small
 // gain reduction beforehand so interpolation overshoot does not clip at the
-// final output stage. When no resampling is needed, s is returned unchanged.
+// final output stage. When no resampling is needed, no gain is applied.
+// ddsonic (#330): either way, s is made finite first (finite_ddsonic.go):
+// native files and HTTP, custom sources and each chained Vorbis stream all
+// come through here before the resampler and the chain's other state.
 func resampleWithHeadroom(quality int, from, to beep.SampleRate, s beep.Streamer) beep.Streamer {
+	s = &finiteStreamer{s: s}
 	if from == to {
 		return s
 	}
