@@ -61,6 +61,13 @@ func (b *biquad) calcCoeffs(dB float64) {
 
 func (b *biquad) Stream(samples [][2]float64) (int, bool) {
 	n, ok := b.s.Stream(samples)
+
+	// A band at or above Nyquist cannot be represented at this output rate;
+	// its coefficients would be unstable, so it leaves audio untouched.
+	if b.freq >= b.sr/2 {
+		return n, ok
+	}
+
 	dB := math.Float64frombits(b.gain.Load())
 
 	// Skip processing when gain is effectively zero
