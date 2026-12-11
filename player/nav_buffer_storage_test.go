@@ -1,0 +1,330 @@
+package player
+
+import (
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strconv"
+	"testing"
+	"time"
+
+	"github.com/gopxl/beep/v2"
+)
+
+const testSpoolChunk = navBufferChunkSize
+
+// simulateTempFS points the temporary directory at a fresh directory and
+// reports it as a filesystem of the given capacity whose usage is the bytes
+// actually on disk there, so the budget is measured from real writes without
+// needing a large disk. Free space is checked every checkEvery bytes.
+func simulateTempFS(t *testing.T, capacity, checkEvery int64) string {
+	t.Helper()
+	dir := t.TempDir()
+	t.Setenv("TMPDIR", dir)
+	t.Setenv("TMP", dir)
+	t.Setenv("TEMP", dir)
+	prevSpace, prevEvery := navTempSpace, navSpaceCheckBytes
+	t.Cleanup(func() { navTempSpace, navSpaceCheckBytes = prevSpace, prevEvery })
+	navSpaceCheckBytes = checkEvery
+	navTempSpace = func(d string) (uint64, uint64, bool) {
+		if d != dir {
+			return 0, 0, false
+		}
+		free := max(capacity-spoolUsage(t, dir), 0)
+		return uint64(free), uint64(capacity), true
+	}
+	return dir
+}
+
+func spoolUsage(t *testing.T, dir string) int64 {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Errorf("read temp dir: %v", err)
+		return 0
+	}
+	var used int64
+	for _, e := range entries {
+		if info, err := e.Info(); err == nil {
+			used += info.Size()
+		}
+	}
+	return used
+}
+
+// chunkedBody serves n bytes without a Content-Length, so only the bytes
+// actually received can be accounted.
+func chunkedBody(n int) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		piece := make([]byte, testSpoolChunk)
+		for sent := 0; sent < n; sent += len(piece) {
+			if _, err := w.Write(piece[:min(len(piece), n-sent)]); err != nil {
+				return
+			}
+			w.(http.Flusher).Flush()
+		}
+	}
+}
+
+func requireStorageError(t *testing.T, err error) *navStorageError {
+	t.Helper()
+	var se *navStorageError
+	if !errors.As(err, &se) {
+		t.Fatalf("error = %v, want a temporary storage error", err)
+	}
+	return se
+}
+
+func TestNavBufferStopsAtTemporaryStorageReserve(t *testing.T) {
+	const capacity, checkEvery = 1 << 20, 16 << 10
+	dir := simulateTempFS(t, capacity, checkEvery)
+	server := httptest.NewServer(chunkedBody(4 << 20))
+	defer server.Close()
+
+	nb, _, err := newNavBuffer(server.URL)
+	if err != nil {
+		t.Fatalf("newNavBuffer: %v", err)
+	}
+	read, readErr := io.Copy(io.Discard, nb.newReader())
+	requireStorageError(t, readErr)
+
+	// A tenth of a small filesystem stays free.
+	limit := int64(capacity - capacity/10)
+	spooled := spoolUsage(t, dir)
+	if spooled > limit+checkEvery+testSpoolChunk || spooled <= limit-testSpoolChunk {
+		t.Fatalf("spooled %d bytes, want the stop near the %d byte limit", spooled, limit)
+	}
+	if read != spooled {
+		t.Fatalf("reader got %d bytes before the error, want all %d spooled", read, spooled)
+	}
+	if _, ok := nb.completedPath(); ok {
+		t.Fatal("completedPath reported a download stopped by the storage budget")
+	}
+	path := nb.path
+	if err := nb.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("spool after Close: %v, want removed", err)
+	}
+}
+
+func TestNavBufferCompletesMediaThatFits(t *testing.T) {
+	const capacity = 1 << 20
+	tests := map[string]struct {
+		size  int
+		setup func(t *testing.T)
+	}{
+		// Just under the 921.6 kB budget of a 1 MiB filesystem.
+		"within the budget": {800 << 10, func(t *testing.T) { simulateTempFS(t, capacity, 16<<10) }},
+		// An unknown answer fails open, past what the budget would allow;
+		// the write error stays the backstop.
+		"space unknown": {2 << 20, func(t *testing.T) {
+			simulateTempFS(t, capacity, 16<<10)
+			navTempSpace = func(string) (uint64, uint64, bool) { return 0, 0, false }
+		}},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			tt.setup(t)
+			size := int64(tt.size)
+			server := httptest.NewServer(chunkedBody(tt.size))
+			defer server.Close()
+
+			nb, _, err := newNavBuffer(server.URL)
+			if err != nil {
+				t.Fatalf("newNavBuffer: %v", err)
+			}
+			defer nb.Close()
+			read, err := io.Copy(io.Discard, nb.newReader())
+			if err != nil || read != size {
+				t.Fatalf("read %d bytes, err %v; want %d and EOF", read, err, size)
+			}
+			path, ok := nb.completedPath()
+			if !ok {
+				t.Fatal("completedPath refused a download that fit")
+			}
+			if info, err := os.Stat(path); err != nil || info.Size() != size {
+				t.Fatalf("completed spool stat = %v, %v; want %d bytes for the probe", info, err, size)
+			}
+		})
+	}
+}
+
+// advertisedBody sends only headers with the given Content-Length and holds
+// the response open until the client goes away, so large tracks can be
+// offered without spooling them. done closes when the request ends.
+func advertisedBody(length int64, done chan<- struct{}) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		defer close(done)
+		w.Header().Set("Content-Length", strconv.FormatInt(length, 10))
+		w.WriteHeader(http.StatusOK)
+		w.(http.Flusher).Flush()
+		<-r.Context().Done()
+	}
+}
+
+func TestNavBufferContentLengthRefusesEarly(t *testing.T) {
+	const (
+		gib            = int64(1) << 30
+		fourHours1500k = int64(2_700_000_000)  // 4 h at 1.5 Mb/s
+		hourPCM192k24  = int64(4_147_200_000)  // 1 h of 24-bit/192 kHz stereo PCM
+		fourHoursPCM   = int64(16_588_800_000) // 4 h of the same
+	)
+	tests := []struct {
+		name     string
+		capacity int64
+		length   int64
+		refuse   string // expected error, empty when the track is accepted
+	}{
+		{"long lossy on a 4 GiB tmpfs", 4 * gib, fourHours1500k, ""},
+		{"long lossy on a 2 GiB tmpfs", 2 * gib, fourHours1500k,
+			"Not enough temporary storage for this track (needs 2.7 GB, 1.9 GB usable)"},
+		{"hi-res hour on a 4 GiB tmpfs", 4 * gib, hourPCM192k24,
+			"Not enough temporary storage for this track (needs 4.1 GB, 3.9 GB usable)"},
+		{"hi-res hour on a 64 GiB disk", 64 * gib, hourPCM192k24, ""},
+		{"four hi-res hours on a 64 GiB disk", 64 * gib, fourHoursPCM, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := simulateTempFS(t, tt.capacity, 4<<20)
+			done := make(chan struct{})
+			server := httptest.NewServer(advertisedBody(tt.length, done))
+			defer server.Close()
+
+			nb, _, err := newNavBuffer(server.URL)
+			if tt.refuse == "" {
+				if err != nil {
+					t.Fatalf("newNavBuffer refused a track that fits: %v", err)
+				}
+				nb.Close()
+				return
+			}
+			if err == nil {
+				nb.Close()
+				t.Fatal("newNavBuffer accepted a track the temporary filesystem cannot hold")
+			}
+			requireStorageError(t, err)
+			if err.Error() != tt.refuse {
+				t.Fatalf("error = %q, want %q", err, tt.refuse)
+			}
+			if used := spoolUsage(t, dir); used != 0 {
+				t.Fatalf("refusal left %d bytes spooled", used)
+			}
+			if entries, _ := os.ReadDir(dir); len(entries) != 0 {
+				t.Fatalf("refusal left %d temporary files", len(entries))
+			}
+			<-done // the request was cancelled, not left downloading
+		})
+	}
+}
+
+func TestNavBufferSegmentsCountActualBytesAcrossSegments(t *testing.T) {
+	const capacity, checkEvery = 1 << 20, 16 << 10
+	dir := simulateTempFS(t, capacity, checkEvery)
+	// Each segment fits on its own and advertises its own length; only
+	// their sum exceeds the budget.
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Length", strconv.Itoa(400<<10))
+		_, _ = w.Write(make([]byte, 400<<10))
+	}))
+	defer server.Close()
+
+	nb, _, err := newNavBufferSegments([]string{server.URL + "/0", server.URL + "/1", server.URL + "/2"})
+	if err != nil {
+		t.Fatalf("newNavBufferSegments: %v", err)
+	}
+	defer nb.Close()
+	_, readErr := io.Copy(io.Discard, nb.newReader())
+	requireStorageError(t, readErr)
+	if limit := int64(capacity - capacity/10); spoolUsage(t, dir) > limit+checkEvery+testSpoolChunk {
+		t.Fatalf("segments spooled %d bytes past the %d byte limit", spoolUsage(t, dir), limit)
+	}
+}
+
+func TestNavBufferConcurrentSpoolsShareTheBudget(t *testing.T) {
+	const capacity, checkEvery = 1 << 20, 16 << 10
+	dir := simulateTempFS(t, capacity, checkEvery)
+	server := httptest.NewServer(chunkedBody(700 << 10)) // each fits alone
+	defer server.Close()
+
+	errs := make(chan error, 2)
+	var buffers []*navBuffer
+	for range 2 {
+		nb, _, err := newNavBuffer(server.URL)
+		if err != nil {
+			t.Fatalf("newNavBuffer: %v", err)
+		}
+		defer nb.Close()
+		buffers = append(buffers, nb)
+	}
+	for _, nb := range buffers {
+		go func() {
+			_, err := io.Copy(io.Discard, nb.newReader())
+			errs <- err
+		}()
+	}
+	stopped := 0
+	for range 2 {
+		var se *navStorageError
+		if err := <-errs; errors.As(err, &se) {
+			stopped++
+		} else if err != nil {
+			t.Fatalf("unexpected read error: %v", err)
+		}
+	}
+	if stopped == 0 {
+		t.Fatal("two spools overran the shared temporary filesystem without a storage error")
+	}
+	if limit := int64(capacity - capacity/10); spoolUsage(t, dir) > limit+2*(checkEvery+testSpoolChunk) {
+		t.Fatalf("spools used %d bytes together, past the %d byte limit", spoolUsage(t, dir), limit)
+	}
+}
+
+func TestNavFFmpegSurfacesStorageStop(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses POSIX shell fixtures")
+	}
+	const capacity, checkEvery = 1 << 20, 16 << 10
+	simulateTempFS(t, capacity, checkEvery)
+	// A decoder that consumes its whole input and ends cleanly: without the
+	// spool error, the stop would look like the natural end of the track.
+	bin := t.TempDir()
+	writeExecutable(t, filepath.Join(bin, "ffmpeg"), "#!/bin/sh\ncat >/dev/null\n")
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	server := httptest.NewServer(chunkedBody(4 << 20))
+	defer server.Close()
+
+	nb, _, err := newNavBuffer(server.URL)
+	if err != nil {
+		t.Fatalf("newNavBuffer: %v", err)
+	}
+	decoder, _, err := decodeNavFFmpeg(nb, beep.SampleRate(100), 16, 0)
+	if err != nil {
+		nb.Close()
+		t.Fatalf("decodeNavFFmpeg: %v", err)
+	}
+	samples := make([][2]float64, 64)
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		if _, ok := decoder.Stream(samples); !ok {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("decoder did not stop")
+		}
+	}
+	requireStorageError(t, decoder.Err())
+
+	path := nb.path
+	if err := decoder.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("spool after Close: %v, want removed", err)
+	}
+}

@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -40,11 +41,12 @@ type navBuffer struct {
 	downloadDone chan struct{}
 	file         *os.File
 	path         string
-	downloaded   int64 // bytes available in file
-	total        int64 // Content-Length from HTTP response (-1 if unknown)
-	pos          int64 // current read cursor, guarded by readMu
-	done         bool  // true when download goroutine has finished
-	err          error // first error from download goroutine
+	dir          string // temporary directory holding the spool
+	downloaded   int64  // bytes available in file
+	total        int64  // Content-Length from HTTP response (-1 if unknown)
+	pos          int64  // current read cursor, guarded by readMu
+	done         bool   // true when download goroutine has finished
+	err          error  // first error from download goroutine
 	closed       bool
 	cancel       context.CancelFunc
 	contentType  string       // HTTP Content-Type header value
@@ -52,6 +54,10 @@ type navBuffer struct {
 	stallTimeout time.Duration
 	closeOnce    sync.Once
 	closeErr     error
+
+	// untilSpaceCheck counts down the bytes before the next free-space
+	// check. Only the download goroutine touches it.
+	untilSpaceCheck int64
 }
 
 // newNavBuffer opens an HTTP GET request for rawURL, starts downloading in a
@@ -126,6 +132,15 @@ func navBufferGet(ctx context.Context, rawURL string) (*http.Response, error) {
 // newNavBufferFor builds the file-backed buffer for an opened response.
 // On error the response body is closed and cancel invoked.
 func newNavBufferFor(resp *http.Response, cancel context.CancelFunc) (*navBuffer, error) {
+	// Content-Length is advisory: it can refuse a track that cannot fit
+	// before anything is spooled, but the written bytes are what is enforced.
+	if need := resp.ContentLength; need > 0 {
+		if usable, _, ok := navSpoolUsable(os.TempDir()); ok && need > usable {
+			resp.Body.Close()
+			cancel()
+			return nil, &navStorageError{need: need, usable: usable}
+		}
+	}
 	file, err := os.CreateTemp("", "cliamp-nav-*")
 	if err != nil {
 		resp.Body.Close()
@@ -141,6 +156,7 @@ func newNavBufferFor(resp *http.Response, cancel context.CancelFunc) (*navBuffer
 		downloadDone: make(chan struct{}),
 		file:         file,
 		path:         file.Name(),
+		dir:          filepath.Dir(file.Name()),
 		stallTimeout: readStallTimeout,
 	}, nil
 }
@@ -192,6 +208,10 @@ func (b *navBuffer) copyBody(body io.ReadCloser, offset int64) (int64, bool) {
 
 		n, err := body.Read(chunk)
 		if n > 0 {
+			if spaceErr := b.reserveSpool(int64(n)); spaceErr != nil {
+				b.finish(spaceErr)
+				return offset, false
+			}
 			written := 0
 			for written < n {
 				b.mu.Lock()
@@ -209,11 +229,11 @@ func (b *navBuffer) copyBody(body io.ReadCloser, offset int64) (int64, bool) {
 					b.publish(offset)
 				}
 				if writeErr != nil {
-					b.finish(fmt.Errorf("nav buffer tempfile write: %w", writeErr))
+					b.finish(navStorageWriteError(writeErr))
 					return offset, false
 				}
 				if wn == 0 {
-					b.finish(fmt.Errorf("nav buffer tempfile write: %w", io.ErrShortWrite))
+					b.finish(navStorageWriteError(io.ErrShortWrite))
 					return offset, false
 				}
 			}

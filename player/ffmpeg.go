@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -615,10 +616,17 @@ type navFFmpegInput struct {
 	closeOnce sync.Once
 }
 
-func startNavFFmpegInput(reader *navReader, stdin io.WriteCloser) *navFFmpegInput {
+// startNavFFmpegInput pumps the spool into FFmpeg's stdin. A temporary
+// storage failure is published to state before stdin closes, so the stop is
+// reported as an error rather than read as the natural end of the track.
+// Other input errors keep their existing handling.
+func startNavFFmpegInput(reader *navReader, stdin io.WriteCloser, state *pipeStreamState) *navFFmpegInput {
 	in := &navFFmpegInput{reader: reader, stdin: stdin, done: make(chan struct{})}
 	go func() {
-		_, _ = io.Copy(stdin, reader)
+		_, err := io.Copy(stdin, reader)
+		if se := (*navStorageError)(nil); errors.As(err, &se) {
+			state.err.publish(err)
+		}
 		_ = stdin.Close()
 		close(in.done)
 	}()
@@ -669,12 +677,13 @@ func (s *navFFmpegStreamer) startPipe(seekPos int, validate bool) (ffmpegPipe, e
 		return ffmpegPipe{}, fmt.Errorf("ffmpeg nav start: %w", err)
 	}
 
+	state := newPipeStreamState(seekPos)
 	fp := ffmpegPipe{
 		proc:   proc,
 		pipe:   pipe,
 		reader: bufio.NewReaderSize(pipe, pipeBufSize),
-		input:  startNavFFmpegInput(s.nb.newReader(), stdin),
-		state:  newPipeStreamState(seekPos),
+		input:  startNavFFmpegInput(s.nb.newReader(), stdin, state),
+		state:  state,
 		f32:    s.f32,
 		total:  s.total,
 	}
