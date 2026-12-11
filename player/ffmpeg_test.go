@@ -258,6 +258,46 @@ func TestFFmpegPipeErrConcurrentWithStream(t *testing.T) {
 	testPipeErrConcurrentWithStream(t, f, readErr)
 }
 
+func TestFFmpegPipeErrorDoesNotWaitOnAWritingChild(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses POSIX process fixture")
+	}
+	// The child still has 4 MiB to write, far more than its stdout pipe holds,
+	// when reading its PCM fails.
+	cmd := exec.Command("dd", "if=/dev/zero", "bs=65536", "count=64")
+	proc := newFFmpegProcess(cmd)
+	pipe, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	readErr := errors.New("pcm read failed")
+	f := &ffmpegPipe{
+		proc:   proc,
+		pipe:   pipe,
+		reader: bufio.NewReader(&readResult{data: []byte{1}, err: readErr}),
+		state:  newPipeStreamState(0),
+	}
+
+	done := make(chan struct{})
+	go func() {
+		f.Stream(make([][2]float64, 1))
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		f.interrupt()
+		<-done
+		t.Fatal("Stream waited on a child still writing its output")
+	}
+	if !errors.Is(f.Err(), readErr) {
+		t.Fatalf("Err() = %v, want the earlier read error", f.Err())
+	}
+}
+
 // TestFFmpegPipeLiveEOF verifies that an unexpected EOF on an infinite radio
 // stream is surfaced as an error (so auto-reconnect fires), while a finite
 // stream treats EOF as a clean end-of-track.

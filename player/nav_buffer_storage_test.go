@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -326,5 +327,124 @@ func TestNavFFmpegSurfacesStorageStop(t *testing.T) {
 	}
 	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("spool after Close: %v, want removed", err)
+	}
+}
+
+// stoppingNavDecoder starts the nav FFmpeg decoder, played by the given POSIX
+// shell fixture, over a track whose download stops at the storage reserve of
+// a simulated 1 MiB temporary filesystem, about 900 kB in.
+func stoppingNavDecoder(t *testing.T, fixture string) (*navFFmpegStreamer, *navBuffer) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("uses POSIX shell fixtures")
+	}
+	simulateTempFS(t, 1<<20, 16<<10)
+	bin := t.TempDir()
+	writeExecutable(t, filepath.Join(bin, "ffmpeg"), fixture)
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	server := httptest.NewServer(chunkedBody(4 << 20))
+	t.Cleanup(server.Close)
+
+	nb, _, err := newNavBuffer(server.URL)
+	if err != nil {
+		t.Fatalf("newNavBuffer: %v", err)
+	}
+	decoder, _, err := decodeNavFFmpeg(nb, beep.SampleRate(100), 16, 0)
+	if err != nil {
+		nb.Close()
+		t.Fatalf("decodeNavFFmpeg: %v", err)
+	}
+	t.Cleanup(func() { decoder.Close() })
+	return decoder, nb
+}
+
+// streamToEnd plays decoder to its end as the speaker would and returns the
+// PCM bytes delivered. Stream runs inside the speaker's lock, so a call that
+// does not return within timeout hangs the player; the test fails then, after
+// interrupting the decoder so the blocked call and its child can end.
+func streamToEnd(t *testing.T, decoder *navFFmpegStreamer, timeout time.Duration) int64 {
+	t.Helper()
+	done := make(chan int64, 1)
+	go func() {
+		samples := make([][2]float64, 512)
+		var frames int64
+		for {
+			n, ok := decoder.Stream(samples)
+			frames += int64(n)
+			if !ok {
+				done <- frames * pcmFrameSize16
+				return
+			}
+		}
+	}()
+	select {
+	case n := <-done:
+		return n
+	case <-time.After(timeout):
+		decoder.interrupt()
+		<-done
+		t.Fatalf("Stream still blocked %v after the storage stop", timeout)
+		return 0
+	}
+}
+
+func TestNavFFmpegDrainsDecoderOutputAfterStorageStop(t *testing.T) {
+	// Like FFmpeg, the decoder consumes its whole input and then flushes
+	// output: 1 MiB, far more than a pipe holds.
+	const pending = 1 << 20
+	decoder, _ := stoppingNavDecoder(t, "#!/bin/sh\ncat >/dev/null\ndd if=/dev/zero bs=65536 count=16 2>/dev/null\n")
+
+	if got := streamToEnd(t, decoder, 5*time.Second); got != pending {
+		t.Fatalf("delivered %d bytes of decoder output, want all %d", got, pending)
+	}
+	requireStorageError(t, decoder.Err())
+}
+
+func TestNavFFmpegPlaysEverySpooledByteBeforeStorageStop(t *testing.T) {
+	decoder, nb := stoppingNavDecoder(t, "#!/bin/sh\nexec cat\n")
+
+	got := streamToEnd(t, decoder, 5*time.Second)
+	requireStorageError(t, decoder.Err())
+	// Whole frames of the spool: the passthrough decoder's PCM is the spool.
+	if want := nb.bytesIn.Load() / pcmFrameSize16 * pcmFrameSize16; got != want || want == 0 {
+		t.Fatalf("played %d bytes before the storage error, want all %d spooled", got, want)
+	}
+}
+
+func TestNavFFmpegSeekAfterStorageStopPlaysTheSpool(t *testing.T) {
+	decoder, nb := stoppingNavDecoder(t, "#!/bin/sh\nexec cat\n")
+	// Let the first decode reach the stop, then seek; the passthrough decoder
+	// ignores -ss, so the replacement replays the whole spool.
+	samples := make([][2]float64, 512)
+	if _, ok := decoder.Stream(samples); !ok {
+		t.Fatalf("first Stream ended early: %v", decoder.Err())
+	}
+	select {
+	case <-nb.downloadDone:
+	case <-time.After(5 * time.Second):
+		t.Fatal("download did not reach the storage stop")
+	}
+	if err := decoder.Seek(1); err != nil {
+		t.Fatalf("Seek: %v", err)
+	}
+	if err := decoder.Err(); err != nil {
+		t.Fatalf("Err after Seek = %v, want none until the replacement drains", err)
+	}
+
+	got := streamToEnd(t, decoder, 5*time.Second)
+	requireStorageError(t, decoder.Err())
+	if want := nb.bytesIn.Load() / pcmFrameSize16 * pcmFrameSize16; got != want {
+		t.Fatalf("seeked decode played %d bytes before the storage error, want all %d spooled", got, want)
+	}
+}
+
+func TestNavFFmpegKeepsAnEarlierDecoderErrorOverStorageStop(t *testing.T) {
+	// The decoder rejects the input before the spool reaches the stop.
+	decoder, _ := stoppingNavDecoder(t, "#!/bin/sh\nprintf 'bad input\\n' >&2\nexit 9\n")
+
+	streamToEnd(t, decoder, 5*time.Second)
+	err := decoder.Err()
+	if se := (*navStorageError)(nil); errors.As(err, &se) || err == nil || !strings.Contains(err.Error(), "bad input") {
+		t.Fatalf("Err = %v, want the decoder's own failure", err)
 	}
 }

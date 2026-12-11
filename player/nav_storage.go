@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"math/bits"
 	"os"
 )
 
@@ -49,6 +50,24 @@ func navSpoolUsable(dir string) (usable int64, reserve uint64, ok bool) {
 		return 0, reserve, true
 	}
 	return int64(min(avail-reserve, math.MaxInt64)), reserve, true
+}
+
+// statfsSpace converts statfs block counts to bytes. availBlocks is signed
+// because FreeBSD reports a negative count once root-reserved blocks are in
+// use, which means no space rather than a wrapped, near-infinite figure. An
+// unknown block size leaves the space unknown; products past 64 bits saturate.
+func statfsSpace(blockSize uint64, availBlocks int64, blocks uint64) (avail, size uint64, ok bool) {
+	if blockSize == 0 {
+		return 0, 0, false
+	}
+	return saturatingMul(uint64(max(availBlocks, 0)), blockSize), saturatingMul(blocks, blockSize), true
+}
+
+func saturatingMul(a, b uint64) uint64 {
+	if hi, lo := bits.Mul64(a, b); hi == 0 {
+		return lo
+	}
+	return math.MaxUint64
 }
 
 // navStorageError reports that a buffered track ran out of temporary storage.

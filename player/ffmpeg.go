@@ -270,6 +270,15 @@ func (f *ffmpegPipe) Stream(samples [][2]float64) (int, bool) {
 		if f.input != nil {
 			_ = f.input.Close()
 		}
+		// Nothing reads FFmpeg's output from here on. Closing it makes a child
+		// that is still writing fail its write instead of blocking Wait, which
+		// would hang the speaker that called Stream.
+		if f.pipe != nil {
+			_ = f.pipe.Close()
+		}
+		// The output is drained, so an input failure is reported only now,
+		// after the audio decoded before it; an earlier error stays first.
+		f.state.err.publish(inputError(f.input))
 		if err := f.proc.wait(); err != nil {
 			f.state.err.publish(err)
 		}
@@ -614,23 +623,44 @@ type navFFmpegInput struct {
 	stdin     io.WriteCloser
 	done      chan struct{}
 	closeOnce sync.Once
+	err       error // storage failure that ended the input; set before done closes
 }
 
 // startNavFFmpegInput pumps the spool into FFmpeg's stdin. A temporary
-// storage failure is published to state before stdin closes, so the stop is
-// reported as an error rather than read as the natural end of the track.
-// Other input errors keep their existing handling.
-func startNavFFmpegInput(reader *navReader, stdin io.WriteCloser, state *pipeStreamState) *navFFmpegInput {
+// storage failure is recorded rather than published: FFmpeg still holds
+// decoded audio when its input stops, so Stream reports the failure once that
+// output is drained, instead of reading the stop as the natural end of the
+// track. Other input errors keep their existing handling.
+func startNavFFmpegInput(reader *navReader, stdin io.WriteCloser) *navFFmpegInput {
 	in := &navFFmpegInput{reader: reader, stdin: stdin, done: make(chan struct{})}
 	go func() {
 		_, err := io.Copy(stdin, reader)
 		if se := (*navStorageError)(nil); errors.As(err, &se) {
-			state.err.publish(err)
+			in.err = err
 		}
 		_ = stdin.Close()
 		close(in.done)
 	}()
 	return in
+}
+
+// inputErr reports the storage failure that ended the input, once the pump
+// has finished.
+func (in *navFFmpegInput) inputErr() error {
+	select {
+	case <-in.done:
+		return in.err
+	default:
+		return nil
+	}
+}
+
+// inputError reports why an owned input ended early, if it can say.
+func inputError(input io.Closer) error {
+	if in, ok := input.(interface{ inputErr() error }); ok {
+		return in.inputErr()
+	}
+	return nil
 }
 
 func (in *navFFmpegInput) Close() error {
@@ -677,13 +707,12 @@ func (s *navFFmpegStreamer) startPipe(seekPos int, validate bool) (ffmpegPipe, e
 		return ffmpegPipe{}, fmt.Errorf("ffmpeg nav start: %w", err)
 	}
 
-	state := newPipeStreamState(seekPos)
 	fp := ffmpegPipe{
 		proc:   proc,
 		pipe:   pipe,
 		reader: bufio.NewReaderSize(pipe, pipeBufSize),
-		input:  startNavFFmpegInput(s.nb.newReader(), stdin, state),
-		state:  state,
+		input:  startNavFFmpegInput(s.nb.newReader(), stdin),
+		state:  newPipeStreamState(seekPos),
 		f32:    s.f32,
 		total:  s.total,
 	}

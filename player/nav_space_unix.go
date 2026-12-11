@@ -11,6 +11,5 @@ func tempFilesystemSpace(dir string) (avail, size uint64, ok bool) {
 	if err := unix.Statfs(dir, &st); err != nil {
 		return 0, 0, false
 	}
-	bsize := uint64(st.Bsize)
-	return uint64(st.Bavail) * bsize, uint64(st.Blocks) * bsize, true
+	return statfsSpace(statfsBlockSize(&st), int64(st.Bavail), st.Blocks)
 }
