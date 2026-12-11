@@ -58,7 +58,7 @@ func HistoryShow(limit int, jsonOutput bool) error {
 		return nil
 	}
 
-	fmt.Printf("Recently Played (%d tracks)\n\n", len(entries))
+	fmt.Printf("Recently Played (%d track%s)\n\n", len(entries), pluralS(len(entries)))
 	now := time.Now()
 	for i, e := range entries {
 		fmt.Printf("  %3d. %s  (%s)\n", i+1, e.Track.DisplayName(), formatRelative(now, e.PlayedAt))
@@ -75,7 +75,7 @@ func HistoryClear() error {
 	if err := store.Clear(); err != nil {
 		return fmt.Errorf("clear history: %w", err)
 	}
-	fmt.Println("History cleared.")
+	fmt.Println("History cleared")
 	return nil
 }
 

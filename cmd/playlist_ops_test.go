@@ -243,8 +243,8 @@ func TestPlaylistRemove(t *testing.T) {
 	}
 
 	out, _ := captureStdout(t, func() error { return PlaylistShow("mix", false) })
-	if !strings.Contains(out, "1 tracks") {
-		t.Errorf("output = %q, want '1 tracks' after remove", out)
+	if !strings.Contains(out, "(1 track)") {
+		t.Errorf("output = %q, want '(1 track)' after remove", out)
 	}
 }
 

@@ -124,3 +124,11 @@ func albumCount(n int) string {
 	}
 	return fmt.Sprintf("%d albums", n)
 }
+
+// trackCount is a playlist row's count, "1 track" or "n tracks".
+func trackCount(n int) string {
+	if n == 1 {
+		return "1 track"
+	}
+	return fmt.Sprintf("%d tracks", n)
+}

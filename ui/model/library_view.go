@@ -243,9 +243,9 @@ func (m *Model) renderLibraryList(budget int) string {
 			dimStyle.Render("  Press Enter to retry."),
 		}, budget)
 	case len(f.entries) == 0 && f.narrowing():
-		return bodyMessage("No matches.", budget) // ddsonic: #329
+		return bodyMessage("No matches", budget) // ddsonic: #329
 	case len(f.entries) == 0:
-		return bodyMessage("Nothing here.", budget)
+		return bodyMessage("Nothing here", budget)
 	}
 	if provider, ok := m.libPending(f); ok {
 		return bodyMessage(m.libPendingText(provider), budget)

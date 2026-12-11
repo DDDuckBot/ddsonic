@@ -40,7 +40,7 @@ func TestLibraryShowsALevelsNote(t *testing.T) {
 		wantFirst string // the first line after the note
 	}{
 		{"populated", 30, 10, true, "Album"},
-		{"empty", 0, 10, true, "Nothing here."},
+		{"empty", 0, 10, true, "Nothing here"},
 		{"too short", 30, 4, false, "Album"},
 	}
 	for _, tt := range tests {

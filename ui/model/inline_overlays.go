@@ -169,7 +169,7 @@ func (m Model) activeOverlay() (overlayView, bool) {
 		return overlayView{(*Model).plMgrHeaderLine, (*Model).plMgrHelpLine, (*Model).renderPlMgrBody}, true
 	case m.queue.visible:
 		return overlayView{
-			func(m *Model) string { return sepHeaderN("Queue", m.queue.cursor+1, m.playlist.QueueLen()) },
+			func(m *Model) string { return sepHeaderN("Up Next", m.queue.cursor+1, m.playlist.QueueLen()) },
 			(*Model).queueHelpLine, (*Model).renderQueueBody}, true
 	case m.subs.visible:
 		return overlayView{(*Model).subsHeaderLine, (*Model).subsHelpLine, (*Model).renderSubsBody}, true
@@ -482,21 +482,21 @@ func (m Model) renderLyricsBody() string {
 	var lines []string
 	switch {
 	case m.lyrics.loading:
-		lines = append(lines, dimStyle.Render("  Searching for lyrics..."))
+		lines = append(lines, dimStyle.Render("  Searching for lyrics…"))
 	case m.lyrics.err != nil:
 		if errors.Is(m.lyrics.err, lyrics.ErrUnavailable) { // ddsonic: LRCLIB busy is not "no lyrics" (#82)
-			lines = append(lines, dimStyle.Render("  Lyrics service unavailable, try again later."))
+			lines = append(lines, dimStyle.Render("  Lyrics service unavailable, try again later"))
 		} else if errors.Is(m.lyrics.err, lyrics.ErrNotFound) {
-			lines = append(lines, dimStyle.Render("  No lyrics found for this track."))
+			lines = append(lines, dimStyle.Render("  No lyrics found for this track"))
 		} else {
 			lines = append(lines, errorStyle.Render("  Lyrics fetch failed: "+m.lyrics.err.Error()))
 		}
 	case len(m.lyrics.lines) == 0:
 		artist, title := m.lyricsArtistTitle()
 		if artist == "" && title == "" {
-			lines = append(lines, dimStyle.Render("  No artist/title metadata available."))
+			lines = append(lines, dimStyle.Render("  No artist/title metadata available"))
 			if track, idx := m.currentPlaybackTrack(); idx >= 0 && track.Stream {
-				lines = append(lines, dimStyle.Render("  Waiting for stream metadata..."))
+				lines = append(lines, dimStyle.Render("  Waiting for stream metadata…"))
 			}
 		} else {
 			lines = append(lines, dimStyle.Render("  No lyrics loaded. Press r to retry."))
@@ -625,7 +625,7 @@ func (m Model) renderSpotSearchBody() string {
 			if i < len(m.spotSearch.playlists) {
 				items[i] = m.spotSearch.playlists[i].Name
 			} else {
-				items[i] = "+ New Playlist..."
+				items[i] = "+ New Playlist…"
 			}
 		}
 		list := windowList(items, m.spotSearch.cursor, m.spotSearch.scroll, max(0, bodyBudget-1))

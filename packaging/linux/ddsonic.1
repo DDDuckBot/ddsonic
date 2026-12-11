@@ -1,6 +1,6 @@
 .\" ddsonic(1), maintained by hand (#316). manpage_ddsonic_test.go holds it to
 .\" the command line ddsonicApp builds; `ddsonic --help` is the source.
-.TH DDSONIC 1 2026-12-09 ddsonic "User Commands"
+.TH DDSONIC 1 2026-12-10 ddsonic "User Commands"
 .SH NAME
 ddsonic \- music for your terminal
 .SH SYNOPSIS
@@ -143,7 +143,7 @@ before anything is sent.
 shows the help of
 .B ddsonic
 or of a command.
-.SS "Playback commands"
+.SS "Playback Commands"
 .TP
 .B next
 Next track.
@@ -168,7 +168,7 @@ Stop playback.
 .TP
 .B toggle
 Play or pause.
-.SS "Listening preferences"
+.SS "Listening Preferences"
 .TP
 \fBdevice\fR [\fIname\fR|\fBlist\fR]
 Show the audio output device, switch to one, or list them.
@@ -208,7 +208,7 @@ A value outside the range is refused, not clamped.
 While muted, it shows the level unmuting returns to, and setting a level
 unmutes at that level.
 This is ddsonic's own volume; it never changes the system mixer's.
-.SS "Library commands"
+.SS "Library Commands"
 .TP
 \fBhistory\fR [\fB\-\-limit\fR \fIn\fR] [\fB\-\-json\fR]
 Show recently played tracks, the most recent first: 50 unless
@@ -289,7 +289,7 @@ Show a playlist's tracks.
 \fBplaylist sort\fR \fIname\fR [\fB\-\-by\fR \fIkey\fR]
 Sort a playlist in place by track, title (the default), artist, album,
 artist+album or path.
-.SS "Application commands"
+.SS "Application Commands"
 .TP
 .B remote state
 Print the player's complete runtime snapshot as JSON.
@@ -355,9 +355,8 @@ so the player follows the terminal's own theme, and saves
 in place of a saved theme name or a
 .B "theme = \(dq$NAME\(dq"
 line.
-Choosing Default \- Terminal colors in the
-.B t
-picker or in Settings \(-> Appearance \(-> Theme does the same.
+Choosing Default \- Terminal colors in Settings \(-> Appearance \(-> Theme
+does the same.
 A name that is not found leaves the theme as it was.
 .B list
 works without a running player and lists Default \- Terminal colors first,

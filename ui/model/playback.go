@@ -165,7 +165,7 @@ func (m *Model) playCurrentTrack() tea.Cmd {
 		return nil
 	}
 	if activation.Skipped {
-		m.status.Warning("Track unavailable, skipping...", statusTTLDefault)
+		m.status.Warning("Track unavailable, skipping…", statusTTLDefault)
 	}
 	m.plCursor = activation.Index
 	m.adjustScroll()

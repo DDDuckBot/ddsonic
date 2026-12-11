@@ -41,7 +41,7 @@ func (m *Model) handleSpotSearchInputKey(msg tea.KeyPressMsg) tea.Cmd {
 		m.closeSpotSearch()
 	case tea.KeyEnter:
 		if m.spotSearch.query == "" {
-			m.setSpotSearchError("Enter a search query.")
+			m.setSpotSearchError("Enter a search query")
 			return nil
 		}
 		if !m.spotSearch.loading {
@@ -137,7 +137,7 @@ func (m *Model) handleSpotSearchResultsKey(msg tea.KeyPressMsg) tea.Cmd {
 			// The playlist picker adds one track; an album is many, and Spotify
 			// has no single call to add a whole record.
 			if track.IsAlbum() {
-				m.setSpotSearchError("Open the album with Enter, then press p on a track.")
+				m.setSpotSearchError("Open the album with Enter, then press p on a track")
 				return nil
 			}
 			m.spotSearch.selTrack = track
@@ -248,7 +248,7 @@ func (m *Model) setSpotSearchError(message string) {
 func (m *Model) expandSpotAlbum(album playlist.Track, action spotAlbumAction) tea.Cmd {
 	loader, ok := m.spotSearch.prov.(provider.AlbumTrackLoader)
 	if !ok {
-		m.setSpotSearchError("This provider cannot open albums.")
+		m.setSpotSearchError("This provider cannot open albums")
 		return nil
 	}
 	if action != spotAlbumBrowse {
@@ -329,7 +329,7 @@ func (m *Model) handleSpotSearchNewNameKey(msg tea.KeyPressMsg) tea.Cmd {
 		m.spotSearchPlaylistMaybeAdjustScroll(m.spotSearchPlaylistVisible())
 	case tea.KeyEnter:
 		if strings.TrimSpace(m.spotSearch.newName) == "" {
-			m.setSpotSearchError("Playlist name is required.")
+			m.setSpotSearchError("Playlist name is required")
 			return nil
 		}
 		if !m.spotSearch.loading {

@@ -206,7 +206,7 @@ func TestFilterTextIsLiteralFromTheTerminal(t *testing.T) {
 		t.Fatalf("/ from the list: input %v, text %q", m.libTop().filter.input, m.libTop().filter.text)
 	}
 	m = pressSeq(t, m, "x")
-	wantInView(t, viewText(m), []string{"No matches.", "0 matches of 5 total"}, []string{"Winter Light"})
+	wantInView(t, viewText(m), []string{"No matches", "0 matches of 5 total"}, []string{"Winter Light"})
 }
 
 // In All Stations, read a page at a time, the filter asks the directory for

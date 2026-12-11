@@ -731,7 +731,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// sign-in, not a raw error.
 			m.provSignIn = true
 			m.err = nil
-			m.status.Warningf(statusTTLLong, "Sign-in required to play %s.", track.DisplayName())
+			m.status.Warningf(statusTTLLong, "Sign-in required to play %s", track.DisplayName())
 			m.libPlaybackNeedsAuth(track) // ddsonic: the library offers the sign-in
 		} else if errors.Is(msg.err, playlist.ErrTryAgain) {
 			// ddsonic: #167. The provider could not start the track and does
@@ -744,11 +744,11 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.err = msg.err
 			if track, idx := m.currentPlaybackTrack(); idx >= 0 {
 				if errors.Is(msg.err, ytretired.ErrRetired) { // ddsonic: said as it is
-					m.status.Errorf(statusTTLLong, "Couldn't play %s: %v.", track.DisplayName(), ytretired.ErrRetired)
+					m.status.Errorf(statusTTLLong, "Couldn't play %s: %v", track.DisplayName(), ytretired.ErrRetired)
 				} else if errors.Is(msg.err, pageretired.ErrRetired) {
-					m.status.Errorf(statusTTLLong, "Couldn't play %s: %v.", track.DisplayName(), pageretired.ErrRetired)
+					m.status.Errorf(statusTTLLong, "Couldn't play %s: %v", track.DisplayName(), pageretired.ErrRetired)
 				} else {
-					m.status.Errorf(statusTTLLong, "Couldn't play %s — track is gated, restricted, or unavailable.", track.DisplayName())
+					m.status.Errorf(statusTTLLong, "Couldn't play %s — track is gated, restricted, or unavailable", track.DisplayName())
 				}
 			}
 		} else {
@@ -817,7 +817,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		if len(msg.tracks) == 0 {
-			m.setSpotSearchError("That album has no tracks available here.")
+			m.setSpotSearchError("That album has no tracks available here")
 			return m, nil
 		}
 		album := msg.album

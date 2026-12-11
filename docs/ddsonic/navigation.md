@@ -160,11 +160,11 @@ On an error screen, Enter retries.
 
 Three things about timing. If you ask to sign in while ddsonic is still setting Spotify up from the stored sign-in, the browser opens only once that attempt has ended, and not at all if it worked; Esc is not needed, and nothing is lost by waiting. While the browser sign-in is open, Spotify's sync says a sign-in is in progress instead of trying the stored sign-in beside it; the sync runs by itself as soon as you have signed in, also when an older sync was still running. And a track that was being opened at the moment its session was replaced by the sign-in fails with "the session changed while the track was opening": play it again. A track that was already playing keeps playing.
 
-An empty Spotify list says which of four things it is: "Sign-in required. Press Enter to sign in."; "Syncing your library…" while the first sync runs; "Couldn't sync Spotify. Press r to retry." when the sync failed for another reason (the line under the heading then reads `✗ Sync failed`, or `✗ Sync failed · cached` when there is a cache to browse); and "Nothing here." when the account has nothing in that list.
+An empty Spotify list says which of four things it is: "Sign-in required. Press Enter to sign in."; "Syncing your library…" while the first sync runs; "Couldn't sync Spotify. Press r to retry." when the sync failed for another reason (the line under the heading then reads `✗ Sync failed`, or `✗ Sync failed · cached` when there is a cache to browse); and "Nothing here" when the account has nothing in that list.
 
 ### Filtering a list
 
-`/` in a list opens a filter line above its rows; what you type narrows the list at once to the rows whose name holds it, in any case and with or without accents (`dvorak` finds Dvořák): an artist's name in Artists, an album's title in Albums, a station's name in a station list, a track's title in an album or playlist. The line counts the matches (`2 matches of 3000 total`), and an empty result says `No matches.`. It is not Search: no operators, no patterns, nothing saved, and nothing is asked of a provider or the network while you type.
+`/` in a list opens a filter line above its rows; what you type narrows the list at once to the rows whose name holds it, in any case and with or without accents (`dvorak` finds Dvořák): an artist's name in Artists, an album's title in Albums, a station's name in a station list, a track's title in an album or playlist. The line counts the matches (`2 matches of 3000 total`), and an empty result says `No matches`. It is not Search: no operators, no patterns, nothing saved, and nothing is asked of a provider or the network while you type.
 
 | Key | While the filter line has the keyboard |
 |---|---|
@@ -199,22 +199,22 @@ In search results, `/`, `Esc` and `h` return to the query, and `Shift+↑` `Shif
 | `z` | Shuffle on / off |
 | `r` | Repeat: off, all, one |
 | `a` | Play the selected track next (again to take it back) |
-| `A` | Up next: the tracks queued with `a` |
+| `A` | Up Next: the tracks queued with `a` |
 | `x` / `X` | Remove the selected track / clear the whole queue, stopping playback |
-| `u` | Undo the last removal or clear, here or in Up next (`d`, `c`), until the queue next changes |
+| `u` | Undo the last removal or clear, here or in Up Next (`d`, `c`), until the queue next changes |
 | `f` | On a queued station from the radio directory: add it to Radio → Favorites, or take it out (a `★` marks a favorite, however the station was queued) |
 | `Shift+↑` `Shift+↓` | Move the selected track up / down |
 | `e` | Next EQ preset |
 | `v` | Next visualizer (saved as `visualizer` in config.toml) |
 | `[` `]` | Speed down / up |
-| `i` | Track info, with the album's artwork where the terminal can draw it ([artwork.md](artwork.md)) |
+| `i` | Track Info, with the album's artwork where the terminal can draw it ([artwork.md](artwork.md)) |
 | `y` | Lyrics |
 | `J` | Jump to a time |
 | `q` | Quit |
 | `H` | Key bar: Full, Minimal, Off |
 | `?` | Keymap: every key of this view |
 
-Track info, lyrics, Up next and Jump open over the queue; `Esc` returns to it. In Up next, `u` undoes its `d` and `c` too.
+Track Info, lyrics, Up Next and Jump open over the queue; `Esc` returns to it. In Up Next, `u` undoes its `d` and `c` too.
 
 `q` quits ddsonic at once from every library screen, the queue, and the overlays over it; only where you are typing (search, the queue filter, Jump) is it a letter. `Esc` always goes back one step (overlay → queue → Library, results → query → closed search, a list → its parent) and never quits. `r` means repeat in the queue and sync in the library.
 

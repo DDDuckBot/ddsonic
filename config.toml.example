@@ -109,7 +109,7 @@ eq = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 # Library → Settings → Appearance → Border changes it at once and saves it here.
 # border = true
 
-# Album artwork in the track info view, in Kitty and Ghostty (default: true).
+# Album artwork in the Track Info view, in Kitty and Ghostty (default: true).
 # Library → Settings → Appearance → Artwork in Track Info changes it and saves it here.
 # artwork = true
 
@@ -118,8 +118,8 @@ eq = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 # netease_lyrics = false
 
 # Metadata enrichment in Track Info (default: false). Off, Track Info shows
-# the source's own metadata and artwork and says "Metadata enrichment
-# disabled", and nothing is sent. On, the track playing is looked up on
+# the source's own metadata and artwork and says "Metadata Enrichment
+# off", and nothing is sent. On, the track playing is looked up on
 # MusicBrainz over HTTPS by its artist and title (a local file's tags, or a
 # station's "Artist - Title"); a local file's album is used locally and not
 # sent. With artwork on too, Track Info open on a station whose song names

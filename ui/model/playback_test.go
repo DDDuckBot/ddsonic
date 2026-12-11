@@ -428,8 +428,8 @@ func TestPlayCurrentTrackUnplayableUsesSelectionOrder(t *testing.T) {
 	if m.plCursor != 2 {
 		t.Fatalf("plCursor = %d, want 2", m.plCursor)
 	}
-	if m.status.text != "Track unavailable, skipping..." {
-		t.Fatalf("status.text = %q, want %q", m.status.text, "Track unavailable, skipping...")
+	if m.status.text != "Track unavailable, skipping…" {
+		t.Fatalf("status.text = %q, want %q", m.status.text, "Track unavailable, skipping…")
 	}
 	if m.status.kind != feedbackWarning {
 		t.Fatalf("status.kind = %v, want %v", m.status.kind, feedbackWarning)

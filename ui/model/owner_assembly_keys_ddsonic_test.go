@@ -27,7 +27,7 @@ func TestAssembledKeysAreBoundOnce(t *testing.T) {
 	}{
 		{commandModeMain, "M", "Mute"},
 		{commandModeMain, "J", "Jump to time"},
-		{commandModeQueue, "u", "Undo latest queue change"},
+		{commandModeQueue, "u", "Undo"},
 	} {
 		if got := bound[c.mode][c.key]; !slices.Equal(got, []string{c.label}) {
 			t.Errorf("%q in mode %v is bound to %q, want only %q", c.key, c.mode, got, c.label)
