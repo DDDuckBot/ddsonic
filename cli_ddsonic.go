@@ -31,11 +31,10 @@ import (
 // buildApp no longer lists the commands whose code ddsonic removed (mono,
 // open, plugins, protocol, radio, upgrade, youtube, and load, which
 // "playlist play" replaced with no alias); qobuz and tidal are
-// upstream's and are taken out here. --mono is gone from buildApp too.
-var (
-	removedCommands = []string{"qobuz", "tidal"}
-	removedFlags    = []string{"expanded", "simplified"}
-)
+// upstream's and are taken out here. --mono is gone from buildApp too, and
+// so are --simplified and --expanded since their config keys were retired
+// (#302); with --daemon also gone, ddsonic has no flag left to take out.
+var removedCommands = []string{"qobuz", "tidal"}
 
 // errTrackSaveRetired is the answer to "remote call save": Track Save, which
 // copied the current track into a downloads folder, was retired (owner,
@@ -64,9 +63,6 @@ func ddsonicApp() *cli.Command {
 	}
 	app.Commands = slices.DeleteFunc(app.Commands, func(c *cli.Command) bool {
 		return slices.Contains(removedCommands, c.Name)
-	})
-	app.Flags = slices.DeleteFunc(app.Flags, func(f cli.Flag) bool {
-		return slices.Contains(removedFlags, f.Names()[0])
 	})
 	for _, f := range app.Flags {
 		if b, ok := f.(*cli.BoolWithInverseFlag); ok && b.Name == "help-bar" {

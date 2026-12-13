@@ -31,12 +31,6 @@ func TestDefaultConfig(t *testing.T) {
 	if cfg.BitDepth != 32 {
 		t.Errorf("BitDepth = %d, want 32", cfg.BitDepth)
 	}
-	if cfg.PaddingH != 3 {
-		t.Errorf("PaddingH = %d, want 3", cfg.PaddingH)
-	}
-	if cfg.PaddingV != 1 {
-		t.Errorf("PaddingV = %d, want 1", cfg.PaddingV)
-	}
 	if cfg.Spotify.Bitrate != 320 {
 		t.Errorf("Spotify.Bitrate = %d, want 320", cfg.Spotify.Bitrate)
 	}
@@ -241,32 +235,6 @@ func TestClampResampleQuality(t *testing.T) {
 		if cfg.ResampleQuality != tt.want {
 			t.Errorf("ResampleQuality(%d) = %d, want %d", tt.input, cfg.ResampleQuality, tt.want)
 		}
-	}
-}
-
-func TestClampPadding(t *testing.T) {
-	tests := []struct {
-		name         string
-		inH, inV     int
-		wantH, wantV int
-	}{
-		{"negative clamped to 0", -1, -1, 0, 0},
-		{"over max clamped", 20, 10, 10, 5},
-		{"within range", 3, 1, 3, 1},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			cfg := defaultConfig()
-			cfg.PaddingH = tt.inH
-			cfg.PaddingV = tt.inV
-			cfg.clamp()
-			if cfg.PaddingH != tt.wantH {
-				t.Errorf("PaddingH = %d, want %d", cfg.PaddingH, tt.wantH)
-			}
-			if cfg.PaddingV != tt.wantV {
-				t.Errorf("PaddingV = %d, want %d", cfg.PaddingV, tt.wantV)
-			}
-		})
 	}
 }
 
@@ -531,7 +499,6 @@ func TestOverridesApply(t *testing.T) {
 	shuffle := true
 	repeat := "all"
 	theme := "dark"
-	simplified := true
 	sr := 48000
 	play := true
 
@@ -540,7 +507,6 @@ func TestOverridesApply(t *testing.T) {
 		Shuffle:    &shuffle,
 		Repeat:     &repeat,
 		Theme:      &theme,
-		Simplified: &simplified,
 		SampleRate: &sr,
 		Play:       &play,
 	}
@@ -558,9 +524,6 @@ func TestOverridesApply(t *testing.T) {
 	}
 	if cfg.Theme != "dark" {
 		t.Errorf("Theme = %q, want dark", cfg.Theme)
-	}
-	if !cfg.Simplified {
-		t.Error("Simplified should be true")
 	}
 	if cfg.SampleRate != 48000 {
 		t.Errorf("SampleRate = %d, want 48000", cfg.SampleRate)
@@ -722,46 +685,5 @@ func TestApplyPlaylist(t *testing.T) {
 				t.Errorf("shuffled = %v, want %v", pl.shuffled, tt.wantShuffle)
 			}
 		})
-	}
-}
-
-func TestLoadExpanded(t *testing.T) {
-	for _, tc := range []struct {
-		name string
-		body string
-		want bool
-	}{
-		{name: "true", body: "expanded = true\n", want: true},
-		{name: "false", body: "expanded = false\n", want: false},
-		{name: "absent", body: "visualizer = \"Wave\"\n", want: false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Setenv("HOME", t.TempDir())
-
-			path := filepath.Join(os.Getenv("HOME"), ".config", "ddsonic", "config.toml")
-			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-				t.Fatalf("MkdirAll: %v", err)
-			}
-			if err := os.WriteFile(path, []byte(tc.body), 0o644); err != nil {
-				t.Fatalf("WriteFile: %v", err)
-			}
-
-			cfg, err := Load()
-			if err != nil {
-				t.Fatalf("Load: %v", err)
-			}
-			if cfg.Expanded != tc.want {
-				t.Errorf("Expanded = %v, want %v", cfg.Expanded, tc.want)
-			}
-		})
-	}
-}
-
-func TestOverridesApplyExpanded(t *testing.T) {
-	cfg := defaultConfig()
-	expanded := true
-	Overrides{Expanded: &expanded}.Apply(&cfg)
-	if !cfg.Expanded {
-		t.Error("Expanded should be true after applying the override")
 	}
 }
