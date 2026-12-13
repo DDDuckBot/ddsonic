@@ -15,6 +15,7 @@ Every other page in this folder is **cliamp's documentation**, kept as it is ups
 | [ddsonic/youtube.md](ddsonic/youtube.md) | YouTube Music's retirement, and what it means for your files |
 | [ddsonic/yt-dlp.md](ddsonic/yt-dlp.md) | yt-dlp's retirement: web page addresses and `search-sc` |
 | [ddsonic/artwork.md](ddsonic/artwork.md) | Album artwork and terminals |
+| [ddsonic/source-precision.md](ddsonic/source-precision.md) | The source precision Track Info shows for a local WAV or FLAC file |
 | [ddsonic/layout.md](ddsonic/layout.md) | How ddsonic uses the window |
 | [ddsonic/files.md](ddsonic/files.md) | Files and folders, running beside cliamp |
 | [ddsonic/upstream.md](ddsonic/upstream.md), [ddsonic/releasing.md](ddsonic/releasing.md) | For contributors: following cliamp, cutting a release |

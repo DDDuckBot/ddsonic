@@ -9,12 +9,14 @@ package model
 // nothing about what reaches the hardware. A file whose header is missing,
 // unsupported or malformed shows no row.
 //
-// Rendering never reads the file. While a view shows metadata, Update asks
-// once for the selected file, on a command, with a few bounded reads. What
-// is kept is forgotten once the selection leaves the file or both views
-// close, so selecting the file again, or reopening a view, asks again. Each
-// ask has its own number: an answer to any earlier ask, even about the same
-// path, is refused.
+// Rendering never reads the file. While Track Info or the sidebar, or
+// both, can show the selected file, Update asks once about its path, on a
+// command, with a few bounded reads. Opening the other view, or selecting
+// another entry with the same path, keeps that ask and its answer. What is
+// kept is forgotten only once the selection leaves the file or both views
+// close; the next view of the file then asks again. Each ask has its own
+// number: an answer to any earlier ask, even about the same path, is
+// refused.
 
 import (
 	"path/filepath"
