@@ -32,7 +32,7 @@ var podcastFiles = []string{"podcast_subscriptions.json", "podcast_progress.json
 // provider construction happens, and nothing past it (no terminal, no
 // player loop).
 func startThroughProviders() error {
-	return run(config.Overrides{}, []string{"search"}, false, false, soundStart{})
+	return run(config.Overrides{}, []string{"search"}, false, soundStart{})
 }
 
 func requireRefusedSearch(t *testing.T, err error) {
