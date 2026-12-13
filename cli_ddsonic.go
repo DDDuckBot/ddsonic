@@ -22,7 +22,9 @@ import (
 )
 
 // Removed for 1.0 by the owner (2026-10-01): the hidden providers' commands
-// go, and so do the daemon and layout flags. Until #274 (2026-12) removed
+// go, and so do the daemon and layout flags. The headless daemon's code and
+// its --daemon flag left buildApp too (#56, docs/ddsonic/upstream.md), so -d
+// and --daemon are refused as flags the player does not define. Until #274 (2026-12) removed
 // commands stayed as hidden stubs that refused their word; now the word goes
 // to the player as any other word does, a FILE argument, so a file or
 // folder of that name plays and a missing one gets the path diagnostic.
@@ -32,7 +34,7 @@ import (
 // upstream's and are taken out here. --mono is gone from buildApp too.
 var (
 	removedCommands = []string{"qobuz", "tidal"}
-	removedFlags    = []string{"daemon", "expanded", "simplified"}
+	removedFlags    = []string{"expanded", "simplified"}
 )
 
 // errTrackSaveRetired is the answer to "remote call save": Track Save, which

@@ -98,7 +98,7 @@ func restoreJellyfinContext(state resume.State, prov *jellyfin.Provider) ([]play
 	return tracks, index, tracks[index].Path, true
 }
 
-func run(overrides config.Overrides, positional []string, daemon, visualizer60FPS bool, sound soundStart) error {
+func run(overrides config.Overrides, positional []string, visualizer60FPS bool, sound soundStart) error {
 	// ddsonic: no player without a usable IPC socket or with a config.toml
 	// that cannot be read as written (configcheck_ddsonic.go).
 	if err := startupChecks(); err != nil {
@@ -234,14 +234,15 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 		defaultProvider = "cliamp"
 	}
 	defaultRadio := len(positional) == 0 && !sound.chosen() && defaultProvider == "radio" // ddsonic: a --sound is chosen too (#274)
-	// The cliamp radio view waits for the listener to pick a channel. The
-	// daemon has no view, and auto-play expects sound without a keypress, so
-	// both start with the live channel streams instead.
+	// The cliamp radio view waits for the listener to pick a channel.
+	// Auto-play expects sound without a keypress, so it starts with the live
+	// channel streams instead.
+	// ddsonic: the headless daemon, which started them too, was retired (#56).
 	// ddsonic: not when config.toml's start provider was YouTube's, retired:
 	// the channels would play in its place.
 	// ddsonic: nor while Radio is off (#318, main_sources_ddsonic.go).
 	defaultRadio = defaultRadio && cfg.SourceEnabled(config.SourceRadio)
-	liveChannels := len(positional) == 0 && !sound.chosen() && startsLiveChannels(cfg, defaultProvider, daemon, retiredStart) // ddsonic: #274
+	liveChannels := len(positional) == 0 && !sound.chosen() && startsLiveChannels(cfg, defaultProvider, retiredStart) // ddsonic: #274
 	resumeState := resume.Load()
 
 	pl := playlist.New()
@@ -278,25 +279,13 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 	restoredJellyfinChoice := false
 	restoredJellyfinIndex := 0
 	restoredResumePath := ""
-	if !daemon && defaultProvider == "jellyfin" && jellyProv != nil && cfg.Playlist == "" && len(positional) == 0 && len(resolved.Pending) == 0 && pl.Len() == 0 {
+	if defaultProvider == "jellyfin" && jellyProv != nil && cfg.Playlist == "" && len(positional) == 0 && len(resolved.Pending) == 0 && pl.Len() == 0 {
 		if tracks, index, activePath, ok := restoreJellyfinContext(resumeState, jellyProv); ok {
 			pl.Add(tracks...)
 			restoredJellyfinChoice = true
 			restoredJellyfinIndex = index
 			restoredResumePath = activePath
 		}
-	}
-
-	// Daemon mode has no UI loop to drain pending URLs (feeds, M3U, PLS),
-	// so resolve them synchronously here. The TUI path does this in the
-	// background via m.SetPendingURLs.
-	if daemon && len(resolved.Pending) > 0 {
-		fmt.Fprintf(os.Stderr, "cliamp: resolving %d remote URL(s)...\n", len(resolved.Pending))
-		remote, err := resolve.Remote(resolved.Pending)
-		if err != nil {
-			return fmt.Errorf("resolve remote: %w", err)
-		}
-		pl.Add(remote...)
 	}
 
 	if cfg.AudioDevice != "" {
@@ -378,17 +367,6 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 	cfg.ApplyPlayer(p)
 	cfg.ApplyPlaylist(pl)
 	ui.SetPadding(cfg.PaddingH, cfg.PaddingV)
-
-	if daemon {
-		if cfg.EQPreset != "" && cfg.EQPreset != "Custom" {
-			if preset, ok := model.EQPresetByName(cfg.EQPreset); ok {
-				for i, gain := range preset.Bands {
-					p.SetEQBand(i, gain)
-				}
-			}
-		}
-		return runDaemon(p, pl, localProv, enabledProviders(providers, cfg), cfg.AutoPlay, cfg.EQPreset) // ddsonic: #318
-	}
 
 	themes := theme.LoadAll()
 

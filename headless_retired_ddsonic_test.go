@@ -7,8 +7,11 @@ package main
 
 import (
 	"os"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/urfave/cli/v3"
 )
 
 func TestBinaryRefusesDaemonFlags(t *testing.T) {
@@ -40,4 +43,29 @@ func TestBinaryRefusesDaemonFlags(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestDdsonicDefinesNoDaemonFlag(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		app  func() []string
+	}{
+		{"ddsonic", func() []string { return cliFlagNames(ddsonicApp().Flags) }},
+		{"upstream buildApp", func() []string { return cliFlagNames(buildApp().Flags) }},
+	} {
+		names := c.app()
+		for _, retired := range []string{"daemon", "d"} {
+			if slices.Contains(names, retired) {
+				t.Errorf("%s defines -%s", c.name, retired)
+			}
+		}
+	}
+}
+
+func cliFlagNames(flags []cli.Flag) []string {
+	var names []string
+	for _, f := range flags {
+		names = append(names, f.Names()...)
+	}
+	return names
 }

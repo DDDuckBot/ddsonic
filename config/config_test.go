@@ -666,8 +666,8 @@ func TestApplyPlayerDefaultSpeed(t *testing.T) {
 }
 
 // ApplyPlayer always applies the saved curve. A built-in preset's bands are
-// applied over it afterwards by the caller (main.go, for the TUI and the
-// daemon); a name that is not built in keeps the curve (D10).
+// applied over it afterwards by the caller (main.go, for the TUI); a name
+// that is not built in keeps the curve (D10).
 func TestApplyPlayerWithPresetAppliesSavedCurve(t *testing.T) {
 	for _, preset := range []string{"Rock", "Lua Warm", "custom"} {
 		cfg := defaultConfig()

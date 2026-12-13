@@ -155,7 +155,7 @@ func TestCheckSocketPathFollowsTheConfigDirectory(t *testing.T) {
 func TestRunRefusesAnOverlongSocketPath(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), strings.Repeat("x", ipc.MaxSocketPathBytes))
 	setConfigDirEnv(t, map[string]string{appdir.ConfigDirEnv: dir})
-	err := run(config.Overrides{}, nil, false, false, soundStart{})
+	err := run(config.Overrides{}, nil, false, soundStart{})
 	if !socketPathTooLong(err) {
 		t.Fatalf("run = %v, want the socket path refused", err)
 	}
@@ -211,4 +211,18 @@ func TestCommandsReportAnOverlongSocketPath(t *testing.T) {
 			t.Errorf("status = %v, want not running", err)
 		}
 	})
+}
+
+// The ipc package returns a bare sentinel; the CLI wording is added here.
+func TestUserIPCErrorRendersNotRunning(t *testing.T) {
+	rendered := userIPCError(fmt.Errorf("dial: %w", ipc.ErrNotRunning))
+	want := fmt.Sprintf("ddsonic is not running (no socket at %s)", ipc.DefaultSocketPath()) // ddsonic
+	if rendered.Error() != want {
+		t.Errorf("rendered = %q, want %q", rendered.Error(), want)
+	}
+
+	other := errors.New("connect: permission denied")
+	if got := userIPCError(other); got != other {
+		t.Errorf("unrelated error rewritten to %v", got)
+	}
 }
