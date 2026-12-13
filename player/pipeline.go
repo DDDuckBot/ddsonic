@@ -1,6 +1,7 @@
 package player
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"sync/atomic"
@@ -354,11 +355,14 @@ func (p *Player) buildPipeline(path string) (tp *trackPipeline, err error) {
 		ogg.stopWatching()
 		rc = ogg
 		tp, err := p.buildChainedOggPipeline(rc, onMeta)
+		if errors.Is(err, errUnknownLayout) { // ddsonic: not for FFmpeg to guess (#330)
+			return nil, fmt.Errorf("decode: %w", err)
+		}
 		if err != nil {
 			rc.Close()
 			decoder, fmt2, err2 := p.decodeFFmpegURLStream(path)
 			if err2 != nil {
-				return nil, fmt.Errorf("decode: %w", err2)
+				return nil, fallbackError(err, err2)
 			}
 			return p.prefetchNetworkPipeline(&trackPipeline{
 				decoder: decoder,
@@ -430,14 +434,17 @@ func (p *Player) buildPipeline(path string) (tp *trackPipeline, err error) {
 	if err != nil {
 		rc.Close()
 		// If the format already required ffmpeg (e.g., .m4a), decodeWithExt already
-		// tried it — don't invoke ffmpeg a second time.
-		if needsFFmpeg(ext) {
+		// tried it — don't invoke ffmpeg a second time. ddsonic: nor for a
+		// source whose channel layout is unknown, which FFmpeg would have
+		// to guess (multichannel_ddsonic.go, #330).
+		if needsFFmpeg(ext) || errors.Is(err, errUnknownLayout) {
 			return nil, fmt.Errorf("decode: %w", err)
 		}
+		nativeErr := err
 		if isURL(path) {
 			decoder, format, err := p.decodeFFmpegURLStream(path)
 			if err != nil {
-				return nil, fmt.Errorf("decode: %w", err)
+				return nil, fallbackError(nativeErr, err)
 			}
 			return p.prefetchNetworkPipeline(&trackPipeline{
 				decoder: decoder,
@@ -452,7 +459,7 @@ func (p *Player) buildPipeline(path string) (tp *trackPipeline, err error) {
 		// the whole decoded track in memory.
 		decoder, format, err = decodeFFmpegLocal(path, p.sr, p.bitDepth)
 		if err != nil {
-			return nil, fmt.Errorf("decode: %w", err)
+			return nil, fallbackError(nativeErr, err)
 		}
 		return &trackPipeline{
 			decoder:  decoder,
