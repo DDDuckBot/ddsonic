@@ -7,13 +7,16 @@ package player
 // longer depends on whether a source's rate matches the output's, and a
 // mixed-rate album keeps its movements' relative levels.
 //
-// The reserve absorbs what the float chain can add above a full-scale
-// source before the output's clamp (speaker.go): beep's Lagrange resampler
-// rings up to +1.6 dB on a full-scale square or step at quality 4 in steady
-// state, and a ReplayGain boost is already held to its peak. It does not
-// cover an equalizer boost or a volume above 0 dB, nor the few frames at a
-// resampled stream's very start and end, where beep's interpolation window
-// is cut short (docs/ddsonic/playback.md).
+// The reserve reduces the risk that what the float chain adds above a
+// full-scale source reaches the output's clamp (speaker.go); it does not
+// guarantee clipping-free output. beep's Lagrange resampler rings up to
+// +1.6 dB in steady state on some synthetic full-scale squares (50 Hz and
+// 1 kHz, 22.05 to 44.1 kHz, quality 4), which the reserve keeps below full
+// scale, but others overshoot more and are still clamped: a 5 kHz square
+// there reaches +2.85 dB. It does not cover an equalizer boost or a volume
+// above 0 dB, nor the few frames at a resampled stream's very start and end,
+// where beep's interpolation window is cut short. A ReplayGain boost is held
+// to its peak tag, which can be wrong (docs/ddsonic/playback.md).
 //
 // It sits after the tap, so the visualizer reads the chain's own level, and
 // it scales with the volume in one gain, so mute is still exact silence.

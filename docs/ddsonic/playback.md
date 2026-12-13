@@ -26,8 +26,10 @@ ddsonic plays every source 2 dB below its decoded level: local files, Spotify, r
 
 Before, only a natively decoded source whose rate differed from `sample_rate` was lowered by 2 dB. A source already at that rate and FFmpeg-decoded audio played at their full level. They now play 2 dB quieter than before, and the rest are unchanged. Loudness figures quoted for a source, such as Spotify's −14 LUFS and the generated noise's −23 LUFS, are the source's own. ddsonic plays each 2 dB below that.
 
-The headroom is room for the player's rate conversion. Converting a full-scale source's rate can overshoot full scale by up to 1.6 dB in tests with full-scale square waves and steps at every `resample_quality` and common rates. 2 dB keeps that below full scale. Its limits:
+The headroom is room for the player's rate conversion, which can overshoot full scale when it converts a source that reaches full scale. It reduces the risk of clipping but does not guarantee clipping-free output under every DSP configuration. Output past full scale is limited to full scale (clipped).
 
-- An equalizer boost, or a volume above 0 dB, can still take the output past full scale, where it is limited to full scale (clipped).
-- The first and last few milliseconds of a source whose rate is converted can overshoot further, as the converter has fewer samples to work from there. In tests, a full-scale signal reached up to about 3 dB over at the start and much more at the very end of a high-frequency tone that stops at full scale. Music rarely starts or ends at full scale.
+In tests with synthetic full-scale square waves converted from 22.05 kHz to 44.1 kHz, the steady overshoot of a 50 Hz or 1 kHz square stayed within 1.6 dB at every `resample_quality`, so 2 dB kept it below full scale. A 5 kHz square overshot by 2.85 dB at `resample_quality = 4`, the default, and by 2.57 dB at 3, so it still reached past full scale after the headroom and was clipped. These are application-side measurements of the samples ddsonic hands to the output, not of any device. Its limits:
+
+- An equalizer boost, or a volume above 0 dB, can still take the output past full scale.
+- The first and last few milliseconds of a source whose rate is converted can overshoot further, as the converter has fewer samples to work from there. In tests, a full-scale signal reached up to about 3 dB over at the start, and a synthetic full-scale tone near 20 kHz that stops abruptly reached more than 20 dB over in its last frames. Music rarely starts or ends at full scale.
 - FFmpeg converts the rate of the audio it decodes itself. With `bit_depth = 16`, any overshoot from its conversion is clipped before the player's headroom applies.
