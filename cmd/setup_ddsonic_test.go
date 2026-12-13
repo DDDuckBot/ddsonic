@@ -85,6 +85,21 @@ func TestDdsonicSetupOffersOnlyDdsonicSources(t *testing.T) {
 	}
 }
 
+// Every entry saves its own way, under the config.toml lock: setup has no
+// other writer (#302).
+func TestDdsonicSetupEntriesSaveTheirOwnWay(t *testing.T) {
+	setupHome(t, "")
+	for _, p := range newDdsonicSetupModel().provs {
+		if p.save == nil {
+			t.Errorf("%s has no save of its own", p.key)
+		}
+	}
+	m := newSetupModel() // upstream's list: its Spotify entry has none
+	if _, err := m.persist(m.provs[0]); err == nil {
+		t.Error("an entry without a save was written")
+	}
+}
+
 func TestDdsonicSetupFresh(t *testing.T) {
 	path := setupHome(t, "")
 	m := fillSetup(t, "spotify", "default", nil)

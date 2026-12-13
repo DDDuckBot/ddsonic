@@ -28,21 +28,13 @@ var supportedProviders = []string{"cliamp", "radio", "local", "spotify"}
 // provider = in config.toml): upstream never offered Local as one.
 var startProviders = []string{"cliamp", "radio", "spotify"}
 
-// hideProviders turns the unsupported providers off in cfg, in memory, so
-// main constructs none of them. A start provider ddsonic doesn't offer falls
-// back to the default. It reports whether that start provider was YouTube's,
+// hideProviders falls back to the default for a start provider ddsonic
+// doesn't offer, in memory. ddsonic: the configuration holds no unsupported
+// provider's settings to turn off any more (#302): config.toml's sections
+// for them are read past, and main builds none of them. It reports whether that start provider was YouTube's,
 // retired: ddsonic then opens its start view but plays nothing on its own,
 // so that no other provider's content takes YouTube's place.
 func hideProviders(cfg *config.Config) (retiredStart bool) {
-	cfg.Navidrome = config.NavidromeConfig{}
-	cfg.Lyrion = config.LyrionConfig{}
-	cfg.Plex = config.PlexConfig{}
-	cfg.Jellyfin = config.JellyfinConfig{}
-	cfg.Emby = config.EmbyConfig{}
-	cfg.Audiobookshelf = config.AudiobookshelfConfig{}
-	cfg.Qobuz = config.QobuzConfig{}
-	cfg.Tidal = config.TidalConfig{}
-	cfg.Yandex = config.YandexConfig{}
 	if !slices.Contains(startProviders, cfg.Provider) {
 		retiredStart = retiredProvider(cfg.Provider)
 		cfg.Provider = ""

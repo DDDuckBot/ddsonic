@@ -431,25 +431,6 @@ func TestLoadSpotifyBitrate(t *testing.T) {
 	}
 }
 
-func TestQobuzIsSet(t *testing.T) {
-	tests := []struct {
-		name string
-		cfg  QobuzConfig
-		want bool
-	}{
-		{"section present", QobuzConfig{Enabled: true}, true},
-		{"explicitly disabled", QobuzConfig{Enabled: true, Disabled: true}, false},
-		{"absent", QobuzConfig{}, false},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := tt.cfg.IsSet(); got != tt.want {
-				t.Errorf("IsSet() = %v, want %v", got, tt.want)
-			}
-		})
-	}
-}
-
 func TestPlexIsSet(t *testing.T) {
 	tests := []struct {
 		name string

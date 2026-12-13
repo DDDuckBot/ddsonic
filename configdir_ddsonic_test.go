@@ -13,9 +13,7 @@ import (
 
 	"github.com/bjarneo/cliamp/config"
 	"github.com/bjarneo/cliamp/external/local"
-	"github.com/bjarneo/cliamp/external/qobuz"
 	"github.com/bjarneo/cliamp/external/spotify"
-	"github.com/bjarneo/cliamp/external/tidal"
 	"github.com/bjarneo/cliamp/ipc"
 )
 
@@ -53,7 +51,7 @@ func TestConfigDirConsumersAgreeAndIgnoreCliamp(t *testing.T) {
 		t.Errorf("socket = %q, want %q", got, want)
 	}
 	for name, credsPath := range map[string]func() (string, error){
-		"spotify": spotify.CredsPath, "tidal": tidal.CredsPath, "qobuz": qobuz.CredsPath,
+		"spotify": spotify.CredsPath,
 	} {
 		if got, err := credsPath(); err != nil || filepath.Dir(got) != own {
 			t.Errorf("%s credentials = %q, %v; want a file in %q", name, got, err, own)

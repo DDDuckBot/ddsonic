@@ -14,9 +14,7 @@ import (
 	"github.com/bjarneo/cliamp/applog"
 	"github.com/bjarneo/cliamp/cmd"
 	"github.com/bjarneo/cliamp/config"
-	"github.com/bjarneo/cliamp/external/qobuz"
 	"github.com/bjarneo/cliamp/external/spotify"
-	"github.com/bjarneo/cliamp/external/tidal"
 	"github.com/bjarneo/cliamp/internal/appmeta"
 	"github.com/bjarneo/cliamp/ipc"
 	"github.com/bjarneo/cliamp/library"
@@ -74,8 +72,6 @@ func buildApp() *cli.Command {
 			historyCommand(),
 			setupCommand(),
 			spotifyCommand(),
-			qobuzCommand(),
-			tidalCommand(),
 			ipcSimpleCommand("play", "resume playback"),
 			ipcSimpleCommand("pause", "pause playback"),
 			ipcSimpleCommand("toggle", "play/pause toggle"),
@@ -228,33 +224,6 @@ func setupCommand() *cli.Command {
 
 func spotifyCommand() *cli.Command {
 	return providerCredsCommand("spotify", "Spotify", spotify.CredsPath, spotify.DeleteCreds)
-}
-
-func qobuzCommand() *cli.Command {
-	return providerCredsCommand("qobuz", "Qobuz", qobuz.CredsPath, qobuz.DeleteCreds)
-}
-
-func tidalCommand() *cli.Command {
-	cmd := providerCredsCommand("tidal", "Tidal", tidal.CredsPath, tidal.DeleteCreds)
-	cmd.Commands = append(cmd.Commands, &cli.Command{
-		Name:      "probe",
-		Usage:     "print sanitized playback diagnostics for each quality tier (no tokens or signed URLs)",
-		ArgsUsage: "[search query]",
-		Action: func(ctx context.Context, c *cli.Command) error {
-			query := strings.Join(c.Args().Slice(), " ")
-			if query == "" {
-				query = "Random Access Memories Get Lucky"
-			}
-			cfg, err := config.Load()
-			if err != nil {
-				return fmt.Errorf("config: %w", err)
-			}
-			probeCtx, cancel := context.WithTimeout(ctx, 5*time.Minute)
-			defer cancel()
-			return tidal.Probe(probeCtx, os.Stdout, query, cfg.Tidal.ClientID, cfg.Tidal.ClientSecret)
-		},
-	})
-	return cmd
 }
 
 // providerCredsCommand builds the `cliamp <provider> reset` subcommand shared
