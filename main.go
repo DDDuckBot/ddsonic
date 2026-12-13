@@ -20,7 +20,6 @@ import (
 	"github.com/bjarneo/cliamp/external/lyrion"
 	"github.com/bjarneo/cliamp/external/navidrome"
 	"github.com/bjarneo/cliamp/external/plex"
-	"github.com/bjarneo/cliamp/external/podcast"
 	"github.com/bjarneo/cliamp/external/qobuz"
 	"github.com/bjarneo/cliamp/external/radio"
 	"github.com/bjarneo/cliamp/external/radiometa"
@@ -139,10 +138,9 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 	if localProv != nil {
 		providers = append(providers, model.ProviderEntry{Key: "local", Name: "Local", Provider: localProv})
 	}
-	podcastProv := podcast.New(cfg.Podcast.Country)
-	// Flush per-episode listening state that the throttled writer still holds.
-	defer podcastProv.Close()
-	providers = append(providers, model.ProviderEntry{Key: "podcast", Name: "Podcasts", Provider: podcastProv})
+	// ddsonic: the podcast directory is not built (#302): supportedOnly
+	// dropped it, and its constructor read the podcast files on every start
+	// (podcast_startup_ddsonic_test.go). The files are left as they are.
 
 	// ddsonic: config.toml only, which hideProviders blanks. NAVIDROME_* and
 	// LYRION_* no longer build a client (#302): the Lyrion one kept its
