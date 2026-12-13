@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -263,20 +264,41 @@ type ffmpegPipe struct {
 	f32    bool // true = f32le, false = s16le
 	live   bool // true for infinite radio streams: EOF means the upstream died
 	total  int  // total frames (0 if unknown/unbounded)
+	ended  bool // ddsonic: the output reached its end; Stream returns 0, false
 }
 
 func (f *ffmpegPipe) Stream(samples [][2]float64) (int, bool) {
+	if f.ended {
+		return 0, false
+	}
 	n, ok := streamFromReader(f.reader, samples, &f.pcmBuf, f.f32, f.state)
 	f.state.pos.Add(int64(n))
-	if !ok && f.proc != nil {
+	// ddsonic: streamFromReader reads short only at the end of the output, and
+	// the gapless stage ends the track on that read without pulling again, so
+	// the end is handled there, before the stage reads Err.
+	end := !ok || n < len(samples)
+	if end {
+		// A later pull must not read the closed pipe.
+		f.ended = true
+	}
+	if end && f.proc != nil {
 		if f.input != nil {
 			_ = f.input.Close()
 		}
+		// Nothing reads FFmpeg's output from here on. Closing it makes a child
+		// that is still writing fail its write instead of blocking Wait, which
+		// would hang the speaker that called Stream.
+		if f.pipe != nil {
+			_ = f.pipe.Close()
+		}
+		// The output is drained, so an input failure is reported only now,
+		// after the audio decoded before it; an earlier error stays first.
+		f.state.err.publish(inputError(f.input))
 		if err := f.proc.wait(); err != nil {
 			f.state.err.publish(err)
 		}
 	}
-	if !ok && f.live && f.state.err.load() == nil {
+	if end && f.live && f.state.err.load() == nil {
 		// A live stream never cleanly ends; reaching EOF means the upstream
 		// connection dropped (e.g. the stall timeout cancelled it). Surface it
 		// so StreamErr()/auto-reconnect fires instead of treating it as
@@ -616,16 +638,44 @@ type navFFmpegInput struct {
 	stdin     io.WriteCloser
 	done      chan struct{}
 	closeOnce sync.Once
+	err       error // storage failure that ended the input; set before done closes
 }
 
+// startNavFFmpegInput pumps the spool into FFmpeg's stdin. A temporary
+// storage failure is recorded rather than published: FFmpeg still holds
+// decoded audio when its input stops, so Stream reports the failure once that
+// output is drained, instead of reading the stop as the natural end of the
+// track. Other input errors keep their existing handling.
 func startNavFFmpegInput(reader *navReader, stdin io.WriteCloser) *navFFmpegInput {
 	in := &navFFmpegInput{reader: reader, stdin: stdin, done: make(chan struct{})}
 	go func() {
-		_, _ = io.Copy(stdin, reader)
+		_, err := io.Copy(stdin, reader)
+		if se := (*navStorageError)(nil); errors.As(err, &se) {
+			in.err = err
+		}
 		_ = stdin.Close()
 		close(in.done)
 	}()
 	return in
+}
+
+// inputErr reports the storage failure that ended the input, once the pump
+// has finished.
+func (in *navFFmpegInput) inputErr() error {
+	select {
+	case <-in.done:
+		return in.err
+	default:
+		return nil
+	}
+}
+
+// inputError reports why an owned input ended early, if it can say.
+func inputError(input io.Closer) error {
+	if in, ok := input.(interface{ inputErr() error }); ok {
+		return in.inputErr()
+	}
+	return nil
 }
 
 func (in *navFFmpegInput) Close() error {
