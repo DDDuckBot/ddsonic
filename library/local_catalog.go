@@ -60,9 +60,11 @@ func (b *catalogBrowser) localAlbums(ctx context.Context) ([]Entry, error) {
 }
 
 // placeholderAlbum reports whether a's title stands for no album: a lone
-// "-", as some taggers write (ddsonic #350). Albums leaves it out; its
-// tracks stay under their artists, genres and folders, and in Search.
-// Blank titles are already their folder's (localsrc).
+// "-", as some taggers write (ddsonic #350). Albums and Random Album leave
+// it out. It is still a catalog album, listed under its artists and genres
+// and found by Search, so its tracks stay reachable there, in Folders, and
+// play as before. Blank tags never reach a title: localsrc names those
+// albums by their folder.
 func placeholderAlbum(a catalog.Album) bool {
 	return strings.TrimSpace(a.Title) == "-"
 }

@@ -18,6 +18,7 @@ import (
 	"github.com/bjarneo/cliamp/catalog/sqlite"
 	"github.com/bjarneo/cliamp/catalogsync"
 	"github.com/bjarneo/cliamp/catalogsync/localsrc"
+	"github.com/bjarneo/cliamp/favorites"
 	"github.com/bjarneo/cliamp/playlist"
 )
 
@@ -83,7 +84,7 @@ func (h *placeholderHome) index() {
 
 func (h *placeholderHome) local() Level { return LocalCatalog(h.store, nil, h.music, nil) }
 
-// albumTitles is Local → Albums, A–Z as a set.
+// albumTitles are Local → Albums' row titles, sorted.
 func (h *placeholderHome) albumTitles() []string {
 	h.t.Helper()
 	got := titles(load(h.t, child(h.t, h.local(), "Albums")))
@@ -91,9 +92,9 @@ func (h *placeholderHome) albumTitles() []string {
 	return got
 }
 
-// paths are the tracks reachable under l's rows, each row opened in turn
+// reachablePaths are the tracks reachable under l's rows, each row opened in turn
 // down to its tracks.
-func paths(t *testing.T, l Level) []string {
+func reachablePaths(t *testing.T, l Level) []string {
 	t.Helper()
 	var out []string
 	for _, e := range load(t, l) {
@@ -101,7 +102,7 @@ func paths(t *testing.T, l Level) []string {
 		case e.Track != nil:
 			out = append(out, e.Track.Path)
 		case e.Open != nil:
-			out = append(out, paths(t, e.Open)...)
+			out = append(out, reachablePaths(t, e.Open)...)
 		}
 	}
 	return out
@@ -141,18 +142,18 @@ func TestLocalAlbumsLeaveOutPlaceholderAlbums(t *testing.T) {
 			t.Errorf("Mix credit = %q", e.Detail)
 		}
 	}
-	if got := paths(t, child(t, child(t, h.local(), "Albums"), "Blue Train")); len(got) != 2 || filepath.Base(got[0]) != "01.flac" {
+	if got := reachablePaths(t, child(t, child(t, h.local(), "Albums"), "Blue Train")); len(got) != 2 || filepath.Base(got[0]) != "01.flac" {
 		t.Errorf("Blue Train plays %q", got)
 	}
 
 	// The dashed tracks stay under their artists and genre, and play.
 	for artist, track := range map[string]string{"Artist One": dash, "Artist Two": spaced} {
-		got := paths(t, child(t, child(t, h.local(), "Artists"), artist))
+		got := reachablePaths(t, child(t, child(t, h.local(), "Artists"), artist))
 		if !slices.Contains(got, track) {
 			t.Errorf("%s reaches %q, without the dashed track", artist, got)
 		}
 	}
-	if got := paths(t, child(t, localGenresLevel(t, h.local()), "Ambient")); !slices.Contains(got, dash) || !slices.Contains(got, spaced) {
+	if got := reachablePaths(t, child(t, localGenresLevel(t, h.local()), "Ambient")); !slices.Contains(got, dash) || !slices.Contains(got, spaced) {
 		t.Errorf("Ambient reaches %q", got)
 	}
 
@@ -213,5 +214,95 @@ func TestLocalAlbumsOnlyPlaceholdersIsNotEmptyLibrary(t *testing.T) {
 	}
 	if got := titles(load(t, child(t, child(t, h.local(), "Artists"), "Artist One"))); !slices.Equal(got, []string{"-"}) {
 		t.Errorf("Artist One = %q", got)
+	}
+}
+
+// surpriseMe opens Surprise Me's row of local and returns what it drew.
+func surpriseMe(t *testing.T, local Level, row string) []string {
+	t.Helper()
+	return titles(load(t, child(t, child(t, child(t, local, "Discover"), "Surprise Me"), row)))
+}
+
+// Random Album draws a row Albums has: never a placeholder, however many
+// there are, and an album that is one stays drawable from favorites.
+func TestRandomAlbumLeavesOutPlaceholderAlbums(t *testing.T) {
+	h := newPlaceholderHome(t)
+	h.tag("Real/01.flac", "TITLE=Kept", "ARTIST=Artist One", "ALBUM=Real")
+	for _, dir := range []string{"a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l"} {
+		h.tag(dir+"/01.flac", "TITLE=Loose "+dir, "ARTIST=Artist One", "ALBUM=-")
+	}
+	h.index()
+	for range 40 {
+		if got := surpriseMe(t, h.local(), "Random Album"); !slices.Equal(got, []string{"Real"}) {
+			t.Fatalf("Random Album = %q, want Real", got)
+		}
+	}
+
+	favs := favorites.LoadLocalAt(filepath.Join(t.TempDir(), favorites.LocalFile))
+	dash := filepath.Join(h.music, "a") + "\x00-"
+	if _, err := favs.Toggle(favorites.LocalItem{Kind: favorites.LocalAlbum, ID: dash, Title: "-"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := surpriseMe(t, LocalCatalog(h.store, nil, h.music, favs), "Random Favorite Album"); !slices.Equal(got, []string{"-"}) {
+		t.Errorf("Random Favorite Album = %q, want the favorite", got)
+	}
+}
+
+// Music whose only albums are placeholders: Random Album draws none, as
+// Albums lists none, and does not say there is no music.
+func TestRandomAlbumOnlyPlaceholders(t *testing.T) {
+	h := newPlaceholderHome(t)
+	h.tag("a/01.flac", "TITLE=Loose a", "ARTIST=Artist One", "ALBUM=-")
+	h.tag("b/01.flac", "TITLE=Loose b", "ARTIST=Artist One", "ALBUM=-")
+	h.index()
+	if got := surpriseMe(t, h.local(), "Random Album"); len(got) != 0 {
+		t.Errorf("Random Album = %q, want none drawn", got)
+	}
+	if got := surpriseMe(t, h.local(), "Random Track"); len(got) != 1 || got[0] == "" {
+		t.Errorf("Random Track = %q, want a track", got)
+	}
+}
+
+// Characterizes the existing folder fallback (localsrc, M2.6) that #350
+// leaves as it is: an untagged file's album is named by its folder. The
+// catalog keeps the group's title, not the file's tag, so once indexed an
+// untagged file and one tagged with its folder's name read back alike;
+// reopening and refreshing keeps every album's identity.
+func TestLocalFolderFallbackAcrossRefresh(t *testing.T) {
+	h := newPlaceholderHome(t)
+	h.tag("Artist One/Blue Train/01.flac", "TITLE=Blue Train", "ARTIST=Artist One", "ALBUM=Blue Train")
+	untagged := h.tag("Holding/01.flac", "TITLE=Absent", "ARTIST=Artist One")
+	named := h.tag("Holding/02.flac", "TITLE=Named", "ARTIST=Artist One", "ALBUM=Holding")
+	h.index()
+	ids := func() map[string]string {
+		out := map[string]string{}
+		for _, e := range load(t, child(t, h.local(), "Albums")) {
+			out[e.Title] = e.ID
+		}
+		return out
+	}
+	before := ids()
+	if len(before) != 2 || before["Blue Train"] == "" || before["Holding"] == "" {
+		t.Fatalf("Albums = %v, want Blue Train and Holding", before)
+	}
+	h.store.Close()
+	h.open()
+	h.index()
+	if after := ids(); after["Blue Train"] != before["Blue Train"] || after["Holding"] != before["Holding"] || len(after) != 2 {
+		t.Errorf("album IDs after reopening = %v, were %v", after, before)
+	}
+
+	tracks, _, err := h.store.AlbumTracksByRef(context.Background(), catalog.Ref{Provider: catalog.Local, ProviderID: filepath.Join(h.music, "Holding") + "\x00holding"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tracks) != 2 || tracks[0].AlbumTitle != "Holding" || tracks[1].AlbumTitle != "Holding" {
+		t.Errorf("Holding's tracks = %+v, want both read back as Holding", tracks)
+	}
+	if got := playlist.TrackFromPath(untagged).Album; got != "" {
+		t.Errorf("untagged file reads album %q", got)
+	}
+	if got := playlist.TrackFromPath(named).Album; got != "Holding" {
+		t.Errorf("tagged file reads album %q", got)
 	}
 }

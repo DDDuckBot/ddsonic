@@ -1,6 +1,7 @@
 // ddsonic: Local → Discover (#326): Genres, moved here unchanged, and
 // Surprise Me, an album or a track drawn at random from the library or
-// from Local's favorites, each read from the catalog in one bounded query.
+// from Local's favorites, each read from the catalog in one bounded query
+// (Random Album redraws past a placeholder album, #350).
 // Recently Added is parked: the catalog forgets an album's first-index time
 // when an index stops seeing it, so an album back from storage that was
 // briefly not there (a drive mounted inside the music folder) would show
@@ -14,6 +15,8 @@ package library
 import (
 	"context"
 	"errors"
+	"math/rand/v2"
+	"slices"
 
 	"github.com/bjarneo/cliamp/catalog"
 	"github.com/bjarneo/cliamp/favorites"
@@ -80,7 +83,9 @@ func favoriteRefs(favs *favorites.Local, kind favorites.LocalKind) ([]catalog.Re
 }
 
 // randomAlbum draws an album of the library, or of favs' albums the
-// library has, as the row Albums has for it: Enter opens its tracks.
+// library has, as the row Albums has for it: Enter opens its tracks. A
+// draw of the library is one Albums lists, never a placeholder (#350);
+// favs' albums are drawn as Favorites lists them.
 func (b *catalogBrowser) randomAlbum(favs *favorites.Local) func(context.Context) ([]Entry, error) {
 	return func(ctx context.Context) ([]Entry, error) {
 		refs, ok, err := favoriteRefs(favs, favorites.LocalAlbum)
@@ -91,6 +96,12 @@ func (b *catalogBrowser) randomAlbum(favs *favorites.Local) func(context.Context
 			return []Entry{{Title: "No favorite albums yet. Press f on an album to add it."}}, nil
 		}
 		a, err := b.cat.RandomAlbum(ctx, b.provider, refs)
+		if err == nil && favs == nil && placeholderAlbum(a) {
+			var found bool
+			if a, found, err = b.redrawAlbum(ctx); err == nil && !found {
+				return nil, nil // Albums lists none either
+			}
+		}
 		switch {
 		case errors.Is(err, catalog.ErrNotFound) && favs != nil:
 			return b.unlessPending(ctx, "None of your favorite albums is in the library now.")
@@ -125,4 +136,30 @@ func (b *catalogBrowser) randomTrack(favs *favorites.Local) func(context.Context
 		}
 		return catalogTrackEntries([]catalog.Track{t}), nil
 	}
+}
+
+// albumRedraws is how many more draws randomAlbum makes past a placeholder
+// album (#350) before it chooses among Albums' own rows.
+const albumRedraws = 4
+
+// redrawAlbum draws again an album of the library that Albums lists, in a
+// few bounded draws; past those, it chooses among Albums' rows, so a
+// library of mostly placeholders still draws fairly. ok is false when
+// Albums lists none.
+func (b *catalogBrowser) redrawAlbum(ctx context.Context) (catalog.Album, bool, error) {
+	for range albumRedraws {
+		a, err := b.cat.RandomAlbum(ctx, b.provider, nil)
+		if err != nil || !placeholderAlbum(a) {
+			return a, err == nil, err
+		}
+	}
+	albums, err := b.cat.Albums(ctx, b.provider, catalog.ByTitle)
+	if err != nil {
+		return catalog.Album{}, false, err
+	}
+	albums = slices.DeleteFunc(albums, placeholderAlbum)
+	if len(albums) == 0 {
+		return catalog.Album{}, false, nil
+	}
+	return albums[rand.IntN(len(albums))], true, nil
 }
