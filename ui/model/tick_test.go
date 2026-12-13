@@ -301,8 +301,8 @@ func chargedPausedModel(t *testing.T) (Model, *samplingFakeEngine) {
 func TestTickIntervalPausedSettlingVisualizerUsesFast(t *testing.T) {
 	m, _ := chargedPausedModel(t)
 
-	if !m.isOverlayActive() && !m.visualizerSettlingPaused() {
-		t.Fatal("visualizerSettlingPaused() = false with charged paused bars, want true")
+	if !m.isOverlayActive() && !m.visualizerSettling() {
+		t.Fatal("visualizerSettling() = false with charged paused bars, want true")
 	}
 	if m.isFullyIdle() {
 		t.Fatal("isFullyIdle() = true while paused bars settle, want false")
@@ -318,11 +318,11 @@ func TestTickIntervalPausedSettledVisualizerUsesIdle(t *testing.T) {
 	base := time.Unix(1, 0)
 	for i := range 120 {
 		m.tickVisualizer(base.Add(time.Duration(i+1) * ui.TickSlow))
-		if !m.visualizerSettlingPaused() {
+		if !m.visualizerSettling() {
 			break
 		}
 	}
-	if m.visualizerSettlingPaused() {
+	if m.visualizerSettling() {
 		t.Fatal("visualizer still settling after decay ticks")
 	}
 	if !m.isFullyIdle() {

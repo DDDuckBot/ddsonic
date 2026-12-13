@@ -112,17 +112,17 @@ func TestDuckPondPauseReturnsTheModelToIdle(t *testing.T) {
 	m, p := duckPondModel(t, 0, true)
 	now := runDuckPond(m, time.Unix(1, 0), 30)
 	p.paused = true
-	if !m.visualizerSettlingPaused() {
+	if !m.visualizerSettling() {
 		t.Fatal("paused pond with moving water reported itself settled")
 	}
 	for range 400 {
 		now = now.Add(ui.TickFast)
 		m.tickVisualizer(now)
-		if !m.visualizerSettlingPaused() {
+		if !m.visualizerSettling() {
 			break
 		}
 	}
-	if m.visualizerSettlingPaused() {
+	if m.visualizerSettling() {
 		t.Fatal("paused pond never settled")
 	}
 	if got := m.tickInterval(); got != ui.TickIdle {
