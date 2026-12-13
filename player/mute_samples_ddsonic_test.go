@@ -66,6 +66,7 @@ func TestDecodedSamplesThroughMuteAndRestore(t *testing.T) {
 	p.SetVolume(MaxVolume)
 	m.steps(16)
 	prev := level(MaxVolume, false)
+	ramped := 0 // #330 (F11): ramp frames heard over all the steps
 	if got := m.out[len(m.out)-1][0]; got != prev {
 		t.Fatalf("playing at +6 dB: sample %v, want %v", got, prev)
 	}
@@ -97,6 +98,9 @@ func TestDecodedSamplesThroughMuteAndRestore(t *testing.T) {
 		heard := m.out[at:]
 		// The device plays out what it held, at the state before, then the
 		// new state alone: never a third level, nor the old one again.
+		// #330 (F11): a level reached from a lower or higher one ramps to
+		// it over at most the ramp's samples, each strictly between the
+		// two and on the way; a mute has no ramp.
 		i := 0
 		for i < len(heard) && heard[i][0] == prev && heard[i][1] == prev {
 			i++
@@ -104,11 +108,28 @@ func TestDecodedSamplesThroughMuteAndRestore(t *testing.T) {
 		if i == len(heard) && prev != s.want {
 			t.Fatalf("%s: the new level %v never arrived", s.name, s.want)
 		}
+		ramp := 0
+		for last := prev; s.want != 0 && i < len(heard) && heard[i][0] != s.want; i++ {
+			f := heard[i]
+			between := (f[0]-prev)*(s.want-f[0]) > 0 && (f[0]-last)*(s.want-prev) > 0
+			if f[1] != f[0] || !between {
+				t.Fatalf("%s: frame %d = %v, not on the way from %v to %v", s.name, i, f, last, s.want)
+			}
+			last = f[0]
+			ramp++
+		}
+		ramped += ramp
+		if ramp >= gainRampFrames(fixtureRate) {
+			t.Fatalf("%s: %d ramp frames, the ramp is %d", s.name, ramp, gainRampFrames(fixtureRate))
+		}
 		for j, f := range heard[i:] {
 			if f[0] != s.want || f[1] != s.want {
 				t.Fatalf("%s: frame %d = %v, want %v after %d frames at %v", s.name, i+j, f, s.want, i, prev)
 			}
 		}
 		prev = s.want
+	}
+	if ramped == 0 {
+		t.Error("no ramp frame was heard: the chain did not ramp")
 	}
 }

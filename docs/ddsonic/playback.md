@@ -20,6 +20,10 @@ buffer_ms = 150
 
 To avoid it without changing the buffer, resume first and then start the other track: a track change while playing was clean.
 
+## Volume changes
+
+A volume change and an unmute reach their new level over 5 ms of audio, counted in samples at the output rate, instead of in one step between two samples, which can click. A change made while the level is still moving starts from where it is. Mute is immediate: the next audio ddsonic processes is silent. The volume ddsonic shows, sends over MPRIS and IPC, and reports to `ddsonic status` is the new level at once. Audio the output device already holds (up to about half of `buffer_ms`) plays at the level it was processed at, as before. The sleep timer's fade is separate and applies on top of the volume. ([#330](https://github.com/DaphnisDuck/ddsonic/issues/330))
+
 ## Output headroom
 
 ddsonic plays every source 2 dB below its decoded level: local files, Spotify, radio, generated noise and ambient sounds, whether the native decoders or FFmpeg decode them, and whether or not their rate is converted to `sample_rate`. The 2 dB is applied once, at the volume stage that every source shares, so tracks at different sample rates play at the same relative levels: an album mastered partly at 44.1 kHz and partly at 48 kHz keeps the levels it was recorded at. The volume shown is unchanged by it, and mute is still complete silence. ([#330](https://github.com/DaphnisDuck/ddsonic/issues/330))
