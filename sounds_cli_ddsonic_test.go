@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -19,6 +20,7 @@ import (
 	"github.com/bjarneo/cliamp/config"
 	"github.com/bjarneo/cliamp/internal/appdir"
 	"github.com/bjarneo/cliamp/ipc"
+	"github.com/bjarneo/cliamp/ui/model"
 )
 
 // soundsConfigDir is a config folder with a socket path short enough for
@@ -108,30 +110,10 @@ func reachedPlayer(err error) bool {
 
 // "sound NAME" plays the sound in the running player as v2 track.play
 // plays any supplied track: added to the list and played now. The player
-// here is the daemon's dispatcher, as the TUI's handles track.play alike.
+// here is the TUI's own model (tui_ipc_player_ddsonic_test.go).
 func TestSoundPlaysInTheRunningPlayer(t *testing.T) {
 	soundsConfigDir(t)
-	srv, err := ipc.NewServer(ipc.DefaultSocketPath())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer srv.Close()
-	d, engine := newDaemonV2TestDaemon()
-	engine.playing = false
-	d.control = make(chan any, 4)
-	srv.SetV2Dispatcher(newDaemonV2Dispatcher(d, srv.JobStore()))
-	stop := make(chan struct{})
-	defer close(stop)
-	go func() {
-		for {
-			select {
-			case msg := <-d.control:
-				d.handleMessage(msg)
-			case <-stop:
-				return
-			}
-		}
-	}()
+	p := startTUIPlayer(t, &tuiTestEngine{})
 
 	out, err := runSoundsCLI(t, "sound", "Pink noise")
 	if err != nil {
@@ -140,15 +122,15 @@ func TestSoundPlaysInTheRunningPlayer(t *testing.T) {
 	if out != "Playing sound: pink (Pink noise)\n" {
 		t.Errorf("printed %q", out)
 	}
-	d.mu.Lock()
-	track, _ := d.playlist.Current()
-	d.mu.Unlock()
-	if track.Path != "ddsonic-noise:pink" || track.Title != "Pink noise" || !track.Realtime {
-		t.Errorf("playing %#v, want Pink noise", track)
-	}
-	if !engine.playing {
-		t.Error("the player did not start")
-	}
+	p.do(func(m *model.Model) {
+		track, _ := p.playlist.Current()
+		if track.Path != "ddsonic-noise:pink" || track.Title != "Pink noise" || !track.Realtime {
+			t.Errorf("playing %#v, want Pink noise", track)
+		}
+		if !p.engine.playing || !slices.Equal(p.engine.played, []string{"ddsonic-noise:pink"}) {
+			t.Errorf("the player played %q (playing %v), want the sound started", p.engine.played, p.engine.playing)
+		}
+	})
 }
 
 // A name that is no sound's is refused before anything is sent.

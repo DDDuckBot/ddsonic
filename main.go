@@ -581,7 +581,7 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 		fmt.Fprintf(os.Stderr, "ipc: %v\n", ipcErr)
 	} else {
 		defer ipcSrv.Close()
-		ipcSrv.SetV2Dispatcher(newTUIV2Dispatcher(prog, ipcSrv.JobStore()))
+		ipcSrv.SetV2Dispatcher(newTUIV2Dispatcher(prog.Send, ipcSrv.JobStore()))
 		ipcSrv.SetOperationRegistry(ddsonicOperations()) // ddsonic: no mono operation
 		go publishV2JobEvents(ipcSrv.Done(), ipcSrv.JobStore(), pluginBroker)
 	}
@@ -629,7 +629,9 @@ func saveOnQuit(fm quitState, defaultProvider string) {
 	}
 }
 
-func newTUIV2Dispatcher(prog *tea.Program, jobs *ipc.JobStore) ipc.V2Dispatcher {
+// newTUIV2Dispatcher hands each V2 request to the TUI's update loop through
+// send (the program's Send).
+func newTUIV2Dispatcher(send func(tea.Msg), jobs *ipc.JobStore) ipc.V2Dispatcher {
 	return ipc.V2DispatcherFunc(func(ctx context.Context, request ipc.V2Request) (ipc.V2Result, *ipc.V2Error) {
 		if request.Operation == "runtime.snapshot" || request.Operation == "runtime.status" {
 			request.Method = "state.get"
@@ -638,7 +640,7 @@ func newTUIV2Dispatcher(prog *tea.Program, jobs *ipc.JobStore) ipc.V2Dispatcher 
 		switch request.Method {
 		case "state.get", "spectrum.get":
 			reply := make(chan model.V2RequestResult, 1)
-			go prog.Send(model.V2RequestMsg{Request: request, Reply: reply})
+			go send(model.V2RequestMsg{Request: request, Reply: reply})
 			select {
 			case result := <-reply:
 				return result.Result, result.Error
@@ -655,7 +657,7 @@ func newTUIV2Dispatcher(prog *tea.Program, jobs *ipc.JobStore) ipc.V2Dispatcher 
 		}
 		// Program.Send may wait for the TUI update loop. Job submission itself
 		// stays non-blocking so the IPC response can always acknowledge the job.
-		go prog.Send(model.V2RequestMsg{Request: request, Jobs: jobs, JobID: job.ID})
+		go send(model.V2RequestMsg{Request: request, Jobs: jobs, JobID: job.ID})
 		return ipc.V2Result{Job: &job}, nil
 	})
 }
