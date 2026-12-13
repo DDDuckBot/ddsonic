@@ -1,6 +1,12 @@
 # Retired provider code
 
-ddsonic 1.0 shipped four sources: cliamp radio, Radio, Local and Spotify. The other providers it inherited from cliamp were never constructed, offered in setup or reachable from the CLI, the library or IPC ([cli-audit.md](cli-audit.md)). In #302 (Lean Duck) the owner retired the code of seven of them. Nothing a ddsonic user can reach changes.
+ddsonic 1.0 shipped four sources: cliamp radio, Radio, Local and Spotify. The other providers it inherited from cliamp were unsupported. None was offered in setup or reachable from the CLI, the library or IPC ([cli-audit.md](cli-audit.md)), and the executable still linked their code.
+
+The account providers were never built, because `hideProviders` blanked their configuration first. The podcast directory was the exception:
+- `main.go` built it on every start and deferred its `Close`, and `supportedOnly` dropped it only afterwards.
+- Building it read `podcast_subscriptions.json` and `podcast_progress.json` if they were there.
+
+#302 first stopped that construction (`podcast_startup_ddsonic_test.go`). The owner then retired the code of seven of the providers. Nothing a ddsonic user can reach changes.
 
 ## Retired
 
