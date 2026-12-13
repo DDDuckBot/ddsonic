@@ -331,11 +331,11 @@ func decodeWithExt(rc io.ReadCloser, ext, path string, sr beep.SampleRate, bitDe
 	}
 	switch ext {
 	case ".wav":
-		return wav.Decode(rc)
+		return decodeWAV(rc, wav.Decode) // ddsonic: multichannel (#330)
 	case ".flac":
-		return flac.Decode(rc)
+		return decodeFLAC(rc, flac.Decode) // ddsonic: multichannel (#330)
 	case ".ogg":
-		return vorbis.Decode(rc)
+		return decodeVorbis(rc, vorbis.Decode) // ddsonic: multichannel (#330)
 	default:
 		return mp3.Decode(rc)
 	}

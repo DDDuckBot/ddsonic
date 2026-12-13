@@ -31,6 +31,25 @@ All settings are optional. The defaults are shown above.
 | `resample_quality` | Sinc interpolation quality when a file rate differs from the output rate. 4 gives the best quality; 1 is fastest. |
 | `bit_depth`        | PCM precision for FFmpeg-decoded formats (m4a, aac, alac, opus, wma, webm, aiff). 32 uses float PCM and preserves up to 24-bit audio without truncation. Native formats (mp3, flac, wav, ogg) always decode at full precision. This setting does not affect them. |
 
+## Multichannel sources
+
+ddsonic plays in stereo. When the built-in decoder plays a FLAC or WAV file with more than two channels, it mixes the file down to stereo if its layout is one of these:
+
+| Layout | Channels | Front left and right | Centre | Surrounds |
+|--------|----------|----------------------|--------|-----------|
+| 3.0 | L R C | 0.586 (−4.6 dB) | 0.414 to both sides | none |
+| 5.1 | L R C LFE, back or side L R | 0.414 (−7.7 dB) | 0.293 to both sides | 0.293, each to its own side |
+| 7.1 | L R C LFE, back L R, side L R | 0.320 (−9.9 dB) | 0.227 to both sides | 0.227, each to its own side |
+
+The centre and surrounds are mixed at −3 dB relative to the front channels, after ITU-R BS.775. The LFE channel is left out, as BS.775's downmix leaves it out. The whole mix is then scaled so that the coefficients for each output add up to 1. As a result, a full-scale source can never exceed full scale, and front-only material plays quieter than it would from a stereo file.
+
+The layout comes from the file itself, never from its channel count alone:
+
+- **FLAC**: the channel order the FLAC format defines for the channel count, or the `WAVEFORMATEXTENSIBLE_CHANNEL_MASK` comment when the file has one.
+- **WAV**: the channel mask of a `WAVE_FORMAT_EXTENSIBLE` header. Integer PCM of 8, 16 or 24 bits is mixed by ddsonic. Other encodings of these layouts, such as float, go to FFmpeg when it is installed, as other WAV files the built-in decoder doesn't read do.
+
+Any other multichannel layout is refused with an unsupported channel layout error and isn't passed to FFmpeg. This includes a WAV file without a usable channel mask, a FLAC file of 4, 5 or 7 channels, and Ogg Vorbis above stereo. FFmpeg mixes down what it decodes: m4a, opus, aiff and the other FFmpeg formats, and finite HTTP files when FFmpeg is installed.
+
 ## Quick recipes
 
 **Lossless / high-resolution setup** (good DAC, high CPU capacity):

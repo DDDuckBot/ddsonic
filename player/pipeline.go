@@ -1,6 +1,7 @@
 package player
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"sync/atomic"
@@ -354,6 +355,9 @@ func (p *Player) buildPipeline(path string) (tp *trackPipeline, err error) {
 		ogg.stopWatching()
 		rc = ogg
 		tp, err := p.buildChainedOggPipeline(rc, onMeta)
+		if errors.Is(err, errUnsupportedLayout) { // ddsonic: not for FFmpeg to guess (#330)
+			return nil, fmt.Errorf("decode: %w", err)
+		}
 		if err != nil {
 			rc.Close()
 			decoder, fmt2, err2 := p.decodeFFmpegURLStream(path)
@@ -430,8 +434,10 @@ func (p *Player) buildPipeline(path string) (tp *trackPipeline, err error) {
 	if err != nil {
 		rc.Close()
 		// If the format already required ffmpeg (e.g., .m4a), decodeWithExt already
-		// tried it — don't invoke ffmpeg a second time.
-		if needsFFmpeg(ext) {
+		// tried it — don't invoke ffmpeg a second time. ddsonic: nor for a
+		// channel layout the native decoder refused, which FFmpeg would have
+		// to guess (multichannel_ddsonic.go, #330).
+		if needsFFmpeg(ext) || errors.Is(err, errUnsupportedLayout) {
 			return nil, fmt.Errorf("decode: %w", err)
 		}
 		if isURL(path) {

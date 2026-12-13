@@ -48,6 +48,9 @@ func newChainedOggStreamer(rc io.ReadCloser, targetSR beep.SampleRate, resampleQ
 	if err != nil {
 		return nil, beep.Format{}, err
 	}
+	if err := vorbisLayout(reader.Channels()); err != nil { // ddsonic (#330)
+		return nil, beep.Format{}, err
+	}
 
 	cs := &chainedOggStreamer{
 		rc:              rc,
@@ -129,6 +132,9 @@ func (cs *chainedOggStreamer) Stream(samples [][2]float64) (int, bool) {
 func (cs *chainedOggStreamer) chain() error {
 	reader, err := oggvorbis.NewReader(noCloseReader{cs.rc})
 	if err != nil {
+		return err
+	}
+	if err := vorbisLayout(reader.Channels()); err != nil { // ddsonic (#330)
 		return err
 	}
 	cs.initDecoder(reader)
