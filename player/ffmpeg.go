@@ -261,12 +261,24 @@ type ffmpegPipe struct {
 	f32    bool // true = f32le, false = s16le
 	live   bool // true for infinite radio streams: EOF means the upstream died
 	total  int  // total frames (0 if unknown/unbounded)
+	ended  bool // ddsonic: the output reached its end; Stream returns 0, false
 }
 
 func (f *ffmpegPipe) Stream(samples [][2]float64) (int, bool) {
+	if f.ended {
+		return 0, false
+	}
 	n, ok := streamFromReader(f.reader, samples, &f.pcmBuf, f.f32, f.state)
 	f.state.pos.Add(int64(n))
-	if !ok && f.proc != nil {
+	// ddsonic: streamFromReader reads short only at the end of the output, and
+	// the gapless stage ends the track on that read without pulling again, so
+	// the end is handled there, before the stage reads Err.
+	end := !ok || n < len(samples)
+	if end {
+		// A later pull must not read the closed pipe.
+		f.ended = true
+	}
+	if end && f.proc != nil {
 		if f.input != nil {
 			_ = f.input.Close()
 		}
@@ -283,7 +295,7 @@ func (f *ffmpegPipe) Stream(samples [][2]float64) (int, bool) {
 			f.state.err.publish(err)
 		}
 	}
-	if !ok && f.live && f.state.err.load() == nil {
+	if end && f.live && f.state.err.load() == nil {
 		// A live stream never cleanly ends; reaching EOF means the upstream
 		// connection dropped (e.g. the stall timeout cancelled it). Surface it
 		// so StreamErr()/auto-reconnect fires instead of treating it as

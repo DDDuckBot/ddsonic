@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/gopxl/beep/v2"
+	"github.com/gopxl/beep/v2/generators"
 )
 
 const testSpoolChunk = navBufferChunkSize
@@ -611,6 +612,96 @@ func TestNavBufferRefusesUpFrontWhenNothingIsUsable(t *testing.T) {
 				t.Fatalf("refusal left %d temporary files", len(entries))
 			}
 			<-done
+		})
+	}
+}
+
+// playThroughGapless plays decoder through the gapless stage in pulls of the
+// given length, as the speaker does, until the stage ends the track: Drained
+// with nothing queued, or the swap to a preloaded next track. It returns the
+// decoder's error at that moment, when the UI or the outgoing-track record
+// reads it. A pull that does not return within timeout hangs the player.
+func playThroughGapless(t *testing.T, decoder *navFFmpegStreamer, pull int, preload bool, timeout time.Duration) error {
+	t.Helper()
+	g := &gaplessStreamer{}
+	g.Replace(decoder)
+	swapped := false
+	var atSwap error
+	if preload {
+		g.SetNext(generators.Silence(-1))
+		g.onSwap = func(uint64) {
+			swapped = true
+			atSwap = decoder.Err()
+		}
+	}
+	done := make(chan error, 1)
+	go func() {
+		samples := make([][2]float64, pull)
+		for {
+			g.Stream(samples)
+			if swapped {
+				done <- atSwap
+				return
+			}
+			if g.Drained() {
+				done <- decoder.Err()
+				return
+			}
+		}
+	}()
+	select {
+	case err := <-done:
+		return err
+	case <-time.After(timeout):
+		decoder.interrupt()
+		t.Fatalf("gapless stage still playing %v after the storage stop", timeout)
+		return nil
+	}
+}
+
+// The gapless stage ends a track on its first short read, so a storage stop
+// must be reported by then, whatever the device pull length, or the stop
+// plays as the natural end of the track and the queue advances.
+func TestNavFFmpegStorageStopReachesTheGaplessStage(t *testing.T) {
+	// The decoder consumes its whole input, then flushes 1 MiB of output:
+	// 262144 frames, a multiple of 512 but not of 500 or 384.
+	const fixture = "#!/bin/sh\ncat >/dev/null\ndd if=/dev/zero bs=65536 count=16 2>/dev/null\n"
+	for _, pull := range []int{512, 500, 384} {
+		for _, preload := range []bool{false, true} {
+			t.Run(fmt.Sprintf("pull %d preload %v", pull, preload), func(t *testing.T) {
+				decoder, nb := stoppingNavDecoder(t, fixture)
+				requireStorageError(t, playThroughGapless(t, decoder, pull, preload, 10*time.Second))
+
+				path := nb.path
+				closed := make(chan error, 1)
+				go func() { closed <- decoder.Close() }()
+				select {
+				case err := <-closed:
+					if err != nil {
+						t.Fatalf("Close: %v", err)
+					}
+				case <-time.After(5 * time.Second):
+					t.Fatal("Close still blocked after the gapless stage ended the track")
+				}
+				if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+					t.Fatalf("spool after Close: %v, want removed", err)
+				}
+			})
+		}
+	}
+}
+
+func TestNavFFmpegGaplessStageKeepsTheDecoderFailureFirst(t *testing.T) {
+	// The decoder fails after 250 frames of output, before the spool reaches
+	// the stop; 64-frame pulls end the track on a short read.
+	const fixture = "#!/bin/sh\nhead -c 1000 >/dev/null\ndd if=/dev/zero bs=1000 count=1 2>/dev/null\nprintf 'bad input\\n' >&2\nexit 9\n"
+	for _, preload := range []bool{false, true} {
+		t.Run(fmt.Sprintf("preload %v", preload), func(t *testing.T) {
+			decoder, _ := stoppingNavDecoder(t, fixture)
+			err := playThroughGapless(t, decoder, 64, preload, 10*time.Second)
+			if se := (*navStorageError)(nil); errors.As(err, &se) || err == nil || !strings.Contains(err.Error(), "bad input") {
+				t.Fatalf("Err at the end of the track = %v, want the decoder's own failure", err)
+			}
 		})
 	}
 }

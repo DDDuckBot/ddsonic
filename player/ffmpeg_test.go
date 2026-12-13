@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"io"
 	"math"
 	"os"
@@ -328,6 +329,59 @@ func TestFFmpegPipeLiveEOF(t *testing.T) {
 			}
 			if tt.wantErr && !errors.Is(f.Err(), io.ErrUnexpectedEOF) {
 				t.Fatalf("Err()=%v, want io.ErrUnexpectedEOF", f.Err())
+			}
+		})
+	}
+}
+
+// A short read is the end of FFmpeg's output. A caller that pulls again,
+// as live prefetch does after any read that returned audio, gets the same
+// clean end, or the live stream's drop, and never a read of the closed pipe.
+// An empty pull before the end reads nothing and does not end the stream.
+func TestFFmpegPipePullAfterAShortEnd(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses POSIX process fixture")
+	}
+	for _, live := range []bool{false, true} {
+		t.Run(fmt.Sprintf("live %v", live), func(t *testing.T) {
+			// Two s16 frames of output, then a clean exit.
+			cmd := exec.Command("sh", "-c", "printf abcdabcd")
+			proc := newFFmpegProcess(cmd)
+			pipe, err := cmd.StdoutPipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := cmd.Start(); err != nil {
+				t.Fatal(err)
+			}
+			f := &ffmpegPipe{
+				proc:   proc,
+				pipe:   pipe,
+				reader: bufio.NewReaderSize(pipe, pipeBufSize),
+				state:  newPipeStreamState(0),
+				live:   live,
+			}
+			t.Cleanup(func() { _ = f.Close() })
+
+			if n, ok := f.Stream(nil); n != 0 || !ok {
+				t.Fatalf("empty pull before the end = %d, %v, want 0, true", n, ok)
+			}
+			if n, ok := f.Stream(make([][2]float64, 3)); n != 2 || !ok {
+				t.Fatalf("short read = %d, %v, want 2, true", n, ok)
+			}
+			for range 2 {
+				if n, ok := f.Stream(make([][2]float64, 3)); n != 0 || ok {
+					t.Fatalf("pull after the short end = %d, %v, want 0, false", n, ok)
+				}
+			}
+			if f.Position() != 2 {
+				t.Fatalf("Position = %d, want 2", f.Position())
+			}
+			switch err := f.Err(); {
+			case live && !errors.Is(err, io.ErrUnexpectedEOF):
+				t.Fatalf("live Err = %v, want io.ErrUnexpectedEOF", err)
+			case !live && err != nil:
+				t.Fatalf("finite Err = %v, want a clean end", err)
 			}
 		})
 	}
