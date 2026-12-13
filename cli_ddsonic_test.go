@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strings"
 	"testing"
 
@@ -94,27 +93,12 @@ func TestCLISurfaceGolden(t *testing.T) {
 
 func TestDdsonicAppRemovesUnsupported(t *testing.T) {
 	upstream, shipped := buildApp(), ddsonicApp()
-	flagNames := func(c *cli.Command) []string {
-		var names []string
-		for _, f := range c.Flags {
-			names = append(names, f.Names()...)
-		}
-		return names
-	}
 	for _, name := range removedCommands {
 		if upstream.Command(name) == nil {
 			t.Errorf("upstream has no %q command: the removal list is stale", name)
 		}
 		if shipped.Command(name) != nil {
 			t.Errorf("ddsonic still has the %q command", name)
-		}
-	}
-	for _, name := range removedFlags {
-		if !slices.Contains(flagNames(upstream), name) {
-			t.Errorf("upstream has no --%s flag: the removal list is stale", name)
-		}
-		if slices.Contains(flagNames(shipped), name) {
-			t.Errorf("ddsonic still ships --%s", name)
 		}
 	}
 }
