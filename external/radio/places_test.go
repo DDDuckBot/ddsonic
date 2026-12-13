@@ -38,10 +38,7 @@ func TestPlaylistsListsPlacesBeforeStations(t *testing.T) {
 	d := &directory{}
 	d.serve(t)
 
-	p := newPlaceProvider(t, "NO")
-	if _, err := p.pins.Toggle(Place{Code: "DE", Name: "Germany"}); err != nil {
-		t.Fatalf("pin Germany: %v", err)
-	}
+	p := newPinnedPlaceProvider(t, "NO", "[[country]]\ncode = \"DE\"\nname = \"Germany\"\n")
 
 	lists, err := p.Playlists()
 	if err != nil {

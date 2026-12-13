@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	tea "charm.land/bubbletea/v2"
 	"github.com/bjarneo/cliamp/playlist"
 	"github.com/bjarneo/cliamp/ui"
 )
@@ -56,8 +55,7 @@ func TestPlaybackContextOverlappingReplacement(t *testing.T) {
 
 			// Even an entry carrying the old source must get fresh replacement provenance.
 			replacement := []playlist.Track{pl.Tracks()[1], {Path: "c.mp3"}}
-			updated, _ := m.Update(tracksLoadedMsg{tracks: replacement, providerName: "Test"})
-			m = updated.(Model)
+			m.replacePlayerPlaylist(replacement)
 			if !m.playbackDetached {
 				t.Fatal("replacement did not detach the playing track")
 			}
@@ -76,95 +74,6 @@ func TestPlaybackContextOverlappingReplacement(t *testing.T) {
 			}
 			saved.check(t, []playlist.Track{old[1], {Path: "c.mp3"}}, 0)
 		})
-	}
-}
-
-func TestBrowserPlaybackContextSurvivesQueuedAlbum(t *testing.T) {
-	for _, gapless := range []bool{false, true} {
-		t.Run(fmt.Sprintf("gapless=%t", gapless), func(t *testing.T) {
-			album := []playlist.Track{{Path: "a.mp3"}, {Path: "b.mp3"}, {Path: "c.mp3"}}
-			otherAlbum := []playlist.Track{{Path: "w.mp3"}, {Path: "x.mp3"}, {Path: "y.mp3"}}
-			engine := &playbackFakeEngine{}
-			m := Model{
-				player: engine, playlist: playlist.New(), vis: ui.NewVisualizer(44100),
-				navBrowser: navBrowserState{
-					prov: commandsTestProvider{name: "Test"}, visible: true,
-					mode: navBrowseModeByAlbum, screen: navBrowseScreenTracks, tracks: album, cursor: 1,
-				},
-			}
-			m.SetVisualizer("none")
-			var saved savedPlaybackContext
-			m.SetResumeSaver(saved.save)
-			m.handleNavBrowserKey(tea.KeyPressMsg{Code: tea.KeyEnter})
-			saved.check(t, album, 1)
-			if tracks := m.playlist.Tracks(); len(tracks) != 2 || tracks[0].Path != "b.mp3" || tracks[1].Path != "c.mp3" {
-				t.Fatalf("live list = %+v, want [B C]", tracks)
-			}
-
-			m.navBrowser.tracks = otherAlbum
-			m.handleNavBrowserKey(tea.KeyPressMsg{Text: "q"})
-			if m.playlist.QueueLen() != 1 {
-				t.Fatal("browser q did not queue the interlude")
-			}
-			saved.check(t, album, 1)
-			m = advancePlaybackContext(m, engine, gapless)
-			saved.check(t, otherAlbum, 1)
-			m = advancePlaybackContext(m, engine, gapless)
-			saved.check(t, album, 2)
-			if m.playingTrack.Path != "c.mp3" {
-				t.Fatalf("playing %q after interlude, want C", m.playingTrack.Path)
-			}
-		})
-	}
-}
-
-func TestNavPlaybackContextUsesDisplayedList(t *testing.T) {
-	for _, tc := range []struct {
-		key   string
-		index int
-		count int
-	}{
-		{key: "enter", index: 1, count: 2},
-		{key: "q", index: 1, count: 1},
-		{key: "a", index: 0, count: 3},
-		{key: "R", index: 0, count: 3},
-	} {
-		t.Run(tc.key, func(t *testing.T) {
-			tracks := []playlist.Track{{Path: "a.mp3"}, {Path: "b.mp3"}, {Path: "a.mp3"}, {Path: "c.mp3"}}
-			m := Model{
-				player: &playbackFakeEngine{}, playlist: playlist.New(), vis: ui.NewVisualizer(44100),
-				navBrowser: navBrowserState{tracks: tracks, search: "filtered", searchIdx: []int{1, 2, 3}, cursor: 1},
-			}
-			var saved savedPlaybackContext
-			m.SetResumeSaver(saved.save)
-			key := tea.KeyPressMsg{Text: tc.key}
-			if tc.key == "enter" {
-				key = tea.KeyPressMsg{Code: tea.KeyEnter}
-			}
-			m.handleNavTrackListKey(key)
-			saved.check(t, tracks[1:], tc.index)
-			if got := m.playlist.Len(); got != tc.count {
-				t.Fatalf("live list length = %d, want %d", got, tc.count)
-			}
-		})
-	}
-}
-
-func TestNavPlaybackContextPrecedesEnqueueLimit(t *testing.T) {
-	tracks := make([]playlist.Track, 503)
-	for i := range tracks {
-		tracks[i].Path = fmt.Sprintf("track-%d.mp3", i)
-	}
-	m := Model{
-		player: &playbackFakeEngine{}, playlist: playlist.New(), vis: ui.NewVisualizer(44100),
-		navBrowser: navBrowserState{tracks: tracks, cursor: 1},
-	}
-	var saved savedPlaybackContext
-	m.SetResumeSaver(saved.save)
-	m.handleNavTrackListKey(tea.KeyPressMsg{Code: tea.KeyEnter})
-	saved.check(t, tracks, 1)
-	if got := m.playlist.Len(); got != 500 {
-		t.Fatalf("live list length = %d, want 500", got)
 	}
 }
 

@@ -310,3 +310,16 @@ Line 99: %q (index %d)
 Line 119: %q (index %d)`, line9, ninthLineTrackIndex, line99, ninetyNinthLineTrackIndex, line119, oneHundredNineteenthLineTrackIndex)
 	}
 }
+
+// mainFrameFixedLines is the frame's fixed chrome, with the transient footer
+// rows when includeTransient is set.
+func (m Model) mainFrameFixedLines(includeTransient bool) int {
+	if m.layout.frameWidth == 0 {
+		m.recomputeLayout()
+	}
+	fixed := 2*m.layout.paddingV + m.layout.fixedRows
+	if includeTransient {
+		fixed += m.layout.footerRows
+	}
+	return fixed
+}

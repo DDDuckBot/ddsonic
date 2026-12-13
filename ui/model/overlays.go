@@ -317,12 +317,6 @@ func (m *Model) spotSearchPlaylistVisible() int {
 	return m.effectivePlaylistVisible()
 }
 
-// navVisible returns the nav-browser list height. The nav browser renders
-// inline in the playlist region, so it shares the playlist's row budget.
-func (m *Model) navVisible() int {
-	return m.effectivePlaylistVisible()
-}
-
 func (m *Model) plMgrListHelpLine() string {
 	return m.commandHelp(commandModePlaylistManager)
 }

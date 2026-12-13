@@ -27,14 +27,6 @@ func TestRestrictedMarkersAreViewOnly(t *testing.T) {
 		t.Fatalf("track title mutated to %q", track.Title)
 	}
 
-	album := provider.AlbumInfo{Name: "Members Only", Restricted: true}
-	if got := albumViewName(album); got != "Members Only [E]" {
-		t.Fatalf("albumViewName = %q", got)
-	}
-	if album.Name != "Members Only" {
-		t.Fatalf("album name mutated to %q", album.Name)
-	}
-
 	plain := playlist.Track{Title: "Open Show", Artist: "Creator"}
 	if got := trackViewName(plain); got != "Creator - Open Show" {
 		t.Fatalf("unrestricted trackViewName = %q", got)
@@ -46,9 +38,6 @@ func TestRestrictedMarkersAreViewOnly(t *testing.T) {
 	}
 	if got := trackViewName(notExclusive); got != "Creator - Open Show" {
 		t.Fatalf("non-exclusive trackViewName = %q", got)
-	}
-	if got := albumViewName(provider.AlbumInfo{Name: "Open Show"}); got != "Open Show" {
-		t.Fatalf("unrestricted albumViewName = %q", got)
 	}
 }
 
@@ -493,27 +482,5 @@ func TestHeaderStateManualOverride(t *testing.T) {
 	m.setHeaderStateFromTracks([]playlist.Track{mk("B"), mk("B"), mk("B"), mk("B")})
 	if !m.showAlbumHeaders {
 		t.Fatalf("setHeaderStateFromTracks should clear manual flag and re-run heuristic")
-	}
-}
-
-func TestProviderKeyForShortcut(t *testing.T) {
-	tests := map[string]string{
-		"S": "spotify",
-		"N": "navidrome",
-		"P": "plex",
-		"J": "jellyfin",
-		"Y": "yt",
-		"X": "mixcloud",
-		"L": "local",
-		"R": "radio",
-		"O": "podcast",
-		"o": "",
-		"x": "",
-		"":  "",
-	}
-	for in, want := range tests {
-		if got := providerKeyForShortcut(in); got != want {
-			t.Errorf("providerKeyForShortcut(%q) = %q, want %q", in, got, want)
-		}
 	}
 }

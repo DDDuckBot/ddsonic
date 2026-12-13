@@ -80,11 +80,6 @@ func (m Model) keymapContext() (commandMode, string) {
 		return commandModeFileBrowser, "Files"
 	case screenSpotSearch:
 		return commandModeSpotSearch, "Provider Search"
-	case screenNavBrowser:
-		if m.navBrowser.searching {
-			return commandModeNavSearch, "Browser Filter"
-		}
-		return commandModeNavBrowser, "Browse"
 	case screenThemePicker:
 		if m.themePicker.filtering {
 			return commandModeThemePickerFilter, "Theme Filter"
@@ -102,11 +97,6 @@ func (m Model) keymapContext() (commandMode, string) {
 		return commandModePlaylistManager, "Playlists"
 	case screenQueue:
 		return commandModeQueue, "Up Next"
-	case screenSubs:
-		if m.subs.filtering {
-			return commandModeSubsFilter, "Subscription Filter"
-		}
-		return commandModeSubs, "Subscriptions"
 	case screenInfo:
 		return commandModeInfo, m.infoTitle()
 	case screenSearch:
@@ -120,11 +110,6 @@ func (m Model) keymapContext() (commandMode, string) {
 	}
 
 	switch m.focus {
-	case focusProvider:
-		if m.provSearch.active {
-			return commandModeProviderSearch, "Provider Filter"
-		}
-		return commandModeProvider, "Provider"
 	case focusEQ:
 		return commandModeEQ, "Equalizer"
 	case focusVolume:
@@ -135,8 +120,6 @@ func (m Model) keymapContext() (commandMode, string) {
 		return commandModeRepeat, "Repeat"
 	case focusSpeed:
 		return commandModeSpeed, "Speed"
-	case focusProvPill:
-		return commandModeProviderPill, "Source"
 	default:
 		return commandModeMain, "Playlist"
 	}

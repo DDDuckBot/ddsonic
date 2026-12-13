@@ -23,7 +23,6 @@ func (m *Model) libClearQueue() tea.Cmd {
 	}
 	snapshot, loaded := m.playlist.Snapshot(), m.loadedPlaylist
 	m.stopPlayback()
-	m.retireTracksPaging()
 	m.replacePlaylist(nil)
 	m.loadedPlaylist = ""
 	m.setHeaderStateFromTracks(nil)

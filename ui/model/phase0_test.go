@@ -9,47 +9,8 @@ import (
 
 	"github.com/bjarneo/cliamp/lyrics"
 	"github.com/bjarneo/cliamp/playlist"
-	"github.com/bjarneo/cliamp/provider"
 	"github.com/bjarneo/cliamp/ui"
 )
-
-func TestProviderSearchTakesPrecedenceOverNavigationBrowser(t *testing.T) {
-	m := Model{
-		spotSearch: spotSearchState{
-			visible: true,
-			screen:  spotSearchInput,
-		},
-		navBrowser: navBrowserState{
-			visible:   true,
-			searching: true,
-		},
-	}
-
-	if screen := m.activeScreen(); screen != screenSpotSearch {
-		t.Fatalf("activeScreen() = %v, want provider search", screen)
-	}
-	if _, ok := m.activeOverlay(); !ok {
-		t.Fatal("activeOverlay() = none, want provider search")
-	}
-
-	m.handleKey(tea.KeyPressMsg{Text: "x"})
-	if m.spotSearch.query != "x" {
-		t.Fatalf("provider search query = %q, want x", m.spotSearch.query)
-	}
-	if m.navBrowser.search != "" {
-		t.Fatalf("navigation filter = %q, want empty", m.navBrowser.search)
-	}
-
-	m.handlePaste("y")
-	if m.spotSearch.query != "xy" {
-		t.Fatalf("provider search query after paste = %q, want xy", m.spotSearch.query)
-	}
-
-	m.handleKey(tea.KeyPressMsg{Code: tea.KeyEscape})
-	if m.spotSearch.visible || !m.navBrowser.visible || m.activeScreen() != screenNavBrowser {
-		t.Fatalf("nested close state = spot:%t nav:%t screen:%v, want navigation browser", m.spotSearch.visible, m.navBrowser.visible, m.activeScreen())
-	}
-}
 
 func TestFullVisualizerBlocksHiddenPlaylistMutations(t *testing.T) {
 	player := &playbackFakeEngine{}
@@ -89,72 +50,6 @@ func TestClosingProviderSearchCancelsItsRequest(t *testing.T) {
 	}
 }
 
-func TestNavigationFilterWithNoMatchesCannotActOnHiddenTracks(t *testing.T) {
-	p := playlist.New()
-	p.Add(playlist.Track{Path: "existing.mp3", Title: "Existing"})
-	m := Model{
-		player:   &playbackFakeEngine{},
-		playlist: p,
-		navBrowser: navBrowserState{
-			prov:      commandsTestProvider{name: "Browse"},
-			visible:   true,
-			mode:      navBrowseModeByAlbum,
-			screen:    navBrowseScreenTracks,
-			tracks:    []playlist.Track{{Path: "hidden.mp3", Title: "Hidden"}},
-			search:    "missing",
-			searchIdx: nil,
-		},
-	}
-
-	for _, key := range []tea.KeyPressMsg{
-		{Code: tea.KeyEnter},
-		{Text: "a"},
-		{Text: "q"},
-		{Text: "R"},
-	} {
-		m.handleNavBrowserKey(key)
-	}
-	if got := m.playlist.Tracks()[0].Path; got != "existing.mp3" {
-		t.Fatalf("playlist changed by zero-result filter: %q", got)
-	}
-}
-
-func TestNavigationTrackReplaceWinsOverRadioShortcut(t *testing.T) {
-	player := &playbackFakeEngine{}
-	p := playlist.New()
-	p.Add(playlist.Track{Path: "existing.mp3", Title: "Existing"})
-	current := commandsTestProvider{name: "Current"}
-	m := Model{
-		player:   player,
-		playlist: p,
-		provider: current,
-		vis:      ui.NewVisualizer(float64(player.SampleRate())),
-		providers: []ProviderEntry{
-			{Key: "radio", Name: "Radio", Provider: commandsTestProvider{name: "Radio"}},
-		},
-		navBrowser: navBrowserState{
-			prov:    commandsTestProvider{name: "Browse"},
-			visible: true,
-			mode:    navBrowseModeByAlbum,
-			screen:  navBrowseScreenTracks,
-			tracks:  []playlist.Track{{Path: "replacement.mp3", Title: "Replacement"}},
-		},
-	}
-
-	m.handleNavBrowserKey(tea.KeyPressMsg{Text: "R"})
-	if !m.navBrowser.confirmReplace {
-		t.Fatal("replace confirmation was not opened")
-	}
-	m.handleNavBrowserKey(tea.KeyPressMsg{Code: tea.KeyEnter})
-	tracks := m.playlist.Tracks()
-	if len(tracks) != 1 || tracks[0].Path != "replacement.mp3" {
-		t.Fatalf("playlist after R = %#v, want replacement track", tracks)
-	}
-	if m.provider.Name() != "Current" {
-		t.Fatalf("provider after R = %q, want Current", m.provider.Name())
-	}
-}
-
 func TestStaleAsyncResponsesDoNotChangeCurrentState(t *testing.T) {
 	current := commandsTestProvider{name: "Current"}
 	m := Model{
@@ -163,10 +58,6 @@ func TestStaleAsyncResponsesDoNotChangeCurrentState(t *testing.T) {
 		provider:      current,
 		providerLists: []playlist.PlaylistInfo{{ID: "current", Name: "Current"}},
 		provLoading:   true,
-		navBrowser: navBrowserState{
-			visible: true,
-			loading: true,
-		},
 		lyrics: lyricsState{
 			visible: true,
 			loading: true,
@@ -175,21 +66,10 @@ func TestStaleAsyncResponsesDoNotChangeCurrentState(t *testing.T) {
 		buffering: true,
 	}
 	m.playlist.Add(playlist.Track{Path: "current.mp3", Title: "Current"})
-	m.requests.tracks = 2
-	m.requests.nav = 2
 	m.requests.lyrics = 2
 	m.requests.stream = 2
 
 	updates := []tea.Msg{
-		tracksLoadedMsg{
-			tracks:       []playlist.Track{{Path: "stale.mp3", Title: "Stale"}},
-			providerName: "Previous",
-			gen:          1,
-		},
-		navArtistsLoadedMsg{
-			artists: []provider.ArtistInfo{{ID: "stale", Name: "Stale"}},
-			gen:     1,
-		},
 		lyricsLoadedMsg{
 			lines: []lyrics.Line{{Text: "stale"}},
 			query: "Artist\nStale",
@@ -208,9 +88,6 @@ func TestStaleAsyncResponsesDoNotChangeCurrentState(t *testing.T) {
 
 	if got := m.playlist.Tracks()[0].Path; got != "current.mp3" {
 		t.Fatalf("playlist track = %q, want current.mp3", got)
-	}
-	if len(m.navBrowser.artists) != 0 || !m.navBrowser.loading {
-		t.Fatalf("navigation state = %+v, want stale result ignored", m.navBrowser)
 	}
 	if len(m.lyrics.lines) != 0 || !m.lyrics.loading {
 		t.Fatalf("lyrics state = %+v, want stale result ignored", m.lyrics)
@@ -247,7 +124,7 @@ func TestProviderRefreshFailureKeepsExistingLists(t *testing.T) {
 }
 
 func TestProviderPartialRefreshShowsPublicListsAndWarning(t *testing.T) {
-	current := providerPaneBrowseProvider{interactionBrowseProvider{commandsTestProvider{name: "Mixcloud"}}}
+	current := commandsTestProvider{name: "Mixcloud"}
 	m := Model{provider: current, provLoading: true}
 	m.requests.provider = 1
 
@@ -259,11 +136,8 @@ func TestProviderPartialRefreshShowsPublicListsAndWarning(t *testing.T) {
 	})
 	m = updated.(Model)
 
-	if got := len(m.providerLists); got != 4 {
-		t.Fatalf("provider lists = %+v, want three browse entries and public discovery", m.providerLists)
-	}
-	if m.providerLists[0].Name != "Shows" || m.providerLists[1].Name != "Creators" || m.providerLists[2].Name != "Genres" || m.providerLists[3].Name != "Recent Releases" {
-		t.Fatalf("provider lists = %+v", m.providerLists)
+	if len(m.providerLists) != 1 || m.providerLists[0].Name != "Recent Releases" {
+		t.Fatalf("provider lists = %+v, want the public discovery list", m.providerLists)
 	}
 	if m.err != nil || m.status.kind != feedbackWarning || !strings.Contains(m.status.text, "account views unavailable") {
 		t.Fatalf("partial refresh state = err:%v status:%+v", m.err, m.status)

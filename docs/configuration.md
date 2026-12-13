@@ -394,7 +394,7 @@ country = "NO"
 
 It is unset by default. ddsonic never works out where you are: an empty `country`, no `country` line, or the `"none"` an earlier version saved all mean no home country. See [radio.md](radio.md#home-country).
 
-Pinned countries live in `~/.config/cliamp/radio_countries.toml` and are written by pressing `f` in the country browser, so you do not normally edit that file by hand.
+Countries pinned in earlier versions live in `radio_countries.toml` in the configuration directory. ddsonic still reads that file but no longer writes it. See [radio.md](radio.md#pinned-countries-from-earlier-versions).
 
 ## Custom Radio Stations
 

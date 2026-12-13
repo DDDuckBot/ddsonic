@@ -43,10 +43,7 @@ func TestDirectoryIndexRoutes(t *testing.T) {
 // unclassified stations have no row. It asks the online directory nothing.
 func TestDirectoryCountryGenres(t *testing.T) {
 	requests := refuseRequests(t)
-	p := newPlaceProvider(t, "")
-	if _, err := p.pins.Toggle(Place{Code: "NO", Name: "Norway"}); err != nil {
-		t.Fatal(err)
-	}
+	p := newPinnedPlaceProvider(t, "", "[[country]]\ncode = \"NO\"\nname = \"Norway\"\n")
 	got := p.DirectoryGenres(provider.DirectoryCountries, []provider.DirectoryFacet{
 		{Value: "-", Stations: 9}, {Value: "DE", Stations: 6233}, {Value: "JP", Stations: 300},
 		{Value: "NO", Stations: 247}, {Value: "QZ", Stations: 2},

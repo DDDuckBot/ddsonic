@@ -647,22 +647,6 @@ func TestFbConfirmMixedSelectionSplitsDirsAndFiles(t *testing.T) {
 	}
 }
 
-func TestProviderPanePOpensPlaylistManager(t *testing.T) {
-	prov := &dirSourceTestProvider{commandsTestProvider: commandsTestProvider{name: "Local"}}
-	m := newDirsScreenTestModel(prov)
-	m.focus = focusProvider
-	m.plManager.visible = false
-
-	m.handleKey(tea.KeyPressMsg{Text: "p"})
-
-	if !m.plManager.visible {
-		t.Fatal("p should open the playlist manager from the provider pane")
-	}
-	if m.plManager.screen != plMgrScreenList {
-		t.Fatalf("screen = %v, want plMgrScreenList", m.plManager.screen)
-	}
-}
-
 func TestPlMgrAKeyOpensNewPlaylistInput(t *testing.T) {
 	prov := &dirSourceTestProvider{commandsTestProvider: commandsTestProvider{name: "Local"}}
 	m := newDirsScreenTestModel(prov)

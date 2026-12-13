@@ -158,9 +158,11 @@ The footer distinguishes **Favorite station** from **Bookmark track**. The `n`
 key remains the separate cross-playlist heart favorite, available when the
 playback playlist has focus; neither action changes a remote provider account.
 
-## Pinning
+## Pinned countries from earlier versions
 
-`f` on a country or region pins it. Pinned places get their own row in the radio pane under "Countries", so the places you listen to are one keypress from anywhere. They are stored in `~/.config/cliamp/radio_countries.toml`:
+Earlier versions pinned a country or region with `f` in the provider's country
+browser and stored it in `radio_countries.toml` in the configuration directory
+(`~/.config/ddsonic/` by default):
 
 ```toml
 [[country]]
@@ -172,6 +174,10 @@ code = "NO"
 name = "Oslo, Norway"
 state = "Oslo"
 ```
+
+ddsonic still reads an existing file, and its places stay marked as favorites
+in Radio's country and region lists. It no longer writes, rewrites or migrates
+the file. Library pins (`P`) are separate.
 
 ## Home country
 
@@ -255,11 +261,7 @@ Unlike directory entries, these are not filtered to `http` and `https`. That fil
 
 | Key | Action |
 | --- | --- |
-| `R` | Open the radio provider |
-| `/` | Search station names through the directory (Enter runs it, Esc clears) |
-| `f` | Favorite the selected station, or pin the selected country |
-| `N` | Open the country browser |
-| `Ctrl+R` | Refresh: re-fetch the country list and the catalog |
+| `f` | Favorite the selected station |
 
 See [keybindings.md](keybindings.md) for the rest.
 
