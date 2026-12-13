@@ -52,7 +52,7 @@ const (
 func (f focusArea) label() string {
 	switch f {
 	case focusPlaylist:
-		return "Playlist"
+		return "Queue" // ddsonic (#330): the live sequence; saved ones are Playlists
 	case focusVolume:
 		return "Volume"
 	case focusEQ:
@@ -196,7 +196,7 @@ func (s topLevelScreen) label() string {
 	case screenInfo:
 		return "Track Info"
 	case screenSearch:
-		return "Playlist" // ddsonic: the playlist, filtered in place (#329)
+		return "Queue" // ddsonic: the queue, filtered in place (#329, #330)
 	case screenURLInput:
 		return "Load URL"
 	case screenLyrics:

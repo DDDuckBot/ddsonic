@@ -423,7 +423,7 @@ func (m *Model) undoPlaylistMutation() tea.Cmd {
 		m.plCursor = max(0, m.playlist.Len()-1)
 	}
 	m.adjustScroll()
-	m.status.Show("Restored previous playlist state", statusTTLDefault)
+	m.status.Show("Restored previous queue state", statusTTLDefault)
 	return m.rearmPreload()
 }
 

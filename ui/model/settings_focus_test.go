@@ -83,19 +83,19 @@ func TestSettingsFocusMatchesShedRows(t *testing.T) {
 func TestSettingsFocusMatchesHeaderWithPadding(t *testing.T) {
 	previousStyle, previousWidth := ui.FrameStyle, ui.PanelWidth
 	previousH, previousV := ui.PaddingH, ui.VerticalPadding()
-	ui.SetPadding(8, 1)
+	ui.SetPadding(10, 1) // #330: the Queue header is three columns shorter than Playlist
 	t.Cleanup(func() {
 		ui.SetPadding(previousH, previousV)
 		ui.FrameStyle, ui.PanelWidth = previousStyle, previousWidth
 	})
 
-	// At 41 columns Repeat fits only while unfocused; at 42 it must remain
+	// At 38 columns Repeat fits only while unfocused; at 39 it must remain
 	// reachable even from Shuffle, whose expanded badge temporarily hides it.
-	for _, width := range []int{56, 57, 58} {
+	for _, width := range []int{57, 58, 59} {
 		t.Run(fmt.Sprintf("panel=%d", width-16), func(t *testing.T) {
 			m := newColumnTestModel(width, 16)
 			m.playlist.SetRepeat(playlist.RepeatAll)
-			wantRepeat := width == 58
+			wantRepeat := width == 59
 			want := []focusArea{focusPlaylist, focusVolume, focusEQ, focusShuffle}
 			if wantRepeat {
 				want = append(want, focusRepeat)

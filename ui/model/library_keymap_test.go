@@ -133,13 +133,13 @@ func TestLibraryKeyBarListsTable(t *testing.T) {
 		want, not []string
 	}{
 		// #329 (owner 7571189253): a menu has no /; Search is its row at Music.
-		{"Library", []string{"Move", "Open", "Queue", "Sync", "Quit", "Stop", "Prev, next", "Volume", "Hints", "All keys"},
-			[]string{"Search", "Filter", "Back", "Order", "Help", "Info", "Shuffle", "Seek far", "Clear queue"}},
+		{"Library", []string{"Move", "Open", "Queue", "Sync", "Quit", "Stop", "Prev, next", "Volume", "Hints", "Help"},
+			[]string{"Search", "Filter", "Back", "Order", "Info", "Shuffle", "Seek far", "Clear queue"}},
 		{"Library below the root", []string{"Back", "Quit"}, []string{"Search", "Filter"}},
 		{"sorted Albums list", []string{"Sort"}, []string{"Order", "Sync"}},
 		{"Queue", []string{"Library", "Play", "Filter", "Seek", "Shuffle", "Repeat", "Play next", "Up next", "Remove",
-			"Reorder", "Undo", "Clear queue", "EQ", "Speed", "Info", "Lyrics", "Jump", "Quit", "Stop", "Volume", "Hints", "All keys", "Prev, next", "Seek far"},
-			[]string{"Help", "Favorite", "Open", "Sync", "Mono"}},
+			"Reorder", "Undo", "Clear queue", "EQ", "Speed", "Info", "Lyrics", "Jump", "Quit", "Stop", "Volume", "Hints", "Help", "Prev, next", "Seek far"},
+			[]string{"Favorite", "Open", "Sync", "Mono"}},
 		{"Library Search", []string{"Results", "Close", "Clear"}, []string{"Stop", "Volume", "Move", "Hints"}},
 		{"Search Results", []string{"Query", "Move", "Open", "Stop", "Quit", "Prev, next"}, []string{"Search", "Sync", "Seek far"}},
 	}
@@ -171,7 +171,7 @@ func TestLibraryKeyBarListsTable(t *testing.T) {
 				want = append(want, r.label)
 			}
 			for _, e := range m.libraryKeymapEntries() {
-				if !e.divider && !slices.Contains(libSearchSyntaxHelp, e) {
+				if !e.divider && !slices.Contains(libSearchSyntaxHelp, e) && !slices.Contains(libHelpPointers, e) {
 					got = append(got, e.action)
 				}
 			}
@@ -219,11 +219,11 @@ func barHas(plain, label string) bool {
 func TestLibraryMinimalKeyBar(t *testing.T) {
 	space := regexp.MustCompile(`\s+`)
 	tests := []struct{ view, want string }{
-		{"Library", "j k Move Enter l Open Space Pause Tab Queue q Quit H Hints ? All keys"},
-		{"Library below the root", "j k Move Enter l Open Esc h Back Space Pause Tab Queue q Quit H Hints ? All keys"},
-		{"Queue", "Tab Esc Library j k Move Enter Play Space Pause / Filter q Quit H Hints ? All keys"},
+		{"Library", "j k Move Enter l Open Space Pause Tab Queue q Quit H Hints ? Help"},
+		{"Library below the root", "j k Move Enter l Open Esc h Back Space Pause Tab Queue q Quit H Hints ? Help"},
+		{"Queue", "Tab Esc Library j k Move Enter Play Space Pause / Filter q Quit H Hints ? Help"},
 		{"Library Search", "Enter Tab Results Esc Close"},
-		{"Search Results", "j k Move Enter l Open / Esc h Query Space Pause Tab Queue q Quit H Hints ? All keys"},
+		{"Search Results", "j k Move Enter l Open / Esc h Query Space Pause Tab Queue q Quit H Hints ? Help"},
 		{"Remove Station", "y Remove n Esc Keep"},
 	}
 	views := libViews(t)
