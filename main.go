@@ -13,19 +13,13 @@ import (
 
 	"github.com/bjarneo/cliamp/applog"
 	"github.com/bjarneo/cliamp/config"
-	"github.com/bjarneo/cliamp/external/audiobookshelf"
-	"github.com/bjarneo/cliamp/external/emby"
 	"github.com/bjarneo/cliamp/external/jellyfin"
 	"github.com/bjarneo/cliamp/external/local"
-	"github.com/bjarneo/cliamp/external/lyrion"
 	"github.com/bjarneo/cliamp/external/navidrome"
 	"github.com/bjarneo/cliamp/external/plex"
-	"github.com/bjarneo/cliamp/external/qobuz"
 	"github.com/bjarneo/cliamp/external/radio"
 	"github.com/bjarneo/cliamp/external/radiometa"
 	"github.com/bjarneo/cliamp/external/spotify"
-	"github.com/bjarneo/cliamp/external/tidal"
-	"github.com/bjarneo/cliamp/external/yandex"
 	"github.com/bjarneo/cliamp/internal/ambient"
 	"github.com/bjarneo/cliamp/internal/appdir"
 	"github.com/bjarneo/cliamp/internal/appmeta"
@@ -126,23 +120,16 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 	// dropped it, and its constructor read the podcast files on every start
 	// (podcast_startup_ddsonic_test.go). The files are left as they are.
 
-	// ddsonic: config.toml only, which hideProviders blanks. NAVIDROME_* and
-	// LYRION_* no longer build a client (#302): the Lyrion one kept its
-	// lyrion:// resolver registered below (retiredenv_ddsonic_test.go).
+	// ddsonic: config.toml only, which hideProviders blanks. NAVIDROME_* no
+	// longer builds a client (#302, retiredenv_ddsonic_test.go). The Lyrion,
+	// Emby, Audiobookshelf, Qobuz, Tidal and Yandex providers were retired
+	// with their code (#302, docs/ddsonic/retired-providers.md).
 	var navClient *navidrome.NavidromeClient
 	if c := navidrome.NewFromConfig(cfg.Navidrome); c != nil {
 		navClient = c
 	}
 	if navClient != nil {
 		providers = append(providers, model.ProviderEntry{Key: "navidrome", Name: "Navidrome", Provider: navClient})
-	}
-
-	var lyrionClient *lyrion.Client
-	if c := lyrion.NewFromConfig(cfg.Lyrion); c != nil {
-		lyrionClient = c
-	}
-	if lyrionClient != nil {
-		providers = append(providers, model.ProviderEntry{Key: "lyrion", Name: "Lyrion", Provider: lyrionClient})
 	}
 
 	if plexProv := plex.NewFromConfig(cfg.Plex); plexProv != nil {
@@ -155,14 +142,6 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 		providers = append(providers, model.ProviderEntry{Key: "jellyfin", Name: "Jellyfin", Provider: jellyProv})
 	}
 
-	if embyProv := emby.NewFromConfig(cfg.Emby); embyProv != nil {
-		providers = append(providers, model.ProviderEntry{Key: "emby", Name: "Emby", Provider: embyProv})
-	}
-
-	if absProv := audiobookshelf.NewFromConfig(cfg.Audiobookshelf); absProv != nil {
-		providers = append(providers, model.ProviderEntry{Key: "audiobookshelf", Name: "Audiobookshelf", Provider: absProv})
-	}
-
 	var spotifyProv *spotify.SpotifyProvider
 	if cfg.Spotify.IsSet() {
 		clientID := cfg.Spotify.ResolveClientID(spotify.DefaultClientID)
@@ -170,34 +149,8 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 		providers = append(providers, model.ProviderEntry{Key: "spotify", Name: "Spotify", Provider: spotifyProv})
 	}
 
-	var qobuzProv *qobuz.QobuzProvider
-	if cfg.Qobuz.IsSet() {
-		qobuzProv = qobuz.New(cfg.Qobuz.Quality)
-		providers = append(providers, model.ProviderEntry{Key: "qobuz", Name: "Qobuz", Provider: qobuzProv})
-	}
-
-	var tidalProv *tidal.TidalProvider
-	if cfg.Tidal.IsSet() {
-		tidalProv = tidal.New(cfg.Tidal.Quality, cfg.Tidal.ClientID, cfg.Tidal.ClientSecret)
-		providers = append(providers, model.ProviderEntry{Key: "tidal", Name: "Tidal", Provider: tidalProv})
-	}
-
-	yaProv := yandex.NewFromConfig(yandex.Config{
-		Enabled: cfg.Yandex.Enabled,
-		Token:   cfg.Yandex.Token,
-	})
-	if yaProv != nil {
-		providers = append(providers, model.ProviderEntry{Key: "yandex", Name: "Yandex Music", Provider: yaProv})
-	}
-
 	if spotifyProv != nil {
 		defer spotifyProv.Close()
-	}
-	if qobuzProv != nil {
-		defer qobuzProv.Close()
-	}
-	if tidalProv != nil {
-		defer tidalProv.Close()
 	}
 
 	// ddsonic: "search" searched YouTube, and "search-sc" SoundCloud through
@@ -313,34 +266,6 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 	p.RegisterStreamerFactory(noise.Scheme, noise.Factory(sampleRate)) // ddsonic: Sounds → Generated Noise (#47)
 	// ddsonic: Sounds → Ambient Sounds (#47), downloaded on first play
 	p.RegisterLoadingStreamerFactory(ambient.Scheme, ambient.Factory(ambientStore(), ambient.Recordings))
-
-	if yaProv != nil {
-		// Yandex tracks carry yandex:track: URIs; the provider resolves them
-		// to a fresh signed stream URL when playback starts.
-		p.RegisterSourceResolver(yandex.TrackURIPrefix, func(uri string) (player.ResolvedSource, error) {
-			u, err := yaProv.ResolveSource(uri)
-			if err != nil {
-				return player.ResolvedSource{}, fmt.Errorf("resolve Yandex source: %w", err)
-			}
-			return player.ResolvedSource{URL: u}, nil
-		})
-	}
-
-	if tidalProv != nil {
-		// Tidal tracks carry tidal:// URIs; the provider resolves them to a
-		// fresh signed URL or DASH segment list when playback starts.
-		p.RegisterSourceResolver(tidal.TrackURIPrefix, func(uri string) (player.ResolvedSource, error) {
-			u, segments, err := tidalProv.ResolveSource(uri)
-			return player.ResolvedSource{URL: u, Segments: segments}, err
-		})
-	}
-
-	if lyrionClient != nil {
-		p.RegisterSourceResolver(lyrion.TrackURIPrefix, func(uri string) (player.ResolvedSource, error) {
-			u, segments, err := lyrionClient.ResolveSource(uri)
-			return player.ResolvedSource{URL: u, Segments: segments}, err
-		})
-	}
 
 	if jellyProv != nil {
 		// Refresh restored Jellyfin URLs without changing logical playlist paths.
@@ -539,18 +464,6 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 			prog.Send(model.ProvAuthURLMsg{ProviderName: spotifyProv.Name(), URL: u})
 		})
 		defer spotify.SetAuthURLObserver(nil)
-	}
-	if qobuzProv != nil {
-		qobuz.SetAuthURLObserver(func(u string) {
-			prog.Send(model.ProvAuthURLMsg{ProviderName: qobuzProv.Name(), URL: u})
-		})
-		defer qobuz.SetAuthURLObserver(nil)
-	}
-	if tidalProv != nil {
-		tidal.SetAuthURLObserver(func(u string) {
-			prog.Send(model.ProvAuthURLMsg{ProviderName: tidalProv.Name(), URL: u})
-		})
-		defer tidal.SetAuthURLObserver(nil)
 	}
 
 	svc, svcErr := wireMediaCtl(prog)

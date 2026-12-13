@@ -99,64 +99,6 @@ func TestPickerSelectionFiltersFields(t *testing.T) {
 	}
 }
 
-// TestEmbyPickerSelectionFiltersFields mirrors TestPickerSelectionFiltersFields
-// for the Emby provider, which uses the same token/password picker shape.
-func TestEmbyPickerSelectionFiltersFields(t *testing.T) {
-	m := newSetupModel()
-
-	embyIdx := -1
-	for i, p := range m.provs {
-		if p.section == "emby" {
-			embyIdx = i
-			break
-		}
-	}
-	if embyIdx < 0 {
-		t.Fatal("emby spec missing")
-	}
-
-	tests := []struct {
-		name         string
-		pickerCursor int
-		wantVisible  []string
-		wantHidden   []string
-	}{
-		{"API key", 0, []string{"url", "token", "user"}, []string{"password"}},
-		{"password", 1, []string{"url", "user", "password"}, []string{"token"}},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			m.menuCursor = embyIdx
-			m.stage = stageMenu
-			m.values = map[string]string{}
-			m.handleKey(keyPress(tea.KeyEnter, "")) // open picker
-			if m.stage != stagePicker {
-				t.Fatalf("stage = %v, want stagePicker", m.stage)
-			}
-			m.pickerCursor = tc.pickerCursor
-			m.handleKey(keyPress(tea.KeyEnter, "")) // select picker option
-			if m.stage != stageForm {
-				t.Fatalf("stage = %v, want stageForm", m.stage)
-			}
-			visible := map[string]bool{}
-			for _, idx := range m.visible {
-				visible[m.provs[embyIdx].fields[idx].key] = true
-			}
-			for _, k := range tc.wantVisible {
-				if !visible[k] {
-					t.Errorf("field %q not visible; got %v", k, visible)
-				}
-			}
-			for _, k := range tc.wantHidden {
-				if visible[k] {
-					t.Errorf("field %q should be hidden; got %v", k, visible)
-				}
-			}
-		})
-	}
-}
-
 // TestRequiredFieldBlocksSubmit ensures pressing Enter on the last field
 // without filling required values produces an error result rather than
 // silently saving.
@@ -313,68 +255,6 @@ func TestSaveSectionSecuresConfigFile(t *testing.T) {
 	}
 	if got, want := info.Mode().Perm(), os.FileMode(0o600); got != want {
 		t.Errorf("rewritten mode for %q = %o, want %o", path, got, want)
-	}
-}
-
-func TestQobuzSetupBody(t *testing.T) {
-	spec := providerSpec{}
-	for _, p := range providers() {
-		if p.section == "qobuz" {
-			spec = p
-			break
-		}
-	}
-	if spec.section == "" {
-		t.Fatal("qobuz spec missing")
-	}
-
-	// Explicit quality selection.
-	body := spec.body(map[string]string{keyQobuzQuality: "27"})
-	for _, want := range []string{"enabled = true", "quality = 27"} {
-		if !strings.Contains(body, want) {
-			t.Fatalf("body missing %q: %q", want, body)
-		}
-	}
-
-	// Default quality when none picked.
-	if got := spec.body(map[string]string{}); !strings.Contains(got, "quality = 6") {
-		t.Fatalf("default quality not 6: %q", got)
-	}
-
-	// No live probe (auth happens interactively in the TUI).
-	if spec.validate != nil {
-		t.Fatal("qobuz spec should not define a validate probe")
-	}
-}
-
-func TestTidalSetupBody(t *testing.T) {
-	spec := providerSpec{}
-	for _, p := range providers() {
-		if p.section == "tidal" {
-			spec = p
-			break
-		}
-	}
-	if spec.section == "" {
-		t.Fatal("tidal spec missing")
-	}
-
-	// Explicit quality selection.
-	body := spec.body(map[string]string{keyTidalQuality: "hires"})
-	for _, want := range []string{"enabled = true", `quality = "hires"`} {
-		if !strings.Contains(body, want) {
-			t.Fatalf("body missing %q: %q", want, body)
-		}
-	}
-
-	// Default quality when none picked.
-	if got := spec.body(map[string]string{}); !strings.Contains(got, `quality = "lossless"`) {
-		t.Fatalf("default quality not lossless: %q", got)
-	}
-
-	// No live probe (auth happens interactively in the TUI).
-	if spec.validate != nil {
-		t.Fatal("tidal spec should not define a validate probe")
 	}
 }
 

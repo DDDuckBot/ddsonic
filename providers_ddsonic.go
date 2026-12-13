@@ -35,14 +35,8 @@ var startProviders = []string{"cliamp", "radio", "spotify"}
 // so that no other provider's content takes YouTube's place.
 func hideProviders(cfg *config.Config) (retiredStart bool) {
 	cfg.Navidrome = config.NavidromeConfig{}
-	cfg.Lyrion = config.LyrionConfig{}
 	cfg.Plex = config.PlexConfig{}
 	cfg.Jellyfin = config.JellyfinConfig{}
-	cfg.Emby = config.EmbyConfig{}
-	cfg.Audiobookshelf = config.AudiobookshelfConfig{}
-	cfg.Qobuz = config.QobuzConfig{}
-	cfg.Tidal = config.TidalConfig{}
-	cfg.Yandex = config.YandexConfig{}
 	if !slices.Contains(startProviders, cfg.Provider) {
 		retiredStart = retiredProvider(cfg.Provider)
 		cfg.Provider = ""

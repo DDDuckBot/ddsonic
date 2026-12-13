@@ -24,10 +24,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
-	"github.com/bjarneo/cliamp/external/audiobookshelf"
-	"github.com/bjarneo/cliamp/external/emby"
 	"github.com/bjarneo/cliamp/external/jellyfin"
-	"github.com/bjarneo/cliamp/external/lyrion"
 	"github.com/bjarneo/cliamp/external/navidrome"
 	"github.com/bjarneo/cliamp/external/plex"
 	"github.com/bjarneo/cliamp/internal/appdir"
@@ -94,11 +91,7 @@ type pickerOption struct {
 // leading underscore distinguishes them from TOML field names.
 const (
 	keyJellyfinAuth = "_auth"
-	keyEmbyAuth     = "_emby_auth"
-	keyABSAuth      = "_abs_auth"
 	keySpotifyMode  = "_spotify_mode"
-	keyQobuzQuality = "_qobuz_quality"
-	keyTidalQuality = "_tidal_quality"
 )
 
 func providers() []providerSpec {
@@ -118,31 +111,6 @@ func providers() []providerSpec {
 			},
 			validate: func(v map[string]string) error {
 				return navidrome.New(v["url"], v["user"], v["password"]).Ping()
-			},
-			body: func(v map[string]string) string {
-				return strings.Join([]string{
-					fmt.Sprintf("url      = %q", v["url"]),
-					fmt.Sprintf("user     = %q", v["user"]),
-					fmt.Sprintf("password = %q", v["password"]),
-				}, "\n")
-			},
-		},
-		{
-			key:     "lyrion",
-			name:    "Lyrion Music Server",
-			section: "lyrion",
-			intro: []string{
-				"Self-hosted server for Squeezebox players, formerly Logitech Media Server.",
-				"Username and password are only needed if the server has password protection.",
-				"Docs: cliamp.stream → docs/lyrion.md",
-			},
-			fields: []fieldSpec{
-				{key: "url", label: "Server URL", help: "e.g. http://nas.local:9000", required: true},
-				{key: "user", label: "Username", help: "leave blank if the server is unprotected"},
-				{key: "password", label: "Password", secret: true},
-			},
-			validate: func(v map[string]string) error {
-				return lyrion.New(v["url"], v["user"], v["password"]).Ping()
 			},
 			body: func(v map[string]string) string {
 				return strings.Join([]string{
@@ -221,100 +189,6 @@ func providers() []providerSpec {
 			},
 		},
 		{
-			key:     "emby",
-			name:    "Emby",
-			section: "emby",
-			intro: []string{
-				"Authenticate with an API key (Dashboard → API Keys)",
-				"or with your username and password.",
-			},
-			picker: &pickerSpec{
-				key:   keyEmbyAuth,
-				label: "Authentication",
-				options: []pickerOption{
-					{value: "token", label: "API key"},
-					{value: "password", label: "Username + password"},
-				},
-			},
-			fields: []fieldSpec{
-				{key: "url", label: "Server URL", help: "e.g. https://emby.example.com", required: true},
-				{key: "token", label: "API key", required: true, secret: true,
-					onlyIf: func(v map[string]string) bool { return v[keyEmbyAuth] == "token" }},
-				{key: "user", label: "Username (optional)", help: "multi-user servers: picks your account from /Users",
-					onlyIf: func(v map[string]string) bool { return v[keyEmbyAuth] == "token" }},
-				{key: "user", label: "Username", required: true,
-					onlyIf: func(v map[string]string) bool { return v[keyEmbyAuth] == "password" }},
-				{key: "password", label: "Password", required: true, secret: true,
-					onlyIf: func(v map[string]string) bool { return v[keyEmbyAuth] == "password" }},
-			},
-			validate: func(v map[string]string) error {
-				if err := emby.NewClient(v["url"], v["token"], "", v["user"], v["password"]).Ping(); err != nil {
-					return fmt.Errorf("emby: validation: %w", err)
-				}
-				return nil
-			},
-			body: func(v map[string]string) string {
-				lines := []string{fmt.Sprintf("url      = %q", v["url"])}
-				if v[keyEmbyAuth] == "token" {
-					lines = append(lines, fmt.Sprintf("token    = %q", v["token"]))
-					if v["user"] != "" {
-						lines = append(lines, fmt.Sprintf("user     = %q", v["user"]))
-					}
-				} else {
-					lines = append(lines,
-						fmt.Sprintf("user     = %q", v["user"]),
-						fmt.Sprintf("password = %q", v["password"]),
-					)
-				}
-				return strings.Join(lines, "\n")
-			},
-		},
-		{
-			key:     "audiobookshelf",
-			name:    "Audiobookshelf",
-			section: "audiobookshelf",
-			intro: []string{
-				"Audiobooks and podcasts from your own Audiobookshelf server.",
-				"Authenticate with an API key (Settings → Users → API Keys)",
-				"or with your username and password.",
-			},
-			picker: &pickerSpec{
-				key:   keyABSAuth,
-				label: "Authentication",
-				options: []pickerOption{
-					{value: "token", label: "API key"},
-					{value: "password", label: "Username + password"},
-				},
-			},
-			fields: []fieldSpec{
-				{key: "url", label: "Server URL", help: "e.g. https://abs.example.com", required: true},
-				{key: "token", label: "API key", required: true, secret: true,
-					onlyIf: func(v map[string]string) bool { return v[keyABSAuth] == "token" }},
-				{key: "user", label: "Username", required: true,
-					onlyIf: func(v map[string]string) bool { return v[keyABSAuth] == "password" }},
-				{key: "password", label: "Password", required: true, secret: true,
-					onlyIf: func(v map[string]string) bool { return v[keyABSAuth] == "password" }},
-			},
-			validate: func(v map[string]string) error {
-				if err := audiobookshelf.NewClient(v["url"], v["token"], v["user"], v["password"], nil).Ping(); err != nil {
-					return fmt.Errorf("audiobookshelf: validation: %w", err)
-				}
-				return nil
-			},
-			body: func(v map[string]string) string {
-				lines := []string{fmt.Sprintf("url      = %q", v["url"])}
-				if v[keyABSAuth] == "token" {
-					lines = append(lines, fmt.Sprintf("token    = %q", v["token"]))
-				} else {
-					lines = append(lines,
-						fmt.Sprintf("user     = %q", v["user"]),
-						fmt.Sprintf("password = %q", v["password"]),
-					)
-				}
-				return strings.Join(lines, "\n")
-			},
-		},
-		{
 			key:     "spotify",
 			name:    "Spotify (Premium)",
 			section: "spotify",
@@ -368,72 +242,6 @@ func providers() []providerSpec {
 				}
 				lines = append(lines, fmt.Sprintf("bitrate   = %s", br))
 				return strings.Join(lines, "\n")
-			},
-		},
-		{
-			key:     "qobuz",
-			name:    "Qobuz",
-			section: "qobuz",
-			intro: []string{
-				"Lossless streaming. Requires an active Qobuz subscription.",
-				"",
-				"No API credentials needed - cliamp obtains them automatically.",
-				"After setup, launch cliamp, select Qobuz, and press Enter to",
-				"sign in via OAuth in your browser. Hi-Res tiers require a plan",
-				"that includes them.",
-			},
-			picker: &pickerSpec{
-				key:   keyQobuzQuality,
-				label: "Stream quality",
-				options: []pickerOption{
-					{value: "6", label: "FLAC 16-bit/44.1kHz (CD) - recommended"},
-					{value: "7", label: "FLAC 24-bit up to 96kHz (Hi-Res)"},
-					{value: "27", label: "FLAC 24-bit up to 192kHz (Hi-Res)"},
-					{value: "5", label: "MP3 320kbps"},
-				},
-			},
-			body: func(v map[string]string) string {
-				q := v[keyQobuzQuality]
-				if q == "" {
-					q = "6"
-				}
-				return strings.Join([]string{
-					"enabled = true",
-					fmt.Sprintf("quality = %s", q),
-				}, "\n")
-			},
-		},
-		{
-			key:     "tidal",
-			name:    "Tidal",
-			section: "tidal",
-			intro: []string{
-				"Lossless streaming. Requires a paid Tidal subscription",
-				"(every paid plan includes lossless FLAC).",
-				"",
-				"No API credentials needed - cliamp uses built-in ones.",
-				"After setup, launch cliamp, select Tidal, and press Enter to",
-				"sign in: approve the link.tidal.com device code in a browser.",
-			},
-			picker: &pickerSpec{
-				key:   keyTidalQuality,
-				label: "Stream quality",
-				options: []pickerOption{
-					{value: "lossless", label: "FLAC (hi-res masters; AAC 320 otherwise) - recommended"},
-					{value: "hires", label: "FLAC hi-res (same delivery as lossless)"},
-					{value: "high", label: "AAC 320kbps"},
-					{value: "low", label: "AAC 96kbps"},
-				},
-			},
-			body: func(v map[string]string) string {
-				q := v[keyTidalQuality]
-				if q == "" {
-					q = "lossless"
-				}
-				return strings.Join([]string{
-					"enabled = true",
-					fmt.Sprintf("quality = %q", q),
-				}, "\n")
 			},
 		},
 	}

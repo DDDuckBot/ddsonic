@@ -13,7 +13,6 @@ import (
 	"testing"
 
 	"github.com/bjarneo/cliamp/config"
-	"github.com/bjarneo/cliamp/external/lyrion"
 	"github.com/bjarneo/cliamp/external/navidrome"
 )
 
@@ -22,7 +21,8 @@ import (
 // sections, but an environment-built client bypassed it: the Lyrion one kept
 // its lyrion:// source resolver registered on the player, so a track path
 // with that prefix (a copied cliamp playlist, the resume state, IPC) still
-// reached the named server.
+// reached the named server. The lyrion package was retired since (#302);
+// its name stays listed so that it is not wired back from the environment.
 var retiredEnvConstructors = map[string]bool{
 	"lyrion.NewFromEnv":    true,
 	"navidrome.NewFromEnv": true,
@@ -59,9 +59,9 @@ func TestRetiredServersAreNotBuiltFromTheEnvironment(t *testing.T) {
 }
 
 // With every variable set, the construction main keeps (from config.toml,
-// after hideProviders) builds neither client, so no lyrion:// resolver is
-// registered. The addresses are synthetic and never contacted: nothing here
-// makes a request.
+// after hideProviders) builds no Navidrome client. Lyrion's code was retired
+// (#302), so nothing can register a lyrion:// resolver. The addresses are
+// synthetic and never contacted: nothing here makes a request.
 func TestHiddenServersIgnoreTheEnvironment(t *testing.T) {
 	for k, v := range map[string]string{
 		"NAVIDROME_URL": "http://192.0.2.1:4533", "NAVIDROME_USER": "u", "NAVIDROME_PASS": "p",
@@ -72,15 +72,11 @@ func TestHiddenServersIgnoreTheEnvironment(t *testing.T) {
 	}
 	cfg := config.Config{
 		Navidrome: config.NavidromeConfig{URL: "http://192.0.2.2", User: "u", Password: "p"},
-		Lyrion:    config.LyrionConfig{URL: "http://192.0.2.2"},
 		Spotify:   config.SpotifyConfig{Enabled: true},
 	}
 	hideProviders(&cfg)
 	if c := navidrome.NewFromConfig(cfg.Navidrome); c != nil {
 		t.Error("a Navidrome client was built")
-	}
-	if c := lyrion.NewFromConfig(cfg.Lyrion); c != nil {
-		t.Error("a Lyrion client was built")
 	}
 	if !cfg.Spotify.IsSet() {
 		t.Error("Spotify lost its config")

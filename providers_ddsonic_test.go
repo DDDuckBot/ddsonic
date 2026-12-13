@@ -18,23 +18,15 @@ import (
 
 func TestHideProvidersTurnsOffUnsupported(t *testing.T) {
 	cfg := config.Config{
-		Provider:       "plex",
-		Navidrome:      config.NavidromeConfig{URL: "http://nav", User: "u", Password: "p"},
-		Lyrion:         config.LyrionConfig{URL: "http://lms"},
-		Plex:           config.PlexConfig{URL: "http://plex", Token: "t"},
-		Jellyfin:       config.JellyfinConfig{URL: "http://jf", Token: "t"},
-		Emby:           config.EmbyConfig{URL: "http://emby", Token: "t"},
-		Audiobookshelf: config.AudiobookshelfConfig{URL: "http://abs", Token: "t"},
-		Qobuz:          config.QobuzConfig{Enabled: true},
-		Tidal:          config.TidalConfig{Enabled: true},
-		Yandex:         config.YandexConfig{Enabled: true, Token: "t"},
-		Spotify:        config.SpotifyConfig{Enabled: true},
+		Provider:  "plex",
+		Navidrome: config.NavidromeConfig{URL: "http://nav", User: "u", Password: "p"},
+		Plex:      config.PlexConfig{URL: "http://plex", Token: "t"},
+		Jellyfin:  config.JellyfinConfig{URL: "http://jf", Token: "t"},
+		Spotify:   config.SpotifyConfig{Enabled: true},
 	}
 	hideProviders(&cfg)
 
-	if cfg.Navidrome.IsSet() || cfg.Lyrion.IsSet() || cfg.Plex.IsSet() || cfg.Jellyfin.IsSet() ||
-		cfg.Emby.IsSet() || cfg.Audiobookshelf.IsSet() || cfg.Qobuz.IsSet() || cfg.Tidal.IsSet() ||
-		cfg.Yandex.Enabled {
+	if cfg.Navidrome.IsSet() || cfg.Plex.IsSet() || cfg.Jellyfin.IsSet() {
 		t.Errorf("an unsupported provider is still configured: %+v", cfg)
 	}
 	if cfg.Provider != "" {
