@@ -11,7 +11,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/bjarneo/cliamp/catalog"
 	"github.com/bjarneo/cliamp/favorites"
 	"github.com/bjarneo/cliamp/history"
 	"github.com/bjarneo/cliamp/playlist"
@@ -73,66 +72,6 @@ func (m *Model) handleSpeedKey(msg tea.KeyPressMsg) tea.Cmd {
 	return nil
 }
 
-func (m *Model) providerScrollStep() int {
-	return max(1, m.effectivePlaylistVisible())
-}
-
-func (m *Model) providerMaybeAdjustScroll() {
-	visible := m.providerScrollStep()
-	total := len(m.providerLists)
-	if total == 0 {
-		m.provScroll = 0
-		return
-	}
-
-	if m.provCursor < m.provScroll {
-		m.provScroll = m.provCursor
-	}
-
-	if m.provScroll >= total {
-		m.provScroll = max(0, total-1)
-	}
-
-	// Provider lists can add radio-prefix or PlaylistInfo.Section headers. Keep
-	// the logical cursor visible in their rendered-row viewport.
-	for m.provScroll < total && m.providerRowsFromScroll(m.provScroll, m.provCursor) > visible {
-		m.provScroll++
-	}
-}
-
-func (m *Model) providerRowsFromScroll(scroll, cursor int) int {
-	total := len(m.providerLists)
-	if total == 0 || cursor < scroll || scroll < 0 || cursor >= total {
-		return 0
-	}
-
-	rows := 0
-	sl, isRadio := m.provider.(provider.SectionedList)
-	// Must resolve the same heading the renderer does, or the two disagree on
-	// how many rows a window holds and the cursor scrolls out of view.
-	headerAt := func(i int) string {
-		if isRadio {
-			return m.providerSectionTitle(sl.IDPrefix(m.providerLists[i].ID))
-		}
-		return m.providerLists[i].Section
-	}
-
-	prevHeader := ""
-	if scroll > 0 {
-		prevHeader = headerAt(scroll - 1)
-	}
-
-	for i := scroll; i <= cursor && i < total; i++ {
-		header := headerAt(i)
-		if header != "" && header != prevHeader {
-			rows++ // section header row
-		}
-		rows++ // item row
-		prevHeader = header
-	}
-	return rows
-}
-
 func normalizeShiftedLetter(msg tea.KeyPressMsg) tea.KeyPressMsg {
 	if msg.Text != "" || msg.Mod != tea.ModShift ||
 		msg.Code < 'a' || msg.Code > 'z' ||
@@ -175,8 +114,8 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 		return m.handleDeviceKey(msg)
 	}
 
-	// Provider search overlay sits on top of the nav browser, so it must
-	// claim keys first when both are visible.
+	// The save-to-playlist picker opens over other overlays, so it claims
+	// keys first when both are visible.
 	if m.plPicker.visible {
 		return m.handlePlaylistPickerKey(msg)
 	}
@@ -187,15 +126,9 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 		return m.handleFileBrowserKey(msg)
 	}
 
-	// Provider search overlay sits on top of the nav browser, so it must
-	// claim keys first when both are visible.
+	// Provider search overlay.
 	if m.spotSearch.visible {
 		return m.handleSpotSearchKey(msg)
-	}
-
-	// Navidrome explore browser overlay
-	if m.navBrowser.visible {
-		return m.handleNavBrowserKey(msg)
 	}
 
 	// Theme picker overlay — interactive navigation
@@ -211,11 +144,6 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 	// Playlist manager overlay (browse, add, remove, delete)
 	if m.plManager.visible {
 		return m.handlePlaylistManagerKey(msg)
-	}
-
-	// Subscribed-shows overlay
-	if m.subs.visible {
-		return m.handleSubsKey(msg)
 	}
 
 	// Queue manager overlay
@@ -301,9 +229,6 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 		return m.handleSearchKey(msg)
 	}
 
-	if m.provSearch.active {
-		return m.handleProvSearchKey(msg)
-	}
 	// ddsonic: the library owns the main screen and gates cliamp's jump keys.
 	if cmd, handled := m.handleLibraryKey(msg); handled {
 		return cmd
@@ -602,9 +527,6 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 			m.queue.scroll = 0
 		}
 
-	case "F":
-		m.openSubsOverlay()
-
 	case "m":
 		m.player.ToggleMono()
 
@@ -650,14 +572,6 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 		m.urlInputting = true
 		m.urlInput = ""
 		m.urlErr = ""
-
-	case "N":
-		if cmd, ok := m.openSelectedTrackArtistBrowser(); ok {
-			return cmd
-		}
-		if providerSupportsBrowse(m.provider) {
-			m.openNavBrowserWith(m.provider)
-		}
 
 	case "M": // ddsonic: mute (#274); NetEase was never a provider here
 		m.toggleMute()
@@ -866,154 +780,6 @@ func (m *Model) handleJumpKey(msg tea.KeyPressMsg) tea.Cmd {
 	return nil
 }
 
-func (m *Model) provSearchMaybeAdjustScroll() {
-	visible := m.providerScrollStep() - 1 // -1 for query line
-	if visible < 1 {
-		visible = 1
-	}
-	count := len(m.provSearch.results)
-	clampScroll(&m.provSearch.cursor, &m.provSearch.scroll, count, visible)
-}
-
-// handleProvSearchKey processes key presses while filtering the provider playlist list.
-// For the radio provider, Enter fires an API search; for others, Enter loads the
-// selected result. Esc cancels and restores the normal catalog view.
-func (m *Model) handleProvSearchKey(msg tea.KeyPressMsg) tea.Cmd {
-	switch msg.String() {
-	case "ctrl+x":
-		m.toggleExpandedView()
-		m.provSearchMaybeAdjustScroll()
-		return nil
-	case "ctrl+n":
-		if m.provSearch.cursor < len(m.provSearch.results)-1 {
-			m.provSearch.cursor++
-		} else if len(m.provSearch.results) > 0 {
-			m.provSearch.cursor = 0
-		}
-		m.provSearchMaybeAdjustScroll()
-		return nil
-	case "ctrl+p":
-		if m.provSearch.cursor > 0 {
-			m.provSearch.cursor--
-		} else if len(m.provSearch.results) > 0 {
-			m.provSearch.cursor = len(m.provSearch.results) - 1
-		}
-		m.provSearchMaybeAdjustScroll()
-		return nil
-	case "ctrl+u":
-		m.editText("provider-search", &m.provSearch.query, msg)
-		m.updateProvSearch()
-		return nil
-	case "ctrl+d":
-		step := m.providerScrollStep() - 1
-		if step < 1 {
-			step = 1
-		}
-		m.provSearch.cursor += step
-		if m.provSearch.cursor >= len(m.provSearch.results) {
-			m.provSearch.cursor = max(0, len(m.provSearch.results)-1)
-		}
-		m.provSearchMaybeAdjustScroll()
-		return nil
-	}
-
-	// Catalog search: API-based search (no live client-side filtering).
-	if cs, ok := m.provider.(provider.CatalogSearcher); ok {
-		return m.handleCatalogSearchKey(msg, cs)
-	}
-
-	switch msg.Code {
-	case tea.KeyEscape:
-		m.provSearch.active = false
-	case tea.KeyEnter:
-		if len(m.provSearch.results) > 0 && !m.provLoading {
-			idx := m.provSearch.results[m.provSearch.cursor]
-			m.provCursor = idx
-			m.providerMaybeAdjustScroll()
-			m.provSearch.active = false
-			return m.openProviderList(idx)
-		}
-	case tea.KeyUp:
-		if m.provSearch.cursor > 0 {
-			m.provSearch.cursor--
-		} else if len(m.provSearch.results) > 0 {
-			m.provSearch.cursor = len(m.provSearch.results) - 1
-		}
-		m.provSearchMaybeAdjustScroll()
-
-	case tea.KeyDown:
-		if m.provSearch.cursor < len(m.provSearch.results)-1 {
-			m.provSearch.cursor++
-		} else if len(m.provSearch.results) > 0 {
-			m.provSearch.cursor = 0
-		}
-		m.provSearchMaybeAdjustScroll()
-	default:
-		if msg.Code == tea.KeySpace && msg.Text == "" {
-			m.insertText("provider-search", &m.provSearch.query, " ")
-			m.updateProvSearch()
-		} else if m.editText("provider-search", &m.provSearch.query, msg) {
-			m.updateProvSearch()
-		}
-	}
-	return nil
-}
-
-// handleCatalogSearchKey handles search input for providers with catalog search.
-// Types a query, Enter fires API search, Esc cancels/clears.
-func (m *Model) handleCatalogSearchKey(msg tea.KeyPressMsg, cs provider.CatalogSearcher) tea.Cmd {
-	switch msg.Code {
-	case tea.KeyEscape:
-		m.provSearch.active = false
-		return m.restoreCatalog(cs)
-	case tea.KeyEnter:
-		m.provSearch.active = false
-		if m.provSearch.query == "" {
-			return m.restoreCatalog(cs)
-		}
-		m.provLoading = true
-		m.provSearch.loading = true
-		m.catalogBatch.loading = false
-		nextRequest(&m.requests.provider)
-		return fetchCatalogSearchCmd(cs, m.provider.Name(), m.provSearch.query, nextRequest(&m.requests.catalog))
-	default:
-		if msg.Code == tea.KeySpace && msg.Text == "" {
-			m.insertText("provider-search", &m.provSearch.query, " ")
-		} else {
-			m.editText("provider-search", &m.provSearch.query, msg)
-		}
-	}
-	return nil
-}
-
-// restoreCatalog clears search results and restores the normal catalog view.
-func (m *Model) restoreCatalog(cs provider.CatalogSearcher) tea.Cmd {
-	nextRequest(&m.requests.catalog)
-	// Clear before results arrive so providers can invalidate in-flight work.
-	cs.ClearSearch()
-	m.provSearch.loading = false
-	m.provLoading = true
-	m.catalogBatch.loading = false
-	m.provCursor = 0
-	m.provScroll = 0
-	return m.fetchProviderPlaylists()
-}
-
-func (m *Model) updateProvSearch() {
-	m.provSearch.results = nil
-	m.provSearch.cursor = 0
-	m.provSearch.scroll = 0
-	if m.provSearch.query == "" {
-		return
-	}
-	q := catalog.Fold(m.provSearch.query) // ddsonic (#329): accents fold
-	for i, pl := range m.providerLists {
-		if foldContains(pl.Name, q) {
-			m.provSearch.results = append(m.provSearch.results, i)
-		}
-	}
-}
-
 // toggleExpandedView toggles the UI between default and expanded height.
 func (m *Model) toggleExpandedView() {
 	m.heightExpanded = !m.heightExpanded
@@ -1076,15 +842,6 @@ func (m *Model) handlePaste(content string) tea.Cmd {
 		return nil
 	}
 
-	// Nav browser search
-	if m.navBrowser.visible && m.navBrowser.mode != navBrowseModeMenu && m.navBrowser.searching {
-		m.insertText("nav-search", &m.navBrowser.search, content)
-		m.navBrowser.cursor = 0
-		m.navBrowser.scroll = 0
-		m.navUpdateSearch()
-		return nil
-	}
-
 	// Playlist manager name input
 	if m.plManager.visible && m.plManager.screen == plMgrScreenNewName {
 		m.insertText("playlist-manager-new-name", &m.plManager.newName, content)
@@ -1120,14 +877,6 @@ func (m *Model) handlePaste(content string) tea.Cmd {
 	if m.search.active {
 		m.insertText("playlist-search", &m.search.query, content)
 		m.updateSearch()
-		return nil
-	}
-
-	if m.provSearch.active {
-		m.insertText("provider-search", &m.provSearch.query, content)
-		if _, ok := m.provider.(provider.CatalogSearcher); !ok {
-			m.updateProvSearch()
-		}
 		return nil
 	}
 
@@ -1722,7 +1471,6 @@ func (m *Model) handlePlMgrTracksKey(msg tea.KeyPressMsg) tea.Cmd {
 func (m *Model) plMgrLoadAndPlay(startIdx int) tea.Cmd {
 	m.player.Stop()
 	m.player.ClearPreload()
-	m.retireTracksPaging()
 	m.replacePlaylist(m.plManager.tracks)
 	m.setHeaderStateFromTracks(m.plManager.tracks)
 	m.loadedPlaylist = m.plManager.selPlaylist

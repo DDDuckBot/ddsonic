@@ -24,19 +24,15 @@ func (m Model) textEntry() bool {
 		return m.fileBrowser.searching
 	case m.spotSearch.visible:
 		return m.spotSearch.screen == spotSearchInput || m.spotSearch.screen == spotSearchNewName
-	case m.navBrowser.visible:
-		return m.navBrowser.searching
 	case m.themePicker.visible:
 		return m.themePicker.filtering
 	case m.visPicker.visible:
 		return m.visPicker.filtering
 	case m.plManager.visible:
 		return m.plManager.filtering || m.plManager.screen == plMgrScreenNewName || m.plManager.screen == plMgrScreenRename
-	case m.subs.visible:
-		return m.subs.filtering
 	case m.queue.visible, m.showInfo, m.lyrics.visible:
 		return false
-	case m.jumping, m.urlInputting, m.search.active, m.provSearch.active:
+	case m.jumping, m.urlInputting, m.search.active:
 		return true
 	}
 	if !m.libraryVisible() {

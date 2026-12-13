@@ -161,11 +161,9 @@ const (
 	screenDevicePicker
 	screenPlaylistPicker
 	screenFileBrowser
-	screenNavBrowser
 	screenPlaylistManager
 	screenSpotSearch
 	screenQueue
-	screenSubs
 	screenInfo
 	screenSearch
 	screenURLInput
@@ -189,16 +187,12 @@ func (s topLevelScreen) label() string {
 		return "Save to Playlist"
 	case screenFileBrowser:
 		return "Files"
-	case screenNavBrowser:
-		return "Browse"
 	case screenPlaylistManager:
 		return "Playlists"
 	case screenSpotSearch:
 		return "Search"
 	case screenQueue:
 		return "Up Next"
-	case screenSubs:
-		return "Subscriptions"
 	case screenInfo:
 		return "Track Info"
 	case screenSearch:
@@ -234,26 +228,6 @@ const (
 	plMgrScreenDirs
 	plMgrScreenNewName
 	plMgrScreenRename
-)
-
-// navBrowseModeType identifies which Navidrome browse mode is active.
-type navBrowseModeType int
-
-const (
-	navBrowseModeMenu          navBrowseModeType = iota // top-level mode selector
-	navBrowseModeByAlbum                                // paginated album list → track list
-	navBrowseModeByArtist                               // artist list → track list (album-separated)
-	navBrowseModeByArtistAlbum                          // artist list → album list → track list
-	navBrowseModeByGenre                                // genre list → latest/popular → track list
-)
-
-// navBrowseScreenType identifies which screen within the active browse mode is shown.
-type navBrowseScreenType int
-
-const (
-	navBrowseScreenList   navBrowseScreenType = iota // first-level list (artists or albums)
-	navBrowseScreenAlbums                            // artist's albums (ArtistAlbum mode only)
-	navBrowseScreenTracks                            // final song list in any mode
 )
 
 // ProviderEntry pairs a display name with a key and provider implementation.
@@ -307,8 +281,6 @@ type Model struct {
 	provider      playlist.Provider
 	localProvider playlist.Provider // local playlist provider for file-based playlist management (always available)
 	providerLists []playlist.PlaylistInfo
-	provCursor    int
-	provScroll    int
 	provLoading   bool
 	provSignIn    bool            // true when provider needs interactive sign-in
 	provAuthURL   string          // OAuth URL to display while interactive auth is in flight
@@ -319,21 +291,17 @@ type Model struct {
 
 	// Overlay / feature state (see state.go for struct definitions)
 	search         searchState
-	provSearch     provSearchState
 	seek           seekState
 	themePicker    themePickerState
 	visPicker      visPickerState
 	lyrics         lyricsState
 	keymap         keymapOverlay
 	queue          queueOverlay
-	subs           subsOverlay
 	plManager      plManagerState
 	plPicker       playlistPickerState
 	spotSearch     spotSearchState
 	spotSaving     bool // ddsonic: an album save (#163) is in flight; it outlives the search
 	fileBrowser    fileBrowserState
-	navBrowser     navBrowserState
-	catalogBatch   catalogBatchState
 	reconnect      reconnectState
 	status         statusMsg
 	logLines       []logLine
@@ -475,10 +443,6 @@ type Model struct {
 
 	showAlbumHeaders bool
 	headerManual     bool
-	// tracksPaging is true while a progressive track load still has pages in
-	// flight. Each page remixes the upcoming order, so preloading is held off
-	// until the order settles. A frontier-EOF deferral would use this too.
-	tracksPaging bool
 	// Running counters for the cohesion heuristic so Add can update header
 	// visibility in O(k) instead of walking the whole playlist on each call.
 	headerLastAlbum string
@@ -523,8 +487,6 @@ func (m Model) activeScreen() topLevelScreen {
 		return screenFileBrowser
 	case m.spotSearch.visible:
 		return screenSpotSearch
-	case m.navBrowser.visible:
-		return screenNavBrowser
 	case m.themePicker.visible:
 		return screenThemePicker
 	case m.visPicker.visible:
@@ -533,8 +495,6 @@ func (m Model) activeScreen() topLevelScreen {
 		return screenPlaylistManager
 	case m.queue.visible:
 		return screenQueue
-	case m.subs.visible:
-		return screenSubs
 	case m.showInfo:
 		return screenInfo
 	case m.lyrics.visible:
@@ -569,8 +529,7 @@ func (m Model) usesContentFirstLayout() bool {
 	// filter, which narrows the playlist where it is (ddsonic: #329, owner
 	// 7571189253).
 	if m.keymap.visible || m.devicePicker.visible || m.fileBrowser.visible ||
-		m.navBrowser.visible || m.themePicker.visible || m.subs.visible ||
-		m.libraryVisible() { // ddsonic: library is a list screen
+		m.themePicker.visible || m.libraryVisible() { // ddsonic: library is a list screen
 		return true
 	}
 	if m.plPicker.visible && m.plPicker.screen == plPickerChoose {

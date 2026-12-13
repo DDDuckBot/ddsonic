@@ -31,8 +31,6 @@ func TestCommandHelpKeepsEssentialHintsAtMinimumWidth(t *testing.T) {
 		{name: "keymap search", mode: commandModeKeymapSearch, keys: []string{"Esc", "Enter"}},
 		{name: "file browser", mode: commandModeFileBrowser, keys: []string{"Esc", "Enter", "?"}},
 		{name: "file search", mode: commandModeFileBrowserSearch, keys: []string{"Esc", "Enter"}},
-		{name: "navigation", mode: commandModeNavBrowser, keys: []string{"Esc", "Enter", "?"}},
-		{name: "navigation search", mode: commandModeNavSearch, keys: []string{"Esc", "Enter"}},
 		{name: "playlist manager", mode: commandModePlaylistManager, keys: []string{"Esc", "Enter", "?"}},
 		{name: "playlist manager input", mode: commandModePlaylistManagerInput, keys: []string{"Esc", "Enter"}},
 		{name: "playlist picker", mode: commandModePlaylistPicker, keys: []string{"Esc", "Enter", "?"}},
@@ -76,31 +74,5 @@ func TestReservedKeysComeFromCommandRegistry(t *testing.T) {
 				t.Fatalf("reserved keys omit registry key %q", key)
 			}
 		}
-	}
-}
-
-func TestContextHelpAdvertisesProviderBrowsing(t *testing.T) {
-	oldPanelWidth := ui.PanelWidth
-	ui.PanelWidth = 80
-	t.Cleanup(func() { ui.PanelWidth = oldPanelWidth })
-
-	browse := trackArtistBrowseProvider{interactionBrowseProvider{commandsTestProvider{name: "Mixcloud"}}}
-	m := keybindingTestModel()
-	m.provider = browse
-	m.providers = append(m.providers, ProviderEntry{Key: "mixcloud", Name: "Mixcloud", Provider: browse})
-	m.playlist.Add(playlist.Track{
-		Title: "A Show", Artist: "Creator",
-		ProviderMeta: map[string]string{"test.creator": "creator"},
-	})
-	m.focus = focusPlaylist
-	if help := m.commandHelp(commandModeMain); !strings.Contains(help, "N") || !strings.Contains(help, "Browse creator") {
-		t.Fatalf("playlist help does not advertise creator browse: %q", help)
-	}
-
-	// A highlighted Mixcloud show may still expose its direct creator jump
-	// even if another provider is active.
-	m.provider = commandsTestProvider{name: "Spotify"}
-	if help := m.commandHelp(commandModeMain); !strings.Contains(help, "Browse creator") {
-		t.Fatalf("selected Mixcloud show lost its creator browse action: %q", help)
 	}
 }

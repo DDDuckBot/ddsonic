@@ -105,10 +105,6 @@ func (m *Model) clampActiveScrollState() {
 	if m.layout.tooSmall() {
 		return
 	}
-	if m.provSearch.active {
-		m.provSearchMaybeAdjustScroll()
-		return
-	}
 	switch m.activeScreen() {
 	case screenKeymap:
 		m.keymapMaybeAdjustScroll(m.keymapVisible())
@@ -122,8 +118,6 @@ func (m *Model) clampActiveScrollState() {
 		m.plPickerMaybeAdjustScroll(m.plPickerVisible())
 	case screenFileBrowser:
 		m.fbMaybeAdjustScroll(m.fbVisible())
-	case screenNavBrowser:
-		m.navMaybeAdjustScroll()
 	case screenPlaylistManager:
 		if m.plManager.screen == plMgrScreenList {
 			m.plMgrListMaybeAdjustScroll(m.plMgrListVisible())

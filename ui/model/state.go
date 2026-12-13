@@ -12,7 +12,6 @@ import (
 	"github.com/bjarneo/cliamp/lyrics"
 	"github.com/bjarneo/cliamp/player"
 	"github.com/bjarneo/cliamp/playlist"
-	"github.com/bjarneo/cliamp/provider"
 )
 
 // searchState holds state for the playlist search overlay.
@@ -32,16 +31,6 @@ type playlistUndo struct {
 	persisted bool
 	revision  uint64 // ddsonic: the playlist's revision it holds for (#22)
 	detached  bool   // ddsonic: X detached the loaded playlist; undo reattaches it
-}
-
-// provSearchState holds state for filtering the provider playlist list.
-type provSearchState struct {
-	active  bool
-	loading bool // catalog search in flight, before IsSearching reports results
-	query   string
-	results []int // indices into providerLists
-	cursor  int
-	scroll  int
 }
 
 // seekState holds debounce state for decoder-restarting seeks.
@@ -113,25 +102,6 @@ type queueOverlay struct {
 	visible bool
 	cursor  int
 	scroll  int
-}
-
-// subsOverlay holds state for the subscribed-shows overlay. Subscriptions come
-// from the provider's local store, so the list itself needs no network call;
-// only the episode fetches triggered from it do.
-type subsOverlay struct {
-	visible bool
-	cursor  int
-	scroll  int
-	shows   []provider.SubscriptionInfo
-	// loader fetches episodes for shows in the list. It is the provider the
-	// list came from, not the active one, which may be a different service.
-	loader    provider.AlbumTrackLoader
-	filtering bool
-	filter    string
-	filtered  []int // indices into shows; nil when filter is empty
-	loading   bool
-	status    string
-	err       string
 }
 
 // plManagerState holds state for the playlist manager overlay.
@@ -220,45 +190,11 @@ type fileBrowserState struct {
 	za             bool // ddsonic: listed Z–A, not A–Z, while open (filebrowser_sort_ddsonic.go)
 }
 
-// navBrowserState holds state for the provider browser overlay.
-type navBrowserState struct {
-	prov            playlist.Provider
-	genreBrowser    provider.GenreBrowser
-	visible         bool
-	mode            navBrowseModeType
-	screen          navBrowseScreenType
-	cursor          int
-	scroll          int
-	artists         []provider.ArtistInfo
-	albums          []provider.AlbumInfo
-	tracks          []playlist.Track
-	genres          []provider.GenreInfo
-	genreSorts      []provider.SortType
-	selArtist       provider.ArtistInfo
-	selAlbum        provider.AlbumInfo
-	selGenre        provider.GenreInfo
-	selGenreSort    provider.SortType
-	genreQuery      string
-	sortType        string
-	albumLoading    bool
-	albumDone       bool
-	loading         bool
-	searching       bool
-	search          string
-	searchIdx       []int
-	confirmReplace  bool
-	directTrackJump bool
-	fromProvList    bool
-	openInPlaylist  bool
-}
-
 // requestState tracks the latest request in each independently asynchronous UI
 // domain. Completion messages must match their generation before they can
 // change the current screen.
 type requestState struct {
 	provider     uint64
-	tracks       uint64
-	nav          uint64
 	lyrics       uint64
 	spotSearch   uint64
 	spotAlbum    uint64
@@ -266,7 +202,6 @@ type requestState struct {
 	spotMutation uint64
 	spotSave     uint64 // ddsonic: an album save; only a new save replaces it
 	auth         uint64
-	catalog      uint64
 	stream       uint64
 	preload      uint64
 }
@@ -318,13 +253,6 @@ type spotSearchState struct {
 	// add was refused (ddsonic: library_signin.go).
 	notice string
 	cancel func()
-}
-
-// catalogBatchState holds state for lazy-loading catalog entries from a provider.CatalogLoader.
-type catalogBatchState struct {
-	offset  int  // next offset to fetch
-	loading bool // true while a fetch is in flight
-	done    bool // true when all stations have been loaded
 }
 
 // reconnectState holds state for stream auto-reconnect with exponential backoff.

@@ -9,7 +9,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/bjarneo/cliamp/playlist"
-	"github.com/bjarneo/cliamp/provider"
 )
 
 type favoriteAlbumTestProvider struct {
@@ -40,17 +39,7 @@ func favoriteAlbumTestModel(view string) (Model, *favoriteAlbumTestProvider) {
 	}}}}
 	m := keybindingTestModel()
 	m.provider = p
-	m.providerLists = providerListsWithBrowse(p, p.lists)
-	m.provCursor = len(m.providerLists) - 1
-	m.navBrowser = navBrowserState{
-		prov: p, visible: view == "category" || view == "albums", mode: navBrowseModeByArtistAlbum,
-		screen: navBrowseScreenAlbums, search: "target",
-		albums: []provider.AlbumInfo{{ID: "other", Name: "Other Show"}, {ID: "target", Name: "Target Show"}},
-	}
-	if view == "albums" {
-		m.navBrowser.mode, m.navBrowser.screen = navBrowseModeByAlbum, navBrowseScreenList
-	}
-	m.navUpdateSearch()
+	m.providerLists = p.lists
 	show := albumResult("Target Show")
 	show.Feed = true
 	show.Path = "https://example.com/feed"
@@ -62,7 +51,7 @@ func favoriteAlbumTestModel(view string) (Model, *favoriteAlbumTestProvider) {
 
 func TestFavoriteFromProviderAlbumsAndSearch(t *testing.T) {
 	withFrameWidth(t, 100)
-	for _, view := range []string{"category", "albums", "results"} {
+	for _, view := range []string{"results"} {
 		for _, outcome := range []string{"add", "remove", "error", "inactive provider"} {
 			t.Run(view+"/"+outcome, func(t *testing.T) {
 				m, p := favoriteAlbumTestModel(view)
@@ -80,7 +69,6 @@ func TestFavoriteFromProviderAlbumsAndSearch(t *testing.T) {
 				if help := m.commandHelp(mode); !strings.Contains(help, "Favorite") {
 					t.Fatalf("favorite-capable selection has no command help: %q", help)
 				}
-				albums := slices.Clone(m.navBrowser.albums)
 				cmd := m.handleKey(tea.KeyPressMsg{Text: "f"})
 				wantID := "target"
 				if !slices.Equal(p.toggled, []string{wantID}) {
@@ -116,10 +104,7 @@ func TestFavoriteFromProviderAlbumsAndSearch(t *testing.T) {
 				if p.playlistsCalls != wantReads {
 					t.Fatalf("playlist reads = %d, want %d", p.playlistsCalls, wantReads)
 				}
-				if wantRefresh && m.provCursor >= len(m.providerLists) {
-					t.Fatalf("provider cursor = %d after refresh of %d rows", m.provCursor, len(m.providerLists))
-				}
-				if !slices.Equal(m.navBrowser.albums, albums) || m.spotSearch.results[1].Title != "Target Show" {
+				if m.spotSearch.results[1].Title != "Target Show" {
 					t.Fatal("favorite decorated album metadata")
 				}
 			})
@@ -133,14 +118,6 @@ func TestFavoriteActionAndHelpGuardSelection(t *testing.T) {
 		name, view string
 		setup      func(*Model)
 	}{
-		{"category loading", "category", func(m *Model) { m.navBrowser.loading = true }},
-		{"album pagination", "albums", func(m *Model) { m.navBrowser.albumLoading = true }},
-		{"category genre", "category", func(m *Model) { m.navBrowser.screen = navBrowseScreenList }},
-		{"genre sort", "category", func(m *Model) { m.navBrowser.mode = navBrowseModeByGenre }},
-		{"category episode", "category", func(m *Model) { m.navBrowser.screen = navBrowseScreenTracks }},
-		{"empty filter", "category", func(m *Model) { m.navBrowser.searchIdx = nil }},
-		{"typing filter", "category", func(m *Model) { m.navBrowser.searching = true }},
-		{"category read-only", "category", func(m *Model) { m.navBrowser.prov = commandsTestProvider{} }},
 		{"results loading", "results", func(m *Model) { m.spotSearch.loading = true }},
 		{"show expanding", "results", func(m *Model) { m.spotSearch.albumLoading = true }},
 		{"result episode", "results", func(m *Model) { m.spotSearch.cursor = 0 }},

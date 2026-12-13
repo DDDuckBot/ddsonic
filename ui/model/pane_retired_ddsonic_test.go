@@ -55,7 +55,7 @@ func TestRetiredPaneKeysStayInertInLibraryAndQueue(t *testing.T) {
 				if m.activeScreen() != wantScreen || m.focus != focusPlaylist || m.provider.Name() != wantProvider {
 					t.Fatalf("%s moved the screen to %v, focus to %v or the provider to %v", key, m.activeScreen(), m.focus, m.provider.Name())
 				}
-				if m.navBrowser.visible || m.subs.visible || m.plManager.visible || m.spotSearch.visible {
+				if m.plManager.visible || m.spotSearch.visible {
 					t.Fatalf("%s opened an overlay", key)
 				}
 			})
@@ -121,5 +121,24 @@ func TestSourceRowIsNotAFocusStop(t *testing.T) {
 		if area.label() == "Source" || area.label() == "Provider" {
 			t.Fatalf("focus areas %v still include the source", m.mainFocusAreas())
 		}
+	}
+}
+
+// The provider pane's implicit catalog paging is gone, not just gated: a
+// Radio start pages nothing from the directory even without the Library, and
+// its list refresh still records the local rows.
+func TestRadioListRefreshPagesNothingWithoutTheLibrary(t *testing.T) {
+	rec := recordStartRequests(t)
+	entry, _ := radioStartEntry(t)
+	m := New(&playbackFakeEngine{}, playlist.New(), []ProviderEntry{entry}, entry.Key, nil, nil, nil)
+	m, seen := runProviderWork(t, m, m.Init())
+	if len(seen) == 0 {
+		t.Fatal("start did not refresh the Radio rows")
+	}
+	if got := rec.matching("radio-browser"); len(got) != 0 {
+		t.Fatalf("directory requests = %q, want none", got)
+	}
+	if got := listIDs(m.providerLists); strings.Join(got, " ") != "l:0" {
+		t.Fatalf("Radio rows = %v, want l:0", got)
 	}
 }

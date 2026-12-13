@@ -799,18 +799,6 @@ func (m Model) renderPlaybackHeader() string {
 	return out + dimStyle.Render(trailer)
 }
 
-// providerSectionTitle names a SectionedList pane section. The provider owns
-// the wording: only it knows what its ID prefixes mean, and only it knows the
-// live state a heading may need to carry, such as the radio catalog's active
-// country filter. A provider that supplies no title gets no heading.
-func (m Model) providerSectionTitle(prefix string) string {
-	titler, ok := m.provider.(provider.SectionTitler)
-	if !ok {
-		return ""
-	}
-	return titler.SectionTitle(prefix)
-}
-
 func (m Model) renderPlaylist() string {
 	budget := m.effectivePlaylistVisible()
 	if budget <= 0 {

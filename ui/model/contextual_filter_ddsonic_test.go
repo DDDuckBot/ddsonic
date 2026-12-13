@@ -15,7 +15,6 @@ import (
 
 	"github.com/bjarneo/cliamp/library"
 	"github.com/bjarneo/cliamp/playlist"
-	"github.com/bjarneo/cliamp/provider"
 	"github.com/bjarneo/cliamp/theme"
 )
 
@@ -284,12 +283,6 @@ func TestPickersFilterContiguouslyInOrder(t *testing.T) {
 		return out
 	}
 	pickers := []picker{
-		{"subscribed shows", func(m *Model) {
-			m.subs.visible = true
-			m.subs.shows = []provider.SubscriptionInfo{{Name: "Omarchy Party", Author: "Thomas AKB"}, {Name: "zz", Author: "hypr fm"}, {Name: "Hyprland After Dark", Author: "Ryan R. Hughes"}, {Name: "Humoresque", Author: "Antonín Dvořák"}}
-		}, func(m Model) []string {
-			return names(m.subs.filtered, func(i int) string { return m.subs.shows[i].Name })
-		}},
 		{"playlist manager list", func(m *Model) {
 			m.plManager.visible, m.plManager.screen, m.plManager.playlists = true, plMgrScreenList, pls
 		}, func(m Model) []string {
@@ -312,23 +305,13 @@ func TestPickersFilterContiguouslyInOrder(t *testing.T) {
 		}, func(m Model) []string {
 			return names(m.visPicker.filtered, func(i int) string { return m.visPicker.modes[i] })
 		}},
-		{"provider browser tracks", func(m *Model) {
-			m.navBrowser.visible, m.navBrowser.mode, m.navBrowser.screen = true, navBrowseModeByAlbum, navBrowseScreenTracks
-			m.navBrowser.prov = &commandsTestProvider{}
-			m.navBrowser.tracks = hyprTracks()
-		}, func(m Model) []string {
-			return names(m.navBrowser.searchIdx, func(i int) string { return trackViewName(m.navBrowser.tracks[i]) })
-		}},
 	}
 	hypr := map[string][]string{
 		"playlist manager tracks": {"Zed - hyprland lullaby", "Ryan R. Hughes - Hyprland After Dark", "Ana - HYPR/ROUTE"},
-		"provider browser tracks": {"Zed - hyprland lullaby", "Ryan R. Hughes - Hyprland After Dark", "Ana - HYPR/ROUTE"},
-		"subscribed shows":        {"zz", "Hyprland After Dark"},
 	}
 	dvorak := map[string][]string{
 		"playlist manager tracks": {"Antonín Dvořák - Humoresque"},
 		"provider browser tracks": {"Antonín Dvořák - Humoresque"},
-		"subscribed shows":        {"Humoresque"},
 		"playlist manager list":   {"Dvořák Favourites"},
 		"provider list":           {"Dvořák Favourites"},
 	}
@@ -382,8 +365,7 @@ func TestKeymapFilterMatchesContiguously(t *testing.T) {
 // (main.go SetLibrary), and its gate (handleLibraryKey) takes F, p, t and
 // Ctrl+V in a list and in the queue before handleKey's switch that opens
 // the subscribed shows, the playlist manager, the theme picker and the
-// visualizer picker; focusProvider's / is behind the same gate. ? opens
-// the keymap ahead of the gate.
+// visualizer picker. ? opens the keymap ahead of the gate.
 func TestCliampOverlaysAreBehindTheLibraryGate(t *testing.T) {
 	m := albumModel(t)
 	m = pressSeq(t, m, "\r") // a queue to show
@@ -393,7 +375,7 @@ func TestCliampOverlaysAreBehindTheLibraryGate(t *testing.T) {
 		}
 		for _, seq := range []string{"F", "p", "t", "\x16", "N", "o"} {
 			got := feed(t, libClone(m), "xterm-256color", seq)
-			if got.subs.visible || got.plManager.visible || got.themePicker.visible || got.visPicker.visible || got.navBrowser.visible || got.provSearch.active {
+			if got.plManager.visible || got.themePicker.visible || got.visPicker.visible {
 				t.Errorf("%s: %q opened a cliamp overlay", where, seq)
 			}
 		}

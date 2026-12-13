@@ -515,7 +515,6 @@ func TestInlineOverlaysFitResponsiveTerminal(t *testing.T) {
 		{name: "playlist picker", set: func(m *Model) { m.plPicker.visible = true }},
 		{name: "file browser", set: func(m *Model) { m.fileBrowser.visible = true }},
 		{name: "provider search", set: func(m *Model) { m.spotSearch.visible = true }},
-		{name: "navigation", set: func(m *Model) { m.navBrowser.visible = true }},
 		{name: "playlist manager", set: func(m *Model) { m.plManager.visible = true }},
 		{name: "queue", set: func(m *Model) { m.queue.visible = true }},
 		{name: "info", set: func(m *Model) { m.showInfo = true }},

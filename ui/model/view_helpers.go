@@ -50,13 +50,6 @@ func podcastEpisodeViewName(track playlist.Track) string {
 	return track.Title
 }
 
-func albumViewName(album provider.AlbumInfo) string {
-	if album.Restricted {
-		return strings.TrimSpace(album.Name) + restrictedViewSuffix
-	}
-	return album.Name
-}
-
 // formatListMatchCount returns a human-readable "matches of total" summary
 // for filtered lists.
 func (m Model) formatListMatchCount(matches, total int) string {
@@ -544,31 +537,4 @@ func (m Model) albumSeparator(album string, year int) string {
 		label += fmt.Sprintf(" (%d)", year)
 	}
 	return dimStyle.Render(labeledSeparator("", label))
-}
-
-// navScrollItems renders a filtered or unfiltered scrolled list for nav browsers.
-func (m Model) navScrollItems(total int, labelFn func(int) string) []string {
-	maxVisible := m.navVisible()
-
-	useFilter := len(m.navBrowser.searchIdx) > 0 || m.navBrowser.search != ""
-	scroll := m.navBrowser.scroll
-
-	var lines []string
-	rendered := 0
-
-	if useFilter {
-		for j := scroll; j < len(m.navBrowser.searchIdx) && rendered < maxVisible; j++ {
-			label := labelFn(m.navBrowser.searchIdx[j])
-			lines = append(lines, cursorLine(label, j == m.navBrowser.cursor))
-			rendered++
-		}
-	} else {
-		for i := scroll; i < total && rendered < maxVisible; i++ {
-			label := labelFn(i)
-			lines = append(lines, cursorLine(label, i == m.navBrowser.cursor))
-			rendered++
-		}
-	}
-
-	return padLines(lines, maxVisible, rendered)
 }

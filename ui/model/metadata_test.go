@@ -453,7 +453,6 @@ func TestMetadataKeyStaysLiteralInTextInputs(t *testing.T) {
 		open func(*Model) *string
 	}{
 		{"playlist search", func(m *Model) *string { m.search.active = true; return &m.search.query }},
-		{"provider filter", func(m *Model) *string { m.provSearch.active = true; return &m.provSearch.query }},
 		{"provider search", func(m *Model) *string { m.spotSearch.visible = true; return &m.spotSearch.query }},
 		{"URL", func(m *Model) *string { m.urlInputting = true; return &m.urlInput }},
 	} {

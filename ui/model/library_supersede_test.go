@@ -88,10 +88,6 @@ func TestLibraryPlayRetiredByNewerIntent(t *testing.T) {
 				tracks: tracksOf("U")})
 			return m
 		}, []string{"Q1", "Q2", "U"}, false, false},
-		{"a podcast's episodes loaded to play", func(t *testing.T, m Model) Model {
-			m.appendSubscriptionTracks(tracksOf("E"), subsLoadPlay, "Show")
-			return m
-		}, []string{"Q1", "Q2", "E"}, false, false},
 		// Not an intent: the album still lands after the current track ends.
 		{"the automatic advance at a track's end", func(t *testing.T, m Model) Model {
 			m.nextTrack()
@@ -115,11 +111,6 @@ func TestLibraryPlayRetiredByNewerIntent(t *testing.T) {
 			m.appendTracksToPlaylist(tracksOf("P1", "P2"), "Saved")
 			return m
 		}, []string{"P1", "P2"}, true, false},
-		{"a in the browser while stopped", func(t *testing.T, m Model) Model {
-			m.navBrowser.tracks = tracksOf("N1", "N2")
-			m.handleNavTrackListKey(tea.KeyPressMsg{Code: 'a', Text: "a"})
-			return m
-		}, []string{"Q1", "Q2", "N1", "N2"}, false, false},
 		// Not an intent: a plain append leaves the queue playing.
 		{"a track appended while playing", func(t *testing.T, m Model) Model {
 			m.appendTrack(playlist.Track{Path: "T"})
@@ -131,11 +122,6 @@ func TestLibraryPlayRetiredByNewerIntent(t *testing.T) {
 		}, []string{"A1", "A2"}, false, true},
 		{"playlist tracks appended while playing", func(t *testing.T, m Model) Model {
 			m.appendTracksToPlaylist(tracksOf("P1"), "Saved")
-			return m
-		}, []string{"A1", "A2"}, false, true},
-		{"a in the browser while playing", func(t *testing.T, m Model) Model {
-			m.navBrowser.tracks = tracksOf("N1")
-			m.handleNavTrackListKey(tea.KeyPressMsg{Code: 'a', Text: "a"})
 			return m
 		}, []string{"A1", "A2"}, false, true},
 	}

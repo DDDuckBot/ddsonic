@@ -94,30 +94,6 @@ func TestHandlePasteRoutesToActiveInput(t *testing.T) {
 				}
 			},
 		},
-		{
-			name:    "provider search (non-catalog)",
-			model:   Model{provSearch: provSearchState{active: true, query: "rock"}},
-			content: " ballads",
-			check: func(t *testing.T, m *Model) {
-				if m.provSearch.query != "rock ballads" {
-					t.Fatalf("provSearch.query = %q, want %q", m.provSearch.query, "rock ballads")
-				}
-			},
-		},
-		{
-			name: "nav browser search",
-			model: Model{navBrowser: navBrowserState{
-				visible:   true,
-				mode:      navBrowseModeByAlbum,
-				searching: true,
-			}},
-			content: "album",
-			check: func(t *testing.T, m *Model) {
-				if m.navBrowser.search != "album" {
-					t.Fatalf("navBrowser.search = %q, want %q", m.navBrowser.search, "album")
-				}
-			},
-		},
 	}
 
 	for _, tt := range tests {
@@ -152,20 +128,16 @@ func TestHandlePasteNoInputActiveIsNoop(t *testing.T) {
 
 func TestHandlePastePriorityOrder(t *testing.T) {
 	// When multiple input states are active, the highest-priority one wins.
-	// Nav browser search has higher priority than URL input.
+	// The file browser's search has higher priority than URL input.
 	m := Model{
-		navBrowser: navBrowserState{
-			visible:   true,
-			mode:      navBrowseModeByAlbum,
-			searching: true,
-		},
+		fileBrowser:  fileBrowserState{visible: true, searching: true},
 		urlInputting: true,
 	}
 
 	m.handlePaste("test")
 
-	if m.navBrowser.search != "test" {
-		t.Fatalf("navBrowser.search = %q, want %q", m.navBrowser.search, "test")
+	if m.fileBrowser.search != "test" {
+		t.Fatalf("fileBrowser.search = %q, want %q", m.fileBrowser.search, "test")
 	}
 	if m.urlInput != "" {
 		t.Fatalf("urlInput = %q, want empty (lower priority)", m.urlInput)

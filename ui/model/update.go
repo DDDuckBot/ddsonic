@@ -16,7 +16,6 @@ import (
 	"github.com/bjarneo/cliamp/library"
 	"github.com/bjarneo/cliamp/player"
 	"github.com/bjarneo/cliamp/playlist"
-	"github.com/bjarneo/cliamp/provider"
 	"github.com/bjarneo/cliamp/ui"
 )
 
@@ -375,10 +374,8 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// the current stream has >streamPreloadLeadTime remaining. Poll every tick
 		// until we're within the window and the preload gets armed.
 		// Guard with !m.preloading so we don't fire a second concurrent HTTP
-		// connection while the first preloadStreamCmd goroutine is still running,
-		// and with !m.tracksPaging because each page of a paged load remixes the
-		// upcoming order, so anything armed now would be stale by the next one.
-		if m.player.IsPlaying() && !m.player.IsPaused() && !m.buffering && !m.preloading && !m.tracksPaging && !m.player.HasPreload() {
+		// connection while the first preloadStreamCmd goroutine is still running.
+		if m.player.IsPlaying() && !m.player.IsPaused() && !m.buffering && !m.preloading && !m.player.HasPreload() {
 			if cmd := m.preloadNext(); cmd != nil {
 				cmds = append(cmds, cmd)
 			}
@@ -392,14 +389,14 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.gen != m.requests.provider || !m.isActiveProvider("Radio") {
 			return m, nil
 		}
-		cmd := m.refreshRadioLists()
-		return m, cmd
+		m.refreshRadioLists()
+		return m, nil
 
 	case playlistsLoadedMsg:
 		if msg.gen != m.requests.provider || !m.isActiveProvider(msg.providerName) {
 			return m, nil
 		}
-		m.provLoading = m.provSearch.loading
+		m.provLoading = false
 		if msg.err != nil {
 			if errors.Is(msg.err, playlist.ErrNeedsAuth) {
 				m.provSignIn = true
@@ -414,201 +411,6 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.status.Warningf(statusTTLLong, "%s", msg.err)
 		}
 		m.replaceProviderLists(msg.playlists)
-		cmd := m.startCatalogLoading()
-		return m, cmd
-
-	case tracksLoadedMsg:
-		if msg.gen != m.requests.tracks || !m.isActiveProvider(msg.providerName) {
-			return m, nil
-		}
-		m.provLoading = false
-		m.tracksPaging = msg.err == nil && msg.next > 0
-		if msg.err != nil {
-			if errors.Is(msg.err, playlist.ErrNeedsAuth) {
-				m.provSignIn = true
-				m.err = nil
-				return m, nil
-			}
-			if errors.Is(msg.err, playlist.ErrListChanged) {
-				// The list moved under a paged read, so what is on screen is a
-				// partial view of a list that no longer exists. Say so and let it
-				// expire: reopening starts a clean load, and a persistent error
-				// would sit in front of every later status message.
-				m.status.Warningf(statusTTLDefault, "Playlist changed while loading — reopen current playlist to reload")
-				return m, nil
-			}
-			m.err = msg.err
-			return m, nil
-		}
-		if msg.offset > 0 {
-			m.playlist.Add(msg.tracks...)
-			m.normalizeQueueOverlay()
-			m.addToHeaderState(msg.tracks)
-			// Add mixes the page into the upcoming shuffle order, so an armed
-			// preload may no longer be the next track. The gapless swap runs on
-			// the audio thread and the model then names the new track from
-			// playlist.Next(), so a stale preload would play one track while the
-			// UI, scrobble and now-playing announced another. Drop it and let the
-			// tick loop re-arm against the order this page produced.
-			if m.player.HasPreload() || m.preloading {
-				m.player.ClearPreload()
-				m.preloading = false
-			}
-		} else {
-			m.replacePlayerPlaylist(msg.tracks)
-			if msg.playlistExact && m.localProvider != nil && msg.providerName == m.localProvider.Name() && msg.playlistID != history.PlaylistName {
-				m.loadedPlaylist = msg.playlistID
-			}
-		}
-		if msg.next > 0 {
-			m.adjustScroll()
-			m.notifyAll()
-			if pager, ok := m.provider.(provider.TrackPager); ok {
-				return m, fetchTracksPageCmd(pager, msg.providerName, msg.playlistID, msg.next, msg.gen)
-			}
-		}
-		if msg.offset > 0 {
-			msg.tracks = m.playlist.Tracks()
-		}
-		m.applyTracksResume(msg)
-		m.adjustScroll()
-		m.notifyAll()
-		return m, nil
-
-	case navArtistsLoadedMsg:
-		if !m.isCurrentNavRequest(msg.gen) {
-			return m, nil
-		}
-		m.navBrowser.loading = false
-		if msg.err != nil {
-			m.status.Errorf(statusTTLDefault, "Artist load failed: %s", msg.err)
-			return m, nil
-		}
-		m.navBrowser.artists = msg.artists
-		m.navBrowser.cursor = 0
-		m.navBrowser.scroll = 0
-		return m, nil
-
-	case navAlbumsLoadedMsg:
-		if !m.isCurrentNavRequest(msg.gen) {
-			return m, nil
-		}
-		m.navBrowser.albumLoading = false
-		m.navBrowser.loading = false
-		if msg.err != nil {
-			m.status.Errorf(statusTTLDefault, "Album load failed: %s", msg.err)
-			return m, nil
-		}
-		if msg.offset == 0 {
-			// Fresh load (new sort or drill-in): replace the list.
-			m.navBrowser.albums = msg.albums
-			m.navBrowser.albumDone = false
-		} else {
-			// Lazy-load page: append.
-			m.navBrowser.albums = append(m.navBrowser.albums, msg.albums...)
-		}
-		if msg.isLast {
-			m.navBrowser.albumDone = true
-		}
-		if msg.offset == 0 {
-			m.navBrowser.cursor = 0
-			m.navBrowser.scroll = 0
-		}
-		if m.navBrowser.search != "" {
-			m.navUpdateSearch()
-		}
-		// If we just loaded the first page and it was a full menu → list transition,
-		// also clear the general loading flag.
-		return m, nil
-
-	case navGenresLoadedMsg:
-		if !m.isCurrentNavRequest(msg.gen) {
-			return m, nil
-		}
-		m.navBrowser.loading = false
-		if msg.err != nil {
-			m.status.Errorf(statusTTLDefault, "Genre load failed: %s", msg.err)
-			return m, nil
-		}
-		m.navBrowser.genres = msg.genres
-		m.navBrowser.cursor = 0
-		m.navBrowser.scroll = 0
-		return m, nil
-
-	case navTracksLoadedMsg:
-		if !m.isCurrentNavRequest(msg.gen) {
-			return m, nil
-		}
-		m.navBrowser.loading = false
-		if msg.err != nil {
-			m.status.Errorf(statusTTLDefault, "Track load failed: %s", msg.err)
-			return m, nil
-		}
-		if m.navBrowser.openInPlaylist {
-			if len(msg.tracks) == 0 {
-				m.status.Warning("No tracks found", statusTTLDefault)
-				return m, nil
-			}
-			m.retireTracksPaging()
-			m.replacePlayerPlaylist(msg.tracks)
-			m.activeProviderPlaylistID = ""
-			if pr, ok := m.navBrowser.prov.(playlist.RefreshablePlaylist); ok &&
-				m.isActiveProvider(m.navBrowser.prov.Name()) && pr.CanRefreshPlaylist(m.navBrowser.selAlbum.ID) {
-				m.activeProviderPlaylistID = m.navBrowser.selAlbum.ID
-			}
-			m.navBrowser.visible = false
-			m.status.Successf(statusTTLDefault, "Replaced queue with %d tracks", len(msg.tracks))
-			m.notifyAll()
-			return m, nil
-		}
-		m.navBrowser.tracks = msg.tracks
-		m.setHeaderStateFromTracks(m.navBrowser.tracks)
-		m.navBrowser.cursor = 0
-		m.navBrowser.scroll = 0
-		m.navBrowser.screen = navBrowseScreenTracks
-		return m, nil
-
-	case catalogBatchMsg:
-		if msg.gen != m.requests.catalog || !m.isActiveProvider(msg.providerName) {
-			return m, nil
-		}
-		m.catalogBatch.loading = false
-		if msg.err != nil {
-			m.catalogBatch.done = true
-			m.status.Errorf(statusTTLDefault, "Catalog load failed: %s", msg.err)
-			return m, nil
-		}
-		if msg.added == 0 {
-			m.catalogBatch.done = true
-			return m, nil
-		}
-		if err := m.refreshProviderListsNow(); err != nil {
-			m.err = err
-		}
-		m.catalogBatch.offset += msg.added
-		if msg.added < catalogBatchSize {
-			m.catalogBatch.done = true
-		}
-		return m, nil
-
-	case catalogSearchMsg:
-		if msg.gen != m.requests.catalog || !m.isActiveProvider(msg.providerName) {
-			return m, nil
-		}
-		m.provLoading = false
-		m.provSearch.loading = false
-		if msg.err != nil {
-			m.status.Errorf(statusTTLDefault, "Search failed: %s", msg.err)
-		} else {
-			if err := m.refreshProviderListsNow(); err != nil {
-				m.err = err
-			}
-			m.provCursor = 0
-			m.provScroll = 0
-			if msg.count == 0 {
-				m.status.Warning("No results found", statusTTLDefault)
-			}
-		}
 		return m, nil
 
 	case feedTrackResolvedMsg:
@@ -617,7 +419,6 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.status.Warning("No episodes found in feed.", statusTTLDefault)
 			return m, nil
 		}
-		m.retireTracksPaging()
 		m.replacePlaylist(msg.tracks)
 		m.loadedPlaylist = ""
 		m.setHeaderStateFromTracks(msg.tracks)
@@ -629,12 +430,6 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		playCmd := m.playCurrentTrack()
 		m.notifyAll()
 		return m, playCmd
-
-	case subsEpisodesMsg:
-		return m, m.handleSubsEpisodes(msg)
-
-	case subsLatestAllMsg:
-		return m, m.handleSubsLatestAll(msg)
 
 	case feedsLoadedMsg:
 		m.feedLoading = false
@@ -694,7 +489,6 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.replace {
 			m.player.Stop()
 			m.player.ClearPreload()
-			m.retireTracksPaging()
 			m.replacePlaylist(msg.tracks)
 			m.loadedPlaylist = ""
 			m.setHeaderStateFromTracks(msg.tracks)
@@ -1040,7 +834,6 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.sleepCommand() // ddsonic: an accepted load is a transport command (sleep_ddsonic.go)
-		m.retireTracksPaging()
 		m.replacePlaylist(tracks)
 		m.setHeaderStateFromTracks(tracks)
 		if msg.Playlist != history.PlaylistName {
