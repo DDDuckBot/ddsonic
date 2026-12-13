@@ -8,8 +8,9 @@ package player
 // value for the mode plays at its own level, and Album mode never falls
 // back to the track's gain, which would level an album's movements.
 //
-// Peak protection keeps a positive gain within the peak's headroom (and a
-// tagged peak above full scale is brought down to it). It uses the mode's
+// A positive gain raises the level by +24 dB at most (#330). Peak
+// protection keeps it within the peak's headroom where that is stricter
+// (and a tagged peak above full scale is brought down to it). It uses the mode's
 // own peak, so in Album mode every track of an album is scaled by the same
 // factor and keeps its level relative to the others. Without a peak a
 // gain only ever cuts.
@@ -61,6 +62,13 @@ func (p *Player) Normalization() Normalization { return Normalization(p.normaliz
 // ignored, not clamped.
 const maxReplayGainDB = 51
 
+// maxReplayGainBoostDB is the most a trusted gain raises the level (#330).
+// A tag's peak can be wrong without anything showing it, short of measuring
+// the audio, which ddsonic does not do; a tiny peak with a large gain could
+// otherwise raise a track by up to maxReplayGainDB. +24 dB still brings very
+// quiet recordings up. The peak limits a boost further where it is stricter.
+const maxReplayGainBoostDB = 24
+
 // gainTag is one ReplayGain pair, a gain in dB and a linear sample peak,
 // each only when its tag is reliable.
 type gainTag struct {
@@ -69,7 +77,7 @@ type gainTag struct {
 }
 
 // linear is the pair's linear gain: unity without a gain, and a gain held
-// to the peak's headroom, or to unity without a peak.
+// to +24 dB and to the peak's headroom, or to unity without a peak.
 func (g gainTag) linear() float64 {
 	if !g.hasGain {
 		return 1
@@ -78,7 +86,7 @@ func (g gainTag) linear() float64 {
 	if g.hasPeak {
 		limit = 1 / g.peak
 	}
-	return math.Min(math.Pow(10, g.gain/20), limit)
+	return math.Min(math.Pow(10, math.Min(g.gain, maxReplayGainBoostDB)/20), limit)
 }
 
 // replayGain is a file's ReplayGain tags.
