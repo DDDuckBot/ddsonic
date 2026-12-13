@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -368,31 +369,38 @@ func stoppingNavDecoder(t *testing.T, fixture string) (*navFFmpegStreamer, *navB
 }
 
 // streamToEnd plays decoder to its end as the speaker would and returns the
-// PCM bytes delivered. Stream runs inside the speaker's lock, so a call that
+// PCM bytes played. Stream runs inside the speaker's lock, so a call that
 // does not return within timeout hangs the player; the test fails then, after
-// interrupting the decoder so the blocked call and its child can end.
+// interrupting the decoder so the blocked call and its child can end. ddsonic:
+// the played bytes are the frames the position advanced by, as a decoder
+// reading ahead returns silence while it waits for FFmpeg; a decoder that
+// never ends also fails at timeout (#330 F10).
 func streamToEnd(t *testing.T, decoder *navFFmpegStreamer, timeout time.Duration) int64 {
 	t.Helper()
 	done := make(chan int64, 1)
+	var quit atomic.Bool
 	go func() {
 		samples := make([][2]float64, 512)
-		var frames int64
-		for {
-			n, ok := decoder.Stream(samples)
-			frames += int64(n)
-			if !ok {
-				done <- frames * pcmFrameSize16
-				return
+		start := decoder.Position()
+		for !quit.Load() {
+			before := decoder.Position()
+			if _, ok := decoder.Stream(samples); !ok {
+				break
+			}
+			if decoder.Position() == before {
+				runtime.Gosched() // silence: FFmpeg has nothing yet
 			}
 		}
+		done <- int64(decoder.Position()-start) * pcmFrameSize16
 	}()
 	select {
 	case n := <-done:
 		return n
 	case <-time.After(timeout):
+		quit.Store(true)
 		decoder.interrupt()
 		<-done
-		t.Fatalf("Stream still blocked %v after the storage stop", timeout)
+		t.Fatalf("Stream did not reach the end %v after the storage stop", timeout)
 		return 0
 	}
 }

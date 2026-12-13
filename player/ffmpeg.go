@@ -261,10 +261,23 @@ type ffmpegPipe struct {
 	f32    bool // true = f32le, false = s16le
 	live   bool // true for infinite radio streams: EOF means the upstream died
 	total  int  // total frames (0 if unknown/unbounded)
+	// ahead reads this generation's PCM away from the speaker; nil when
+	// Stream reads FFmpeg itself. ddsonic (#330 F10, finite_ffmpeg_ddsonic.go)
+	ahead *livePrefetchStreamer
+	// eager reads return the whole frames FFmpeg has written so far, at
+	// least one, rather than a whole block. ddsonic (#330 F10)
+	eager bool
 }
 
 func (f *ffmpegPipe) Stream(samples [][2]float64) (int, bool) {
-	n, ok := streamFromReader(f.reader, samples, &f.pcmBuf, f.f32, f.state)
+	if f.ahead != nil {
+		return f.streamAhead(samples) // ddsonic (#330 F10)
+	}
+	read := streamFromReader
+	if f.eager {
+		read = streamAvailableFromReader // ddsonic (#330 F10)
+	}
+	n, ok := read(f.reader, samples, &f.pcmBuf, f.f32, f.state)
 	f.state.pos.Add(int64(n))
 	if !ok && f.proc != nil {
 		if f.input != nil {
@@ -308,7 +321,18 @@ func (f *ffmpegPipe) Position() int {
 }
 
 // interrupt releases any blocked PCM or stdin read without waiting for FFmpeg.
+// ddsonic: Stream never waits on a generation read ahead, so there is
+// nothing to release, and its buffered audio keeps playing until stop (#330
+// F10).
 func (f *ffmpegPipe) interrupt() {
+	if f.ahead != nil {
+		return
+	}
+	f.release()
+}
+
+// release closes FFmpeg's input and output and kills it, without waiting.
+func (f *ffmpegPipe) release() {
 	if f.input != nil {
 		_ = f.input.Close()
 	}
@@ -323,7 +347,13 @@ func (f *ffmpegPipe) interrupt() {
 // stop interrupts input before killing and reaping FFmpeg. This ordering is
 // required because os/exec may otherwise wait for its stdin copy to finish.
 func (f *ffmpegPipe) stop() error {
-	f.interrupt()
+	if f.ahead != nil {
+		f.ahead.Close() // ddsonic: stops its buffered writes (#330 F10)
+	}
+	f.release()
+	if f.ahead != nil {
+		f.ahead.Wait() // ddsonic: its reader has exited (#330 F10)
+	}
 	if f.proc == nil {
 		return nil
 	}
@@ -480,6 +510,7 @@ func (s *localFFmpegStreamer) startPipe(seekPos int) (ffmpegPipe, error) {
 		_ = fp.stop()
 		return ffmpegPipe{}, err
 	}
+	fp.readAhead(s.sr) // ddsonic (#330 F10)
 	return fp, nil
 }
 
@@ -722,6 +753,7 @@ func (s *navFFmpegStreamer) startPipe(seekPos int, validate bool) (ffmpegPipe, e
 			return ffmpegPipe{}, err
 		}
 	}
+	fp.readAhead(s.sr) // ddsonic (#330 F10)
 	return fp, nil
 }
 
