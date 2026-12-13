@@ -114,7 +114,7 @@ The pins are saved, in order, as the root `library_pins` key of `config.toml` (`
 
 ## Playback errors
 
-A track that cannot start shows one line under the player, naming it and why: `Couldn't reach Juniper: connection refused` for a station, `Couldn't play First Light: no such file or directory` for a file. The full error is written to `ddsonic.log` ([files.md](files.md)). The line stays until something plays. Feedback shown after it, such as Settings' `Spotify is not set up: run ddsonic setup`, shows in its place while it lasts, and the error then shows again. A stream that drops still shows `reconnecting in` while it retries, and a track that stops early, a storage stop included, shows its own error.
+A track that cannot start shows one line under the player, naming it and why: `Couldn't reach Juniper: connection refused` for a station, `Couldn't play First Light: no such file or directory` for a file. A file or stream FFmpeg cannot decode says `Couldn't decode Broken Tune: unsupported or damaged file` (or `stream`). The full error is written to `ddsonic.log` ([files.md](files.md)). The line stays until something plays. Feedback shown after it, such as Settings' `Spotify is not set up: run ddsonic setup`, shows in its place while it lasts, and the error then shows again. A stream that drops still shows `reconnecting in` while it retries, and a track that stops early, a storage stop included, shows its own error.
 
 ## The catalog and sync
 

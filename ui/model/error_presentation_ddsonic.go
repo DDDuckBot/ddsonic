@@ -14,6 +14,7 @@ import (
 	"github.com/bjarneo/cliamp/external/radio"
 	"github.com/bjarneo/cliamp/internal/pageretired"
 	"github.com/bjarneo/cliamp/internal/ytretired"
+	"github.com/bjarneo/cliamp/player"
 	"github.com/bjarneo/cliamp/playlist"
 )
 
@@ -45,6 +46,14 @@ func (m *Model) playbackFailure(track playlist.Track, err error) error {
 		return newShortError(fmt.Sprintf("Couldn't play %s: %v", name, pageretired.ErrRetired), err)
 	case m.isCustomStreamURI(track.Path):
 		return newShortError(fmt.Sprintf("Couldn't play %s — track is gated, restricted, or unavailable", name), err)
+	case errors.As(err, new(*player.FFmpegError)):
+		// FFmpeg's message echoes its input, a path or a signed URL: the log
+		// has it, the line says what failed.
+		what := "file"
+		if track.Stream {
+			what = "stream"
+		}
+		return newShortError(fmt.Sprintf("Couldn't decode %s: unsupported or damaged %s", name, what), err)
 	case m.currentPlaybackIsLive(track):
 		return newShortError(fmt.Sprintf("Couldn't reach %s: %s", name, errorReason(err)), err)
 	}
@@ -62,7 +71,8 @@ func remoteFailure(urls []string, err error) error {
 }
 
 // errorReason is the innermost cause of err: "connection refused", "no
-// such host", a storage stop, a decoder's own message.
+// such host", a storage stop, a native decoder's own message. FFmpeg's
+// failures are told apart before this (playbackFailure).
 func errorReason(err error) string {
 	var dns *net.DNSError
 	if errors.As(err, &dns) && dns.Err != "" {

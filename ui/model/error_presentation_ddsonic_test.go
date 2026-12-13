@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -218,5 +219,51 @@ func TestUnavailableStartupChannelsAreConcise(t *testing.T) {
 	other := errors.New("fetching https://example.invalid/feed.xml: boom")
 	if got := remoteFailure([]string{"https://example.invalid/feed.xml"}, other); got != other {
 		t.Errorf("remoteFailure = %v, want the error unchanged", got)
+	}
+}
+
+// ffmpegFailure is the player's real start error for an input FFmpeg could
+// not decode: its stderr echoes the input, a path or a signed URL.
+func ffmpegFailure(t *testing.T, input string) error {
+	t.Helper()
+	cmd := exec.Command("sh", "-c", "exit 1")
+	exit, ok := cmd.Run().(*exec.ExitError)
+	if !ok {
+		t.Fatal("setup: no exit error")
+	}
+	return fmt.Errorf("play at 0s: decode: %w", &player.FFmpegError{Err: exit, Stderr: input + ": Invalid data found when processing input"})
+}
+
+// A file or station FFmpeg cannot decode says so, by source, without the
+// path, URL or exit status; the log keeps FFmpeg's message.
+func TestFFmpegFailureSaysItCouldNotDecode(t *testing.T) {
+	file := playlist.Track{Title: "Broken Tune", Path: "/home/listener/private/Broken Tune.m4a"}
+	station := playlist.Track{Title: "Coastal AAC", Path: "https://user:secret@stream.example.invalid/live.aac?sig=TOKEN", Stream: true, Realtime: true}
+	for _, tc := range []struct {
+		track playlist.Track
+		want  string
+	}{
+		{file, "ERR: Couldn't decode Broken Tune: unsupported or damaged file"},
+		{station, "ERR: Couldn't decode Coastal AAC: unsupported or damaged stream"},
+	} {
+		readLog := captureLog(t)
+		m := Model{player: &playbackFakeEngine{}, playlist: playlist.New(), layout: frameLayout{panelWidth: 120}}
+		m.playlist.Add(tc.track)
+		m.playlist.SetIndex(0)
+		m.playTrack(tc.track)
+		updated, _ := m.Update(streamPlayedMsg{path: tc.track.Path, gen: m.requests.stream, err: ffmpegFailure(t, tc.track.Path)})
+		m = updated.(Model)
+		line := transientLine(m)
+		if !strings.Contains(line, tc.want) {
+			t.Errorf("error line = %q, want %q", line, tc.want)
+		}
+		for _, leak := range []string{"exit status", "/home/", "secret", "TOKEN", "example.invalid", "Couldn't reach"} {
+			if strings.Contains(line, leak) {
+				t.Errorf("error line = %q shows %q", line, leak)
+			}
+		}
+		if log := readLog(); !strings.Contains(log, "Invalid data found when processing input") {
+			t.Errorf("log = %q, want FFmpeg's message", log)
+		}
 	}
 }
