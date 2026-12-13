@@ -26,6 +26,9 @@ type biquad struct {
 	lastGain           float64
 	b0, b1, b2, a1, a2 float64
 	inited             bool
+	// ddsonic (#330): the band filtered the last block. Off while the gain
+	// is within the bypass range, so the next active block starts at rest.
+	active bool
 }
 
 func newBiquad(s beep.Streamer, freq, q float64, gain *atomic.Uint64, sr float64) *biquad {
@@ -72,7 +75,17 @@ func (b *biquad) Stream(samples [][2]float64) (int, bool) {
 
 	// Skip processing when gain is effectively zero
 	if dB > -0.1 && dB < 0.1 {
+		b.active = false
 		return n, ok
+	}
+
+	// ddsonic (#330): leaving bypass is not a gain change. The history is
+	// from before the band was bypassed, not the audio that passed it by,
+	// so the band starts at rest. A change between two active gains keeps
+	// its history and steps the coefficients; smoothing either is F11's.
+	if !b.active {
+		b.reset()
+		b.active = true
 	}
 
 	b.calcCoeffs(dB)
@@ -81,6 +94,15 @@ func (b *biquad) Stream(samples [][2]float64) (int, bool) {
 		for ch := range 2 {
 			x := samples[i][ch]
 			y := b.b0*x + b.b1*b.x1[ch] + b.b2*b.x2[ch] - b.a1*b.y1[ch] - b.a2*b.y2[ch]
+			// ddsonic (#330): a non-finite input, or a result too large to
+			// represent, would stay in this channel's history for good. The
+			// channel goes back to rest and the sample is silent; the
+			// other channel keeps its own history.
+			if math.IsNaN(y) || math.IsInf(y, 0) {
+				b.x1[ch], b.x2[ch], b.y1[ch], b.y2[ch] = 0, 0, 0, 0
+				samples[i][ch] = 0
+				continue
+			}
 			b.x2[ch] = b.x1[ch]
 			b.x1[ch] = x
 			b.y2[ch] = b.y1[ch]
@@ -92,3 +114,13 @@ func (b *biquad) Stream(samples [][2]float64) (int, bool) {
 }
 
 func (b *biquad) Err() error { return b.s.Err() }
+
+// reset puts both channels' history at rest. ddsonic (#330): the speaker
+// lock owns the history; Stream runs under it on the device's pull, and the
+// player resets under it (resetDSPHistory).
+func (b *biquad) reset() {
+	if b == nil {
+		return
+	}
+	b.x1, b.x2, b.y1, b.y2 = [2]float64{}, [2]float64{}, [2]float64{}, [2]float64{}
+}

@@ -43,9 +43,12 @@ func pcmFrameSize(f32 bool) int {
 // decodePCMFrame decodes one stereo sample frame from buf into a [2]float64.
 func decodePCMFrame(buf []byte, f32 bool) [2]float64 {
 	if f32 {
+		// ddsonic (#330): float PCM can carry NaN or an infinity, and it
+		// reaches the chain's state with no other stage before it
+		// (finite_ddsonic.go). Integer PCM cannot.
 		return [2]float64{
-			float64(math.Float32frombits(binary.LittleEndian.Uint32(buf[0:4]))),
-			float64(math.Float32frombits(binary.LittleEndian.Uint32(buf[4:8]))),
+			finiteValue(float64(math.Float32frombits(binary.LittleEndian.Uint32(buf[0:4])))),
+			finiteValue(float64(math.Float32frombits(binary.LittleEndian.Uint32(buf[4:8])))),
 		}
 	}
 	left := int16(binary.LittleEndian.Uint16(buf[0:2]))

@@ -64,6 +64,7 @@ type Player struct {
 	normalization   atomic.Int32      // ddsonic: Volume Normalization's mode, taken as a local track starts (replaygain_ddsonic.go)
 	speed           atomic.Uint64     // playback speed ratio as Float64bits; 1.0 = normal
 	speeder         *speedStreamer    // ddsonic: the chain's speed stage, reset on a switch, seek or Stop (#214); nil until started
+	eq              [10]*biquad       // ddsonic: the chain's EQ bands, reset with speeder (#330); nil until started
 	eqBands         [10]atomic.Uint64 // dB stored as math.Float64bits
 	tap             *tap
 	playing         atomic.Bool
@@ -189,6 +190,20 @@ func (p *Player) handleGaplessSwap(token uint64) {
 		go old.close()
 	}
 	p.gaplessAdvance.Store(true)
+}
+
+// resetDSPHistory discards the chain's history of the audio before a
+// discontinuity: the speed stage's buffered frames (#214) and every EQ
+// band's filter state (#330), so the new track or position plays from rest.
+// ddsonic: called only after a manual switch, a successful seek or Stop has
+// committed, with the speaker lock held, which owns that state: the device's
+// pull runs the chain under it. A gapless advance happens inside that pull
+// and never calls this, so its audio stays continuous.
+func (p *Player) resetDSPHistory() {
+	p.speeder.reset()
+	for _, b := range p.eq {
+		b.reset()
+	}
 }
 
 // LastPlayedDuration returns the real duration of the track finished by the
@@ -325,7 +340,7 @@ func (p *Player) playPipelineForGeneration(tp *trackPipeline, generation uint64)
 		// on every Stream() call.
 		speaker.Lock()
 		p.gapless.Replace(tp.stream)
-		p.speeder.reset() // ddsonic (#214)
+		p.resetDSPHistory() // ddsonic (#214, #330)
 		p.gaplessAdvance.Store(false)
 		p.ctrl.Paused = false
 		p.mu.Lock()
@@ -350,7 +365,8 @@ func (p *Player) playPipelineForGeneration(tp *trackPipeline, generation uint64)
 		s = p.speeder
 
 		for i := range 10 {
-			s = newBiquad(s, eqFreqs[i], 1.4, &p.eqBands[i], float64(p.sr))
+			p.eq[i] = newBiquad(s, eqFreqs[i], 1.4, &p.eqBands[i], float64(p.sr))
+			s = p.eq[i]
 		}
 
 		p.tap = newTap(s, p.tapBufferFrames, int(p.sr), p.speakerBufferFrames)
@@ -492,7 +508,7 @@ func (p *Player) Stop() {
 	// only see silence from the gapless streamer (paused ctrl).
 	speaker.Lock()
 	p.gapless.Clear()
-	p.speeder.reset() // ddsonic (#214)
+	p.resetDSPHistory() // ddsonic (#214, #330)
 	p.gaplessAdvance.Store(false)
 	if p.ctrl != nil {
 		p.ctrl.Paused = true
@@ -561,7 +577,7 @@ func (p *Player) Seek(d time.Duration) error {
 		p.lifecycleMu.Unlock()
 		return err
 	}
-	p.speeder.reset() // ddsonic (#214)
+	p.resetDSPHistory() // ddsonic (#214, #330)
 	// Invalidate the preloaded next pipeline — the gapless transition point
 	// has moved and the old preload may be stale. The speaker lock is already
 	// held, so we can safely clear the gapless next stream.
@@ -627,7 +643,7 @@ func (p *Player) commitPreparedSeek(cur *trackPipeline, seeker preparedFFmpegSee
 	p.nextPipeline = nil
 	p.mu.Unlock()
 	p.gapless.Replace(cur.stream)
-	p.speeder.reset() // ddsonic (#214)
+	p.resetDSPHistory() // ddsonic (#214, #330)
 	p.gaplessAdvance.Store(false)
 	speaker.Unlock()
 	p.markQueuedStale() // ddsonic: a seek while paused (#83)
