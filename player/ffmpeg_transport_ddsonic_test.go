@@ -88,6 +88,15 @@ var transportArgs = map[int]string{
 // speaker's smallest pull, and checks what it delivered and where it stopped.
 func streamTransportFrames(t *testing.T, decoder beep.StreamSeekCloser, depth, startPos int) {
 	t.Helper()
+	// ddsonic (#330 F10): a finite generation reads FFmpeg ahead and returns
+	// silence until it has audio, so its pulls wait for FFmpeg's end first.
+	// Live and URL routes still read FFmpeg in the pull itself.
+	switch d := decoder.(type) {
+	case *localFFmpegStreamer:
+		waitForReadAheadEnd(t, &d.ffmpegPipe)
+	case *navFFmpegStreamer:
+		waitForReadAheadEnd(t, &d.ffmpegPipe)
+	}
 	want := transportFrames[depth]
 	sample := make([][2]float64, 1)
 	for i, w := range want {
