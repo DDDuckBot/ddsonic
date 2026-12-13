@@ -81,7 +81,7 @@ func (cs *chainedOggStreamer) initDecoder(reader *oggvorbis.Reader) {
 		right:  right,
 	}
 
-	cs.stream = resampleWithHeadroom(cs.resampleQuality, cs.format.SampleRate, cs.targetSR, cs.raw)
+	cs.stream = resampleSource(cs.resampleQuality, cs.format.SampleRate, cs.targetSR, cs.raw)
 }
 
 // notifyMeta extracts ARTIST/TITLE (and ddsonic: ALBUM) from Vorbis

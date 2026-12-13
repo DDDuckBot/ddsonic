@@ -25,6 +25,8 @@ func (f *fakeStreamer) Stream(samples [][2]float64) (int, bool) {
 
 func (f *fakeStreamer) Err() error { return nil }
 
+// #330: every level the stage gives includes the common headroom
+// (headroom_ddsonic.go); 0 dB is the reserve alone.
 func TestVolumeStreamerZeroDB(t *testing.T) {
 	src := &fakeStreamer{val: [2]float64{0.5, -0.5}, count: 4}
 	var vol atomic.Uint64
@@ -45,11 +47,11 @@ func TestVolumeStreamerZeroDB(t *testing.T) {
 	}
 
 	for i := range n {
-		if math.Abs(samples[i][0]-0.5) > 1e-9 {
-			t.Errorf("samples[%d][0] = %f, want 0.5", i, samples[i][0])
+		if math.Abs(samples[i][0]-0.5*reserve) > 1e-9 {
+			t.Errorf("samples[%d][0] = %f, want %f", i, samples[i][0], 0.5*reserve)
 		}
-		if math.Abs(samples[i][1]-(-0.5)) > 1e-9 {
-			t.Errorf("samples[%d][1] = %f, want -0.5", i, samples[i][1])
+		if math.Abs(samples[i][1]-(-0.5*reserve)) > 1e-9 {
+			t.Errorf("samples[%d][1] = %f, want %f", i, samples[i][1], -0.5*reserve)
 		}
 	}
 }
@@ -71,7 +73,7 @@ func TestVolumeStreamerNegativeDB(t *testing.T) {
 	samples := make([][2]float64, 4)
 	n, _ := vs.Stream(samples)
 
-	expectedGain := math.Pow(10, -20.0/20) // 0.1
+	expectedGain := reserve * math.Pow(10, -20.0/20) // 0.1, with the common headroom (#330)
 	for i := range n {
 		if math.Abs(samples[i][0]-expectedGain) > 1e-9 {
 			t.Errorf("samples[%d][0] = %f, want %f", i, samples[i][0], expectedGain)
@@ -98,11 +100,11 @@ func TestVolumeStreamerMono(t *testing.T) {
 
 	for i := range n {
 		// Mono should average L and R: (1.0 + 0.0) / 2 = 0.5
-		if math.Abs(samples[i][0]-0.5) > 1e-9 {
-			t.Errorf("samples[%d][0] = %f, want 0.5", i, samples[i][0])
+		if math.Abs(samples[i][0]-0.5*reserve) > 1e-9 {
+			t.Errorf("samples[%d][0] = %f, want %f", i, samples[i][0], 0.5*reserve)
 		}
-		if math.Abs(samples[i][1]-0.5) > 1e-9 {
-			t.Errorf("samples[%d][1] = %f, want 0.5", i, samples[i][1])
+		if math.Abs(samples[i][1]-0.5*reserve) > 1e-9 {
+			t.Errorf("samples[%d][1] = %f, want %f", i, samples[i][1], 0.5*reserve)
 		}
 	}
 }
@@ -146,14 +148,14 @@ func TestVolumeStreamerGainCaching(t *testing.T) {
 	// First call at 0 dB
 	samples := make([][2]float64, 4)
 	vs.Stream(samples)
-	if math.Abs(samples[0][0]-1.0) > 1e-9 {
-		t.Errorf("at 0dB: samples[0][0] = %f, want 1.0", samples[0][0])
+	if math.Abs(samples[0][0]-reserve) > 1e-9 {
+		t.Errorf("at 0dB: samples[0][0] = %f, want %f", samples[0][0], reserve)
 	}
 
 	// Change volume to -6 dB
 	vol.Store(math.Float64bits(-6.0))
 	vs.Stream(samples)
-	expectedGain := math.Pow(10, -6.0/20)
+	expectedGain := reserve * math.Pow(10, -6.0/20)
 	if math.Abs(samples[0][0]-expectedGain) > 1e-4 {
 		t.Errorf("at -6dB: samples[0][0] = %f, want ~%f", samples[0][0], expectedGain)
 	}

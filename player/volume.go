@@ -16,7 +16,7 @@ type volumeStreamer struct {
 	mono       *atomic.Bool
 	muted      *atomic.Bool // ddsonic: gain 0, apart from vol (#274); nil is never muted
 	cachedDB   float64      // last dB value used to compute cachedGain; starts NaN to force first compute
-	cachedGain float64      // precomputed linear gain = 10^(dB/20)
+	cachedGain float64      // precomputed linear gain = outputReserve × 10^(dB/20)
 
 	fade *fadeGain // ddsonic: the sleep timer's fade-out, after the volume (fade_ddsonic.go)
 }
@@ -33,8 +33,10 @@ func (v *volumeStreamer) Stream(samples [][2]float64) (int, bool) {
 	db := math.Float64frombits(v.vol.Load())
 	mono := v.mono.Load()
 	// Recompute gain only when volume changes (rare) instead of every Stream() call.
+	// ddsonic (#330): the common headroom is part of the gain, so every
+	// route gets it once (headroom_ddsonic.go).
 	if db != v.cachedDB {
-		v.cachedGain = math.Pow(10, db/20)
+		v.cachedGain = outputReserve * math.Pow(10, db/20)
 		v.cachedDB = db
 	}
 	gain := v.cachedGain

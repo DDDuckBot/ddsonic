@@ -265,12 +265,13 @@ type segment struct {
 	first      int  // the track's counter at the first frame
 }
 
-// frameOf classifies a recorded frame.
+// frameOf classifies a recorded frame. The device gets the decoded frame
+// through the volume stage's common headroom (#330), taken back off here.
 func frameOf(f [2]float64) (track byte, counter int) {
 	if f[0] == 0 && f[1] == 0 {
 		return '0', 0
 	}
-	c := int(math.Round(f[1] * 32768))
+	c := int(math.Round(f[1] / reserve * 32768))
 	if c > 0 {
 		return 'A', c
 	}

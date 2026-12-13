@@ -43,12 +43,13 @@ func writeDCFixture(t *testing.T, seconds float64) string {
 	return path
 }
 
-// level is the sample value heard at db, or 0 muted.
+// level is the sample value heard at db, or 0 muted: the source's 0.25
+// through the volume stage's gain, the common headroom included (#330).
 func level(db float64, muted bool) float64 {
 	if muted {
 		return 0
 	}
-	return 0.25 * math.Pow(10, db/20)
+	return 0.25 * (reserve * math.Pow(10, db/20))
 }
 
 func TestDecodedSamplesThroughMuteAndRestore(t *testing.T) {

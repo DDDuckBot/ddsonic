@@ -2,44 +2,18 @@ package player
 
 import "github.com/gopxl/beep/v2"
 
-// resampleHeadroomGain is the linear gain applied before sample-rate
-// conversion to absorb intersample overs: beep.Resample's Lagrange polynomial
-// interpolation can overshoot a signal that peaks at or near full scale
-// (typical for loudness-normalized Icecast/Shoutcast radio streams), which
-// the output stage's clamp to full scale turns into hard clipping even though no
-// input sample exceeded full scale. A full-scale square wave rings up to
-// ~1.20 on a 22.05kHz to 44.1kHz conversion; this gain brings it to ~0.95.
-// The level change is inaudible, and hot broadcast material stays below
-// full scale after conversion.
-const resampleHeadroomGain = 0.7943282347242815 // 10^(-2/20)
-
-// headroomStreamer scales every sample by a fixed linear gain.
-type headroomStreamer struct {
-	s    beep.Streamer
-	gain float64
-}
-
-func (h *headroomStreamer) Stream(samples [][2]float64) (n int, ok bool) {
-	n, ok = h.s.Stream(samples)
-	for i := range n {
-		samples[i][0] *= h.gain
-		samples[i][1] *= h.gain
-	}
-	return n, ok
-}
-
-func (h *headroomStreamer) Err() error { return h.s.Err() }
-
-// resampleWithHeadroom resamples s from 'from' to 'to', applying a small
-// gain reduction beforehand so interpolation overshoot does not clip at the
-// final output stage. When no resampling is needed, no gain is applied.
-// ddsonic (#330): either way, s is made finite first (finite_ddsonic.go):
-// native files and HTTP, custom sources and each chained Vorbis stream all
-// come through here before the resampler and the chain's other state.
-func resampleWithHeadroom(quality int, from, to beep.SampleRate, s beep.Streamer) beep.Streamer {
+// resampleSource makes s finite and converts it from 'from' to 'to' with
+// beep's resampler, or passes it on when the rates match. It changes no
+// level: the headroom for the resampler's overshoot is the shared bus's
+// (outputReserve, headroom_ddsonic.go), applied once to every route,
+// resampled or not.
+// ddsonic (#330): s is made finite first (finite_ddsonic.go): native files
+// and HTTP, custom sources and each chained Vorbis stream all come through
+// here before the resampler and the chain's other state.
+func resampleSource(quality int, from, to beep.SampleRate, s beep.Streamer) beep.Streamer {
 	s = &finiteStreamer{s: s}
 	if from == to {
 		return s
 	}
-	return beep.Resample(quality, from, to, &headroomStreamer{s: s, gain: resampleHeadroomGain})
+	return beep.Resample(quality, from, to, s)
 }

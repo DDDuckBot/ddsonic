@@ -99,8 +99,8 @@ func TestFadeOutEndsAtItsEndInstant(t *testing.T) {
 		r := newFadeRig(t)
 		r.p.FadeOutUntil(fadeT0.Add(time.Second))
 		got := r.play(total+300, buf)
-		if got[0] != 1 {
-			t.Errorf("buf %d: first sample %v, want 1", buf, got[0])
+		if got[0] != reserve { // #330: the volume stage's common headroom
+			t.Errorf("buf %d: first sample %v, want %v", buf, got[0], reserve)
 		}
 		falling(t, "fade-out", got)
 		smooth(t, "fade-out", got, slope(total))
@@ -214,8 +214,8 @@ func TestCancelFadeRestoresSmoothly(t *testing.T) {
 				}
 			}
 			for i := ramp; i < len(restore); i++ {
-				if restore[i] != 1 {
-					t.Fatalf("restore sample %d = %v, want exactly 1 after %v", i, restore[i], cancelFadeRamp)
+				if restore[i] != reserve { // #330: unity fade, the common headroom
+					t.Fatalf("restore sample %d = %v, want exactly %v after %v", i, restore[i], reserve, cancelFadeRamp)
 				}
 			}
 		})
@@ -264,7 +264,7 @@ func TestFadeIdleHasNoEffect(t *testing.T) {
 			r.p.SetVolume(-6)
 			start := len(r.out)
 			r.play(300, 64)
-			want := math.Pow(10, -6.0/20)
+			want := reserve * math.Pow(10, -6.0/20) // #330: with the common headroom
 			for i, got := range r.out[start:] {
 				if got != want {
 					t.Fatalf("sample %d = %v, want %v (the volume's gain alone)", i, got, want)
@@ -276,8 +276,8 @@ func TestFadeIdleHasNoEffect(t *testing.T) {
 		v := &volumeStreamer{s: ones, vol: new(atomic.Uint64), mono: new(atomic.Bool), cachedDB: math.NaN()}
 		samples := make([][2]float64, 64)
 		v.Stream(samples)
-		if samples[63][0] != 1 {
-			t.Errorf("sample = %v, want 1", samples[63][0])
+		if samples[63][0] != reserve {
+			t.Errorf("sample = %v, want %v", samples[63][0], reserve)
 		}
 	})
 }

@@ -42,7 +42,7 @@ func TestMuteIsSilenceAndUnmuteRestores(t *testing.T) {
 			t.Fatalf("%v dB muted: Muted %v, Volume %v; want true, %v", db, r.p.Muted(), r.p.Volume(), db)
 		}
 		r.p.SetMuted(false)
-		want := math.Pow(10, db/20)
+		want := reserve * math.Pow(10, db/20) // #330: with the common headroom
 		for i, got := range r.play(64, 64) {
 			if got != want {
 				t.Fatalf("%v dB unmuted: sample %d = %v, want %v", db, i, got, want)
@@ -92,7 +92,7 @@ func TestDropAfterMuteNeverPlaysTheOldLevel(t *testing.T) {
 	}{
 		{"muted at +6", func() {}, 0},
 		{"the drop stored, still muted", func() { r.p.SetVolume(MinVolume) }, 0},
-		{"released", func() { r.p.SetMuted(false) }, math.Pow(10, MinVolume/20)},
+		{"released", func() { r.p.SetMuted(false) }, reserve * math.Pow(10, MinVolume/20)}, // #330: with the common headroom
 	}
 	for _, s := range steps {
 		s.do()
