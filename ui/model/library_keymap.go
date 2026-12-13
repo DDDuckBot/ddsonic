@@ -16,6 +16,8 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
+
+	"github.com/bjarneo/cliamp/internal/appdir"
 )
 
 // libKeyHelp is one row of a view's keys.
@@ -349,7 +351,7 @@ func (m Model) libraryKeymapEntries() []keymapEntry {
 var libHelpPointers = []keymapEntry{
 	{action: "— elsewhere —", divider: true},
 	{key: "Tab", action: "Queue: seek, speed, Track Info and lyrics"},
-	{key: `ddsonic playlist create "Name"`, action: "Create a saved playlist from the shell"},
+	{key: appdir.Name + ` playlist create "Name"`, action: "Create a saved playlist from the shell"},
 }
 
 // libSearchSyntaxHelp is search's query syntax, which only the keymap
