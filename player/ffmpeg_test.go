@@ -258,6 +258,46 @@ func TestFFmpegPipeErrConcurrentWithStream(t *testing.T) {
 	testPipeErrConcurrentWithStream(t, f, readErr)
 }
 
+func TestFFmpegPipeErrorDoesNotWaitOnAWritingChild(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses POSIX process fixture")
+	}
+	// The child still has 4 MiB to write, far more than its stdout pipe holds,
+	// when reading its PCM fails.
+	cmd := exec.Command("dd", "if=/dev/zero", "bs=65536", "count=64")
+	proc := newFFmpegProcess(cmd)
+	pipe, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	readErr := errors.New("pcm read failed")
+	f := &ffmpegPipe{
+		proc:   proc,
+		pipe:   pipe,
+		reader: bufio.NewReader(&readResult{data: []byte{1}, err: readErr}),
+		state:  newPipeStreamState(0),
+	}
+
+	done := make(chan struct{})
+	go func() {
+		f.Stream(make([][2]float64, 1))
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		f.interrupt()
+		<-done
+		t.Fatal("Stream waited on a child still writing its output")
+	}
+	if !errors.Is(f.Err(), readErr) {
+		t.Fatalf("Err() = %v, want the earlier read error", f.Err())
+	}
+}
+
 // TestFFmpegPipeLiveEOF verifies that an unexpected EOF on an infinite radio
 // stream is surfaced as an error (so auto-reconnect fires), while a finite
 // stream treats EOF as a clean end-of-track.
@@ -338,6 +378,7 @@ printf '2.5\n'
 		t.Errorf("Len() = %d, want 250", decoder.Len())
 	}
 	samples := make([][2]float64, 1)
+	waitForReadAheadEnd(t, &decoder.ffmpegPipe) // ddsonic (#330 F10)
 	if n, ok := decoder.Stream(samples); n != 1 || !ok {
 		t.Fatalf("Stream() = (%d, %v), want (1, true)", n, ok)
 	}
@@ -353,6 +394,7 @@ printf '2.5\n'
 	if decoder.Position() != 50 {
 		t.Errorf("Position() after seek = %d, want 50", decoder.Position())
 	}
+	waitForReadAheadEnd(t, &decoder.ffmpegPipe) // ddsonic (#330 F10)
 	if n, ok := decoder.Stream(samples); n != 1 || !ok {
 		t.Fatalf("Stream() after seek = (%d, %v), want (1, true)", n, ok)
 	}
@@ -421,6 +463,10 @@ printf '1\n'
 	}
 	defer decoder.Close()
 	samples := make([][2]float64, 1)
+	waitForReadAheadEnd(t, &decoder.ffmpegPipe) // ddsonic (#330 F10)
+	if err := decoder.Err(); err != nil {
+		t.Fatalf("Err() = %v before the frame decoded ahead of the failure played", err)
+	}
 	if n, ok := decoder.Stream(samples); n != 1 || !ok {
 		t.Fatalf("first Stream() = (%d, %v), want (1, true)", n, ok)
 	}
@@ -550,6 +596,9 @@ printf '\000\100\000\300'
 	}
 	defer decoder.Close()
 	samples := make([][2]float64, 1)
+	// ddsonic: the first decode has read its input once its output ends;
+	// Stream returns silence until then, as it reads ahead (#330 F10).
+	waitForReadAheadEnd(t, &decoder.ffmpegPipe)
 	if n, ok := decoder.Stream(samples); n != 1 || !ok {
 		t.Fatalf("initial Stream() = (%d, %v), want (1, true)", n, ok)
 	}
@@ -694,6 +743,28 @@ func newStalledTestNavBuffer(t *testing.T) *navBuffer {
 		path:         file.Name(),
 		total:        -1,
 		stallTimeout: readStallTimeout,
+	}
+}
+
+// waitForReadAheadEnd waits until f's reader has read FFmpeg to its end, so
+// Stream returns what a direct read would. ddsonic (#330 F10)
+func waitForReadAheadEnd(t *testing.T, f *ffmpegPipe) {
+	t.Helper()
+	if f.ahead == nil {
+		t.Fatal("the decoder does not read ahead")
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		f.ahead.mu.Lock()
+		done := f.ahead.done
+		f.ahead.mu.Unlock()
+		if done {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the read-ahead did not reach FFmpeg's end in 2 s")
+		}
+		time.Sleep(time.Millisecond)
 	}
 }
 

@@ -42,8 +42,16 @@ type livePrefetchStreamer struct {
 }
 
 func newLivePrefetchStreamer(src beep.Streamer, sampleRate beep.SampleRate) *livePrefetchStreamer {
-	capacity := max(sampleRate.N(livePrefetchBufferDuration), 1)
-	resumeAt := min(max(sampleRate.N(livePrefetchResumeDuration), 1), capacity)
+	return newPrefetchStreamer(src, sampleRate, livePrefetchBufferDuration, livePrefetchResumeDuration)
+}
+
+// newPrefetchStreamer starts a prefetch holding up to buffer of audio that
+// resumes after an underrun once resume is buffered. ddsonic: the live
+// prefetch's own sizes, or a finite FFmpeg decode's (#330 F10,
+// finite_ffmpeg_ddsonic.go).
+func newPrefetchStreamer(src beep.Streamer, sampleRate beep.SampleRate, buffer, resume time.Duration) *livePrefetchStreamer {
+	capacity := max(sampleRate.N(buffer), 1)
+	resumeAt := min(max(sampleRate.N(resume), 1), capacity)
 	p := &livePrefetchStreamer{
 		src:        src,
 		buf:        make([][2]float64, capacity),
@@ -207,6 +215,14 @@ func (p *livePrefetchStreamer) Position() time.Duration {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return p.sampleRate.D(int(p.consumed))
+}
+
+// consumedFrames is the number of source frames Stream has returned, not
+// counting silence. ddsonic (#330 F10)
+func (p *livePrefetchStreamer) consumedFrames() int64 {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.consumed
 }
 
 // Close stops buffered writes. The pipeline closes the decoder immediately
