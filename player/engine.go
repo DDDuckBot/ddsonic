@@ -29,7 +29,7 @@ type Engine interface {
 	Seekable() bool
 	IsStreamSeek() bool
 	GaplessAdvanced() bool
-	LastPlayedDuration() time.Duration
+	LastPlayed() FinishedTrack // ddsonic: the track the consumed GaplessAdvanced left (#330)
 
 	// Position and duration
 	Position() time.Duration

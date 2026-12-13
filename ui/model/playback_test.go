@@ -26,7 +26,7 @@ type playbackFakeEngine struct {
 	seekable           bool
 	position           time.Duration
 	duration           time.Duration
-	lastPlayedDuration time.Duration
+	lastPlayedFinished player.FinishedTrack
 	playCalls          []string
 	seekCalls          []time.Duration
 	playAtOffsets      []time.Duration
@@ -40,6 +40,7 @@ type playbackFakeEngine struct {
 	eqBands            [eqBandCount]float64
 	titleEvidence      player.StreamTitleEvidence
 	muted              bool
+	streamErr          error // ddsonic (#330): the current track's decoder error
 }
 
 func (f *playbackFakeEngine) Play(path string, _ time.Duration) error {
@@ -108,9 +109,9 @@ func (f *playbackFakeEngine) GaplessAdvanced() bool {
 	f.gaplessAdvanced = false
 	return true
 }
-func (f *playbackFakeEngine) LastPlayedDuration() time.Duration { return f.lastPlayedDuration }
-func (f *playbackFakeEngine) Position() time.Duration           { return f.position }
-func (f *playbackFakeEngine) Duration() time.Duration           { return f.duration }
+func (f *playbackFakeEngine) LastPlayed() player.FinishedTrack { return f.lastPlayedFinished }
+func (f *playbackFakeEngine) Position() time.Duration          { return f.position }
+func (f *playbackFakeEngine) Duration() time.Duration          { return f.duration }
 func (f *playbackFakeEngine) PositionAndDuration() (time.Duration, time.Duration) {
 	return f.position, f.duration
 }
@@ -124,7 +125,7 @@ func (f *playbackFakeEngine) ToggleMono()                      {}
 func (f *playbackFakeEngine) Mono() bool                       { return false }
 func (f *playbackFakeEngine) SetEQBand(band int, gain float64) { f.eqBands[band] = gain }
 func (f *playbackFakeEngine) EQBands() [10]float64             { return f.eqBands }
-func (f *playbackFakeEngine) StreamErr() error                 { return nil }
+func (f *playbackFakeEngine) StreamErr() error                 { return f.streamErr }
 func (f *playbackFakeEngine) StreamTitle() string              { return "" }
 func (f *playbackFakeEngine) StreamTitleEvidence() player.StreamTitleEvidence {
 	return f.titleEvidence
@@ -761,7 +762,7 @@ func TestGaplessAdvanceRecordsNewTrackAtStart(t *testing.T) {
 	player := &playbackFakeEngine{
 		playing:            true,
 		gaplessAdvanced:    true,
-		lastPlayedDuration: 90 * time.Second,
+		lastPlayedFinished: player.FinishedTrack{Duration: 90 * time.Second},
 	}
 	p := playlist.New()
 	p.Replace([]playlist.Track{
