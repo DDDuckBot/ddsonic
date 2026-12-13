@@ -58,10 +58,12 @@ func TestRetiredServersAreNotBuiltFromTheEnvironment(t *testing.T) {
 	}
 }
 
-// With every variable set, the construction main keeps (from config.toml,
-// after hideProviders) builds no Navidrome client. Lyrion's code was retired
-// (#302), so nothing can register a lyrion:// resolver. The addresses are
-// synthetic and never contacted: nothing here makes a request.
+// With every variable set, the kept Navidrome package builds no client from
+// the configuration the environment would have filled, and the loaded
+// configuration is untouched. main builds no Navidrome client at all, and
+// Lyrion's code was retired (#302; TestProductionDoesNotLinkInactiveProviders).
+// The addresses are synthetic and never contacted: nothing here makes a
+// request.
 func TestHiddenServersIgnoreTheEnvironment(t *testing.T) {
 	for k, v := range map[string]string{
 		"NAVIDROME_URL": "http://192.0.2.1:4533", "NAVIDROME_USER": "u", "NAVIDROME_PASS": "p",
@@ -70,12 +72,9 @@ func TestHiddenServersIgnoreTheEnvironment(t *testing.T) {
 	} {
 		t.Setenv(k, v)
 	}
-	cfg := config.Config{
-		Navidrome: config.NavidromeConfig{URL: "http://192.0.2.2", User: "u", Password: "p"},
-		Spotify:   config.SpotifyConfig{Enabled: true},
-	}
+	cfg := config.Config{Spotify: config.SpotifyConfig{Enabled: true}}
 	hideProviders(&cfg)
-	if c := navidrome.NewFromConfig(cfg.Navidrome); c != nil {
+	if c := navidrome.NewFromConfig(config.NavidromeConfig{}); c != nil {
 		t.Error("a Navidrome client was built")
 	}
 	if !cfg.Spotify.IsSet() {

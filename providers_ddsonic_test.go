@@ -18,17 +18,11 @@ import (
 
 func TestHideProvidersTurnsOffUnsupported(t *testing.T) {
 	cfg := config.Config{
-		Provider:  "plex",
-		Navidrome: config.NavidromeConfig{URL: "http://nav", User: "u", Password: "p"},
-		Plex:      config.PlexConfig{URL: "http://plex", Token: "t"},
-		Jellyfin:  config.JellyfinConfig{URL: "http://jf", Token: "t"},
-		Spotify:   config.SpotifyConfig{Enabled: true},
+		Provider: "plex",
+		Spotify:  config.SpotifyConfig{Enabled: true},
 	}
 	hideProviders(&cfg)
 
-	if cfg.Navidrome.IsSet() || cfg.Plex.IsSet() || cfg.Jellyfin.IsSet() {
-		t.Errorf("an unsupported provider is still configured: %+v", cfg)
-	}
 	if cfg.Provider != "" {
 		t.Errorf("Provider = %q, want the default for an unsupported one", cfg.Provider)
 	}

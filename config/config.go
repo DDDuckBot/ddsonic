@@ -69,6 +69,8 @@ func isEnvName(s string) bool {
 }
 
 // NavidromeConfig holds credentials for a Navidrome/Subsonic server.
+// ddsonic: the inactive external/navidrome package takes it; config.toml's
+// [navidrome] section is not read into it (#302).
 // All three fields must be non-empty for a client to be constructed.
 type NavidromeConfig struct {
 	URL              string // e.g. "https://music.example.com"
@@ -125,6 +127,8 @@ type RadioConfig struct {
 }
 
 // PlexConfig holds credentials for a Plex Media Server.
+// ddsonic: the inactive external/plex package takes it; [plex] is not read
+// into it (#302).
 // Both URL and Token must be non-empty for a client to be constructed.
 type PlexConfig struct {
 	URL       string   // e.g. "http://192.168.1.10:32400"
@@ -138,6 +142,8 @@ func (p PlexConfig) IsSet() bool {
 }
 
 // JellyfinConfig holds credentials for a Jellyfin server.
+// ddsonic: the inactive external/jellyfin package takes it; [jellyfin] is
+// not read into it (#302).
 // URL is required. Authenticate either with Token, or with User+Password.
 // UserID is optional and can be discovered lazily.
 type JellyfinConfig struct {
@@ -162,37 +168,34 @@ type Config struct {
 	Repeat           string      // "off", "all", or "one"
 	Shuffle          bool
 	Mono             bool
-	Speed            float64         // playback speed ratio: 0.25–2.0 (default 1.0)
-	AutoPlay         bool            // start playback automatically on launch (radio streams, CLI tracks)
-	SeekStepLarge    int             // seconds for Shift+Left/Right seek jumps
-	Provider         string          // default provider: "cliamp", "radio", "podcast", "navidrome", "lyrion", "spotify", "qobuz", "tidal", "plex", "jellyfin", "emby", "audiobookshelf", "soundcloud", "mixcloud", "netease", "yandex" (default "cliamp")
-	Theme            string          // theme name, or "" for ANSI default
-	Visualizer       string          // visualizer mode name, or "" for default (Bars)
-	VisRows          int             // visualizer height in rows at the full layout tier, or 0 for the built-in default
-	SampleRate       int             // output sample rate: 22050, 44100, 48000, 96000, 192000
-	BufferMs         int             // speaker buffer in milliseconds (50-5000)
-	ResampleQuality  int             // beep resample quality factor (1–4)
-	BitDepth         int             // FFmpeg decoded-audio transport: 16 (s16le) or 32 (f32le, default when absent)
-	Simplified       bool            // simplified playback view: track summary and time strip
-	HideHelpBar      bool            // hide the key-binding hint bar above the status line
-	HideSettingsPane bool            // close the settings pane beside the playlist
-	ShowMetadata     bool            // expand highlighted-track metadata below settings (default false)
-	Expanded         bool            // start with the playlist expanded (the Ctrl+X state)
-	PaddingH         int             // horizontal padding for the UI frame (default 3)
-	PaddingV         int             // vertical padding for the UI frame (default 1)
-	AudioDevice      string          // preferred audio output device name (empty = system default)
-	Playlist         string          // local TOML playlist name to load on startup
-	InitialDirectory string          // initial directory for the file browser
-	LyricsOffsetMs   int             // lyric timestamp adjustment in ms (-10000..10000), applied to all sources
-	Navidrome        NavidromeConfig // optional Navidrome/Subsonic server credentials
-	Spotify          SpotifyConfig   // optional Spotify provider (requires Premium)
-	Plex             PlexConfig      // optional Plex Media Server credentials
-	Jellyfin         JellyfinConfig  // optional Jellyfin server credentials
-	Radio            RadioConfig     // built-in Radio provider settings
-	Local            LocalConfig     // ddsonic: [local] (config/sources_ddsonic.go)
-	LogLevel         string          // log level: debug, info, warn, error (default "info")
-	LowPower         bool            // reduce CPU by lowering UI cadence and disabling visualization
-	Ddsonic          DdsonicConfig   // ddsonic: its own settings (config/ddsonic.go)
+	Speed            float64       // playback speed ratio: 0.25–2.0 (default 1.0)
+	AutoPlay         bool          // start playback automatically on launch (radio streams, CLI tracks)
+	SeekStepLarge    int           // seconds for Shift+Left/Right seek jumps
+	Provider         string        // default provider: "cliamp", "radio", "podcast", "navidrome", "lyrion", "spotify", "qobuz", "tidal", "plex", "jellyfin", "emby", "audiobookshelf", "soundcloud", "mixcloud", "netease", "yandex" (default "cliamp")
+	Theme            string        // theme name, or "" for ANSI default
+	Visualizer       string        // visualizer mode name, or "" for default (Bars)
+	VisRows          int           // visualizer height in rows at the full layout tier, or 0 for the built-in default
+	SampleRate       int           // output sample rate: 22050, 44100, 48000, 96000, 192000
+	BufferMs         int           // speaker buffer in milliseconds (50-5000)
+	ResampleQuality  int           // beep resample quality factor (1–4)
+	BitDepth         int           // FFmpeg decoded-audio transport: 16 (s16le) or 32 (f32le, default when absent)
+	Simplified       bool          // simplified playback view: track summary and time strip
+	HideHelpBar      bool          // hide the key-binding hint bar above the status line
+	HideSettingsPane bool          // close the settings pane beside the playlist
+	ShowMetadata     bool          // expand highlighted-track metadata below settings (default false)
+	Expanded         bool          // start with the playlist expanded (the Ctrl+X state)
+	PaddingH         int           // horizontal padding for the UI frame (default 3)
+	PaddingV         int           // vertical padding for the UI frame (default 1)
+	AudioDevice      string        // preferred audio output device name (empty = system default)
+	Playlist         string        // local TOML playlist name to load on startup
+	InitialDirectory string        // initial directory for the file browser
+	LyricsOffsetMs   int           // lyric timestamp adjustment in ms (-10000..10000), applied to all sources
+	Spotify          SpotifyConfig // optional Spotify provider (requires Premium)
+	Radio            RadioConfig   // built-in Radio provider settings
+	Local            LocalConfig   // ddsonic: [local] (config/sources_ddsonic.go)
+	LogLevel         string        // log level: debug, info, warn, error (default "info")
+	LowPower         bool          // reduce CPU by lowering UI cadence and disabling visualization
+	Ddsonic          DdsonicConfig // ddsonic: its own settings (config/ddsonic.go)
 }
 
 // defaultConfig returns a Config with sensible defaults.

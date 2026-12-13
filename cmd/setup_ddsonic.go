@@ -325,14 +325,12 @@ func writeConfigUpdate(path string, original []byte, lines []string) error {
 	return config.WriteSectionUpdate(path, original, []byte(strings.Join(lines, "\n")+"\n"))
 }
 
-// persist saves the active spec: its own way when it has one (ddsonic's
-// entries), else upstream's section rewrite.
+// persist saves the active spec its own way: every entry ddsonic offers
+// has one, under the config.toml lock. Upstream's unlocked section rewrite,
+// which only the server entries used, went with them (#302).
 func (m *setupModel) persist(spec providerSpec) (string, error) {
-	if spec.save != nil {
-		return spec.save(m.values)
+	if spec.save == nil {
+		return "", fmt.Errorf("setup can't save %s", spec.name)
 	}
-	if err := saveSection(spec.section, spec.body(m.values)); err != nil {
-		return "", err
-	}
-	return fmt.Sprintf("Saved [%s] section.", spec.section), nil
+	return spec.save(m.values)
 }

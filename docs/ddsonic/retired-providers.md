@@ -27,7 +27,12 @@ Their tests are in the same packages and files at that commit.
 
 ## Kept
 
-- **Navidrome, Plex and Jellyfin** stay in `external/`, with `internal/embyapi` (the Emby API client Jellyfin uses) and `internal/netdiag`. They are inactive: ddsonic builds none of them.
+- **Navidrome, Plex and Jellyfin** stay in `external/`, with `internal/embyapi` (the Emby API client Jellyfin uses) and `internal/netdiag`, for a future admission. ddsonic builds none of them, and since #302 the executable does not link them (`inactive_providers_ddsonic_test.go`). Their unused wiring left ddsonic's own code. At `af9695a6052cfb0d11af1b094ff679448f16fb13` it is in these places:
+  - `main.go`: construction, the Jellyfin source resolver, and its restored-context resume (`restoreJellyfinContext`, tested in `jellyfin_restore_test.go`)
+  - `cmd/setup.go`: their setup entries, and the `saveSection` writer only they used
+  - `config/config.go`: the `Config` fields
+
+  Their configuration types (`config.NavidromeConfig`, `PlexConfig`, `JellyfinConfig`) and `config.SaveNavidromeSort` stay, because the kept packages use them.
 - **Direct-stream classification.** The player still treats the stream addresses these servers used as finite files, with seeking and gapless playback ([playback.md](playback.md)). That includes the addresses of the retired ones. `player/direct_stream_ddsonic.go` holds the classification, and `directstream_parity_ddsonic_test.go` pins it to the original.
 - **Your files.** `config.toml` sections for these providers (`[lyrion]`, `[emby]`, `[audiobookshelf]`, `[qobuz]`, `[tidal]`, `[yandex]`, `[podcast]` and the others) are read past and never rewritten. `podcast_subscriptions.json`, `podcast_progress.json` and the providers' credential files are neither read nor deleted.
 
