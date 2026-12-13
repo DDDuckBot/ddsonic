@@ -102,7 +102,7 @@ fields support these editor keys:
 | `V` | Full screen visualizer. Inside it, `v` cycles modes, `<`/`>` change track, `+`/`-` change volume, and `t` hides the episode name, leaving only the bracketed source. |
 | `Ctrl+H` | Toggle album headers |
 | `H` | Cycle the key-binding hint bar: Full, Minimal, Off (remembered in `key_hints`) |
-| `Ctrl+B` | Open/close the settings pane (remembered in `hide_settings_pane`) |
+| `Ctrl+B` | Open/close the settings pane (`hide_settings_pane` is retired, so it opens at every start) |
 
 Theme and visualizer pickers support `/` filtering. While you browse, arrow
 keys preview the selected option. `Enter` keeps it. `Esc` restores the option
@@ -139,8 +139,7 @@ and `Esc` clears it.
 
 Metadata belongs to the main playback view, not provider browsers, and follows
 the highlighted playlist row even when another item is playing. Without a
-usable Settings sidebar the section stays hidden; `show_metadata` remains saved
-for a wider layout. See
+usable Settings sidebar the section stays hidden. See
 [Metadata](configuration.md#metadata) for fields and layout behavior.
 
 ## Playlist and Queue

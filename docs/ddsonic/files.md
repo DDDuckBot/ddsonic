@@ -57,6 +57,12 @@ Until you move them, these settings are at their defaults, with these consequenc
 
 The sections of cliamp's providers that ddsonic does not offer are no longer read at all: `[navidrome]`, `[lyrion]`, `[plex]`, `[jellyfin]`, `[emby]`, `[audiobookshelf]`, `[qobuz]`, `[tidal]`, `[yandex]` and `[podcast]`. ddsonic built none of those providers from the file before either, so nothing you use changes; the sections stay in the file, untouched. Servers named by environment variables (`NAVIDROME_*`, `LYRION_*`) are not built either: since #302 ddsonic builds no client from them.
 
+## Retired layout keys
+
+Since v2.0.0 (#302), ddsonic ignores six of cliamp's layout keys at the top of `config.toml`, whatever their values: `simplified`, `expanded`, `hide_settings_pane`, `show_metadata`, `padding_horizontal` and `padding_vertical`. ddsonic does not edit the file. The lines stay exactly as written, through every start and every save Settings makes, until you delete them. An older ddsonic still reads them.
+
+Their settings are at the defaults: the screen has 3 columns of padding on each side and 1 row above and below. The library layout, Track Info (`i`) and the other keys are unchanged. There is no replacement key. The `--simplified` and `--expanded` start options were removed before 1.0.
+
 ## Saved tracks (Track Save, retired)
 
 Until it was retired, `Ctrl+S` (and the control socket's `save` operation) copied the current track, when it was a downloaded temporary file, into `~/Music/ddsonic` or the folder `[downloads] directory` named in `config.toml`. ddsonic no longer saves tracks to files: `Ctrl+S` does nothing, `ddsonic remote call save` says Track Save was retired, and the socket does not offer `save`. Saving an album to your Spotify library (`S`), your local music and playlists are not affected.

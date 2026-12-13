@@ -87,22 +87,11 @@ vis_rows = 5
 # This has the same effect as starting with --low-power.
 low_power = false
 
-# Simplified mode: artist/title and time strip without a visualizer or playlist.
-# No visualizer or playback controls are shown.
-simplified = false
-
 # The key-binding hint bar above the status line: "full", "minimal" or "off".
 key_hints = "full"
-# Start with the playlist expanded, the state Ctrl+X toggles (default: false).
-# The simplified playback screen has no playlist, but its provider and overlay
-# lists do, and they start expanded too.
-expanded = false
 
-# Close the Settings pane beside the playlist (Ctrl+B toggles and saves).
-hide_settings_pane = false
-
-# Show highlighted-playlist metadata below Settings.
-show_metadata = false
+# simplified, expanded, hide_settings_pane, show_metadata, padding_horizontal
+# and padding_vertical are retired and ignored (see ddsonic/files.md).
 
 # UI theme name (see available themes in ~/.config/cliamp/themes/)
 theme = "Tokyo Night"
@@ -135,7 +124,7 @@ Shuffle and repeat move out of the playlist header here, which keeps its
 counts: queue, bookmarks, favorites, and position. The rows those
 controls used to occupy above and below the playlist go to the playlist itself.
 The title, track line, time, visualizer, seek bar, and hint bar stay full width.
-Narrower terminals, simplified mode, overlays, and list views keep the stacked
+Narrower terminals, overlays, and list views keep the stacked
 single-column layout, with shuffle and repeat back in the header.
 
 In full and compact playback layouts, `Tab` cycles from Playlist through Source,
@@ -144,8 +133,7 @@ reverses the order. Only visible controls participate; Source is skipped when
 only one provider is available. See [keybindings](keybindings.md#navigation) for
 each control's keys.
 
-The pane is open unless `hide_settings_pane = true`. `Ctrl+B` toggles it and
-writes the new value back to that key, so it comes back the way you left it.
+The pane is open at every start: `hide_settings_pane` is retired and ignored.
 With the pane closed the playlist takes the full
 frame width and one chrome row is kept above it: the active source on the left
 and the volume meter on the right. The EQ readout, the speed indicator, and the
@@ -153,7 +141,7 @@ download counters are not drawn — `e` still cycles the EQ preset and `[` / `]`
 still change speed, but their readouts are gone, so `Tab` skips the EQ and
 speed stops rather than landing on a control you cannot see. Shuffle and repeat
 return to the playlist header. The two rows this frees go to the playlist.
-Closing Settings also hides Metadata without changing `show_metadata`.
+Closing Settings also hides Metadata.
 
 A short body — a tall `vis_rows` leaves the pane few rows — sheds rows by how
 readily they are missed rather than by position: the network counters go first,
@@ -162,11 +150,6 @@ also skipped by `Tab` and `Shift+Tab`. Those groups drop whole, so the pane can 
 up a row shorter than it was given. A playlist header too narrow for all its
 badges drops whole badges off the tail rather than clipping one mid-word.
 
-`simplified = true` replaces the main playback view with the current track
-artist/title, time, and seek-progress strip. It hides the visualizer, playback
-controls, and playlist. Provider browsing and overlays keep their list-focused
-layout. Start one session with `cliamp --simplified`.
-
 `key_hints` is the key-binding hint bar above the status line: `"full"` (the
 default), `"minimal"`, or `"off"`, which gives that row back to the playlist.
 The full keymap stays available with `?`. `H` and Settings → Appearance →
@@ -174,15 +157,11 @@ Keyboard Hints cycle the bar through Full, Minimal and Off and write this key,
 so the next start shows the level you left. A file without `key_hints` keeps
 the older `hide_help_bar`: `hide_help_bar = true` starts the bar Off. Use
 `ddsonic --no-help-bar` to hide it for one session, or `ddsonic --help-bar`
-to show it Full despite either setting. Simplified
-mode draws neither the hint bar nor a playlist, so it is unaffected by this
-setting.
+to show it Full despite either setting.
 
-`expanded = true` starts with the playlist at the expanded height, so the list
-gets every body row the terminal has left instead of the shorter default, and
-`Ctrl+X` is not needed on every launch. The key keeps working and collapses the
-view as before. Start one session with `cliamp --expanded`, or `--no-expanded`
-to start collapsed despite this setting.
+`simplified`, `expanded`, `padding_horizontal` and `padding_vertical` are
+retired and ignored: every start uses the default layout, with 3 columns and 1
+row of padding. See [ddsonic/files.md](ddsonic/files.md#retired-layout-keys).
 
 List views such as provider browsing, file selection, queues, playlists, search
 results, themes, and keybindings use a content-first layout. This layout replaces
@@ -191,10 +170,9 @@ more rows for navigation. The visualizer picker keeps its live preview.
 
 ### Metadata
 
-The read-only `Metadata` section sits below Settings and is hidden by default.
-Set the top-level `show_metadata = true` to show it. The default is
-`show_metadata = false`, so the existing layout stays unchanged until you
-enable it. Metadata is not a separate Tab stop. ddsonic has no key for it:
+The read-only `Metadata` section sits below Settings and is hidden at every
+start: `show_metadata` is retired and ignored. Metadata is not a separate Tab
+stop. ddsonic has no key for it:
 `Ctrl+I`, which terminals send as `Tab`, is not a ddsonic key. Lowercase `i`
 opens full info.
 
@@ -223,10 +201,8 @@ The compact Metadata section omits Path. From the playlist, lowercase `i` opens
 the full, scrollable info view for the same highlighted item, including Path.
 Use `Up`/`Down` or `j`/`k` to scroll, and `i` or `Esc` to close it.
 
-In a narrow or simplified layout, with Settings closed, or with a sidebar too
-short for details, the section stays hidden and `i` opens full info. The
-preference remains saved so the section appears when you return to a wide
-playback layout with enough room and Settings open.
+In a narrow layout, with Settings closed, or with a sidebar too
+short for details, the section stays hidden and `i` opens full info.
 
 ## Secrets from Environment Variables
 

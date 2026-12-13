@@ -45,7 +45,10 @@ var paddingV = 1
 // Updated dynamically in WindowSizeMsg based on terminal width.
 var PanelWidth = 80 - 2*PaddingH
 
-// SetPadding updates the frame padding and derived styles.
+// SetPadding updates the frame padding and derived styles. The player keeps
+// the default 3 columns and 1 row: padding_horizontal and padding_vertical
+// are retired from config.toml (#302), so only tests change it, to model a
+// narrower panel.
 func SetPadding(h, v int) {
 	PaddingH = h
 	paddingV = v
