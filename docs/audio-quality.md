@@ -48,7 +48,7 @@ The layout comes from the file itself, never from its channel count alone:
 - **FLAC**: the channel order the FLAC format defines for the channel count, or the `WAVEFORMATEXTENSIBLE_CHANNEL_MASK` comment when the file has one.
 - **WAV**: the channel mask of a `WAVE_FORMAT_EXTENSIBLE` header. Integer PCM of 8, 16 or 24 bits is mixed by ddsonic. Other encodings of these layouts, such as float, go to FFmpeg when it is installed, as other WAV files the built-in decoder doesn't read do.
 
-Any other multichannel layout is refused with an unsupported channel layout error and isn't passed to FFmpeg. This includes a WAV file without a usable channel mask, a FLAC file of 4, 5 or 7 channels, and Ogg Vorbis above stereo. FFmpeg mixes down what it decodes: m4a, opus, aiff and the other FFmpeg formats, and finite HTTP files when FFmpeg is installed.
+Any other multichannel layout the file states reliably goes to FFmpeg when it is installed, like other files the built-in decoder doesn't read. This includes FLAC files of 4, 5 or 7 channels, other channel masks, and Ogg Vorbis above stereo, both files and stations. Without FFmpeg, these fail with an unsupported channel layout error. A file whose layout isn't reliably stated is refused with that error and never passed to FFmpeg, which would have to guess. This covers a WAV file without a usable channel mask, and a FLAC channel-mask comment that is unreadable or names a different number of channels. A radio station whose Ogg stream changes to more than two channels partway through stops with the error. FFmpeg mixes down what it decodes: m4a, opus, aiff and the other FFmpeg formats, and finite HTTP files when FFmpeg is installed.
 
 ## Quick recipes
 

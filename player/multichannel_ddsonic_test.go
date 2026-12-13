@@ -127,8 +127,8 @@ func layoutPlayer() *Player {
 	return &Player{gapless: &gaplessStreamer{}, sr: layoutRate, bitDepth: 16, resampleQuality: 1}
 }
 
-// drain reads every frame the stream gives.
-func drain(t *testing.T, s beep.Streamer) [][2]float64 {
+// drainLayout reads every frame the stream gives.
+func drainLayout(t *testing.T, s beep.Streamer) [][2]float64 {
 	t.Helper()
 	var out [][2]float64
 	buf := make([][2]float64, 1000)
@@ -191,7 +191,7 @@ func TestMultichannelFLACReachesBothSpeakers(t *testing.T) {
 				t.Fatalf("buildPipeline() error = %v", err)
 			}
 			defer tp.close()
-			checkGains(t, drain(t, tp.stream), 0, tc.gainL, tc.gainR)
+			checkGains(t, drainLayout(t, tp.stream), 0, tc.gainL, tc.gainR)
 		})
 	}
 }
@@ -204,7 +204,7 @@ func TestMultichannelFLACFollowsItsChannelMask(t *testing.T) {
 		t.Fatalf("buildPipeline() error = %v", err)
 	}
 	defer tp.close()
-	checkGains(t, drain(t, tp.stream), 0, g51Other, 0)
+	checkGains(t, drainLayout(t, tp.stream), 0, g51Other, 0)
 }
 
 // useFakeFFmpeg puts an ffmpeg on PATH that records each run and plays
@@ -246,15 +246,68 @@ func refusesLayout(t *testing.T, path string) {
 	}
 }
 
-func TestMultichannelFLACRefusesUnadmittedLayouts(t *testing.T) {
+// fallsBackToFFmpeg checks that a source of a reliable layout with no
+// admitted native downmix goes to the existing FFmpeg path when FFmpeg is
+// installed, and without it fails with an unsupported channel layout error.
+func fallsBackToFFmpeg(t *testing.T, path string) {
+	t.Helper()
+	ran := useFakeFFmpeg(t, true)
+	tp, err := layoutPlayer().buildPipeline(path)
+	if err != nil {
+		t.Fatalf("FFmpeg present: buildPipeline() error = %v, want FFmpeg's pipeline", err)
+	}
+	decoder := tp.decoder
+	tp.close()
+	switch decoder.(type) {
+	case *localFFmpegStreamer, *ffmpegPipeStreamer:
+	default:
+		t.Fatalf("FFmpeg present: decoder %T, want FFmpeg's", decoder)
+	}
+	if !ran() {
+		t.Fatal("FFmpeg present: FFmpeg did not run")
+	}
+
+	useFakeFFmpeg(t, false)
+	tp, err = layoutPlayer().buildPipeline(path)
+	if err == nil {
+		tp.close()
+		t.Fatal("FFmpeg absent: buildPipeline() succeeded, want an unsupported layout error")
+	}
+	if !errors.Is(err, errUnsupportedLayout) {
+		t.Fatalf("FFmpeg absent: error = %v, want an unsupported layout error", err)
+	}
+}
+
+// A FLAC layout the format defines, by its channel order or a readable mask
+// comment naming its channels, but with no admitted downmix, is FFmpeg's.
+func TestMultichannelFLACReliableLayoutsGoToFFmpeg(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
 		channels int
 		mask     string
 	}{
 		{"quad by default order", 4, ""},
+		{"5.0 by default order", 5, ""},
+		{"6.1 by default order", 7, ""},
+		{"2.1 mask", 3, "0xB"},
+		{"5.0 mask", 5, "0x37"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fallsBackToFFmpeg(t, layoutFLAC(t, tc.channels, 0, tc.mask))
+		})
+	}
+}
+
+// A FLAC mask comment that cannot be read, or names other than its channels,
+// leaves the layout unknown: refused, FFmpeg or not.
+func TestMultichannelFLACRefusesUnknownLayouts(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		channels int
+		mask     string
+	}{
 		{"mask naming fewer speakers", 8, "0x3F"},
-		{"unadmitted mask", 6, "0x60B"}, // L R LFE ... without a centre: 2.1 + side + back centre
+		{"mask naming more speakers", 3, "0x3F"},
 		{"unreadable mask", 6, "5.1"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -337,12 +390,13 @@ func TestMultichannelWAVReachesBothSpeakersByItsMask(t *testing.T) {
 				t.Fatalf("buildPipeline() error = %v", err)
 			}
 			defer tp.close()
-			checkGains(t, drain(t, tp.stream), 0, tc.gainL, tc.gainR)
+			checkGains(t, drainLayout(t, tp.stream), 0, tc.gainL, tc.gainR)
 		})
 	}
 }
 
-// A WAV channel count alone does not say which speaker each channel is for.
+// A WAV channel count alone does not say which speaker each channel is for:
+// without a mask naming its channels, its layout is unknown and refused.
 func TestMultichannelWAVRefusesUnknownLayouts(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
@@ -352,10 +406,26 @@ func TestMultichannelWAVRefusesUnknownLayouts(t *testing.T) {
 		{"plain PCM header", 6, -1},
 		{"zero mask", 6, 0},
 		{"mask naming fewer speakers", 8, 0x3F},
-		{"unadmitted quad mask", 4, 0x33},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			refusesLayout(t, layoutWAV(t, tc.channels, 0, tc.mask))
+		})
+	}
+}
+
+// A WAV mask naming its channels in a layout with no admitted downmix is
+// FFmpeg's.
+func TestMultichannelWAVReliableLayoutsGoToFFmpeg(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		channels int
+		mask     int64
+	}{
+		{"quad", 4, 0x33},
+		{"2.1", 3, 0xB},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fallsBackToFFmpeg(t, layoutWAV(t, tc.channels, 0, tc.mask))
 		})
 	}
 }
@@ -385,14 +455,14 @@ func TestMultichannelLocalFileSeeksAndEnds(t *testing.T) {
 					t.Fatalf("format %+v, seekable %v, Len %d; want %+v, seekable, %d",
 						tp.format, tp.seekable, tp.decoder.Len(), want, layoutFrames)
 				}
-				drain(t, tp.stream) // to the end first, then back
+				drainLayout(t, tp.stream) // to the end first, then back
 				if err := tp.decoder.Seek(at); err != nil {
 					t.Fatalf("Seek(%d) error = %v", at, err)
 				}
 				if got := tp.decoder.Position(); got != at {
 					t.Fatalf("Position() after Seek(%d) = %d", at, got)
 				}
-				checkGains(t, drain(t, tp.stream), at, tc.gain, tc.gain)
+				checkGains(t, drainLayout(t, tp.stream), at, tc.gain, tc.gain)
 				if got := tp.decoder.Position(); got != layoutFrames {
 					t.Fatalf("Position() at the end = %d, want %d", got, layoutFrames)
 				}
@@ -437,7 +507,7 @@ func TestMultichannelUnseekableSource(t *testing.T) {
 			}
 			defer d.Close()
 			gain := map[int]float64{6: g51Other, 8: g71Other}[tc.channels]
-			checkGains(t, drain(t, d), 0, 0, gain)
+			checkGains(t, drainLayout(t, d), 0, 0, gain)
 
 			srv := liveStation(t, tc.contentType, body, "")
 			tp, err := layoutPlayer().buildPipeline(srv.URL + "/live" + tc.ext)
@@ -477,7 +547,7 @@ func TestMonoAndStereoKeepTheirDecoders(t *testing.T) {
 			if err != nil {
 				t.Fatalf("beep decode error = %v", err)
 			}
-			want := drain(t, ref)
+			want := drainLayout(t, ref)
 
 			tp, err := layoutPlayer().buildPipeline(path)
 			if err != nil {
@@ -487,13 +557,13 @@ func TestMonoAndStereoKeepTheirDecoders(t *testing.T) {
 			if tp.format != refFormat || tp.decoder.Len() != ref.Len() || !tp.seekable {
 				t.Fatalf("format %+v Len %d seekable %v; beep: %+v Len %d", tp.format, tp.decoder.Len(), tp.seekable, refFormat, ref.Len())
 			}
-			if got := drain(t, tp.stream); !slices.Equal(got, want) {
+			if got := drainLayout(t, tp.stream); !slices.Equal(got, want) {
 				t.Fatalf("local samples differ from beep's (%d and %d frames)", len(got), len(want))
 			}
 			if err := tp.decoder.Seek(10000); err != nil {
 				t.Fatalf("Seek error = %v", err)
 			}
-			if got := drain(t, tp.stream); !slices.Equal(got, want[10000:]) {
+			if got := drainLayout(t, tp.stream); !slices.Equal(got, want[10000:]) {
 				t.Fatal("samples after a seek differ from beep's")
 			}
 
@@ -502,7 +572,7 @@ func TestMonoAndStereoKeepTheirDecoders(t *testing.T) {
 				t.Fatalf("decodeWithExt() error = %v", err)
 			}
 			defer d.Close()
-			if got := drain(t, d); f != refFormat || !slices.Equal(got, want) {
+			if got := drainLayout(t, d); f != refFormat || !slices.Equal(got, want) {
 				t.Fatalf("unseekable source: format %+v, %d frames; differ from beep's", f, len(got))
 			}
 		})
@@ -523,9 +593,10 @@ func synthVorbisChannels(serial uint32, channels int) []byte {
 	return s
 }
 
-// No Vorbis source above stereo has a verified reproduction here, so one is
-// refused, locally and as a station, and never handed to FFmpeg.
-func TestMultichannelVorbisIsRefused(t *testing.T) {
+// Vorbis I (4.3.9) defines the channel order of 1 to 8 channels, but no
+// native downmix of it is verified here: a Vorbis file or station above
+// stereo is FFmpeg's, as a station the Vorbis decoder refused was before.
+func TestMultichannelVorbisGoesToFFmpeg(t *testing.T) {
 	for _, channels := range []int{3, 6, 8} {
 		t.Run(fmt.Sprintf("%d channels", channels), func(t *testing.T) {
 			body := synthVorbisChannels(1, channels)
@@ -533,8 +604,8 @@ func TestMultichannelVorbisIsRefused(t *testing.T) {
 			if err := os.WriteFile(path, body, 0o600); err != nil {
 				t.Fatal(err)
 			}
-			refusesLayout(t, path)
-			refusesLayout(t, liveStation(t, "audio/ogg", body, "").URL+"/live.ogg")
+			fallsBackToFFmpeg(t, path)
+			fallsBackToFFmpeg(t, liveStation(t, "audio/ogg", body, "").URL+"/live.ogg")
 		})
 	}
 }
@@ -586,7 +657,7 @@ func TestMultichannelStockFixtures(t *testing.T) {
 					t.Fatalf("buildPipeline() error = %v", err)
 				}
 				defer tp.close()
-				got := drain(t, tp.stream)
+				got := drainLayout(t, tp.stream)
 				if len(got) != layoutFrames {
 					t.Fatalf("got %d frames, want %d", len(got), layoutFrames)
 				}
@@ -616,7 +687,7 @@ func TestMonoVorbisKeepsItsDecoder(t *testing.T) {
 	if err != nil {
 		t.Fatalf("beep decode error = %v", err)
 	}
-	want := drain(t, ref)
+	want := drainLayout(t, ref)
 	p := &Player{gapless: &gaplessStreamer{}, sr: refFormat.SampleRate, bitDepth: 16}
 	tp, err := p.buildPipeline(path)
 	if err != nil {
@@ -626,7 +697,7 @@ func TestMonoVorbisKeepsItsDecoder(t *testing.T) {
 	if tp.format != refFormat || tp.decoder.Len() != ref.Len() || !tp.seekable {
 		t.Fatalf("format %+v Len %d seekable %v; beep: %+v Len %d", tp.format, tp.decoder.Len(), tp.seekable, refFormat, ref.Len())
 	}
-	if got := drain(t, tp.stream); len(want) == 0 || !slices.Equal(got, want) {
+	if got := drainLayout(t, tp.stream); len(want) == 0 || !slices.Equal(got, want) {
 		t.Fatalf("got %d frames, beep %d; differ", len(got), len(want))
 	}
 }
@@ -659,5 +730,62 @@ func TestMultichannelFloatWAVKeepsTheFFmpegFallback(t *testing.T) {
 	_, err = layoutPlayer().buildPipeline(path)
 	if err == nil || errors.Is(err, errUnsupportedLayout) || !strings.Contains(err.Error(), "ffmpeg is required") {
 		t.Fatalf("FFmpeg absent: error = %v, want the ffmpeg-required error", err)
+	}
+}
+
+// patchStreamInfo rewrites the sample rate, channel count and bits per
+// sample a FLAC file's STREAMINFO declares, leaving its frames as they
+// were encoded. The file must have STREAMINFO as its first block.
+func patchStreamInfo(t *testing.T, path string, rate, channels, bits int) {
+	t.Helper()
+	b := readFile(t, path)
+	const at = 4 + 4 + 10 // "fLaC", the block header, min/max block and frame sizes
+	x := binary.BigEndian.Uint64(b[at:])
+	x = x&(1<<36-1) | uint64(rate)<<44 | uint64(channels-1)<<41 | uint64(bits-1)<<36
+	binary.BigEndian.PutUint64(b[at:], x)
+	if err := os.WriteFile(path, b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A FLAC stream whose frames disagree with its STREAMINFO is refused by the
+// decoder before any of its samples are mixed, not indexed past its matrix.
+// Like any other file the built-in decoder refuses, it then goes to FFmpeg
+// when that is installed; without FFmpeg it fails to open.
+func TestMultichannelFLACRefusesFramesUnlikeItsStreamInfo(t *testing.T) {
+	for _, tc := range []struct {
+		name                 string
+		frameChannels        int
+		rate, channels, bits int // what STREAMINFO is made to declare
+	}{
+		{"more channels in the frames", 8, layoutRate, 6, 24},
+		{"fewer channels in the frames", 6, layoutRate, 8, 24},
+		{"another bit depth in the frames", 6, layoutRate, 6, 16},
+		{"another sample rate in the frames", 6, 44100, 6, 24},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := layoutFLAC(t, tc.frameChannels, 2, "")
+			patchStreamInfo(t, path, tc.rate, tc.channels, tc.bits)
+
+			f, err := os.Open(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			d, _, err := decodeWithExt(f, ".flac", path, layoutRate, 16)
+			if err == nil {
+				defer d.Close()
+				got := drainLayout(t, d) // the old decoder panics here
+				t.Fatalf("decodeWithExt() succeeded and played %d frames, want an error", len(got))
+			}
+			if !strings.Contains(err.Error(), "STREAMINFO") {
+				t.Fatalf("decodeWithExt() error = %v, want one naming the STREAMINFO disagreement", err)
+			}
+
+			useFakeFFmpeg(t, false)
+			if tp, err := layoutPlayer().buildPipeline(path); err == nil {
+				tp.close()
+				t.Fatal("buildPipeline() without FFmpeg succeeded, want an error")
+			}
+		})
 	}
 }

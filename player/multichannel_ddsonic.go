@@ -22,25 +22,35 @@ import (
 //
 // The built-in FLAC and WAV decoders read only a source's first two
 // channels, so a centre or surround channel was lost without a word. A
-// source with more than two channels is now played only where its layout is
-// known and admitted here, and is otherwise refused with an unsupported
-// channel layout error. That error is never handed on to FFmpeg, which would
-// have to guess the same layout. A WAV of an admitted layout whose sample
-// encoding is not read here (float, for one) keeps the existing FFmpeg
-// fallback, since its mask states its layout. Mono and stereo sources keep their
-// decoders unchanged. The chained Vorbis decoder refuses a logical stream
-// above stereo too, where it played two of its channels.
+// source with more than two channels now plays every channel:
+//
+//   - natively, where its layout is admitted here (below);
+//   - otherwise, where the source reliably states its layout, through the
+//     existing optional FFmpeg path when FFmpeg is installed, as other
+//     sources the built-in decoders refuse do. Without FFmpeg it fails with
+//     an unsupported channel layout error;
+//   - never where the layout is unknown: that unsupported channel layout
+//     error is never handed on to FFmpeg, which would have to guess it.
+//
+// Mono and stereo sources keep their decoders unchanged.
 //
 // Layouts are read from the source, never from its channel count alone
 // where the format leaves the count ambiguous:
 //
-//   - FLAC: the channel order RFC 9639 (9.1.3) defines for each count, or
-//     the WAVEFORMATEXTENSIBLE_CHANNEL_MASK Vorbis comment (8.6.2) when one
-//     is given.
+//   - FLAC: the channel order RFC 9639 (9.1.3) defines for 3 to 8 channels,
+//     or the WAVEFORMATEXTENSIBLE_CHANNEL_MASK Vorbis comment (8.6.2) when
+//     one is given. An unreadable mask, or one naming other than the stream's
+//     channel count, leaves the layout unknown.
 //   - WAV: the WAVE_FORMAT_EXTENSIBLE channel mask. A plain PCM header, a
-//     zero mask, or a mask whose speakers do not match the channel count says
-//     nothing reliable, and is refused.
-//   - Vorbis: no source above stereo is admitted (no verified decoder path).
+//     zero mask, or a mask naming other than the channel count leaves the
+//     layout unknown. A WAV of a known layout whose sample encoding is not
+//     read here (float, for one) is FFmpeg's in the same way.
+//   - Vorbis: the order Vorbis I (4.3.9) defines for 1 to 8 channels. No
+//     native downmix of it is verified here, so above stereo it is FFmpeg's.
+//     A chained station whose first logical stream is above stereo goes to
+//     FFmpeg as one the Vorbis decoder refused did; a later logical stream
+//     above stereo ends the station with the layout error, since switching
+//     decoders partway through a live body is not done here.
 //
 // The admitted layouts are 3.0 (L R C), 5.1 with back or side surrounds,
 // and 7.1. Stereo downmix policy, after ITU-R BS.775: the front left and
@@ -59,34 +69,60 @@ const (
 	spLFE uint32 = 0x8
 	spBL  uint32 = 0x10
 	spBR  uint32 = 0x20
+	spBC  uint32 = 0x100
 	spSL  uint32 = 0x200
 	spSR  uint32 = 0x400
 )
 
 // admittedLayouts are the channel masks with a verified stereo reproduction.
-var admittedLayouts = map[uint32]string{
-	spFL | spFR | spFC:                                     "3.0",
-	spFL | spFR | spFC | spLFE | spBL | spBR:               "5.1",
-	spFL | spFR | spFC | spLFE | spSL | spSR:               "5.1 (side)",
-	spFL | spFR | spFC | spLFE | spBL | spBR | spSL | spSR: "7.1",
+var admittedLayouts = map[uint32]bool{
+	spFL | spFR | spFC:                                     true, // 3.0
+	spFL | spFR | spFC | spLFE | spBL | spBR:               true, // 5.1
+	spFL | spFR | spFC | spLFE | spSL | spSR:               true, // 5.1 (side)
+	spFL | spFR | spFC | spLFE | spBL | spBR | spSL | spSR: true, // 7.1
 }
 
-// errUnsupportedLayout marks a source whose channels have no correct stereo
-// reproduction here. No other decoder is tried for it.
-var errUnsupportedLayout = errors.New("unsupported channel layout")
+// errUnsupportedLayout marks a source whose channels have no admitted native
+// stereo reproduction. errUnknownLayout, which it includes, marks one whose
+// layout the source does not reliably state: no decoder is tried for that.
+// A source of a reliable layout is the existing FFmpeg path's, when FFmpeg
+// is installed (buildPipeline).
+var (
+	errUnsupportedLayout = errors.New("unsupported channel layout")
+	errUnknownLayout     = errors.New("unknown channel layout")
+)
 
 // layoutError is an unsupported channel layout of one source.
 type layoutError struct {
 	codec    string
 	channels int
 	why      string
+	unknown  bool // the source does not reliably state its layout
 }
 
 func (e *layoutError) Error() string {
 	return fmt.Sprintf("%v: %d-channel %s, %s", errUnsupportedLayout, e.channels, e.codec, e.why)
 }
 
-func (e *layoutError) Is(target error) bool { return target == errUnsupportedLayout }
+func (e *layoutError) Is(target error) bool {
+	return target == errUnsupportedLayout || (e.unknown && target == errUnknownLayout)
+}
+
+// fallbackError is the error of an FFmpeg fallback that failed (FFmpeg not
+// installed, for one) for a source the built-in decoder refused with
+// nativeErr. A refused layout keeps its own error, which says what could not
+// be played, with FFmpeg's.
+func fallbackError(nativeErr, ffmpegErr error) error {
+	if errors.Is(nativeErr, errUnsupportedLayout) {
+		return fmt.Errorf("decode: %w (FFmpeg: %v)", nativeErr, ffmpegErr)
+	}
+	return fmt.Errorf("decode: %w", ffmpegErr)
+}
+
+// unknownLayout is the error of a source whose layout is not reliably stated.
+func unknownLayout(codec string, channels int, why string) error {
+	return &layoutError{codec, channels, why, true}
+}
 
 // downmix is a stereo matrix: the left and right gain of each source channel.
 type downmix struct {
@@ -101,10 +137,10 @@ func stereoDownmix(codec string, order []uint32) (downmix, error) {
 		mask |= sp
 	}
 	if bits.OnesCount32(mask) != len(order) {
-		return downmix{}, &layoutError{codec, len(order), "repeated speaker positions"}
+		return downmix{}, unknownLayout(codec, len(order), "repeated speaker positions")
 	}
-	if _, ok := admittedLayouts[mask]; !ok {
-		return downmix{}, &layoutError{codec, len(order), fmt.Sprintf("speaker mask 0x%x", mask)}
+	if !admittedLayouts[mask] {
+		return downmix{}, &layoutError{codec, len(order), fmt.Sprintf("speaker mask 0x%x", mask), false}
 	}
 	const minus3dB = 1 / math.Sqrt2
 	m := downmix{left: make([]float64, len(order)), right: make([]float64, len(order))}
@@ -149,7 +185,7 @@ var flacDefaultOrders = map[int][]uint32{
 	4: {spFL, spFR, spBL, spBR},
 	5: {spFL, spFR, spFC, spBL, spBR},
 	6: {spFL, spFR, spFC, spLFE, spBL, spBR},
-	7: {spFL, spFR, spFC, spLFE, 0x100 /* back centre */, spSL, spSR},
+	7: {spFL, spFR, spFC, spLFE, spBC, spSL, spSR},
 	8: {spFL, spFR, spFC, spLFE, spBL, spBR, spSL, spSR},
 }
 
@@ -164,15 +200,15 @@ func flacDownmix(channels int, tags [][2]string) (downmix, error) {
 		v := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(tag[1])), "0x")
 		mask, err := strconv.ParseUint(v, 16, 32)
 		if err != nil {
-			return downmix{}, &layoutError{"FLAC", channels, fmt.Sprintf("unreadable channel mask %q", tag[1])}
+			return downmix{}, unknownLayout("FLAC", channels, fmt.Sprintf("unreadable channel mask %q", tag[1]))
 		}
 		order = maskOrder(uint32(mask))
 		if len(order) != channels {
-			return downmix{}, &layoutError{"FLAC", channels, fmt.Sprintf("channel mask 0x%x names %d speakers", mask, len(order))}
+			return downmix{}, unknownLayout("FLAC", channels, fmt.Sprintf("channel mask 0x%x names %d speakers", mask, len(order)))
 		}
 	}
 	if order == nil {
-		return downmix{}, &layoutError{"FLAC", channels, "no defined channel order"}
+		return downmix{}, unknownLayout("FLAC", channels, "no defined channel order")
 	}
 	return stereoDownmix("FLAC", order)
 }
@@ -258,7 +294,7 @@ func newFLACMultichannel(rc io.ReadCloser, m downmix) (beep.StreamSeekCloser, be
 		d.stream, err = flac.New(rc)
 	}
 	if err == nil {
-		d.frame, err = d.stream.ParseNext()
+		d.frame, err = d.parseNext()
 	}
 	if err != nil {
 		rc.Close()
@@ -280,7 +316,7 @@ func (d *flacMultichannel) Stream(samples [][2]float64) (n int, ok bool) {
 	for len(samples) > 0 {
 		left := int(d.frame.BlockSize) - d.posInFrame
 		if left <= 0 {
-			f, err := d.stream.ParseNext()
+			f, err := d.parseNext()
 			d.frame = f
 			if err != nil {
 				d.frame = nil
@@ -310,6 +346,40 @@ func (d *flacMultichannel) Stream(samples [][2]float64) (n int, ok bool) {
 	return n, true
 }
 
+// checkFrame rejects a frame that disagrees with the STREAMINFO the matrix
+// and scale were chosen from. mewkiz/flac v1.0.14 does not compare them, and
+// a frame of more channels than the matrix would index past it. A frame
+// header's zero rate or depth means "as STREAMINFO".
+func (d *flacMultichannel) checkFrame(f *frame.Frame) error {
+	info := d.stream.Info
+	switch {
+	case len(f.Subframes) != len(d.m.left):
+		return fmt.Errorf("flac: frame of %d channels in a stream whose STREAMINFO declares %d", len(f.Subframes), len(d.m.left))
+	case f.BitsPerSample != 0 && f.BitsPerSample != info.BitsPerSample:
+		return fmt.Errorf("flac: frame of %d bits per sample in a stream whose STREAMINFO declares %d", f.BitsPerSample, info.BitsPerSample)
+	case f.SampleRate != 0 && f.SampleRate != info.SampleRate:
+		return fmt.Errorf("flac: frame at %d Hz in a stream whose STREAMINFO declares %d Hz", f.SampleRate, info.SampleRate)
+	}
+	for _, sub := range f.Subframes {
+		if len(sub.Samples) < int(f.BlockSize) {
+			return fmt.Errorf("flac: subframe of %d samples in a frame of %d", len(sub.Samples), f.BlockSize)
+		}
+	}
+	return nil
+}
+
+// parseNext is the stream's next frame, checked.
+func (d *flacMultichannel) parseNext() (*frame.Frame, error) {
+	f, err := d.stream.ParseNext()
+	if err != nil {
+		return nil, err
+	}
+	if err := d.checkFrame(f); err != nil {
+		return nil, err
+	}
+	return f, nil
+}
+
 func (d *flacMultichannel) Err() error { return d.err }
 
 func (d *flacMultichannel) Len() int { return int(d.stream.Info.NSamples) }
@@ -336,7 +406,7 @@ func (d *flacMultichannel) Seek(p int) error {
 				return fmt.Errorf("flac: %w", err)
 			}
 			for {
-				f, err := d.stream.ParseNext()
+				f, err := d.parseNext()
 				if err != nil {
 					return fmt.Errorf("flac: %w", err)
 				}
@@ -354,7 +424,7 @@ func (d *flacMultichannel) Seek(p int) error {
 		return fmt.Errorf("flac: %w", err)
 	}
 	d.posInFrame = p - int(pos)
-	d.frame, err = d.stream.ParseNext()
+	d.frame, err = d.parseNext()
 	if err != nil {
 		return fmt.Errorf("flac: %w", err)
 	}
@@ -441,13 +511,13 @@ func parseWAVHead(r io.Reader) wavHead {
 func wavDownmix(h wavHead) (downmix, error) {
 	switch {
 	case !h.extensible:
-		return downmix{}, &layoutError{"WAV", h.channels, "no channel mask"}
+		return downmix{}, unknownLayout("WAV", h.channels, "no channel mask")
 	case h.mask == 0:
-		return downmix{}, &layoutError{"WAV", h.channels, "an empty channel mask"}
+		return downmix{}, unknownLayout("WAV", h.channels, "an empty channel mask")
 	}
 	order := maskOrder(h.mask)
 	if len(order) != h.channels {
-		return downmix{}, &layoutError{"WAV", h.channels, fmt.Sprintf("channel mask 0x%x names %d speakers", h.mask, len(order))}
+		return downmix{}, unknownLayout("WAV", h.channels, fmt.Sprintf("channel mask 0x%x names %d speakers", h.mask, len(order)))
 	}
 	return stereoDownmix("WAV", order)
 }
@@ -573,14 +643,18 @@ func (d *wavMultichannel) Close() error {
 	return nil
 }
 
-// vorbisLayout refuses a Vorbis stream above stereo: its channel order is
-// defined (Vorbis I 4.3.9), but no decoder path for it has been verified
-// with real decoded samples here.
+// vorbisLayout refuses a Vorbis stream above stereo natively: its channel
+// order is defined (Vorbis I 4.3.9) up to 8 channels, so the error leaves it
+// to FFmpeg, but no native downmix of it has been verified with real
+// decoded samples here.
 func vorbisLayout(channels int) error {
 	if channels <= 2 {
 		return nil
 	}
-	return &layoutError{"Vorbis", channels, "no verified stereo reproduction"}
+	if channels > 8 {
+		return unknownLayout("Vorbis", channels, "no defined channel order")
+	}
+	return &layoutError{"Vorbis", channels, "no verified native stereo reproduction", false}
 }
 
 // decodeVorbis decodes an Ogg Vorbis source of at most two channels through
