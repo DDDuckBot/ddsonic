@@ -460,6 +460,7 @@ func (p *Player) preloadPipelineForGeneration(tp *trackPipeline, generation uint
 	}
 	old := p.nextPipeline
 	p.nextPipeline = tp
+	continueGaplessFrom(tp) // ddsonic (#330 F10, finite_ffmpeg_ddsonic.go)
 	// Keep Player's pipeline state and gapless' token registration atomic with
 	// respect to the asynchronous transition callback.
 	tp.gaplessToken = p.gapless.SetNext(tp.stream)

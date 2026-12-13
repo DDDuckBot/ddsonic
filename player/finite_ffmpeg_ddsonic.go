@@ -31,7 +31,8 @@ const (
 	finitePrefetchBufferDuration = time.Second
 	// finitePrefetchResumeDuration is buffered before audio starts, or
 	// resumes after FFmpeg ran dry, so a slow input does not alternate
-	// rapidly between audio and silence.
+	// rapidly between audio and silence. A gapless next track starts
+	// without it (continueGapless).
 	finitePrefetchResumeDuration = 250 * time.Millisecond
 )
 
@@ -84,4 +85,40 @@ func streamAvailableFromReader(reader *bufio.Reader, samples [][2]float64, bufp 
 		return 0, false
 	}
 	return streamFromReader(reader, samples[:min(len(samples), reader.Buffered()/fs)], bufp, f32, state)
+}
+
+// #330 F10 Option B: a generation queued as the gapless next track
+// continues a recording that is already playing. Waiting there for the
+// resume amount turns a seam the source is ready for into silence and a
+// fade-in, whenever the preload came late or the next track is shorter than
+// that amount and its FFmpeg has not exited yet. Such a generation starts on
+// the frames it has read. Only a source with nothing more to give at the seam
+// is silent there, and that silence is the prefetch's ordinary underflow:
+// faded out and in, then resumed once the resume amount is buffered. A first
+// decode or a seek still waits for the resume amount.
+
+// gaplessContinuation is a decoder that can be told it continues the track
+// before it. ddsonic (#330 F10)
+type gaplessContinuation interface{ continueGapless() }
+
+// continueGapless lets this generation start on what it has read, as long
+// as it has not played yet.
+func (f *ffmpegPipe) continueGapless() {
+	if f.ahead == nil {
+		return
+	}
+	p := f.ahead
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.consumed == 0 && !p.wasSilent {
+		p.buffering = false
+	}
+}
+
+// continueGaplessFrom tells tp's decoder, if it reads ahead, that it is
+// queued as the gapless next track.
+func continueGaplessFrom(tp *trackPipeline) {
+	if d, ok := tp.decoder.(gaplessContinuation); ok {
+		d.continueGapless()
+	}
 }
