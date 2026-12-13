@@ -44,7 +44,7 @@ Settings → Appearance → Keyboard Hints steps through the same levels.
 
 | Key | Action |
 |---|---|
-| `Tab` | Cycle visible controls: Playlist / Source / Volume / EQ / Shuffle / Repeat / Speed / Playlist |
+| `Tab` | Cycle visible controls: Playlist / Volume / EQ / Shuffle / Repeat / Speed / Playlist |
 | `Shift+Tab` | Cycle the same controls in reverse |
 | `j` `k` / `Up` `Down` | Move playlist cursor (wraps); see focused settings below for control actions |
 | `PageUp` `PageDown` / `Ctrl+U` `Ctrl+D` | Scroll playlist/file browser by page (outside text input) |
@@ -55,18 +55,16 @@ Settings → Appearance → Keyboard Hints steps through the same levels.
 | `/` | Filter the playlist (navigate matches with `↑` `↓` / `Ctrl+N` `Ctrl+P`; `Ctrl+U` clears the text; see [Filters and fuzzy search](#filters-and-fuzzy-search)) |
 | `Ctrl+X` | Expand/collapse playlist |
 | `o` | Open file browser |
-| `b` `Esc` | Back to provider |
 
 In full and compact playback layouts, the first `Tab` from the playlist focuses
-Source (`SRC`); `Shift+Tab` starts at Speed when it is visible. Source is skipped
-when only one provider is available. Closing Settings skips EQ and Speed. A
+Volume; `Shift+Tab` starts at Speed when it is visible. The source row (`SRC`)
+names the source and is not a Tab stop. Closing Settings skips EQ and Speed. A
 short sidebar can omit Shuffle and Repeat together, removing both Tab stops.
 Metadata is read-only and never a separate Tab stop.
 
 In the minimal (`40x10`) and simplified layouts, `Tab` and `Shift+Tab` keep
 playback focus on the playlist, even though simplified mode hides the list.
-`Esc` still opens the separate provider-list view. Below `40x10`, only a resize
-message is shown.
+Below `40x10`, only a resize message is shown.
 
 ### Focused Settings
 
@@ -289,38 +287,6 @@ empty result leaves the current playlist and browser unchanged.
 For Podcasts, **Browse Categories** opens **Genre**, then **Show**. `Enter` on a
 show replaces the main playlist with its episodes without starting playback.
 Then `Enter` plays an episode and `a` toggles its play-next queue entry.
-
-## Provider playlist list
-
-The playlists pane appears when the focus is on a provider, such as Spotify,
-Navidrome, Podcasts, or Local Playlists:
-
-| Key | Action |
-|---|---|
-| `↑` `↓` / `j` `k` | Move cursor (wraps) |
-| `Ctrl+U` `Ctrl+D` | Scroll by page |
-| `Enter` | Load the selected playlist tracks into the queue |
-| `/` | Filter the playlist list. In Podcasts, type a show name or publisher RSS URL, then `Enter` to search; typing alone sends no search requests. |
-| `f` | In Podcasts, subscribe or unsubscribe from the selected show |
-| `Ctrl+F` | Run the provider online or server search (Spotify, Navidrome, NetEase, and others). |
-| `Ctrl+R` | Refresh the provider: reload the currently open playlist or starting wave in place (e.g. a fresh Yandex "Моя волна" batch), or return to the playlist list. For Mixcloud, also clear the cached `/me/` identity. |
-| `p` | Open the playlist manager (Local pane only; create, rename, delete, add dirs/tracks) |
-| `S` `N` `P` `J` `E` `Y` `C` `X` `Q` `L` `R` `O` | Switch to that provider |
-| `Tab` | Leave the provider pane and focus Source, or the first visible playback control |
-| `Shift+Tab` | Leave the provider pane and focus the last visible playback control (Speed, or Repeat with Settings closed) |
-| `Esc` `b` | Back to the playlist pane; in Podcasts, clear show search first |
-
-Playlist rows show `Name · N tracks · 1h 23m` when the provider returns track
-counts and total duration. The header shows `Provider / Playlists`. The loaded
-playlist has a `▶` prefix. Spotify groups playlists under section headers (`── library ──`, `── your playlists ──`, `── followed playlists ──`). For configured accounts, Mixcloud shows Your Mixcloud first: Stream, then Favorites. It then
-shows Browse shortcuts, public collections, Discover charts, and a
-Latest/Popular pair for each locally favorited genre under Music Styles. Leaving
-a provider-pane Browse shortcut returns to the provider pane.
-
-Podcasts lists subscriptions and Apple's top shows. `/` searches up to 100 shows;
-`Enter` on a show replaces the playlist without playing. `Ctrl+R` reloads a show
-opened from this list or the category browser; reopen `Ctrl+F` shows to fetch
-those feeds again. See [podcasts.md](podcasts.md) for startup and country settings.
 
 ## Search results overlays
 

@@ -2,7 +2,6 @@ package model
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 
@@ -42,10 +41,6 @@ var (
 	// look. The glyph carries U+FE0E (text presentation) so terminals render
 	// it as a compact font glyph rather than a large color emoji.
 	favMarkerStyle lipgloss.Style
-	// favRemovedStyle mutes the same filled heart for unfavorite feedback:
-	// identical attractive glyph, faded to signal the removed state instead
-	// of switching to a thin outline glyph.
-	favRemovedStyle lipgloss.Style
 )
 
 // favHeart is the small, text-presentation favorite heart used everywhere the
@@ -68,81 +63,6 @@ const (
 	seekHeadGlyph  = "●"
 	seekEmptyGlyph = "─"
 )
-
-// Toggle feedback marks for the status bar. Rendered per call, not stored, so
-// they pick up favMarkerStyle/favRemovedStyle as rebuildModelStyles leaves
-// them after a theme change. Both call sites are key handlers, not the render
-// loop.
-func favAddedMark() string { return favMarkerStyle.Render(favHeart) }
-
-func favRemovedMark() string { return favRemovedStyle.Render(favHeart) }
-
-// providerEmptyStateHint, keyed by lowercase provider Name(), returns the
-// remediation hint shown under the generic "No playlists in X" message.
-var providerEmptyStateHint = map[string]string{
-	"local playlists":     "Add .toml playlists to ~/.config/cliamp/playlists/.",
-	"local":               "Add .toml playlists to ~/.config/cliamp/playlists/.",
-	"spotify":             "Sign in via Spotify, or check SPOTIFY_REFRESH_TOKEN.",
-	"navidrome":           "Verify [navidrome] url/username/password in config.toml.",
-	"jellyfin":            "Verify [jellyfin] url and token in config.toml.",
-	"emby":                "Verify [emby] url and token or username/password in config.toml.",
-	"audiobookshelf":      "Verify [audiobookshelf] url and token or username/password in config.toml.",
-	"plex":                "Verify [plex] server URL and token or library filter in config.toml.",
-	"soundcloud":          "Set [soundcloud] user in config.toml to browse a profile.",
-	"netease cloud music": "Run `cliamp setup` and configure NetEase browser cookies.",
-}
-
-// renderProviderEmptyState explains why the playlists pane is empty for the
-// current provider and offers a remediation hint. Always pads to budget so the
-// pane height stays stable.
-func (m Model) renderProviderEmptyState(budget int) string {
-	name := "this provider"
-	if m.provider != nil {
-		name = m.provider.Name()
-	}
-	lines := []string{
-		dimStyle.Render(fmt.Sprintf("  No playlists in %s.", name)),
-		"",
-	}
-	if _, searchable := m.provider.(provider.CatalogSearcher); searchable {
-		lines = append(lines,
-			dimStyle.Render("  Press ")+helpKeyStyle.Render(" / ")+dimStyle.Render(" to search."))
-	} else if _, searchable := m.provider.(provider.Searcher); searchable {
-		lines = append(lines,
-			dimStyle.Render("  Press ")+helpKeyStyle.Render(" Ctrl+F ")+dimStyle.Render(" to search."))
-	}
-	if m.provider != nil {
-		if hint, ok := providerEmptyStateHint[strings.ToLower(m.provider.Name())]; ok {
-			lines = append(lines, dimStyle.Render("  "+hint))
-		}
-	}
-	return strings.Join(fitLines(lines, budget), "\n")
-}
-
-// providerRowStyle picks the prefix and style for a provider-list row.
-// Cursor takes precedence; "currently loaded" gets the active-track style and
-// the ▶ prefix so users can see at a glance which playlist is in the queue.
-func (m Model) providerRowStyle(p playlist.PlaylistInfo, isCursor bool) (string, lipgloss.Style) {
-	if isCursor {
-		return "> ", playlistSelectedStyle
-	}
-	if m.isProviderRowActive(p) {
-		return "▶ ", playlistActiveStyle
-	}
-	return "  ", playlistItemStyle
-}
-
-// isProviderRowActive reports whether the given playlist is the one whose
-// tracks are currently loaded into the player.
-func (m Model) isProviderRowActive(p playlist.PlaylistInfo) bool {
-	if m.activeProviderPlaylistID != "" && m.activeProviderPlaylistID == p.ID {
-		return true
-	}
-	if m.loadedPlaylist != "" && m.loadedPlaylist == p.Name {
-		return true
-	}
-	return false
-}
 
 // playlistLabel formats a playlist entry, omitting fields the provider didn't
 // supply. Track count and total duration are appended when available. The
@@ -773,48 +693,31 @@ func (m Model) providerName() string {
 	return "Unknown"
 }
 
+// renderProviderPill names the source: with the library, the playing track's
+// (library_source.go); without it, the active provider when there is more than
+// one. ddsonic (#302): the inherited pill's switching and its neighbors were
+// retired with the provider pane.
 func (m Model) renderProviderPill() string {
-	if m.libraryEnabled() { // ddsonic: the playing track's source (library_source.go)
+	if m.libraryEnabled() {
 		return m.libSourcePill()
 	}
 	if len(m.providers) <= 1 {
 		return ""
 	}
+	return labelStyle.Render("SRC ") + dimStyle.Render("[") + trackStyle.Render(m.sourceName()) + dimStyle.Render("]")
+}
 
-	srcLabel := labelStyle.Render("SRC ")
-	if m.focus == focusProvPill {
-		srcLabel = activeToggle.Render("SRC ▸ ")
+// sourceName names the active provider, else the first registered one.
+func (m Model) sourceName() string {
+	if m.provider != nil {
+		return m.provider.Name()
 	}
-	current := m.providers[m.provPillIdx].Name
-	indicator := dimStyle.Render("[") + trackStyle.Render(current) + dimStyle.Render("]") +
-		dimStyle.Render(fmt.Sprintf(" %d/%d", m.provPillIdx+1, len(m.providers)))
-	if m.focus == focusProvPill {
-		indicator = activeToggle.Render("["+current+"]") + dimStyle.Render(fmt.Sprintf(" %d/%d", m.provPillIdx+1, len(m.providers)))
-	}
-	if ui.PanelWidth < 110 {
-		return srcLabel + indicator
-	}
-
-	var neighbors []string
-	if m.provPillIdx > 0 {
-		neighbors = append(neighbors, dimStyle.Render("["+m.providers[m.provPillIdx-1].Name+"]"))
-	}
-	if m.provPillIdx+1 < len(m.providers) {
-		neighbors = append(neighbors, dimStyle.Render("["+m.providers[m.provPillIdx+1].Name+"]"))
-	}
-	return srcLabel + strings.Join(append([]string{indicator}, neighbors...), " ")
+	return m.providers[0].Name
 }
 
 func (m Model) renderPlaylistHeader() string {
 	if ov, ok := m.activeOverlay(); ok {
 		return ov.header(&m)
-	}
-	if m.focus == focusProvider {
-		label := m.provider.Name() + " / Playlists"
-		if m.provSearch.active {
-			label += " / Filter"
-		}
-		return dimStyle.Render(labeledSeparator("", label))
 	}
 	return m.renderPlaybackHeader()
 }
@@ -896,130 +799,6 @@ func (m Model) renderPlaybackHeader() string {
 	return out + dimStyle.Render(trailer)
 }
 
-func (m Model) renderProviderList() string {
-	visibleBudget := m.effectivePlaylistVisible()
-	if visibleBudget <= 0 {
-		return ""
-	}
-	if m.provSignIn {
-		return dimStyle.Render(fmt.Sprintf("  Sign in to %s. Press Enter to continue.", m.provider.Name()))
-	}
-	if m.provLoading && len(m.providerLists) == 0 && !m.provSearch.active {
-		lines := []string{loadingLine(fmt.Sprintf("Loading %s…", m.provider.Name()))}
-		if m.provAuthURL != "" {
-			lines = append(lines,
-				"",
-				dimStyle.Render("  If your browser didn't open, visit this URL to sign in:"),
-				"  "+m.provAuthURL,
-			)
-		}
-		for len(lines) < visibleBudget {
-			lines = append(lines, "")
-		}
-		return strings.Join(lines, "\n")
-	}
-	if len(m.providerLists) == 0 && !m.provSearch.active && !m.catalogBatch.loading {
-		return m.renderProviderEmptyState(visibleBudget)
-	}
-
-	sl, sectioned := m.provider.(provider.SectionedList)
-	var lines []string
-
-	if m.provSearch.active {
-		lines = append(lines, playlistSelectedStyle.Render("  / "+m.provSearch.query+"_"))
-
-		if _, searchable := m.provider.(provider.CatalogSearcher); searchable {
-			if m.provSearch.query == "" {
-				lines = append(lines, dimStyle.Render("  Type a query, Enter to search..."))
-			} else {
-				lines = append(lines, dimStyle.Render("  Press Enter to search"))
-			}
-		} else {
-			if m.provSearch.query == "" {
-				lines = append(lines, dimStyle.Render("  Type to filter…"))
-			} else if len(m.provSearch.results) == 0 {
-				lines = append(lines, dimStyle.Render("  No matches"))
-			} else {
-				visible := max(0, min(visibleBudget-1, len(m.provSearch.results)))
-				scroll := m.provSearch.scroll
-				for j := scroll; j < scroll+visible && j < len(m.provSearch.results); j++ {
-					idx := m.provSearch.results[j]
-					p := m.providerLists[idx]
-					prefix, style := m.providerRowStyle(p, j == m.provSearch.cursor)
-					lines = append(lines, style.Render(playlistLabel(prefix, p)))
-				}
-				lines = append(lines, dimStyle.Render(fmt.Sprintf("  %d/%d playlists", len(m.provSearch.results), len(m.providerLists))))
-			}
-		}
-	} else {
-		scroll := max(0, m.provScroll)
-		if scroll >= len(m.providerLists) {
-			scroll = max(0, len(m.providerLists)-1)
-		}
-		if m.provCursor < scroll {
-			scroll = m.provCursor
-		}
-
-		hasSections := !sectioned && slices.ContainsFunc(m.providerLists, func(p playlist.PlaylistInfo) bool {
-			return p.Section != ""
-		})
-
-		if sectioned {
-			for scroll < len(m.providerLists)-1 && m.providerRowsFromScroll(scroll, m.provCursor) > visibleBudget {
-				scroll++
-			}
-		} else if m.provCursor >= scroll+visibleBudget {
-			scroll = m.provCursor - visibleBudget + 1
-		}
-
-		// Headers are deduplicated on the resolved title, not the ID prefix:
-		// distinct prefixes can share one heading (the country browse shortcut
-		// sits under the same "Countries" heading as the pinned places).
-		prevTitle := ""
-		if sectioned && scroll > 0 {
-			prevTitle = m.providerSectionTitle(sl.IDPrefix(m.providerLists[scroll-1].ID))
-		}
-		prevSection := ""
-		if hasSections && scroll > 0 {
-			prevSection = m.providerLists[scroll-1].Section
-		}
-
-		for j := scroll; j < len(m.providerLists) && len(lines) < visibleBudget; j++ {
-			p := m.providerLists[j]
-
-			if sectioned {
-				title := m.providerSectionTitle(sl.IDPrefix(p.ID))
-				if title != prevTitle {
-					if title != "" && len(lines) < visibleBudget {
-						lines = append(lines, dimStyle.Render(labeledSeparator("  ", title)))
-					}
-					prevTitle = title
-				}
-			} else if hasSections && p.Section != prevSection {
-				header := labeledSeparator("  ", p.Section)
-				if len(lines) < visibleBudget {
-					lines = append(lines, dimStyle.Render(header))
-				}
-				prevSection = p.Section
-			}
-
-			if len(lines) >= visibleBudget {
-				break
-			}
-
-			prefix, style := m.providerRowStyle(p, j == m.provCursor)
-			lines = append(lines, style.Render(playlistLabel(prefix, p)))
-		}
-	}
-
-	// Loading indicator for catalog batch (never displace selected row if full).
-	if m.catalogBatch.loading && len(lines) < visibleBudget {
-		lines = append(lines, loadingLine("Loading more entries..."))
-	}
-
-	return strings.Join(fitLines(lines, visibleBudget), "\n")
-}
-
 // providerSectionTitle names a SectionedList pane section. The provider owns
 // the wording: only it knows what its ID prefixes mean, and only it knows the
 // live state a heading may need to carry, such as the radio catalog's active
@@ -1036,10 +815,6 @@ func (m Model) renderPlaylist() string {
 	budget := m.effectivePlaylistVisible()
 	if budget <= 0 {
 		return ""
-	}
-
-	if m.focus == focusProvider {
-		return m.renderProviderList()
 	}
 
 	trackCount := m.playlist.Len()
@@ -1214,10 +989,6 @@ func (m Model) renderHelp() string {
 		return fitHelpLine(ov.help(&m))
 	}
 	switch m.focus {
-	case focusProvider:
-		return m.commandHelp(commandModeProvider)
-	case focusProvPill:
-		return m.commandHelp(commandModeProviderPill)
 	case focusSpeed:
 		return m.commandHelp(commandModeSpeed)
 	case focusEQ:

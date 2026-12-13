@@ -18,8 +18,6 @@ import (
 	"github.com/bjarneo/cliamp/ui"
 )
 
-type openDefaultProviderBrowserMsg struct{}
-
 // applyThemeAll updates colors, spectrum styles, and model-specific styles.
 func applyThemeAll(t theme.Theme) {
 	ui.ApplyThemeColors(t)
@@ -53,17 +51,14 @@ func New(p player.Engine, pl *playlist.Playlist, providers []ProviderEntry, defa
 		m.refreshFavSet()
 	}
 	m.termTitle = initialTerminalTitleState()
-	// Select the default provider pill.
-	for i, pe := range providers {
+	// Select the default provider, else the first available one.
+	for _, pe := range providers {
 		if pe.Key == defaultProvider {
-			m.provPillIdx = i
 			m.provider = pe.Provider
 			break
 		}
 	}
-	// Fallback: select first available provider.
 	if m.provider == nil && len(providers) > 0 {
-		m.provPillIdx = 0
 		m.provider = providers[0].Provider
 	}
 	return m
@@ -86,22 +81,6 @@ func (m *Model) SetVisVolumeLinked(linked bool) {
 func (m *Model) SetVisRows(rows int) {
 	m.visRows = rows
 	m.recomputeLayout()
-}
-
-// findProviderWith returns the first registered provider that satisfies the
-// given capability check. This is used for cross-provider shortcuts like "N"
-// (browse) and "F" (search) which should work regardless of the active provider.
-func (m *Model) findProviderWith(check func(playlist.Provider) bool) playlist.Provider {
-	// Prefer the active provider if it matches.
-	if check(m.provider) {
-		return m.provider
-	}
-	for _, pe := range m.providers {
-		if pe.Provider != nil && check(pe.Provider) {
-			return pe.Provider
-		}
-	}
-	return nil
 }
 
 // SetAutoPlay makes the player start playback immediately on Init.
@@ -299,9 +278,6 @@ func (m Model) Init() tea.Cmd {
 		// on its private model copy. The initial zero generation is current until
 		// the user starts another provider request.
 		cmds = append(cmds, fetchPlaylistsCmd(m.provider, m.requests.provider))
-	}
-	if m.openDefaultProviderOnce {
-		cmds = append(cmds, func() tea.Msg { return openDefaultProviderBrowserMsg{} })
 	}
 	if len(m.pendingURLs) > 0 {
 		cmds = append(cmds, resolveRemoteCmd(m.pendingURLs, m.autoPlay))

@@ -388,14 +388,6 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmds = append(cmds, tickCmdAt(m.tickInterval()))
 		return m, tea.Batch(cmds...)
 
-	case openDefaultProviderBrowserMsg:
-		if !m.openDefaultProviderOnce {
-			return m, nil
-		}
-		m.openDefaultProviderOnce = false
-		cmd := m.openDefaultProviderBrowser()
-		return m, cmd
-
 	case radioListsRefreshMsg:
 		if msg.gen != m.requests.provider || !m.isActiveProvider("Radio") {
 			return m, nil

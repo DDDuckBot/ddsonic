@@ -133,56 +133,6 @@ func (m *Model) providerRowsFromScroll(scroll, cursor int) int {
 	return rows
 }
 
-func (m *Model) providerMoveUp() {
-	if m.provCursor > 0 {
-		m.provCursor--
-	} else if len(m.providerLists) > 0 {
-		m.provCursor = len(m.providerLists) - 1
-	}
-	m.providerMaybeAdjustScroll()
-}
-
-func (m *Model) providerMoveDown() {
-	if m.provCursor < len(m.providerLists)-1 {
-		m.provCursor++
-	} else if len(m.providerLists) > 0 {
-		m.provCursor = 0
-	}
-	m.providerMaybeAdjustScroll()
-}
-
-func (m *Model) providerPageUp() {
-	step := m.providerScrollStep()
-	if m.provCursor > 0 {
-		m.provCursor -= min(m.provCursor, step)
-	}
-	// Top-anchor behavior: place cursor at top of viewport when paging up.
-	m.provScroll = m.provCursor
-	m.providerMaybeAdjustScroll()
-}
-
-func (m *Model) providerPageDown() {
-	step := m.providerScrollStep()
-	if m.provCursor < len(m.providerLists)-1 {
-		m.provCursor = min(len(m.providerLists)-1, m.provCursor+step)
-	}
-	// Bottom-anchor behavior: bias viewport so cursor lands near bottom when paging down.
-	m.provScroll = max(0, m.provCursor-step+1)
-	m.providerMaybeAdjustScroll()
-}
-
-func (m *Model) providerToTop() {
-	m.provCursor = 0
-	m.providerMaybeAdjustScroll()
-}
-
-func (m *Model) providerToBottom() {
-	if len(m.providerLists) > 0 {
-		m.provCursor = len(m.providerLists) - 1
-	}
-	m.providerMaybeAdjustScroll()
-}
-
 func normalizeShiftedLetter(msg tea.KeyPressMsg) tea.KeyPressMsg {
 	if msg.Text != "" || msg.Mod != tea.ModShift ||
 		msg.Code < 'a' || msg.Code > 'z' ||
@@ -358,179 +308,19 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 	if cmd, handled := m.handleLibraryKey(msg); handled {
 		return cmd
 	}
-	if m.focus != focusProvider {
-		switch msg.String() {
-		case "ctrl+i":
-			m.toggleMetadata()
-			return nil
-		case "i":
-			m.showInfo = true
-			m.infoScroll = 0
-			m.lib.details = nil
-			return m.libArtworkOpen() // ddsonic: the album's artwork (library_info.go)
-		}
-	}
-
-	if m.focus == focusProvider {
-		switch msg.String() {
-		case "q", "ctrl+c":
-			return m.quit()
-		case "F":
-			m.openSubsOverlay()
-		case "l":
-			return m.loadLatestFromProviderList()
-		case "a":
-			return m.appendShowFromProviderList()
-		case "p":
-			if m.isActiveProvider("Local") && m.localProvider != nil {
-				m.openPlaylistManager()
-			}
-		case "up", "k":
-			m.providerMoveUp()
-		case "space":
-			return m.togglePlayPause()
-		case "down", "j":
-			m.providerMoveDown()
-			// Auto-load next catalog page when scrolling near the bottom.
-			return m.maybeLoadCatalogBatch()
-		case "enter":
-			if m.provSignIn {
-				if auth, ok := m.provider.(playlist.Authenticator); ok {
-					m.provSignIn = false
-					m.provLoading = true
-					return authenticateProviderCmd(auth, m.provider.Name(), nextRequest(&m.requests.auth))
-				}
-			}
-			if len(m.providerLists) > 0 && !m.provLoading {
-				return m.openProviderList(m.provCursor)
-			}
-		case "tab", "shift+tab":
-			// Leave the content-first provider layout before choosing a control;
-			// the playback pane may be closed or too short to show every setting.
-			m.focus = focusPlaylist
-			m.recomputeLayout()
-			if msg.String() == "shift+tab" {
-				m.focus = m.previousMainFocus(focusPlaylist)
-			} else {
-				m.focus = m.nextMainFocus(focusPlaylist)
-			}
-		case "esc", "backspace", "b":
-			// Clear completed results or cancel a search still in flight.
-			if cs, ok := m.provider.(provider.CatalogSearcher); ok && (m.provSearch.loading || cs.IsSearching()) {
-				return m.restoreCatalog(cs)
-			}
-			if m.playlist.Len() > 0 {
-				m.focus = focusPlaylist
-			}
-		case "/":
-			m.provSearch.active = true
-			m.provSearch.query = ""
-			m.provSearch.results = nil
-			m.provSearch.cursor = 0
-			m.provSearch.scroll = 0
-		case "ctrl+r":
-			if m.provider != nil && !m.provLoading {
-				if r, ok := m.provider.(playlist.Refresher); ok {
-					r.Refresh()
-				}
-				nextRequest(&m.requests.catalog)
-				m.catalogBatch = catalogBatchState{}
-				m.provLoading = true
-				m.status.Activityf(statusTTLShort, "Refreshing %s…", m.provider.Name())
-				// Re-open the current playlist in place only when the
-				// provider guarantees the ID stays valid across Refresh()
-				// (e.g. the Yandex "Моя волна" session). Positional IDs
-				// (radio catalog indexes) must fall back to the playlists
-				// pane.
-				if id := m.activeProviderPlaylistID; id != "" {
-					if pr, ok := m.provider.(playlist.RefreshablePlaylist); ok && pr.CanRefreshPlaylist(id) {
-						return m.fetchProviderTracks(id)
-					}
-				}
-				m.activeProviderPlaylistID = ""
-				return m.fetchProviderPlaylists()
-			}
-		case "f":
-			return m.toggleProviderFavorite()
-		case "o":
-			m.openFileBrowser()
-		case "N":
-			// Provider-pane browsing must stay scoped to the provider being
-			// viewed. Falling back to another registered browser can otherwise
-			// send (for example) Spotify's pane into Mixcloud.
-			if providerSupportsBrowse(m.provider) {
-				m.openNavBrowserWith(m.provider)
-			}
-		case "pgup", "ctrl+u":
-			m.providerPageUp()
-		case "pgdown", "ctrl+d":
-			m.providerPageDown()
-			return m.maybeLoadCatalogBatch()
-		case "g", "home":
-			m.providerToTop()
-		case "G", "end":
-			m.providerToBottom()
-			return m.maybeLoadCatalogBatch()
-		case "J": // ddsonic (#325): J, not Ctrl+J; ddsonic builds no Jellyfin
-			m.openJumpMode()
-		case "E":
-			return m.switchToProvider("emby")
-		case "B":
-			return m.switchToProvider("audiobookshelf")
-		case "S":
-			return m.switchToProvider("spotify")
-		case "P":
-			return m.switchToProvider("plex")
-		case "C":
-			return m.switchToProvider("soundcloud")
-		case "X":
-			return m.switchToProvider("mixcloud")
-		case "M": // ddsonic: mute (#274); NetEase was never a provider here
-			m.toggleMute()
-		case "Q":
-			return m.switchToProvider("qobuz")
-		case "T":
-			return m.switchToProvider("tidal")
-		case "L":
-			return m.switchToProvider("local")
-		case "R":
-			return m.switchToProvider("radio")
-		case "O":
-			return m.switchToProvider("podcast")
-		case "ctrl+x":
-			m.toggleExpandedView()
-		case "ctrl+f":
-			m.openProviderSearch()
-		}
+	switch msg.String() {
+	case "ctrl+i":
+		m.toggleMetadata()
 		return nil
+	case "i":
+		m.showInfo = true
+		m.infoScroll = 0
+		m.lib.details = nil
+		return m.libArtworkOpen() // ddsonic: the album's artwork (library_info.go)
 	}
 
 	if m.focus == focusSpeed {
 		return m.handleSpeedKey(msg)
-	}
-
-	if m.focus == focusProvPill {
-		switch msg.String() {
-		case "q", "ctrl+c":
-			return m.quit()
-		case "left", "h":
-			if m.provPillIdx > 0 {
-				m.provPillIdx--
-			}
-		case "right", "l":
-			if m.provPillIdx < len(m.providers)-1 {
-				m.provPillIdx++
-			}
-		case "enter":
-			return m.switchProvider(m.provPillIdx)
-		case "tab":
-			m.focus = m.nextMainFocus(focusProvPill)
-		case "shift+tab", "esc", "backspace":
-			m.focus = m.previousMainFocus(focusProvPill)
-		case "space":
-			return m.togglePlayPause()
-		}
-		return nil
 	}
 
 	// Vim-style count prefix: a digit primes a pending percentage; the next `j`
@@ -585,29 +375,8 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 	switch key {
 	case "q", "ctrl+c":
 		return m.quit()
-	case "ctrl+r":
-		// Refresh in the queue/playlist view: when a refreshable provider
-		// playlist (e.g. the Yandex "Моя волна" session) is open, drop its
-		// cached session and reload a fresh batch in place. Providers whose
-		// IDs don't survive Refresh (positional catalog indexes) are skipped.
-		if m.provider != nil && !m.provLoading && m.activeProviderPlaylistID != "" {
-			id := m.activeProviderPlaylistID
-			pr, capable := m.provider.(playlist.RefreshablePlaylist)
-			if !capable || !pr.CanRefreshPlaylist(id) {
-				return nil
-			}
-			pr.Refresh()
-			nextRequest(&m.requests.catalog)
-			m.catalogBatch = catalogBatchState{}
-			m.provLoading = true
-			m.status.Activityf(statusTTLShort, "Refreshing %s…", m.provider.Name())
-			return m.fetchProviderTracks(id)
-		}
 	case "esc", "backspace", "b":
-		if m.focus == focusPlaylist {
-			// Keep current expanded/collapsed height mode when switching focus.
-			m.focus = focusProvider
-		} else {
+		if m.focus != focusPlaylist {
 			m.focus = m.previousMainFocus(m.focus)
 		}
 
@@ -836,9 +605,6 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 	case "F":
 		m.openSubsOverlay()
 
-	case "S":
-		return m.switchToProvider("spotify")
-
 	case "m":
 		m.player.ToggleMono()
 
@@ -863,10 +629,6 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 
 	case "J": // ddsonic (#325): J, not Ctrl+J; ddsonic builds no Jellyfin
 		m.openJumpMode()
-	case "E":
-		return m.switchToProvider("emby")
-	case "B":
-		return m.switchToProvider("audiobookshelf")
 	case "p":
 		if m.localProvider != nil {
 			m.openPlaylistManager()
@@ -897,24 +659,8 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 			m.openNavBrowserWith(m.provider)
 		}
 
-	case "L":
-		return m.switchToProvider("local")
-	case "R":
-		return m.switchToProvider("radio")
-	case "O":
-		return m.switchToProvider("podcast")
-	case "P":
-		return m.switchToProvider("plex")
-	case "C":
-		return m.switchToProvider("soundcloud")
-	case "X":
-		return m.switchToProvider("mixcloud")
 	case "M": // ddsonic: mute (#274); NetEase was never a provider here
 		m.toggleMute()
-	case "Q":
-		return m.switchToProvider("qobuz")
-	case "T":
-		return m.switchToProvider("tidal")
 
 	case "ctrl+h":
 		m.toggleAlbumHeadersManual()
@@ -1520,13 +1266,6 @@ func (m *Model) handleURLInputKey(msg tea.KeyPressMsg) tea.Cmd {
 
 // handlePlaylistManagerKey dispatches keys to the active manager screen.
 func (m *Model) handlePlaylistManagerKey(msg tea.KeyPressMsg) tea.Cmd {
-	// Quick-switch (Shift+letter) jumps to another provider. Only honored when
-	// the manager isn't currently capturing text input (filter, new-name).
-	if m.plManager.screen != plMgrScreenNewName && m.plManager.screen != plMgrScreenRename && !m.plManager.filtering {
-		if cmd := m.quickSwitchProvider(msg.String()); cmd != nil {
-			return cmd
-		}
-	}
 	switch m.plManager.screen {
 	case plMgrScreenList:
 		return m.handlePlMgrListKey(msg)

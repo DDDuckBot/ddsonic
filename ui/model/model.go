@@ -41,14 +41,12 @@ type focusArea int
 
 const (
 	focusPlaylist focusArea = iota
-	focusProvPill
 	focusVolume
 	focusEQ
 	focusShuffle
 	focusRepeat
 	focusSpeed
 	focusSearch
-	focusProvider
 )
 
 func (f focusArea) label() string {
@@ -65,10 +63,6 @@ func (f focusArea) label() string {
 		return "Repeat"
 	case focusSpeed:
 		return "Speed"
-	case focusProvPill:
-		return "Source"
-	case focusProvider:
-		return "Provider"
 	case focusSearch:
 		return "Search"
 	default:
@@ -78,7 +72,7 @@ func (f focusArea) label() string {
 
 // mainFocusAreas returns only controls rendered in the current density tier.
 // Secondary screens own their input independently, so this applies to the
-// main playback screen and the provider playlist pane.
+// main playback screen.
 func (m Model) mainFocusAreas() []focusArea {
 	areas := []focusArea{focusPlaylist}
 	if m.simplified || m.layout.tier == layoutMinimal || m.layout.tier == layoutTooSmall {
@@ -92,9 +86,6 @@ func (m Model) mainFocusAreas() []focusArea {
 			}
 		}
 		return areas
-	}
-	if len(m.providers) > 1 {
-		areas = append(areas, focusProvPill)
 	}
 	areas = append(areas, focusVolume)
 	// The closed pane keeps source/volume and the playlist mode badges, but
@@ -152,7 +143,7 @@ func (m Model) previousMainFocus(current focusArea) focusArea {
 func (m *Model) normalizeMainFocus() {
 	for _, focus := range []*focusArea{&m.focus, &m.prevFocus} {
 		switch *focus {
-		case focusProvPill, focusVolume, focusEQ, focusShuffle, focusRepeat, focusSpeed:
+		case focusVolume, focusEQ, focusShuffle, focusRepeat, focusSpeed:
 			if !m.mainFocusAllowed(*focus) {
 				*focus = focusPlaylist
 			}
@@ -313,20 +304,18 @@ type Model struct {
 	playlistUndo    playlistUndo
 
 	// Provider state
-	provider                playlist.Provider
-	localProvider           playlist.Provider // local playlist provider for file-based playlist management (always available)
-	providerLists           []playlist.PlaylistInfo
-	provCursor              int
-	provScroll              int
-	provLoading             bool
-	provSignIn              bool            // true when provider needs interactive sign-in
-	provAuthURL             string          // OAuth URL to display while interactive auth is in flight
-	openDefaultProviderOnce bool            // open the provider's preferred hierarchy after Init
-	providers               []ProviderEntry // all available providers
-	provPillIdx             int             // selected pill index
-	eqPresetIdx             int             // -1 = custom, 0+ = index into eqPresets
-	eqCustomLabel           string          // non-empty = plugin-defined preset label (shown instead of "Custom")
-	eqCustomBands           [eqBandCount]float64
+	provider      playlist.Provider
+	localProvider playlist.Provider // local playlist provider for file-based playlist management (always available)
+	providerLists []playlist.PlaylistInfo
+	provCursor    int
+	provScroll    int
+	provLoading   bool
+	provSignIn    bool            // true when provider needs interactive sign-in
+	provAuthURL   string          // OAuth URL to display while interactive auth is in flight
+	providers     []ProviderEntry // all available providers
+	eqPresetIdx   int             // -1 = custom, 0+ = index into eqPresets
+	eqCustomLabel string          // non-empty = plugin-defined preset label (shown instead of "Custom")
+	eqCustomBands [eqBandCount]float64
 
 	// Overlay / feature state (see state.go for struct definitions)
 	search         searchState
@@ -574,9 +563,6 @@ func (m Model) isOverlayActive() bool {
 // compact now-playing summary. The visualizer picker deliberately keeps the
 // normal playback chrome for live previews.
 func (m Model) usesContentFirstLayout() bool {
-	if m.activeScreen() == screenMain && m.focus == focusProvider {
-		return true
-	}
 	// The queue is deliberately absent: it holds the same tracks as the
 	// playlist and reads as a view of it, so it keeps the playback chrome and
 	// the settings pane rather than taking the frame. So is the playlist's
@@ -599,7 +585,7 @@ func (m Model) usesContentFirstLayout() bool {
 // usesSimplifiedLayout applies the sparse playback chrome only to the main
 // playlist view. Provider browsing and overlays retain their normal space.
 func (m Model) usesSimplifiedLayout() bool {
-	return m.simplified && m.activeScreen() == screenMain && m.focus != focusProvider
+	return m.simplified && m.activeScreen() == screenMain
 }
 
 func (m Model) visualizerDisabled() bool {

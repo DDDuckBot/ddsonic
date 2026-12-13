@@ -14,7 +14,7 @@ import (
 )
 
 func TestSettingsFocusCycle(t *testing.T) {
-	full := []focusArea{focusPlaylist, focusProvPill, focusVolume, focusEQ, focusShuffle, focusRepeat, focusSpeed}
+	full := []focusArea{focusPlaylist, focusVolume, focusEQ, focusShuffle, focusRepeat, focusSpeed}
 	tests := []struct {
 		name          string
 		width, height int
@@ -26,9 +26,9 @@ func TestSettingsFocusCycle(t *testing.T) {
 		{name: "single source", width: 100, height: 30, setup: func(m *Model) { m.providers = m.providers[:1] },
 			want: []focusArea{focusPlaylist, focusVolume, focusEQ, focusShuffle, focusRepeat, focusSpeed}},
 		{name: "closed", width: 80, height: 24, setup: func(m *Model) { m.hideSettings = true },
-			want: []focusArea{focusPlaylist, focusProvPill, focusVolume, focusShuffle, focusRepeat}},
+			want: []focusArea{focusPlaylist, focusVolume, focusShuffle, focusRepeat}},
 		{name: "short pane", width: 80, height: 24, setup: func(m *Model) { m.visRows = 100 },
-			want: []focusArea{focusPlaylist, focusProvPill, focusVolume, focusEQ, focusSpeed}},
+			want: []focusArea{focusPlaylist, focusVolume, focusEQ, focusSpeed}},
 		{name: "minimal", width: 40, height: 10, want: []focusArea{focusPlaylist}},
 		{name: "too small", width: 39, height: 9, want: []focusArea{focusPlaylist}},
 		{name: "simplified", width: 100, height: 30, setup: func(m *Model) { m.simplified = true }, want: []focusArea{focusPlaylist}},
@@ -72,7 +72,7 @@ func TestSettingsFocusMatchesShedRows(t *testing.T) {
 		for _, setting := range []struct {
 			focus focusArea
 			label string
-		}{{focusProvPill, "SRC"}, {focusVolume, "VOL"}, {focusEQ, "EQ"}, {focusShuffle, "SHF"}, {focusRepeat, "RPT"}, {focusSpeed, "SPD"}} {
+		}{{focusVolume, "VOL"}, {focusEQ, "EQ"}, {focusShuffle, "SHF"}, {focusRepeat, "RPT"}, {focusSpeed, "SPD"}} {
 			if got, want := m.mainFocusAllowed(setting.focus), strings.Contains(pane, setting.label); got != want {
 				t.Fatalf("%d rows: %s focus allowed = %v, want %v", rows, setting.label, got, want)
 			}
@@ -96,7 +96,7 @@ func TestSettingsFocusMatchesHeaderWithPadding(t *testing.T) {
 			m := newColumnTestModel(width, 16)
 			m.playlist.SetRepeat(playlist.RepeatAll)
 			wantRepeat := width == 58
-			want := []focusArea{focusPlaylist, focusProvPill, focusVolume, focusEQ, focusShuffle}
+			want := []focusArea{focusPlaylist, focusVolume, focusEQ, focusShuffle}
 			if wantRepeat {
 				want = append(want, focusRepeat)
 			}
@@ -161,36 +161,6 @@ func TestSettingsFocusWithoutPlaylist(t *testing.T) {
 	}
 }
 
-func TestSettingsFocusFromProviderPane(t *testing.T) {
-	for _, closed := range []bool{false, true} {
-		for _, reverse := range []bool{false, true} {
-			t.Run(fmt.Sprintf("closed=%v/reverse=%v", closed, reverse), func(t *testing.T) {
-				m := newColumnTestModel(80, 24)
-				m.hideSettings = closed
-				m.focus = focusProvider
-				m.recomputeLayout()
-				if !m.usesContentFirstLayout() {
-					t.Fatal("expected content-first provider layout")
-				}
-				key := tea.KeyPressMsg{Code: tea.KeyTab}
-				want := focusProvPill
-				if reverse {
-					key.Mod = tea.ModShift
-					want = focusSpeed
-					if closed {
-						want = focusRepeat
-					}
-				}
-				updated, _ := m.Update(key)
-				m = updated.(Model)
-				if m.focus != want || !m.mainFocusAllowed(m.focus) {
-					t.Fatalf("focus = %s, want visible %s", m.focus.label(), want.label())
-				}
-			})
-		}
-	}
-}
-
 func TestSettingsFocusNormalizesHiddenControls(t *testing.T) {
 	for _, focus := range newColumnTestModel(100, 30).mainFocusAreas()[1:] {
 		t.Run(focus.label(), func(t *testing.T) {
@@ -226,7 +196,7 @@ func TestSettingsFocusVisibleInEveryLayout(t *testing.T) {
 			m.recomputeLayout()
 			for _, focus := range m.mainFocusAreas()[1:] {
 				m.focus = focus
-				label := map[focusArea]string{focusProvPill: "SRC", focusVolume: "VOL", focusEQ: "EQ", focusShuffle: "SHF", focusRepeat: "RPT", focusSpeed: "SPD"}[focus]
+				label := map[focusArea]string{focusVolume: "VOL", focusEQ: "EQ", focusShuffle: "SHF", focusRepeat: "RPT", focusSpeed: "SPD"}[focus]
 				if !m.layout.twoColumn {
 					if focus == focusShuffle {
 						label = "Shuffle"
@@ -237,11 +207,6 @@ func TestSettingsFocusVisibleInEveryLayout(t *testing.T) {
 				if frame := ansi.Strip(m.View().Content); !strings.Contains(frame, label+" \u25b8") {
 					t.Fatalf("no focus marker for %s:\n%s", focus.label(), frame)
 				}
-			}
-			m.focus = focusProvPill
-			m.handleKey(tea.KeyPressMsg{Code: tea.KeyRight})
-			if frame := ansi.Strip(m.View().Content); !strings.Contains(frame, m.providers[1].Name) {
-				t.Fatalf("selected source is not visible:\n%s", frame)
 			}
 		})
 	}
@@ -323,7 +288,6 @@ func TestSettingsFocusDoesNotStealOverlayTabs(t *testing.T) {
 	}{
 		{"keymap", func(m *Model) { m.openKeymap() }},
 		{"search", func(m *Model) { m.handleKey(tea.KeyPressMsg{Text: "/"}) }},
-		{"provider filter", func(m *Model) { m.focus = focusProvider; m.provSearch.active = true }},
 		{"URL", func(m *Model) { m.urlInputting = true }},
 		{"track info", func(m *Model) { m.showInfo = true }},
 	} {

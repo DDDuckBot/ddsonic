@@ -312,11 +312,6 @@ func TestPickersFilterContiguouslyInOrder(t *testing.T) {
 		}, func(m Model) []string {
 			return names(m.visPicker.filtered, func(i int) string { return m.visPicker.modes[i] })
 		}},
-		{"provider list", func(m *Model) {
-			m.focus, m.providerLists = focusProvider, pls
-		}, func(m Model) []string {
-			return names(m.provSearch.results, func(i int) string { return m.providerLists[i].Name })
-		}},
 		{"provider browser tracks", func(m *Model) {
 			m.navBrowser.visible, m.navBrowser.mode, m.navBrowser.screen = true, navBrowseModeByAlbum, navBrowseScreenTracks
 			m.navBrowser.prov = &commandsTestProvider{}

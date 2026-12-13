@@ -120,11 +120,6 @@ func (m Model) keymapContext() (commandMode, string) {
 	}
 
 	switch m.focus {
-	case focusProvider:
-		if m.provSearch.active {
-			return commandModeProviderSearch, "Provider Filter"
-		}
-		return commandModeProvider, "Provider"
 	case focusEQ:
 		return commandModeEQ, "Equalizer"
 	case focusVolume:
@@ -135,8 +130,6 @@ func (m Model) keymapContext() (commandMode, string) {
 		return commandModeRepeat, "Repeat"
 	case focusSpeed:
 		return commandModeSpeed, "Speed"
-	case focusProvPill:
-		return commandModeProviderPill, "Source"
 	default:
 		return commandModeMain, "Playlist"
 	}

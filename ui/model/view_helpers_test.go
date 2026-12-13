@@ -495,25 +495,3 @@ func TestHeaderStateManualOverride(t *testing.T) {
 		t.Fatalf("setHeaderStateFromTracks should clear manual flag and re-run heuristic")
 	}
 }
-
-func TestProviderKeyForShortcut(t *testing.T) {
-	tests := map[string]string{
-		"S": "spotify",
-		"N": "navidrome",
-		"P": "plex",
-		"J": "jellyfin",
-		"Y": "yt",
-		"X": "mixcloud",
-		"L": "local",
-		"R": "radio",
-		"O": "podcast",
-		"o": "",
-		"x": "",
-		"":  "",
-	}
-	for in, want := range tests {
-		if got := providerKeyForShortcut(in); got != want {
-			t.Errorf("providerKeyForShortcut(%q) = %q, want %q", in, got, want)
-		}
-	}
-}

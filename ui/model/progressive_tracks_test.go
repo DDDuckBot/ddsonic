@@ -241,20 +241,6 @@ func TestPagingFlagClearsOnError(t *testing.T) {
 	}
 }
 
-// A superseded chain never delivers a terminal page, so the flag has to be
-// reset where the next request is dispatched, not only where pages arrive.
-func TestProviderNavResetClearsThePagingFlag(t *testing.T) {
-	prov := &pagerProv{name: "Pager", pages: [][]playlist.Track{pageOf("a")}}
-	m := newPagingModel(prov)
-	m.tracksPaging = true
-
-	m.resetProviderNav()
-
-	if m.tracksPaging {
-		t.Error("switching provider left preloading suppressed for the session")
-	}
-}
-
 // The tick loop is the main arming path, and it only fires into an empty slot.
 // While pages are landing the order keeps changing, so it must be held off;
 // preloadNext marks m.preloading before returning its command, which is the

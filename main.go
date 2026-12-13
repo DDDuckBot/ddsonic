@@ -435,9 +435,6 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 	if cfg.Playlist != "" && len(resolved.Tracks) == 0 && len(resolved.Pending) == 0 {
 		m.SetLoadedPlaylist(cfg.Playlist)
 	}
-	if len(resolved.Tracks) == 0 && len(resolved.Pending) == 0 && pl.Len() == 0 {
-		m.StartInProvider()
-	}
 	// ddsonic: the library navigation is the main screen, backed by the
 	// synced catalog when one is available.
 	cat := openCatalog(spotifyProv, radioProv, cfg)

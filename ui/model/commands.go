@@ -155,13 +155,6 @@ func switchDeviceCmd(name string) tea.Cmd {
 	}
 }
 
-// authenticateProviderCmd runs the interactive auth flow for a provider.
-func authenticateProviderCmd(auth playlist.Authenticator, providerName string, gen uint64) tea.Cmd {
-	return func() tea.Msg {
-		return provAuthDoneMsg{providerName: providerName, gen: gen, err: auth.Authenticate()}
-	}
-}
-
 // radioListsRefreshMsg requests a projection of current in-memory Radio state.
 // Unlike remote provider results it never carries a potentially stale row snapshot.
 type radioListsRefreshMsg struct{ gen uint64 }

@@ -119,7 +119,7 @@ func TestTwoColumnBodyRowsMatch(t *testing.T) {
 }
 
 // TestSettingsPaneRows checks that every setting Tab cycles through reaches the
-// pane, and that the source row is dropped when there is nothing to switch to.
+// pane, and that the source row is dropped when there is only one source.
 func TestSettingsPaneRows(t *testing.T) {
 	tests := []struct {
 		name      string
@@ -130,7 +130,7 @@ func TestSettingsPaneRows(t *testing.T) {
 		{
 			name:      "multiple providers",
 			providers: []ProviderEntry{{Name: "Local"}, {Name: "Navidrome"}},
-			want:      []string{"EQ", "[Rock]", "VOL", "+0dB", "SRC", "[Local] 1/2", "SPD", "[1x]", "SHF", "RPT"},
+			want:      []string{"EQ", "[Rock]", "VOL", "+0dB", "SRC", "[Local]", "SPD", "[1x]", "SHF", "RPT"},
 		},
 		{
 			name:      "single provider",
@@ -569,9 +569,6 @@ func TestClosedSettingsLayoutDropsHiddenFocusStops(t *testing.T) {
 		if m.mainFocusAllowed(gone) {
 			t.Fatalf("%v is a Tab stop with no readout drawn", gone.label())
 		}
-	}
-	if !m.mainFocusAllowed(focusProvPill) {
-		t.Fatal("the source row is drawn, so it should stay a Tab stop")
 	}
 
 	// Focus restored from the open layout is cleared rather than left stranded.

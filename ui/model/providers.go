@@ -11,54 +11,6 @@ import (
 	"github.com/bjarneo/cliamp/provider"
 )
 
-// resetProviderNav resets provider navigation and search state to the top.
-func (m *Model) resetProviderNav() {
-	nextRequest(&m.requests.provider)
-	nextRequest(&m.requests.tracks)
-	nextRequest(&m.requests.auth)
-	nextRequest(&m.requests.catalog)
-	m.tracksPaging = false
-	m.provCursor = 0
-	m.provScroll = 0
-	m.provLoading = true
-	m.provSearch.active = false
-	m.provSearch.loading = false
-	m.provSearch.query = ""
-	m.provSearch.results = nil
-	m.provSearch.cursor = 0
-	m.provSearch.scroll = 0
-}
-
-// StartInProvider configures the model to begin in the provider browse view.
-// Call this from main when no CLI tracks or pending URLs were given.
-func (m *Model) StartInProvider() {
-	if m.provider != nil {
-		m.focus = focusProvider
-		m.resetProviderNav()
-		_, m.openDefaultProviderOnce = m.provider.(provider.DefaultBrowseModeProvider)
-	}
-}
-
-// switchProvider sets the active provider by pill index and fetches its playlists.
-func (m *Model) switchProvider(idx int) tea.Cmd {
-	if idx < 0 || idx >= len(m.providers) {
-		return nil
-	}
-	m.provPillIdx = idx
-	m.provider = m.providers[idx].Provider
-	m.providerLists = nil
-	m.provSignIn = false
-	m.catalogBatch = catalogBatchState{}
-	m.activeProviderPlaylistID = ""
-	m.resetProviderNav()
-	m.focus = focusProvider
-	listsCmd := m.fetchProviderPlaylists()
-	if _, ok := m.provider.(provider.DefaultBrowseModeProvider); ok {
-		return tea.Batch(listsCmd, m.openDefaultProviderBrowser())
-	}
-	return listsCmd
-}
-
 func (m *Model) fetchProviderPlaylists() tea.Cmd {
 	if m.provider == nil {
 		return nil
@@ -257,70 +209,6 @@ func (m *Model) fetchCatalogBatch(loader provider.CatalogLoader) tea.Cmd {
 	return fetchCatalogBatchCmd(loader, m.catalogBatch.offset, catalogBatchSize, m.provider.Name(), nextRequest(&m.requests.catalog))
 }
 
-// quickSwitchProvider closes any browser overlays and jumps to the provider
-// matched by key. Use the same Shift+letter shortcuts that switch providers
-// from the main pane (S, N, P, J, E, B, Y, C, X, Q, T, R, L, O). Returns nil when the key doesn't
-// match a known provider.
-func (m *Model) quickSwitchProvider(key string) tea.Cmd {
-	provKey := providerKeyForShortcut(key)
-	if provKey == "" {
-		return nil
-	}
-	// Close any open overlays so the user lands on the provider pane.
-	m.cancelNavRequests()
-	m.navBrowser.visible = false
-	m.plManager.visible = false
-	m.fileBrowser.visible = false
-	return m.switchToProvider(provKey)
-}
-
-// providerKeyForShortcut maps the Shift+letter provider shortcuts to the
-// config key used by switchToProvider, or "" when the key is unrelated.
-func providerKeyForShortcut(key string) string {
-	switch key {
-	case "S":
-		return "spotify"
-	case "N":
-		return "navidrome"
-	case "P":
-		return "plex"
-	case "J":
-		return "jellyfin"
-	case "E":
-		return "emby"
-	case "B":
-		return "audiobookshelf"
-	case "Y":
-		return "yt"
-	case "C":
-		return "soundcloud"
-	case "X":
-		return "mixcloud"
-	case "Q":
-		return "qobuz"
-	case "T":
-		return "tidal"
-	case "L":
-		return "local"
-	case "R":
-		return "radio"
-	case "O":
-		return "podcast"
-	}
-	return ""
-}
-
-// switchToProvider finds a provider by config key and switches to it.
-// Returns nil if the provider is not configured.
-func (m *Model) switchToProvider(key string) tea.Cmd {
-	for i, pe := range m.providers {
-		if pe.Key == key {
-			return m.switchProvider(i)
-		}
-	}
-	return nil
-}
-
 type browseEntryGroup struct {
 	afterID      string
 	afterSection string
@@ -454,14 +342,6 @@ func providerBrowseEntryForMode(prov playlist.Provider, mode provider.BrowseMode
 	return provider.BrowseEntry{}, false
 }
 
-func (m Model) selectedProviderListIsBrowseEntry() bool {
-	if m.provCursor < 0 || m.provCursor >= len(m.providerLists) {
-		return false
-	}
-	_, ok := providerBrowseEntryForID(m.provider, m.providerLists[m.provCursor].ID)
-	return ok
-}
-
 // openProviderList activates either a playable provider list or a UI-only
 // hierarchical browse entry contributed by the provider.
 func (m *Model) openProviderList(index int) tea.Cmd {
@@ -492,20 +372,6 @@ func (m *Model) SetPendingURLs(urls []string) {
 // playlist, allowing path-based write-backs such as bookmarks and removals.
 func (m *Model) SetLoadedPlaylist(name string) {
 	m.loadedPlaylist = name
-}
-
-// findBrowseProvider returns the first provider that supports artist, album,
-// or genre browsing, preferring the active provider.
-func (m *Model) findBrowseProvider() playlist.Provider {
-	return m.findProviderWith(providerSupportsBrowse)
-}
-
-func (m *Model) openDefaultProviderBrowser() tea.Cmd {
-	preferred, ok := m.provider.(provider.DefaultBrowseModeProvider)
-	if !ok {
-		return nil
-	}
-	return m.openNavBrowserAt(m.provider, preferred.DefaultBrowseMode())
 }
 
 func providerSupportsBrowse(prov playlist.Provider) bool {

@@ -192,11 +192,8 @@ func TestMinimalHintsKeepTaggedCommands(t *testing.T) {
 		full, want string
 	}{
 		{"player", focusPlaylist,
-			"Esc Back to provider Space Play / Pause ? Help a Toggle queue (play next) i Track info / metadata Ctrl+I Metadata / Filter/search list",
-			"Esc Back to provider Space Play / Pause ? Help"},
-		{"provider", focusProvider,
-			"Esc Back Enter Load ? Help Tab/Shift+Tab Focus Ctrl+R Refresh provider",
-			"Esc Back Enter Load ? Help"},
+			"Space Play / Pause ? Help a Toggle queue (play next) i Track info / metadata Ctrl+I Metadata / Filter/search list",
+			"Space Play / Pause ? Help"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

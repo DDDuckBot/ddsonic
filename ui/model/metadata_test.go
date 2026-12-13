@@ -232,7 +232,7 @@ func TestMetadataShortcutLeavesTabNavigationIntact(t *testing.T) {
 		key  tea.KeyPressMsg
 		want focusArea
 	}{
-		{tea.KeyPressMsg{Code: tea.KeyTab}, focusProvPill},
+		{tea.KeyPressMsg{Code: tea.KeyTab}, focusVolume},
 		{tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift}, focusSpeed},
 		{tea.KeyPressMsg{Text: "I"}, focusPlaylist},
 		{tea.KeyPressMsg{Code: 'i', ShiftedCode: 'I', Mod: tea.ModShift}, focusPlaylist},
@@ -283,7 +283,7 @@ func TestMetadataLayoutAndFocusBudget(t *testing.T) {
 			assertViewFits(t, pane, m.layout.settingsWidth, rows)
 			assertViewFits(t, m.renderBodyRegion(), m.layout.panelWidth, rows)
 			assertViewFits(t, m.View().Content, tt.width, tt.height)
-			want := []focusArea{focusPlaylist, focusProvPill, focusVolume, focusEQ, focusShuffle, focusRepeat, focusSpeed}
+			want := []focusArea{focusPlaylist, focusVolume, focusEQ, focusShuffle, focusRepeat, focusSpeed}
 			if got := m.mainFocusAreas(); !slices.Equal(got, want) {
 				t.Fatalf("metadata changed Tab stops: %v, want %v", got, want)
 			}
@@ -338,7 +338,7 @@ func TestMetadataTinyRowBudgets(t *testing.T) {
 			for _, setting := range []struct {
 				focus focusArea
 				label string
-			}{{focusProvPill, "SRC"}, {focusVolume, "VOL"}, {focusEQ, "EQ"}, {focusShuffle, "SHF"}, {focusRepeat, "RPT"}, {focusSpeed, "SPD"}} {
+			}{{focusVolume, "VOL"}, {focusEQ, "EQ"}, {focusShuffle, "SHF"}, {focusRepeat, "RPT"}, {focusSpeed, "SPD"}} {
 				if got, want := m.mainFocusAllowed(setting.focus), strings.Contains(pane, setting.label); got != want {
 					t.Errorf("%s focusable=%v, visible=%v", setting.label, got, want)
 				}
@@ -393,7 +393,7 @@ func TestMetadataFallbackAndPreference(t *testing.T) {
 }
 
 func TestMetadataMoreDetailsFromSettingsFocus(t *testing.T) {
-	for _, focus := range []focusArea{focusPlaylist, focusProvPill, focusVolume, focusEQ, focusShuffle, focusRepeat, focusSpeed} {
+	for _, focus := range []focusArea{focusPlaylist, focusVolume, focusEQ, focusShuffle, focusRepeat, focusSpeed} {
 		t.Run(focus.label(), func(t *testing.T) {
 			m := newColumnTestModel(80, 24)
 			m.focus, m.plCursor = focus, 1

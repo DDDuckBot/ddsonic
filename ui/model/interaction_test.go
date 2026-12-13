@@ -82,18 +82,6 @@ func (p *preferredBrowseProvider) DefaultBrowseMode() provider.BrowseMode {
 	return provider.BrowseArtistAlbums
 }
 
-type favoriteBrowseProvider struct {
-	commandsTestProvider
-}
-
-func (p favoriteBrowseProvider) BrowseEntries() []provider.BrowseEntry {
-	return []provider.BrowseEntry{{ID: "browse:shows", Name: "Shows", Section: "Browse", Mode: provider.BrowseAlbums}}
-}
-
-func (p favoriteBrowseProvider) ToggleFavorite(string) (bool, string, error) {
-	return true, "Recent Releases", nil
-}
-
 func (p providerPaneBrowseProvider) BrowseEntries() []provider.BrowseEntry {
 	return []provider.BrowseEntry{
 		{ID: "browse:shows", Name: "Shows", Section: "Browse", Mode: provider.BrowseAlbums},
@@ -210,48 +198,6 @@ func TestHandleKeyEnhancedShiftNOpensProviderBrowser(t *testing.T) {
 	}
 }
 
-func TestSwitchProviderOpensPreferredBrowseMode(t *testing.T) {
-	jellyfin := &preferredBrowseProvider{
-		providerPaneBrowseProvider: providerPaneBrowseProvider{
-			interactionBrowseProvider{commandsTestProvider{name: "Jellyfin"}},
-		},
-	}
-	m := keybindingTestModel()
-	m.providers = append(m.providers, ProviderEntry{Key: "jellyfin", Name: "Jellyfin", Provider: jellyfin})
-
-	cmd := m.switchToProvider("jellyfin")
-
-	if cmd == nil {
-		t.Fatal("switchToProvider returned no load command")
-	}
-	if !m.navBrowser.visible || m.navBrowser.prov != jellyfin {
-		t.Fatalf("preferred browser not opened: %+v", m.navBrowser)
-	}
-	if m.navBrowser.mode != navBrowseModeByArtistAlbum || !m.navBrowser.loading {
-		t.Fatalf("browser mode/loading = %d/%v, want artist-album/true", m.navBrowser.mode, m.navBrowser.loading)
-	}
-}
-
-func TestStartInProviderQueuesPreferredBrowser(t *testing.T) {
-	jellyfin := &preferredBrowseProvider{
-		providerPaneBrowseProvider: providerPaneBrowseProvider{
-			interactionBrowseProvider{commandsTestProvider{name: "Jellyfin"}},
-		},
-	}
-	m := keybindingTestModel()
-	m.provider = jellyfin
-
-	m.StartInProvider()
-	if !m.openDefaultProviderOnce {
-		t.Fatal("StartInProvider did not queue the preferred browser")
-	}
-	updated, cmd := m.Update(openDefaultProviderBrowserMsg{})
-	got := updated.(Model)
-	if cmd == nil || !got.navBrowser.visible || got.navBrowser.mode != navBrowseModeByArtistAlbum {
-		t.Fatalf("startup browser = visible:%v mode:%d cmd:%v", got.navBrowser.visible, got.navBrowser.mode, cmd != nil)
-	}
-}
-
 func TestPreferredProviderNOpensModeChooser(t *testing.T) {
 	jellyfin := &preferredBrowseProvider{
 		providerPaneBrowseProvider: providerPaneBrowseProvider{
@@ -289,36 +235,6 @@ func TestBrowseModeSelectionDoesNotChangeProviderDefault(t *testing.T) {
 	}
 	if jellyfin.DefaultBrowseMode() != provider.BrowseArtistAlbums {
 		t.Fatalf("default mode = %d, want BrowseArtistAlbums", jellyfin.DefaultBrowseMode())
-	}
-}
-
-func TestProviderPaneShiftNDoesNotOpenAnotherProviderBrowser(t *testing.T) {
-	mixcloud := providerPaneBrowseProvider{interactionBrowseProvider{commandsTestProvider{name: "Mixcloud"}}}
-	spotify := commandsTestProvider{name: "Spotify"}
-	m := keybindingTestModel()
-	m.focus = focusProvider
-	m.provider = spotify
-	m.providers = append(m.providers,
-		ProviderEntry{Key: "spotify", Name: "Spotify", Provider: spotify},
-		ProviderEntry{Key: "mixcloud", Name: "Mixcloud", Provider: mixcloud},
-	)
-
-	m.handleKey(tea.KeyPressMsg{Code: 'n', ShiftedCode: 'N', Mod: tea.ModShift})
-
-	if m.navBrowser.visible {
-		t.Fatalf("Spotify provider pane opened %q browser", m.navBrowser.prov.Name())
-	}
-	m.focus = focusPlaylist
-	m.handleKey(tea.KeyPressMsg{Code: 'n', ShiftedCode: 'N', Mod: tea.ModShift})
-	if m.navBrowser.visible {
-		t.Fatalf("Spotify playlist opened %q browser", m.navBrowser.prov.Name())
-	}
-
-	m.focus = focusProvider
-	m.provider = mixcloud
-	m.handleKey(tea.KeyPressMsg{Code: 'n', ShiftedCode: 'N', Mod: tea.ModShift})
-	if !m.navBrowser.visible || m.navBrowser.prov == nil || m.navBrowser.prov.Name() != "Mixcloud" {
-		t.Fatalf("Mixcloud provider pane did not open its own browser: %+v", m.navBrowser)
 	}
 }
 
@@ -729,24 +645,6 @@ func TestUnknownArtistItemCountIsOmitted(t *testing.T) {
 	}
 	if !strings.Contains(body, "Known count (3 books)") {
 		t.Fatalf("artist body omitted known count: %q", body)
-	}
-}
-
-func TestProviderFavoriteRefreshKeepsBrowseEntries(t *testing.T) {
-	p := favoriteBrowseProvider{commandsTestProvider{name: "Both", lists: []playlist.PlaylistInfo{{ID: "recent", Name: "Recent Releases"}}}}
-	m := Model{
-		provider:      p,
-		providerLists: providerListsWithBrowse(p, p.lists),
-		provCursor:    1,
-	}
-
-	m.toggleProviderFavorite()
-
-	if len(m.providerLists) != 2 || m.providerLists[0].ID != "browse:shows" || m.providerLists[1].ID != "recent" {
-		t.Fatalf("provider lists after favorite refresh = %+v", m.providerLists)
-	}
-	if m.provCursor != 1 {
-		t.Fatalf("provider cursor = %d, want refreshed item at 1", m.provCursor)
 	}
 }
 

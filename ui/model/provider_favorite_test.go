@@ -39,7 +39,7 @@ func favoriteAlbumTestModel(view string) (Model, *favoriteAlbumTestProvider) {
 		name: "Shows", lists: []playlist.PlaylistInfo{{ID: "s:target", Name: "Target Show"}},
 	}}}}
 	m := keybindingTestModel()
-	m.provider, m.focus = p, focusProvider
+	m.provider = p
 	m.providerLists = providerListsWithBrowse(p, p.lists)
 	m.provCursor = len(m.providerLists) - 1
 	m.navBrowser = navBrowserState{
@@ -62,12 +62,9 @@ func favoriteAlbumTestModel(view string) (Model, *favoriteAlbumTestProvider) {
 
 func TestFavoriteFromProviderAlbumsAndSearch(t *testing.T) {
 	withFrameWidth(t, 100)
-	for _, view := range []string{"pane", "category", "albums", "results"} {
+	for _, view := range []string{"category", "albums", "results"} {
 		for _, outcome := range []string{"add", "remove", "error", "inactive provider"} {
 			t.Run(view+"/"+outcome, func(t *testing.T) {
-				if view == "pane" && outcome == "inactive provider" {
-					return
-				}
 				m, p := favoriteAlbumTestModel(view)
 				p.favorite = outcome == "remove"
 				if outcome == "remove" {
@@ -86,9 +83,6 @@ func TestFavoriteFromProviderAlbumsAndSearch(t *testing.T) {
 				albums := slices.Clone(m.navBrowser.albums)
 				cmd := m.handleKey(tea.KeyPressMsg{Text: "f"})
 				wantID := "target"
-				if view == "pane" {
-					wantID = "s:target"
-				}
 				if !slices.Equal(p.toggled, []string{wantID}) {
 					t.Fatalf("favorite IDs = %v, want selected %q", p.toggled, wantID)
 				}
@@ -105,10 +99,10 @@ func TestFavoriteFromProviderAlbumsAndSearch(t *testing.T) {
 					t.Fatalf("status = %q, want %q", m.status.text, wantStatus)
 				}
 				wantRefresh := outcome != "error" && outcome != "inactive provider"
-				if (cmd != nil) != (wantRefresh && view != "pane") {
+				if (cmd != nil) != wantRefresh {
 					t.Fatal("favorite returned an unexpected pane refresh command")
 				}
-				if view != "pane" && p.playlistsCalls != 0 {
+				if p.playlistsCalls != 0 {
 					t.Fatal("album favorite fetched playlists synchronously")
 				}
 				if cmd != nil {
@@ -139,9 +133,6 @@ func TestFavoriteActionAndHelpGuardSelection(t *testing.T) {
 		name, view string
 		setup      func(*Model)
 	}{
-		{"pane loading", "pane", func(m *Model) { m.provLoading = true }},
-		{"browse entry", "pane", func(m *Model) { m.provCursor = 0 }},
-		{"pane read-only", "pane", func(m *Model) { m.provider = commandsTestProvider{} }},
 		{"category loading", "category", func(m *Model) { m.navBrowser.loading = true }},
 		{"album pagination", "albums", func(m *Model) { m.navBrowser.albumLoading = true }},
 		{"category genre", "category", func(m *Model) { m.navBrowser.screen = navBrowseScreenList }},

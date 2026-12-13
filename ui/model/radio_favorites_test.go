@@ -295,43 +295,6 @@ func TestRadioWrapperFavoritesKeepStationIdentity(t *testing.T) {
 	}
 }
 
-func TestRadioFavoriteRefreshKeepsCatalogSelection(t *testing.T) {
-	m, p, _ := radioFavoriteTestModel(t)
-	lists, err := p.Playlists()
-	if err != nil {
-		t.Fatal(err)
-	}
-	m.providerLists = providerListsWithBrowse(p, lists)
-	for i, list := range m.providerLists {
-		if list.ID == "c:1" {
-			m.provCursor = i
-		}
-	}
-	cmd := m.openProviderList(m.provCursor)
-	updated, _ := m.Update(cmd())
-	m = updated.(Model)
-
-	for _, wantFavorite := range []bool{true, false} {
-		oldCursor := m.provCursor
-		m.handleKey(tea.KeyPressMsg{Text: "f"})
-		if selected := m.providerLists[m.provCursor]; selected.ID != "c:1" {
-			t.Fatalf("refresh moved selection to %+v, want c:1", selected)
-		}
-		delta := -1
-		if wantFavorite {
-			delta = 1
-		}
-		if m.provCursor != oldCursor+delta {
-			t.Fatalf("cursor = %d, want %d after favorite row change", m.provCursor, oldCursor+delta)
-		}
-		m.handleKey(tea.KeyPressMsg{Code: tea.KeyEscape})
-		if m.focus != focusProvider || m.providerLists[m.provCursor].ID != "c:1" {
-			t.Fatal("returning to provider lost the highlighted station")
-		}
-		m.handleKey(tea.KeyPressMsg{Code: tea.KeyEscape})
-	}
-}
-
 func TestProviderListRefreshPreservesLatestSelection(t *testing.T) {
 	m, p, tracks := radioFavoriteTestModel(t)
 	m.replacePlayerPlaylist(tracks)
@@ -402,56 +365,6 @@ func TestRadioFavoriteRefreshKeepsSurvivingFavoriteSelection(t *testing.T) {
 				m.handleKey(tea.KeyPressMsg{Code: tea.KeyEscape})
 			}
 		})
-	}
-}
-
-func TestRadioProviderToggleRejectsDelayedPlaybackRefresh(t *testing.T) {
-	m, p, tracks := radioFavoriteTestModel(t)
-	if _, _, err := p.ToggleFavorite("c:0"); err != nil {
-		t.Fatal(err)
-	}
-	lists, err := p.Playlists()
-	if err != nil {
-		t.Fatal(err)
-	}
-	m.replaceProviderLists(lists)
-	m.replacePlayerPlaylist(tracks)
-	m.plCursor = 1
-	m.handleKey(tea.KeyPressMsg{Text: "f"})
-	// A pending notification must not undo a newer provider-pane mutation.
-	delayed := fetchPlaylistsCmd(p, m.requests.provider)()
-	m.handleKey(tea.KeyPressMsg{Code: tea.KeyEscape})
-	found := false
-	for i, list := range m.providerLists {
-		if list.ID == "f:"+tracks[0].Path {
-			m.provCursor = i
-			found = true
-			break
-		}
-	}
-	if !found || m.focus != focusProvider {
-		t.Fatal("could not select the existing favorite in the provider pane")
-	}
-	m.handleKey(tea.KeyPressMsg{Text: "f"})
-	if m.radioFavorites.Contains(tracks[0].Path) {
-		t.Fatal("provider toggle did not remove the favorite")
-	}
-	updated, _ := m.Update(delayed)
-	m = updated.(Model)
-	found = false
-	for _, list := range m.providerLists {
-		if list.ID == "f:"+tracks[0].Path {
-			t.Fatal("delayed refresh restored the removed favorite row")
-		}
-		if list.ID == "f:"+tracks[1].Path {
-			found = true
-			if _, err := p.Tracks(list.ID); err != nil {
-				t.Fatalf("surviving favorite cannot load: %v", err)
-			}
-		}
-	}
-	if !found {
-		t.Fatal("surviving favorite disappeared")
 	}
 }
 
@@ -705,7 +618,7 @@ func BenchmarkRadioMarkerColumns(b *testing.B) {
 	}
 }
 
-func TestRadioInitializationAndSwitchUseCurrentState(t *testing.T) {
+func TestRadioInitializationUsesCurrentState(t *testing.T) {
 	m, p, _ := radioFavoriteTestModel(t)
 	var notification tea.Msg
 	for _, cmd := range m.Init()().(tea.BatchMsg) {
@@ -724,17 +637,12 @@ func TestRadioInitializationAndSwitchUseCurrentState(t *testing.T) {
 	if m.providerLists[len(m.providerLists)-1].ID != "c:2" {
 		t.Fatal("initialization used stale rows")
 	}
-	m.provider = commandsTestProvider{name: "Other"}
-	m.switchProvider(len(m.providers) - 1)
-	if m.provLoading || m.providerLists[len(m.providerLists)-1].ID != "c:2" {
-		t.Fatal("switching to Radio did not synchronously project current rows")
-	}
 }
 
-// A local favorite mutation must not turn an idle, unfinished catalog into a
-// network request, whether it originates in playback or in the provider pane.
+// A local favorite mutation from playback must not turn an idle, unfinished
+// catalog into a network request.
 func TestRadioFavoriteDoesNotStartCatalogLoading(t *testing.T) {
-	for _, pane := range []string{"playback", "provider"} {
+	for _, pane := range []string{"playback"} {
 		for _, remove := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/remove=%v", pane, remove), func(t *testing.T) {
 				m, p, tracks := radioFavoriteTestModel(t)
@@ -751,9 +659,6 @@ func TestRadioFavoriteDoesNotStartCatalogLoading(t *testing.T) {
 					if row.ID == "c:0" {
 						m.provCursor = i
 					}
-				}
-				if pane == "provider" {
-					m.focus = focusProvider
 				}
 				m.catalogBatch = catalogBatchState{offset: 2}
 				catalogGen := m.requests.catalog
@@ -785,51 +690,6 @@ func TestRadioFavoriteDoesNotStartCatalogLoading(t *testing.T) {
 	}
 }
 
-func TestRadioPlaybackFavoritePreservesPendingTrackLoad(t *testing.T) {
-	m, _, tracks := radioFavoriteTestModel(t)
-	m.replacePlayerPlaylist(tracks)
-	if err := m.refreshProviderListsNow(); err != nil {
-		t.Fatal(err)
-	}
-	for i, row := range m.providerLists {
-		if row.ID == "c:1" {
-			m.provCursor = i
-		}
-	}
-	m.focus = focusProvider
-	pending := m.handleKey(tea.KeyPressMsg{Code: tea.KeyEnter})
-	if pending == nil || !m.provLoading {
-		t.Fatal("provider selection did not start a track load")
-	}
-	trackGen := m.requests.tracks
-	// Leave the provider pane while its result is still pending.
-	m.handleKey(tea.KeyPressMsg{Code: tea.KeyEscape})
-	if m.focus != focusPlaylist {
-		t.Fatal("did not return to playback")
-	}
-	updated, cmd := m.Update(tea.KeyPressMsg{Text: "f"})
-	m = updated.(Model)
-	if cmd != nil || !m.provLoading || m.requests.tracks != trackGen {
-		t.Fatal("favorite changed the pending track load")
-	}
-	if !m.radioFavorites.Contains(tracks[0].Path) {
-		t.Fatal("playback favorite did not persist")
-	}
-	m.handleKey(tea.KeyPressMsg{Code: tea.KeyEscape})
-	if m.focus != focusProvider {
-		t.Fatal("did not return to the provider")
-	}
-	if cmd := m.handleKey(tea.KeyPressMsg{Code: tea.KeyEnter}); cmd != nil || m.requests.tracks != trackGen {
-		t.Fatal("favorite allowed a duplicate track load")
-	}
-	updated, _ = m.Update(pending())
-	m = updated.(Model)
-	track, ok := m.playlist.Track(0)
-	if m.provLoading || !ok || track.Path != tracks[1].Path {
-		t.Fatal("original track load did not complete")
-	}
-}
-
 func TestHeartFavoriteHelpRequiresPlaylistFocus(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
@@ -837,7 +697,6 @@ func TestHeartFavoriteHelpRequiresPlaylistFocus(t *testing.T) {
 		enabled bool
 	}{
 		{"playlist", focusPlaylist, true},
-		{"provider", focusProvider, false},
 		{"volume", focusVolume, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -938,7 +797,7 @@ func TestRadioStarBadgeCountInvalidation(t *testing.T) {
 }
 
 func TestRadioFavoriteKeyFollowsDisplayedState(t *testing.T) {
-	for _, pane := range []string{"playback", "provider"} {
+	for _, pane := range []string{"playback"} {
 		for _, remove := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/remove=%v", pane, remove), func(t *testing.T) {
 				m, p, tracks := radioFavoriteTestModel(t)
@@ -959,9 +818,6 @@ func TestRadioFavoriteKeyFollowsDisplayedState(t *testing.T) {
 					if row.ID == selectedID {
 						m.provCursor = i
 					}
-				}
-				if pane == "provider" {
-					m.focus = focusProvider
 				}
 				station, _ := radio.StationFromTrack(tracks[0])
 				remote := radio.LoadFavorites()

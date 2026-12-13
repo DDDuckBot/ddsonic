@@ -168,9 +168,6 @@ func TestMuteKeyIsListed(t *testing.T) {
 	if !libraryPassthroughKeys["M"] {
 		t.Error("the library views do not pass M")
 	}
-	if providerKeyForShortcut("M") != "" {
-		t.Error("M still switches to NetEase")
-	}
 }
 
 // orderEngine records the order of the volume and mute stores.

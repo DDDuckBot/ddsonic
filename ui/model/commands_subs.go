@@ -43,22 +43,6 @@ type subsLatestAllMsg struct {
 	failed []string
 }
 
-// episodeLoader returns the provider that can fetch a show's episodes.
-func (m Model) episodeLoader() provider.AlbumTrackLoader {
-	if l, ok := m.provider.(provider.AlbumTrackLoader); ok {
-		return l
-	}
-	for _, pe := range m.providers {
-		if pe.Provider == nil {
-			continue
-		}
-		if l, ok := pe.Provider.(provider.AlbumTrackLoader); ok {
-			return l
-		}
-	}
-	return nil
-}
-
 // latestEpisode returns the newest episode of a feed. Feeds are conventionally
 // newest-first, but publication dates decide when they are present so a feed
 // listing oldest-first still resolves correctly.
@@ -84,12 +68,6 @@ func (m *Model) loadSubscription(mode subsLoadMode) tea.Cmd {
 		return nil
 	}
 	return m.loadShowEpisodesWith(m.subs.loader, show.ID, show.Name, mode)
-}
-
-// loadShowEpisodes fetches one show's episodes from the active provider, for
-// the provider list, where the highlighted row belongs to that provider.
-func (m *Model) loadShowEpisodes(id, name string, mode subsLoadMode) tea.Cmd {
-	return m.loadShowEpisodesWith(m.episodeLoader(), id, name, mode)
 }
 
 // loadShowEpisodesWith fetches one show's episodes through the given loader.

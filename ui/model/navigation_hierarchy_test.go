@@ -66,11 +66,3 @@ func TestNavFilterHeaderKeepsInputVisible(t *testing.T) {
 		t.Fatalf("nav filter width = %d, want <= %d", width, ui.PanelWidth)
 	}
 }
-
-func TestKeymapIdentifiesProviderFilter(t *testing.T) {
-	m := Model{focus: focusProvider, provSearch: provSearchState{active: true}}
-	entries := m.buildKeymapEntries()
-	if len(entries) == 0 || entries[0].action != "— current: Provider Filter —" {
-		t.Fatalf("keymap starts with %+v, want provider-filter context", entries)
-	}
-}
