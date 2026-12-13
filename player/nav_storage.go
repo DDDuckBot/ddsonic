@@ -15,14 +15,17 @@ import (
 // No per-track ceiling is applied, because any fixed figure either refuses
 // legitimate long or lossless media or protects nothing. The single bound is
 // the temporary filesystem itself: spooling stops before the space left for
-// everything else falls below a reserve of a tenth of the filesystem, capped
-// at 1 GiB. The check reads the filesystem, so it covers every concurrent
-// spool (the current and preloaded tracks) and anything else writing there.
+// everything else falls below a reserve of the lesser of 256 MiB and a tenth
+// of the filesystem. The reserve is an application-level margin, not a
+// guarantee: other programs can still fill the filesystem, and then the write
+// error is the backstop. The check reads the filesystem, so it covers every
+// concurrent spool (the current and preloaded tracks) and anything else
+// writing there.
 // Content-Length only refuses a track early; the bytes actually written are
 // what the reserve is enforced against.
 
 // navSpoolReserveMax caps the reserve on large filesystems.
-const navSpoolReserveMax = 1 << 30
+const navSpoolReserveMax = 256 << 20
 
 // navTempSpace reports the space on the filesystem holding dir: bytes an
 // unprivileged writer may still use, and the filesystem's size. ok is false
@@ -105,19 +108,26 @@ func navStorageWriteError(err error) error {
 	return &navStorageError{cause: err}
 }
 
-// reserveSpool accounts n bytes about to be written and, at most every
-// navSpaceCheckBytes, checks them against the temporary filesystem. Only the
-// download goroutine calls it.
+// reserveSpool accounts n bytes about to be written. Each check reads the
+// temporary filesystem and allows writing until the next one at most
+// navSpaceCheckBytes, and never more than is usable above the reserve, so
+// checks come closer together as the reserve nears and this spool alone never
+// writes into it. Only the download goroutine calls it.
 func (b *navBuffer) reserveSpool(n int64) error {
 	b.untilSpaceCheck -= n
-	if b.untilSpaceCheck > 0 {
+	if b.untilSpaceCheck >= 0 {
 		return nil
 	}
-	b.untilSpaceCheck = navSpaceCheckBytes
 	usable, reserve, ok := navSpoolUsable(b.dir)
-	if ok && n > usable {
+	if !ok {
+		b.untilSpaceCheck = navSpaceCheckBytes - n
+		return nil
+	}
+	if n > usable {
+		b.untilSpaceCheck = 0
 		return &navStorageError{reserve: reserve}
 	}
+	b.untilSpaceCheck = min(navSpaceCheckBytes, usable) - n
 	return nil
 }
 

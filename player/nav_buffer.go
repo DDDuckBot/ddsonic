@@ -132,20 +132,30 @@ func navBufferGet(ctx context.Context, rawURL string) (*http.Response, error) {
 // newNavBufferFor builds the file-backed buffer for an opened response.
 // On error the response body is closed and cancel invoked.
 func newNavBufferFor(resp *http.Response, cancel context.CancelFunc) (*navBuffer, error) {
+	// The space is read on the directory the spool is then created in.
 	// Content-Length is advisory: it can refuse a track that cannot fit
 	// before anything is spooled, but the written bytes are what is enforced.
-	if need := resp.ContentLength; need > 0 {
-		if usable, _, ok := navSpoolUsable(os.TempDir()); ok && need > usable {
+	// A track of unknown size is refused up front only when nothing at all
+	// is usable above the reserve.
+	dir := os.TempDir()
+	if usable, reserve, ok := navSpoolUsable(dir); ok {
+		var refusal error
+		if need := resp.ContentLength; need > usable {
+			refusal = &navStorageError{need: need, usable: usable}
+		} else if need < 0 && usable == 0 {
+			refusal = &navStorageError{reserve: reserve}
+		}
+		if refusal != nil {
 			resp.Body.Close()
 			cancel()
-			return nil, &navStorageError{need: need, usable: usable}
+			return nil, refusal
 		}
 	}
-	file, err := os.CreateTemp("", "cliamp-nav-*")
+	file, err := os.CreateTemp(dir, "cliamp-nav-*")
 	if err != nil {
 		resp.Body.Close()
 		cancel()
-		return nil, fmt.Errorf("nav buffer tempfile: %w", err)
+		return nil, navStorageWriteError(err)
 	}
 
 	return &navBuffer{

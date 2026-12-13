@@ -2,6 +2,7 @@ package player
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -24,6 +25,14 @@ const testSpoolChunk = navBufferChunkSize
 // needing a large disk. Free space is checked every checkEvery bytes.
 func simulateTempFS(t *testing.T, capacity, checkEvery int64) string {
 	t.Helper()
+	return simulateUsedTempFS(t, capacity, 0, checkEvery)
+}
+
+// simulateUsedTempFS is simulateTempFS on a filesystem where other files
+// already occupy the given bytes, so a large volume can be brought close to
+// its reserve.
+func simulateUsedTempFS(t *testing.T, capacity, occupied, checkEvery int64) string {
+	t.Helper()
 	dir := t.TempDir()
 	t.Setenv("TMPDIR", dir)
 	t.Setenv("TMP", dir)
@@ -35,7 +44,7 @@ func simulateTempFS(t *testing.T, capacity, checkEvery int64) string {
 		if d != dir {
 			return 0, 0, false
 		}
-		free := max(capacity-spoolUsage(t, dir), 0)
+		free := max(capacity-occupied-spoolUsage(t, dir), 0)
 		return uint64(free), uint64(capacity), true
 	}
 	return dir
@@ -186,7 +195,7 @@ func TestNavBufferContentLengthRefusesEarly(t *testing.T) {
 		{"long lossy on a 2 GiB tmpfs", 2 * gib, fourHours1500k,
 			"Not enough temporary storage for this track (needs 2.7 GB, 1.9 GB usable)"},
 		{"hi-res hour on a 4 GiB tmpfs", 4 * gib, hourPCM192k24,
-			"Not enough temporary storage for this track (needs 4.1 GB, 3.9 GB usable)"},
+			"Not enough temporary storage for this track (needs 4.1 GB, 4.0 GB usable)"},
 		{"hi-res hour on a 64 GiB disk", 64 * gib, hourPCM192k24, ""},
 		{"four hi-res hours on a 64 GiB disk", 64 * gib, fourHoursPCM, ""},
 	}
@@ -446,5 +455,162 @@ func TestNavFFmpegKeepsAnEarlierDecoderErrorOverStorageStop(t *testing.T) {
 	err := decoder.Err()
 	if se := (*navStorageError)(nil); errors.As(err, &se) || err == nil || !strings.Contains(err.Error(), "bad input") {
 		t.Fatalf("Err = %v, want the decoder's own failure", err)
+	}
+}
+
+// The spool may grow until exactly the reserve is left, and not one byte
+// further, at the production check interval and on small and large volumes.
+func TestNavBufferGrowthStopsAtTheReserveExactly(t *testing.T) {
+	const tib = int64(1) << 40
+	tests := []struct {
+		name               string
+		capacity, occupied int64
+		limit              int64 // bytes the spool may hold: free space less the reserve
+		stop               string
+	}{
+		// 1 MiB volume: a tenth, 104,857 B, stays free.
+		{"small volume", 1 << 20, 0, 943_719, "Temporary storage low, buffering stopped to keep 104.9 kB free"},
+		// 1 TiB volume, nearly full: 256 MiB stays free.
+		{"large volume", tib, tib - 256<<20 - 1<<20, 1 << 20, "Temporary storage low, buffering stopped to keep 268.4 MB free"},
+	}
+	for _, tt := range tests {
+		for _, extra := range []int64{-1, 0, 1} {
+			t.Run(fmt.Sprintf("%s, limit%+d", tt.name, extra), func(t *testing.T) {
+				dir := simulateUsedTempFS(t, tt.capacity, tt.occupied, navSpaceCheckBytes)
+				size := tt.limit + extra
+				server := httptest.NewServer(chunkedBody(int(size)))
+				defer server.Close()
+
+				nb, _, err := newNavBuffer(server.URL)
+				if err != nil {
+					t.Fatalf("newNavBuffer: %v", err)
+				}
+				defer nb.Close()
+				read, readErr := io.Copy(io.Discard, nb.newReader())
+				spooled := spoolUsage(t, dir)
+				if extra <= 0 {
+					if readErr != nil || read != size || spooled != size {
+						t.Fatalf("read %d, spooled %d, err %v; want all %d bytes and EOF", read, spooled, readErr, size)
+					}
+					return
+				}
+				requireStorageError(t, readErr)
+				if readErr.Error() != tt.stop {
+					t.Fatalf("error = %q, want %q", readErr, tt.stop)
+				}
+				if spooled > tt.limit {
+					t.Fatalf("spooled %d bytes, past the %d byte limit", spooled, tt.limit)
+				}
+				if read != spooled {
+					t.Fatalf("reader got %d bytes before the error, want all %d spooled", read, spooled)
+				}
+			})
+		}
+	}
+}
+
+// An advertised size is refused up front only when it exceeds what can be
+// spooled above the reserve; equality fits.
+func TestNavBufferAdvertisedSizeAtTheThreshold(t *testing.T) {
+	const tib = int64(1) << 40
+	tests := []struct {
+		name               string
+		capacity, occupied int64
+		limit              int64
+	}{
+		{"small volume", 1 << 20, 0, 943_719},
+		{"large volume", tib, tib - 256<<20 - 1<<20, 1 << 20},
+	}
+	for _, tt := range tests {
+		for _, extra := range []int64{-1, 0, 1} {
+			t.Run(fmt.Sprintf("%s, limit%+d", tt.name, extra), func(t *testing.T) {
+				dir := simulateUsedTempFS(t, tt.capacity, tt.occupied, navSpaceCheckBytes)
+				done := make(chan struct{})
+				server := httptest.NewServer(advertisedBody(tt.limit+extra, done))
+				defer server.Close()
+
+				nb, _, err := newNavBuffer(server.URL)
+				if extra <= 0 {
+					if err != nil {
+						t.Fatalf("newNavBuffer refused %d bytes with %d usable: %v", tt.limit+extra, tt.limit, err)
+					}
+					nb.Close()
+					return
+				}
+				if err == nil {
+					nb.Close()
+					t.Fatalf("newNavBuffer accepted %d bytes with %d usable", tt.limit+extra, tt.limit)
+				}
+				if se := requireStorageError(t, err); se.need != tt.limit+1 || se.usable != tt.limit {
+					t.Fatalf("refusal = %+v, want need %d, usable %d", se, tt.limit+1, tt.limit)
+				}
+				if entries, _ := os.ReadDir(dir); len(entries) != 0 {
+					t.Fatalf("refusal left %d temporary files", len(entries))
+				}
+				<-done
+			})
+		}
+	}
+}
+
+// With nothing usable above the reserve, a track is refused before a
+// temporary file exists, whether or not it advertises its size. With the free
+// space unknown, nothing is refused up front.
+func TestNavBufferRefusesUpFrontWhenNothingIsUsable(t *testing.T) {
+	const capacity = 1 << 20
+	tests := []struct {
+		name    string
+		length  int64 // advertised size, -1 for a chunked response
+		unknown bool  // the platform cannot report the free space
+		refuse  string
+	}{
+		{"unknown size at the reserve", -1, false, "Temporary storage low, buffering stopped to keep 104.9 kB free"},
+		{"advertised size at the reserve", 1, false, "Not enough temporary storage for this track (needs 1 B, 0 B usable)"},
+		{"advertised size, space unknown", 16_588_800_000, true, ""},
+		{"unknown size, space unknown", -1, true, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Others occupy everything above the 104,857 B reserve.
+			dir := simulateUsedTempFS(t, capacity, capacity-capacity/10, navSpaceCheckBytes)
+			if tt.unknown {
+				navTempSpace = func(string) (uint64, uint64, bool) { return 0, 0, false }
+			}
+			done := make(chan struct{})
+			var handler http.HandlerFunc
+			if tt.length < 0 {
+				handler = func(w http.ResponseWriter, r *http.Request) {
+					defer close(done)
+					w.WriteHeader(http.StatusOK)
+					w.(http.Flusher).Flush()
+					<-r.Context().Done()
+				}
+			} else {
+				handler = advertisedBody(tt.length, done)
+			}
+			server := httptest.NewServer(handler)
+			defer server.Close()
+
+			nb, _, err := newNavBuffer(server.URL)
+			if tt.refuse == "" {
+				if err != nil {
+					t.Fatalf("newNavBuffer refused with the space unknown: %v", err)
+				}
+				nb.Close()
+				return
+			}
+			if err == nil {
+				nb.Close()
+				t.Fatal("newNavBuffer accepted a track with nothing usable")
+			}
+			requireStorageError(t, err)
+			if err.Error() != tt.refuse {
+				t.Fatalf("error = %q, want %q", err, tt.refuse)
+			}
+			if entries, _ := os.ReadDir(dir); len(entries) != 0 {
+				t.Fatalf("refusal left %d temporary files", len(entries))
+			}
+			<-done
+		})
 	}
 }

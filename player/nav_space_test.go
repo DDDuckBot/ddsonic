@@ -39,3 +39,30 @@ func TestNegativeFreeSpaceStopsSpooling(t *testing.T) {
 		t.Fatalf("navSpoolUsable = (%d, %v), want nothing usable", usable, ok)
 	}
 }
+
+// The reserve is the lesser of 256 MiB and a tenth of the filesystem (owner
+// decision for #330 F14). A tenth equals 256 MiB at exactly 2.5 GiB.
+func TestNavSpoolReserveIsLesserOf256MiBAndATenth(t *testing.T) {
+	tests := []struct {
+		name    string
+		size    uint64
+		reserve uint64
+	}{
+		{"empty", 0, 0},
+		{"1 MiB volume", 1 << 20, 104_857},
+		{"64 MiB tmpfs", 64 << 20, 6_710_886},
+		{"just below the crossover", 2_684_354_559, 268_435_455},
+		{"crossover, 2.5 GiB", 2_684_354_560, 268_435_456},
+		{"just above the crossover", 2_684_354_570, 268_435_456},
+		{"4 GiB tmpfs", 4 << 30, 268_435_456},
+		{"1 TiB disk", 1 << 40, 268_435_456},
+		{"largest size", math.MaxUint64, 268_435_456},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := navSpoolReserve(tt.size); got != tt.reserve {
+				t.Fatalf("navSpoolReserve(%d) = %d, want %d", tt.size, got, tt.reserve)
+			}
+		})
+	}
+}
