@@ -482,6 +482,7 @@ type Model struct {
 	// Track info overlay (metadata details)
 	showInfo   bool
 	infoScroll int
+	precision  sourcePrecisionState // ddsonic: Track Info's source precision (track_info_precision_ddsonic.go)
 
 	showAlbumHeaders bool
 	headerManual     bool

@@ -67,3 +67,9 @@ that stays slower than its audio bitrate can still have silent gaps. cliamp
 cannot reconstruct missing audio.
 
 Changes take effect when you next start cliamp.
+
+## Source precision in Track Info
+
+For a local WAV or FLAC file, Track Info and the Metadata sidebar show **Source precision**: the sample precision the file declares in its own header. FLAC's comes from its STREAMINFO block, and a WAV file's from its `fmt ` chunk, which says integer or IEEE float (for example `24-bit integer` or `32-bit float`). A WAVE_FORMAT_EXTENSIBLE file that declares fewer valid bits than it stores shows both, as in `20-bit integer (24-bit container)`.
+
+The row describes the file only. It is not the decoder's output, the `bit_depth` transport, the mixer's format or what the output device plays, and it is no claim of bit-perfect playback. Other formats, compressed WAV (ADPCM, A-law, μ-law), RF64, a FLAC file behind an ID3 tag, and any header that is missing or inconsistent show no row. Remote, provider and SSH tracks show none either. Track Info reads only a few bytes of the header, once each time the file is selected, and never while drawing.

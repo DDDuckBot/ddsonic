@@ -43,6 +43,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		nm.albumSync()                    // ddsonic: a station's album cover (radio_album_cover_ddsonic.go)
 		nm.artProvenanceSync()            // ddsonic: radio artwork provenance (radio_artwork_provenance_ddsonic.go)
 		cmd = nm.libArtworkSync(msg, cmd) // ddsonic: the info view's artwork (library_info.go)
+		cmd = nm.precisionSync(msg, cmd)  // ddsonic: Track Info's source precision (track_info_precision_ddsonic.go)
 		if nm.quitting {
 			nm.libStop() // ddsonic: cancels foreground library work
 		}
