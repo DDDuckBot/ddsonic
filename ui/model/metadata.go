@@ -76,6 +76,7 @@ func (m Model) metadataFields() []metadataField {
 	if track.DurationSecs > 0 {
 		add("Length", formatTrackTime(track.DurationSecs))
 	}
+	add("Source precision", m.sourcePrecision(track)) // ddsonic: track_info_precision_ddsonic.go (#330)
 	add("Country", track.Meta("radio.country"))
 	add("Region", track.Meta("radio.state"))
 	// ddsonic: the directory's codec and bitrate, as saved with a favorite,
