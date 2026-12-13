@@ -424,21 +424,35 @@ func Save(key, value string) error {
 	// [section] header), or insert it before the first header to keep
 	// top-level keys together. ddsonic: statements, not lines, so that a
 	// value over several lines is replaced whole (#75).
+	// ddsonic: the statements are read from the lines without their "\r",
+	// as TOML reads a CRLF line end, and the line written takes the line end
+	// of the line it replaces or goes before (#302).
 	lines := strings.Split(string(data), "\n")
+	plain := make([]string, len(lines))
+	for i, l := range lines {
+		plain[i] = strings.TrimSuffix(l, "\r")
+	}
 	insertAt := len(lines)
 	found := false
-	for _, s := range Statements(lines) {
+	for _, s := range Statements(plain) {
 		if s.Header {
 			insertAt = s.Start
 			break
 		}
 		if s.Key == key {
+			crlf := strings.HasSuffix(lines[s.End-1], "\r")
 			lines = ReplaceStatement(lines, s, line)
+			if crlf {
+				lines[s.Start] += "\r"
+			}
 			found = true
 			break
 		}
 	}
 	if !found {
+		if insertAt < len(lines) && strings.HasSuffix(lines[insertAt], "\r") {
+			line += "\r"
+		}
 		lines = slices.Insert(lines, insertAt, line)
 	}
 
