@@ -7,10 +7,12 @@ import (
 	"github.com/urfave/cli/v3"
 
 	"github.com/bjarneo/cliamp/external/lyrion"
+	"github.com/bjarneo/cliamp/player"
 )
 
 // A Lyrion track is a finite file, so it must route to the buffered download
-// pipeline alongside the other provider endpoints.
+// pipeline alongside the other provider endpoints. ddsonic: main registers
+// the player's copy of the matchers (#302).
 func TestIsBufferedProviderURLIncludesLyrion(t *testing.T) {
 	// The matcher sees the URL a source resolver produced, not the track path.
 	for _, c := range []*lyrion.Client{
@@ -21,8 +23,8 @@ func TestIsBufferedProviderURLIncludesLyrion(t *testing.T) {
 		if err != nil {
 			t.Fatalf("ResolveSource: %v", err)
 		}
-		if !isBufferedProviderURL(u) {
-			t.Errorf("isBufferedProviderURL(%q) = false, want true", u)
+		if !player.IsBufferedStreamURL(u) {
+			t.Errorf("player.IsBufferedStreamURL(%q) = false, want true", u)
 		}
 	}
 }
@@ -31,7 +33,7 @@ func TestIsBufferedProviderURLIncludesLyrion(t *testing.T) {
 // URI form itself must not be mistaken for a directly fetchable stream URL.
 // (That track paths carry no credentials is asserted in the lyrion package.)
 func TestLyrionTrackURIIsNotABufferedURL(t *testing.T) {
-	if isBufferedProviderURL(lyrion.TrackURIPrefix + "77") {
+	if player.IsBufferedStreamURL(lyrion.TrackURIPrefix + "77") {
 		t.Error("a lyrion:// URI should not match the buffered URL matcher; it is resolved first")
 	}
 }
@@ -41,8 +43,8 @@ func TestIsBufferedProviderURLRejectsLiveStreams(t *testing.T) {
 		"https://stream.example.com/live.mp3",
 		"http://nas.local:9000/music/current/cover.jpg",
 	} {
-		if isBufferedProviderURL(u) {
-			t.Errorf("isBufferedProviderURL(%q) = true, want false", u)
+		if player.IsBufferedStreamURL(u) {
+			t.Errorf("player.IsBufferedStreamURL(%q) = true, want false", u)
 		}
 	}
 }

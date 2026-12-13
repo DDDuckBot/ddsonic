@@ -51,22 +51,6 @@ const (
 	lowPowerUIFPS = 5
 )
 
-// isBufferedProviderURL reports whether u is a provider stream endpoint that
-// needs the buffered download pipeline rather than the live-stream one. These
-// are finite files with a known length, so buffering gives seeking and gapless
-// playback.
-func isBufferedProviderURL(u string) bool {
-	return navidrome.IsSubsonicStreamURL(u) ||
-		jellyfin.IsStreamURL(u) ||
-		emby.IsStreamURL(u) ||
-		plex.IsStreamURL(u) ||
-		qobuz.IsStreamURL(u) ||
-		tidal.IsStreamURL(u) ||
-		audiobookshelf.IsStreamURL(u) ||
-		lyrion.IsStreamURL(u) ||
-		yandex.IsStreamURL(u)
-}
-
 func restoreJellyfinContext(state resume.State, prov *jellyfin.Provider) ([]playlist.Track, int, string, bool) {
 	if prov == nil || len(state.Context) == 0 {
 		return nil, 0, "", false
@@ -368,7 +352,9 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 		}
 	}
 
-	p.RegisterBufferedURLMatcher(isBufferedProviderURL)
+	// ddsonic: the provider packages' direct-stream matchers, kept in the
+	// player (#302, player/direct_stream_ddsonic.go).
+	p.RegisterBufferedURLMatcher(player.IsBufferedStreamURL)
 
 	// Pull now-playing for stations that carry no inline ICY metadata (NTS, FIP).
 	p.RegisterStreamMetadataResolver(radiometa.Resolver)
