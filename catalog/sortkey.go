@@ -39,11 +39,7 @@ func Fold(s string) string {
 // Planets" files under T. A title that is all punctuation keeps it rather
 // than sorting as empty.
 func SortKey(s string) string {
-	folded, _, err := transform.String(transform.Chain(norm.NFD, runes.Remove(runes.In(unicode.Mn)), norm.NFC), s)
-	if err != nil {
-		folded = s
-	}
-	lower := strings.ToLower(unfoldedLetters.Replace(strings.TrimSpace(folded)))
+	lower := strings.TrimSpace(Fold(s))
 	key := strings.TrimLeftFunc(lower, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
 	if key == "" {
 		return lower
