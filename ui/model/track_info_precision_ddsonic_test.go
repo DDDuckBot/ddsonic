@@ -218,3 +218,99 @@ func TestSourcePrecisionOnlyForLocalFiles(t *testing.T) {
 		}
 	})
 }
+
+// precisionDeliver hands each message to m.Update and returns the model.
+func precisionDeliver(m Model, msgs []tea.Msg) Model {
+	for _, msg := range msgs {
+		next, _ := m.Update(msg)
+		m = next.(Model)
+	}
+	return m
+}
+
+// A file read, left and selected again asks again: after a rewrite it shows
+// what it declares now, and the read made before the rewrite, arriving late
+// for the same path, never replaces the newer answer.
+func TestSourcePrecisionReasksAfterLeavingTheFile(t *testing.T) {
+	const was, now = "32-bit float", "16-bit integer"
+	keyI := tea.KeyPressMsg{Code: 'i', Text: "i"}
+	for _, tt := range []struct {
+		name       string
+		sidebar    bool    // the Metadata sidebar, else Track Info
+		away, back tea.Msg // leave the file, then return to it
+	}{
+		{"through a file it does not read", true, tea.KeyPressMsg{Code: tea.KeyDown}, tea.KeyPressMsg{Code: tea.KeyUp}},
+		{"by closing and reopening Track Info", false, keyI, keyI},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			m := newColumnTestModel(120, 30)
+			a := precisionFile(t, "a.wav", precisionWAV(3, 48000, 32))
+			m.playlist.SetTrack(0, playlist.Track{Path: a, Title: "A"})
+			m.playlist.SetTrack(1, playlist.Track{Path: precisionFile(t, "b.mp3", nil), Title: "B"})
+			m.plCursor = 0
+			if tt.sidebar {
+				m.SetShowMetadata(true)
+			} else {
+				m.showInfo = true
+			}
+			m = precisionSettle(t, m, nil)
+			if got := shownPrecision(m); got != was {
+				t.Fatalf("A = %q, want %q", got, was)
+			}
+
+			// Leave and return, holding back the read this return makes
+			// (of the file as it was).
+			m = precisionSettle(t, m, tt.away)
+			next, ask := m.Update(tt.back)
+			m = next.(Model)
+			older := msgsOf(ask)
+			if m.plCursor != 0 || m.showInfo == tt.sidebar {
+				t.Fatalf("did not return to A in the view (cursor %d, Track Info %v)", m.plCursor, m.showInfo)
+			}
+
+			if err := os.WriteFile(a, precisionWAV(1, 48000, 16), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			m = precisionSettle(t, m, tt.away)
+			m = precisionSettle(t, m, tt.back)
+			if got := shownPrecision(m); got != now {
+				t.Fatalf("A rewritten = %q, want %q", got, now)
+			}
+			m = precisionDeliver(m, older)
+			if got := shownPrecision(m); got != now {
+				t.Fatalf("an older read of A replaced the newer: %q", got)
+			}
+		})
+	}
+}
+
+// An older read of the same file, arriving before the newer read answers,
+// does not show as the newer selection's answer.
+func TestSourcePrecisionRefusesAnOlderReadOfTheSameFile(t *testing.T) {
+	m := newColumnTestModel(120, 30)
+	a := precisionFile(t, "a.flac", precisionFLAC(96000, 24))
+	m.playlist.SetTrack(0, playlist.Track{Path: a, Title: "A"})
+	m.playlist.SetTrack(1, playlist.Track{Path: "https://example.invalid/b", Title: "B", Stream: true})
+	m.plCursor = 0
+	m.SetShowMetadata(true)
+
+	next, askOld := m.Update(nil)
+	m = next.(Model)
+	older := msgsOf(askOld) // A read as 24-bit
+	if err := os.WriteFile(a, precisionFLAC(96000, 32), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	next, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyDown})
+	m = next.(Model)
+	next, askNew := m.Update(tea.KeyPressMsg{Code: tea.KeyUp})
+	m = next.(Model)
+
+	m = precisionDeliver(m, older)
+	if got := shownPrecision(m); got != "" {
+		t.Fatalf("the newer selection shows an older read: %q", got)
+	}
+	m = precisionDeliver(m, msgsOf(askNew))
+	if got := shownPrecision(m); got != "32-bit integer" {
+		t.Fatalf("A = %q, want 32-bit integer", got)
+	}
+}
