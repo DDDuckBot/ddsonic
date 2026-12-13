@@ -506,7 +506,7 @@ func (m Model) libInfoBody() (string, bool) {
 	pad := strings.Repeat(" ", cols)
 	// infoLines' rows start with a two-cell indent of their own.
 	metaWidth := width - artIndent - cols - artGap
-	shown := m.infoWindow(metaWidth, rows) // ddsonic: the Path fits the column (track_info_path_ddsonic.go)
+	shown := m.infoWindow(metaWidth, rows, "…") // ddsonic: the Path fits the column (track_info_path_ddsonic.go)
 	out := make([]string, rows)
 	for i := range rows {
 		left := pad

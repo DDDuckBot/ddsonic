@@ -385,7 +385,7 @@ func (m Model) renderInfoBody() string {
 	}
 	budget := m.effectivePlaylistVisible()
 	width, _ := m.bodySize()
-	return bodyLines(m.infoWindow(width, budget), budget) // ddsonic: the Path fits, more below is marked (track_info_path_ddsonic.go)
+	return bodyLines(m.infoWindow(width, budget, ""), budget) // ddsonic: the Path fits, more below is marked (track_info_path_ddsonic.go)
 }
 
 func (m Model) infoLines() []string {
