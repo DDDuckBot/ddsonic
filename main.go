@@ -98,7 +98,7 @@ func restoreJellyfinContext(state resume.State, prov *jellyfin.Provider) ([]play
 	return tracks, index, tracks[index].Path, true
 }
 
-func run(overrides config.Overrides, positional []string, daemon, visualizer60FPS bool, sound soundStart) error {
+func run(overrides config.Overrides, positional []string, visualizer60FPS bool, sound soundStart) error {
 	// ddsonic: no player without a usable IPC socket or with a config.toml
 	// that cannot be read as written (configcheck_ddsonic.go).
 	if err := startupChecks(); err != nil {
@@ -234,14 +234,15 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 		defaultProvider = "cliamp"
 	}
 	defaultRadio := len(positional) == 0 && !sound.chosen() && defaultProvider == "radio" // ddsonic: a --sound is chosen too (#274)
-	// The cliamp radio view waits for the listener to pick a channel. The
-	// daemon has no view, and auto-play expects sound without a keypress, so
-	// both start with the live channel streams instead.
+	// The cliamp radio view waits for the listener to pick a channel.
+	// Auto-play expects sound without a keypress, so it starts with the live
+	// channel streams instead.
+	// ddsonic: the headless daemon, which started them too, was retired (#56).
 	// ddsonic: not when config.toml's start provider was YouTube's, retired:
 	// the channels would play in its place.
 	// ddsonic: nor while Radio is off (#318, main_sources_ddsonic.go).
 	defaultRadio = defaultRadio && cfg.SourceEnabled(config.SourceRadio)
-	liveChannels := len(positional) == 0 && !sound.chosen() && startsLiveChannels(cfg, defaultProvider, daemon, retiredStart) // ddsonic: #274
+	liveChannels := len(positional) == 0 && !sound.chosen() && startsLiveChannels(cfg, defaultProvider, retiredStart) // ddsonic: #274
 	resumeState := resume.Load()
 
 	pl := playlist.New()
@@ -278,25 +279,13 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 	restoredJellyfinChoice := false
 	restoredJellyfinIndex := 0
 	restoredResumePath := ""
-	if !daemon && defaultProvider == "jellyfin" && jellyProv != nil && cfg.Playlist == "" && len(positional) == 0 && len(resolved.Pending) == 0 && pl.Len() == 0 {
+	if defaultProvider == "jellyfin" && jellyProv != nil && cfg.Playlist == "" && len(positional) == 0 && len(resolved.Pending) == 0 && pl.Len() == 0 {
 		if tracks, index, activePath, ok := restoreJellyfinContext(resumeState, jellyProv); ok {
 			pl.Add(tracks...)
 			restoredJellyfinChoice = true
 			restoredJellyfinIndex = index
 			restoredResumePath = activePath
 		}
-	}
-
-	// Daemon mode has no UI loop to drain pending URLs (feeds, M3U, PLS),
-	// so resolve them synchronously here. The TUI path does this in the
-	// background via m.SetPendingURLs.
-	if daemon && len(resolved.Pending) > 0 {
-		fmt.Fprintf(os.Stderr, "cliamp: resolving %d remote URL(s)...\n", len(resolved.Pending))
-		remote, err := resolve.Remote(resolved.Pending)
-		if err != nil {
-			return fmt.Errorf("resolve remote: %w", err)
-		}
-		pl.Add(remote...)
 	}
 
 	if cfg.AudioDevice != "" {
@@ -378,17 +367,6 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 	cfg.ApplyPlayer(p)
 	cfg.ApplyPlaylist(pl)
 	ui.SetPadding(cfg.PaddingH, cfg.PaddingV)
-
-	if daemon {
-		if cfg.EQPreset != "" && cfg.EQPreset != "Custom" {
-			if preset, ok := model.EQPresetByName(cfg.EQPreset); ok {
-				for i, gain := range preset.Bands {
-					p.SetEQBand(i, gain)
-				}
-			}
-		}
-		return runDaemon(p, pl, localProv, enabledProviders(providers, cfg), cfg.AutoPlay, cfg.EQPreset) // ddsonic: #318
-	}
 
 	themes := theme.LoadAll()
 
@@ -581,7 +559,7 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 		fmt.Fprintf(os.Stderr, "ipc: %v\n", ipcErr)
 	} else {
 		defer ipcSrv.Close()
-		ipcSrv.SetV2Dispatcher(newTUIV2Dispatcher(prog, ipcSrv.JobStore()))
+		ipcSrv.SetV2Dispatcher(newTUIV2Dispatcher(prog.Send, ipcSrv.JobStore()))
 		ipcSrv.SetOperationRegistry(ddsonicOperations()) // ddsonic: no mono operation
 		go publishV2JobEvents(ipcSrv.Done(), ipcSrv.JobStore(), pluginBroker)
 	}
@@ -629,7 +607,9 @@ func saveOnQuit(fm quitState, defaultProvider string) {
 	}
 }
 
-func newTUIV2Dispatcher(prog *tea.Program, jobs *ipc.JobStore) ipc.V2Dispatcher {
+// newTUIV2Dispatcher hands each V2 request to the TUI's update loop through
+// send (the program's Send).
+func newTUIV2Dispatcher(send func(tea.Msg), jobs *ipc.JobStore) ipc.V2Dispatcher {
 	return ipc.V2DispatcherFunc(func(ctx context.Context, request ipc.V2Request) (ipc.V2Result, *ipc.V2Error) {
 		if request.Operation == "runtime.snapshot" || request.Operation == "runtime.status" {
 			request.Method = "state.get"
@@ -638,7 +618,7 @@ func newTUIV2Dispatcher(prog *tea.Program, jobs *ipc.JobStore) ipc.V2Dispatcher 
 		switch request.Method {
 		case "state.get", "spectrum.get":
 			reply := make(chan model.V2RequestResult, 1)
-			go prog.Send(model.V2RequestMsg{Request: request, Reply: reply})
+			go send(model.V2RequestMsg{Request: request, Reply: reply})
 			select {
 			case result := <-reply:
 				return result.Result, result.Error
@@ -655,7 +635,7 @@ func newTUIV2Dispatcher(prog *tea.Program, jobs *ipc.JobStore) ipc.V2Dispatcher 
 		}
 		// Program.Send may wait for the TUI update loop. Job submission itself
 		// stays non-blocking so the IPC response can always acknowledge the job.
-		go prog.Send(model.V2RequestMsg{Request: request, Jobs: jobs, JobID: job.ID})
+		go send(model.V2RequestMsg{Request: request, Jobs: jobs, JobID: job.ID})
 		return ipc.V2Result{Job: &job}, nil
 	})
 }

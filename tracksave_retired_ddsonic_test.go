@@ -2,8 +2,8 @@ package main
 
 // ddsonic: Track Save was retired. "remote call save" says so without
 // dialing, the IPC registries no longer offer "save", a "save" sent over the
-// socket is refused before any runtime sees it, and the headless daemon has
-// no save left to run. Nothing is copied anywhere.
+// socket is refused before any runtime sees it. Nothing is copied anywhere.
+// The TUI's own refusal is in ui/model/tracksave_retired_ddsonic_test.go.
 
 import (
 	"context"
@@ -148,34 +148,5 @@ func TestIPCServerRefusesSave(t *testing.T) {
 	}
 	if n := dispatched.Load(); n != 0 {
 		t.Errorf("the runtime saw %d requests, want none", n)
-	}
-}
-
-// The headless daemon has no save: the operation's job fails as
-// unavailable, and nothing is copied.
-func TestDaemonV2HasNoSave(t *testing.T) {
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	d, engine := newDaemonV2TestDaemon()
-	d.control = make(chan any, 1)
-	jobs := ipc.NewJobStore()
-	dispatcher := newDaemonV2Dispatcher(d, jobs)
-	result, protocolErr := dispatcher.DispatchV2(context.Background(), ipc.V2Request{Operation: "save"})
-	if protocolErr != nil {
-		t.Fatal(protocolErr)
-	}
-	if result.Job == nil {
-		t.Fatalf("result = %#v, want a job", result)
-	}
-	drainDaemonControl(t, d)
-	job, ok := jobs.Get(result.Job.ID)
-	if !ok || job.State != ipc.JobFailed || job.Error == nil || job.Error.Code != ipc.V2ErrorCodeUnavailable {
-		t.Fatalf("job = %#v, found=%v", job, ok)
-	}
-	if !engine.playing || d.playlist.Len() != 2 {
-		t.Errorf("save changed playback or the playlist")
-	}
-	if _, err := os.Stat(filepath.Join(home, "Music")); !os.IsNotExist(err) {
-		t.Errorf("a Music folder appeared (stat: %v)", err)
 	}
 }

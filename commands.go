@@ -48,7 +48,6 @@ func buildApp() *cli.Command {
 		&cli.StringFlag{Name: "playlist", Usage: "load a local TOML playlist by name and start playing"},
 		&cli.StringFlag{Name: "log-level", Usage: "log level: debug, info, warn, error"},
 		&cli.BoolWithInverseFlag{Name: "low-power", Usage: "low-power mode: reduce CPU by lowering UI cadence and disabling visualization"},
-		&cli.BoolFlag{Name: "daemon", Aliases: []string{"d"}, Usage: "run headless (no TUI), serving IPC for scripts/Waybar"},
 		sleepFlag(), // ddsonic: the sleep timer at startup (sleep_cli_ddsonic.go)
 	}
 
@@ -70,7 +69,7 @@ func buildApp() *cli.Command {
 			if err != nil {
 				return err
 			}
-			return run(ov, c.Args().Slice(), c.Bool("daemon"), c.Bool("visualizer-60fps"), sound)
+			return run(ov, c.Args().Slice(), c.Bool("visualizer-60fps"), sound) // ddsonic: no --daemon (#56)
 		},
 		Commands: []*cli.Command{
 			playlistCommand(),

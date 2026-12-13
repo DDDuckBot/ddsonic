@@ -43,14 +43,14 @@ func enabledSources(src library.Sources, cfg config.Config) library.Sources {
 
 // startsLiveChannels reports whether a launch given nothing to play starts
 // the cliamp radio channels on its own: Radio as the start provider, or
-// the channels' view with the daemon or auto-play. Never while Radio is
-// off, nor when the start provider was YouTube's, retired.
-func startsLiveChannels(cfg config.Config, defaultProvider string, daemon, retiredStart bool) bool {
+// the channels' view with auto-play. Never while Radio is off, nor when the
+// start provider was YouTube's, retired.
+func startsLiveChannels(cfg config.Config, defaultProvider string, retiredStart bool) bool {
 	if !cfg.SourceEnabled(config.SourceRadio) {
 		return false
 	}
 	return defaultProvider == "radio" ||
-		defaultProvider == "cliamp" && (daemon || cfg.AutoPlay) && !retiredStart
+		defaultProvider == "cliamp" && cfg.AutoPlay && !retiredStart
 }
 
 // setSourceSettings sets up Settings → Music Sources → each source's

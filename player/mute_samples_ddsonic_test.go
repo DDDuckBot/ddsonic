@@ -57,7 +57,7 @@ func TestDecodedSamplesThroughMuteAndRestore(t *testing.T) {
 	if err := p.PlayAt(writeDCFixture(t, 30), 0, 0); err != nil {
 		t.Fatal(err)
 	}
-	// The order the commands store in (ui/model, daemon.go): a level, then
+	// The order the commands store in (ui/model): a level, then
 	// the release; mute alone; a key that keeps the mute stores nothing.
 	userLevel := func(db float64) func() { return func() { p.SetVolume(db); p.SetMuted(false) } }
 	mute := func() { p.SetMuted(true) }
