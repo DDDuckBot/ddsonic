@@ -24,17 +24,16 @@ import (
 
 // Compile-time interface checks.
 var (
-	_ provider.FavoriteToggler      = (*Provider)(nil)
-	_ provider.CatalogLoader        = (*Provider)(nil)
-	_ provider.CatalogSearcher      = (*Provider)(nil)
-	_ provider.SectionedList        = (*Provider)(nil)
-	_ provider.SectionTitler        = (*Provider)(nil)
-	_ provider.GenreBrowser         = (*Provider)(nil)
-	_ provider.GenreBrowseRouter    = (*Provider)(nil)
-	_ provider.GenreFavoriteToggler = (*Provider)(nil)
-	_ provider.GenreLabeler         = (*Provider)(nil)
-	_ provider.BrowseEntryProvider  = (*Provider)(nil)
-	_ playlist.Refresher            = (*Provider)(nil)
+	_ provider.FavoriteToggler     = (*Provider)(nil)
+	_ provider.CatalogLoader       = (*Provider)(nil)
+	_ provider.CatalogSearcher     = (*Provider)(nil)
+	_ provider.SectionedList       = (*Provider)(nil)
+	_ provider.SectionTitler       = (*Provider)(nil)
+	_ provider.GenreBrowser        = (*Provider)(nil)
+	_ provider.GenreBrowseRouter   = (*Provider)(nil)
+	_ provider.GenreLabeler        = (*Provider)(nil)
+	_ provider.BrowseEntryProvider = (*Provider)(nil)
+	_ playlist.Refresher           = (*Provider)(nil)
 )
 
 const builtinName = "cliamp radio"
