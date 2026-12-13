@@ -432,6 +432,7 @@ printf '2.5\n'
 		t.Errorf("Len() = %d, want 250", decoder.Len())
 	}
 	samples := make([][2]float64, 1)
+	waitForReadAheadEnd(t, &decoder.ffmpegPipe) // ddsonic (#330 F10)
 	if n, ok := decoder.Stream(samples); n != 1 || !ok {
 		t.Fatalf("Stream() = (%d, %v), want (1, true)", n, ok)
 	}
@@ -447,6 +448,7 @@ printf '2.5\n'
 	if decoder.Position() != 50 {
 		t.Errorf("Position() after seek = %d, want 50", decoder.Position())
 	}
+	waitForReadAheadEnd(t, &decoder.ffmpegPipe) // ddsonic (#330 F10)
 	if n, ok := decoder.Stream(samples); n != 1 || !ok {
 		t.Fatalf("Stream() after seek = (%d, %v), want (1, true)", n, ok)
 	}
@@ -515,6 +517,10 @@ printf '1\n'
 	}
 	defer decoder.Close()
 	samples := make([][2]float64, 1)
+	waitForReadAheadEnd(t, &decoder.ffmpegPipe) // ddsonic (#330 F10)
+	if err := decoder.Err(); err != nil {
+		t.Fatalf("Err() = %v before the frame decoded ahead of the failure played", err)
+	}
 	if n, ok := decoder.Stream(samples); n != 1 || !ok {
 		t.Fatalf("first Stream() = (%d, %v), want (1, true)", n, ok)
 	}
@@ -644,6 +650,9 @@ printf '\000\100\000\300'
 	}
 	defer decoder.Close()
 	samples := make([][2]float64, 1)
+	// ddsonic: the first decode has read its input once its output ends;
+	// Stream returns silence until then, as it reads ahead (#330 F10).
+	waitForReadAheadEnd(t, &decoder.ffmpegPipe)
 	if n, ok := decoder.Stream(samples); n != 1 || !ok {
 		t.Fatalf("initial Stream() = (%d, %v), want (1, true)", n, ok)
 	}
@@ -788,6 +797,28 @@ func newStalledTestNavBuffer(t *testing.T) *navBuffer {
 		path:         file.Name(),
 		total:        -1,
 		stallTimeout: readStallTimeout,
+	}
+}
+
+// waitForReadAheadEnd waits until f's reader has read FFmpeg to its end, so
+// Stream returns what a direct read would. ddsonic (#330 F10)
+func waitForReadAheadEnd(t *testing.T, f *ffmpegPipe) {
+	t.Helper()
+	if f.ahead == nil {
+		t.Fatal("the decoder does not read ahead")
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		f.ahead.mu.Lock()
+		done := f.ahead.done
+		f.ahead.mu.Unlock()
+		if done {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the read-ahead did not reach FFmpeg's end in 2 s")
+		}
+		time.Sleep(time.Millisecond)
 	}
 }
 
