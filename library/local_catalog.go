@@ -3,6 +3,8 @@ package library
 import (
 	"context"
 	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/bjarneo/cliamp/catalog"
 	"github.com/bjarneo/cliamp/favorites"
@@ -45,11 +47,24 @@ func (b *catalogBrowser) localAlbums(ctx context.Context) ([]Entry, error) {
 	if err != nil {
 		return nil, err
 	}
+	indexed := len(albums) > 0
+	albums = slices.DeleteFunc(albums, placeholderAlbum)
 	entries := b.localAlbumEntries(albums)
 	for i, a := range albums {
 		entries[i] = albumSortKeys(entries[i], a)
 	}
+	if indexed {
+		return entries, nil // music indexed, even when no album is listed
+	}
 	return b.syncingPlaceholder(ctx, entries)
+}
+
+// placeholderAlbum reports whether a's title stands for no album: a lone
+// "-", as some taggers write (ddsonic #350). Albums leaves it out; its
+// tracks stay under their artists, genres and folders, and in Search.
+// Blank titles are already their folder's (localsrc).
+func placeholderAlbum(a catalog.Album) bool {
+	return strings.TrimSpace(a.Title) == "-"
 }
 
 func (b *catalogBrowser) localAlbumEntries(albums []catalog.Album) []Entry {
