@@ -59,8 +59,9 @@ func retiredProvider(v string) bool {
 	return false
 }
 
-// supportedOnly drops the providers main builds whatever the config says:
-// the podcast directory. NAVIDROME_* and LYRION_* build nothing (#302).
+// supportedOnly drops any provider main builds that ddsonic does not ship.
+// The podcast directory is no longer built, and NAVIDROME_* and LYRION_*
+// build nothing (#302).
 func supportedOnly(providers []model.ProviderEntry) []model.ProviderEntry {
 	return slices.DeleteFunc(providers, func(p model.ProviderEntry) bool {
 		return !slices.Contains(supportedProviders, p.Key)
