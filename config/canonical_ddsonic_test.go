@@ -197,7 +197,7 @@ func TestLegacyTablesDoNotShadowCanonicalKeys(t *testing.T) {
 
 // The sections of the providers ddsonic does not ship are no longer read:
 // their values do not reach the configuration, and a [qobuz] or [tidal]
-// header turns nothing on. The file keeps them.
+// header turns nothing on. The file keeps them, byte for byte (loadText).
 func TestUnsupportedProviderSectionsAreReadPast(t *testing.T) {
 	cfg := loadText(t, `[navidrome]
 url = "http://navidrome.invalid"
@@ -247,25 +247,13 @@ bitrate = 160
 [radio]
 country = "DE"
 `)
-	def := defaultConfig()
-	for name, pair := range map[string][2]any{
-		"navidrome":      {cfg.Navidrome, def.Navidrome},
-		"lyrion":         {cfg.Lyrion, def.Lyrion},
-		"plex":           {cfg.Plex, def.Plex},
-		"jellyfin":       {cfg.Jellyfin, def.Jellyfin},
-		"emby":           {cfg.Emby, def.Emby},
-		"audiobookshelf": {cfg.Audiobookshelf, def.Audiobookshelf},
-		"qobuz":          {cfg.Qobuz, def.Qobuz},
-		"tidal":          {cfg.Tidal, def.Tidal},
-		"yandex":         {cfg.Yandex, def.Yandex},
-		"podcast":        {cfg.Podcast, def.Podcast},
-	} {
-		if !reflect.DeepEqual(pair[0], pair[1]) {
-			t.Errorf("[%s] was read: %+v, want the default %+v", name, pair[0], pair[1])
-		}
-	}
-	if cfg.Qobuz.IsSet() || cfg.Tidal.IsSet() {
-		t.Error("a [qobuz] or [tidal] header still turns the provider on")
+	// The rest of the configuration is the default: no provider section,
+	// retired with its provider or kept on disk (#302), reaches it.
+	want := defaultConfig()
+	want.Spotify.Enabled, want.Spotify.Bitrate = true, 160
+	want.Radio.Country = "DE"
+	if !reflect.DeepEqual(cfg, want) {
+		t.Errorf("a provider section was read:\n got %+v\nwant %+v", cfg, want)
 	}
 	if !cfg.Spotify.Enabled || cfg.Spotify.Bitrate != 160 || cfg.Radio.Country != "DE" {
 		t.Errorf("the supported sections were not read: spotify %+v, radio %+v", cfg.Spotify, cfg.Radio)

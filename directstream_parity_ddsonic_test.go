@@ -7,9 +7,14 @@ package main
 // original classifier was the union of nine inactive provider packages'
 // matchers; these rows pin what it accepted, family by family, including
 // the parse, case and query edges, so the classification survives the
-// packages.
+// packages. Six of the nine were retired with their code (#302, docs/
+// ddsonic/retired-providers.md): their part of the original is pinned by
+// the rows and by the corpus digest below, frozen from the original before
+// they went. The kept packages' own matchers are still compared live.
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -17,32 +22,29 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/bjarneo/cliamp/external/audiobookshelf"
-	"github.com/bjarneo/cliamp/external/emby"
 	"github.com/bjarneo/cliamp/external/jellyfin"
-	"github.com/bjarneo/cliamp/external/lyrion"
 	"github.com/bjarneo/cliamp/external/navidrome"
 	"github.com/bjarneo/cliamp/external/plex"
-	"github.com/bjarneo/cliamp/external/qobuz"
-	"github.com/bjarneo/cliamp/external/tidal"
-	"github.com/bjarneo/cliamp/external/yandex"
 	"github.com/bjarneo/cliamp/player"
 )
 
-// originalBufferedProviderURL is main.isBufferedProviderURL as it was at
-// af9695a6 (#302), calling the provider packages' own matchers: the rows
-// were checked against both before main registered the player's copy.
-func originalBufferedProviderURL(u string) bool {
-	return navidrome.IsSubsonicStreamURL(u) ||
-		jellyfin.IsStreamURL(u) ||
-		emby.IsStreamURL(u) ||
-		plex.IsStreamURL(u) ||
-		qobuz.IsStreamURL(u) ||
-		tidal.IsStreamURL(u) ||
-		audiobookshelf.IsStreamURL(u) ||
-		lyrion.IsStreamURL(u) ||
-		yandex.IsStreamURL(u)
+// keptPackageMatchers are the original classifier's matchers whose packages
+// stay in the source tree (Jellyfin's is internal/embyapi's, which Emby
+// shared), by row family.
+var keptPackageMatchers = map[string]func(string) bool{
+	"subsonic": navidrome.IsSubsonicStreamURL,
+	"emby":     jellyfin.IsStreamURL,
+	"plex":     plex.IsStreamURL,
 }
+
+// The original nine-package classifier's decisions over directStreamCorpus,
+// one '1' or '0' per URL in corpus order, as computed at c28569b7 (#302)
+// with the packages' own matchers, before six of them were retired.
+const (
+	originalCorpusSize     = 13050
+	originalCorpusAccepted = 5939
+	originalCorpusDigest   = "4852b9c16db02000b808cf3bbdfeb08b4365266e2cd0b6c9869ce339b229f112"
+)
 
 // directStreamRows are the original classification, by family. Hosts are
 // reserved or loopback names; nothing is contacted.
@@ -152,8 +154,10 @@ var directStreamRows = []struct {
 
 func TestDirectStreamRowsAreTheOriginalClassification(t *testing.T) {
 	for _, r := range directStreamRows {
-		if got := originalBufferedProviderURL(r.url); got != r.want {
-			t.Errorf("%s %q: original %v, want %v", r.family, r.url, got, r.want)
+		if match, ok := keptPackageMatchers[r.family]; ok {
+			if got := match(r.url); got != r.want {
+				t.Errorf("%s %q: kept package %v, want %v", r.family, r.url, got, r.want)
+			}
 		}
 		if got := player.IsBufferedStreamURL(r.url); got != r.want {
 			t.Errorf("%s %q: player %v, want %v", r.family, r.url, got, r.want)
@@ -206,19 +210,25 @@ func upper(s string) string {
 
 func TestDirectStreamCorpusMatchesTheOriginal(t *testing.T) {
 	corpus := directStreamCorpus()
+	decisions := make([]byte, len(corpus))
 	accepted := 0
-	for _, u := range corpus {
-		want := originalBufferedProviderURL(u)
-		if want {
+	for i, u := range corpus {
+		decisions[i] = '0'
+		if player.IsBufferedStreamURL(u) {
+			decisions[i] = '1'
 			accepted++
 		}
-		if got := player.IsBufferedStreamURL(u); got != want {
-			t.Errorf("%q: player %v, original %v", u, got, want)
+		// What a kept package's own matcher accepts, the player accepts.
+		for family, match := range keptPackageMatchers {
+			if match(u) && decisions[i] != '1' {
+				t.Errorf("%q: %s accepts, the player does not", u, family)
+			}
 		}
 	}
-	// Both answers occur in quantity, so agreement is not vacuous.
-	if accepted < 100 || len(corpus)-accepted < 100 {
-		t.Errorf("corpus of %d accepted %d", len(corpus), accepted)
+	sum := sha256.Sum256(decisions)
+	if len(corpus) != originalCorpusSize || accepted != originalCorpusAccepted || hex.EncodeToString(sum[:]) != originalCorpusDigest {
+		t.Errorf("player over the corpus: %d URLs, %d accepted, digest %x; the original: %d, %d, %s",
+			len(corpus), accepted, sum, originalCorpusSize, originalCorpusAccepted, originalCorpusDigest)
 	}
 	t.Logf("corpus %d, accepted %d", len(corpus), accepted)
 }

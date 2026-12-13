@@ -13,19 +13,10 @@ import (
 
 	"github.com/bjarneo/cliamp/applog"
 	"github.com/bjarneo/cliamp/config"
-	"github.com/bjarneo/cliamp/external/audiobookshelf"
-	"github.com/bjarneo/cliamp/external/emby"
-	"github.com/bjarneo/cliamp/external/jellyfin"
 	"github.com/bjarneo/cliamp/external/local"
-	"github.com/bjarneo/cliamp/external/lyrion"
-	"github.com/bjarneo/cliamp/external/navidrome"
-	"github.com/bjarneo/cliamp/external/plex"
-	"github.com/bjarneo/cliamp/external/qobuz"
 	"github.com/bjarneo/cliamp/external/radio"
 	"github.com/bjarneo/cliamp/external/radiometa"
 	"github.com/bjarneo/cliamp/external/spotify"
-	"github.com/bjarneo/cliamp/external/tidal"
-	"github.com/bjarneo/cliamp/external/yandex"
 	"github.com/bjarneo/cliamp/internal/ambient"
 	"github.com/bjarneo/cliamp/internal/appdir"
 	"github.com/bjarneo/cliamp/internal/appmeta"
@@ -49,36 +40,6 @@ const (
 	defaultUIFPS  = 20
 	lowPowerUIFPS = 5
 )
-
-func restoreJellyfinContext(state resume.State, prov *jellyfin.Provider) ([]playlist.Track, int, string, bool) {
-	if prov == nil || len(state.Context) == 0 {
-		return nil, 0, "", false
-	}
-	index := state.ContextIndex
-	if index < 0 || index >= len(state.Context) || state.Context[index].Path != state.Path {
-		index = -1
-		for i, track := range state.Context {
-			if track.Path == state.Path {
-				index = i
-				break
-			}
-		}
-	}
-	if index < 0 {
-		return nil, 0, "", false
-	}
-	if _, ok := prov.RestoreTrack(state.Context[index]); !ok {
-		return nil, 0, "", false
-	}
-
-	tracks := append([]playlist.Track(nil), state.Context...)
-	for i, track := range tracks {
-		if restored, ok := prov.RestoreTrack(track); ok {
-			tracks[i] = restored
-		}
-	}
-	return tracks, index, tracks[index].Path, true
-}
 
 func run(overrides config.Overrides, positional []string, visualizer60FPS bool, sound soundStart) error {
 	// ddsonic: no player without a usable IPC socket or with a config.toml
@@ -125,42 +86,12 @@ func run(overrides config.Overrides, positional []string, visualizer60FPS bool, 
 	// dropped it, and its constructor read the podcast files on every start
 	// (podcast_startup_ddsonic_test.go). The files are left as they are.
 
-	// ddsonic: config.toml only, which hideProviders blanks. NAVIDROME_* and
-	// LYRION_* no longer build a client (#302): the Lyrion one kept its
-	// lyrion:// resolver registered below (retiredenv_ddsonic_test.go).
-	var navClient *navidrome.NavidromeClient
-	if c := navidrome.NewFromConfig(cfg.Navidrome); c != nil {
-		navClient = c
-	}
-	if navClient != nil {
-		providers = append(providers, model.ProviderEntry{Key: "navidrome", Name: "Navidrome", Provider: navClient})
-	}
-
-	var lyrionClient *lyrion.Client
-	if c := lyrion.NewFromConfig(cfg.Lyrion); c != nil {
-		lyrionClient = c
-	}
-	if lyrionClient != nil {
-		providers = append(providers, model.ProviderEntry{Key: "lyrion", Name: "Lyrion", Provider: lyrionClient})
-	}
-
-	if plexProv := plex.NewFromConfig(cfg.Plex); plexProv != nil {
-		providers = append(providers, model.ProviderEntry{Key: "plex", Name: "Plex", Provider: plexProv})
-	}
-
-	var jellyProv *jellyfin.Provider
-	if p := jellyfin.NewFromConfig(cfg.Jellyfin); p != nil {
-		jellyProv = p
-		providers = append(providers, model.ProviderEntry{Key: "jellyfin", Name: "Jellyfin", Provider: jellyProv})
-	}
-
-	if embyProv := emby.NewFromConfig(cfg.Emby); embyProv != nil {
-		providers = append(providers, model.ProviderEntry{Key: "emby", Name: "Emby", Provider: embyProv})
-	}
-
-	if absProv := audiobookshelf.NewFromConfig(cfg.Audiobookshelf); absProv != nil {
-		providers = append(providers, model.ProviderEntry{Key: "audiobookshelf", Name: "Audiobookshelf", Provider: absProv})
-	}
+	// ddsonic: the inactive Navidrome, Plex and Jellyfin providers are not
+	// built (#302): hideProviders blanked their config.toml sections, and
+	// NAVIDROME_* builds nothing (retiredenv_ddsonic_test.go). Their code
+	// stays in external/, unlinked; the Lyrion, Emby, Audiobookshelf, Qobuz,
+	// Tidal and Yandex providers were retired with their code
+	// (docs/ddsonic/retired-providers.md).
 
 	var spotifyProv *spotify.SpotifyProvider
 	if cfg.Spotify.IsSet() {
@@ -169,34 +100,8 @@ func run(overrides config.Overrides, positional []string, visualizer60FPS bool, 
 		providers = append(providers, model.ProviderEntry{Key: "spotify", Name: "Spotify", Provider: spotifyProv})
 	}
 
-	var qobuzProv *qobuz.QobuzProvider
-	if cfg.Qobuz.IsSet() {
-		qobuzProv = qobuz.New(cfg.Qobuz.Quality)
-		providers = append(providers, model.ProviderEntry{Key: "qobuz", Name: "Qobuz", Provider: qobuzProv})
-	}
-
-	var tidalProv *tidal.TidalProvider
-	if cfg.Tidal.IsSet() {
-		tidalProv = tidal.New(cfg.Tidal.Quality, cfg.Tidal.ClientID, cfg.Tidal.ClientSecret)
-		providers = append(providers, model.ProviderEntry{Key: "tidal", Name: "Tidal", Provider: tidalProv})
-	}
-
-	yaProv := yandex.NewFromConfig(yandex.Config{
-		Enabled: cfg.Yandex.Enabled,
-		Token:   cfg.Yandex.Token,
-	})
-	if yaProv != nil {
-		providers = append(providers, model.ProviderEntry{Key: "yandex", Name: "Yandex Music", Provider: yaProv})
-	}
-
 	if spotifyProv != nil {
 		defer spotifyProv.Close()
-	}
-	if qobuzProv != nil {
-		defer qobuzProv.Close()
-	}
-	if tidalProv != nil {
-		defer tidalProv.Close()
 	}
 
 	// ddsonic: "search" searched YouTube, and "search-sc" SoundCloud through
@@ -257,18 +162,6 @@ func run(overrides config.Overrides, positional []string, visualizer60FPS bool, 
 		return err
 	}
 
-	restoredJellyfinChoice := false
-	restoredJellyfinIndex := 0
-	restoredResumePath := ""
-	if defaultProvider == "jellyfin" && jellyProv != nil && cfg.Playlist == "" && len(positional) == 0 && len(resolved.Pending) == 0 && pl.Len() == 0 {
-		if tracks, index, activePath, ok := restoreJellyfinContext(resumeState, jellyProv); ok {
-			pl.Add(tracks...)
-			restoredJellyfinChoice = true
-			restoredJellyfinIndex = index
-			restoredResumePath = activePath
-		}
-	}
-
 	if cfg.AudioDevice != "" {
 		cleanup := player.PrepareAudioDevice(cfg.AudioDevice)
 		defer cleanup()
@@ -302,44 +195,6 @@ func run(overrides config.Overrides, positional []string, visualizer60FPS bool, 
 	// ddsonic: Sounds → Ambient Sounds (#47), downloaded on first play
 	p.RegisterLoadingStreamerFactory(ambient.Scheme, ambient.Factory(ambientStore(), ambient.Recordings))
 
-	if yaProv != nil {
-		// Yandex tracks carry yandex:track: URIs; the provider resolves them
-		// to a fresh signed stream URL when playback starts.
-		p.RegisterSourceResolver(yandex.TrackURIPrefix, func(uri string) (player.ResolvedSource, error) {
-			u, err := yaProv.ResolveSource(uri)
-			if err != nil {
-				return player.ResolvedSource{}, fmt.Errorf("resolve Yandex source: %w", err)
-			}
-			return player.ResolvedSource{URL: u}, nil
-		})
-	}
-
-	if tidalProv != nil {
-		// Tidal tracks carry tidal:// URIs; the provider resolves them to a
-		// fresh signed URL or DASH segment list when playback starts.
-		p.RegisterSourceResolver(tidal.TrackURIPrefix, func(uri string) (player.ResolvedSource, error) {
-			u, segments, err := tidalProv.ResolveSource(uri)
-			return player.ResolvedSource{URL: u, Segments: segments}, err
-		})
-	}
-
-	if lyrionClient != nil {
-		p.RegisterSourceResolver(lyrion.TrackURIPrefix, func(uri string) (player.ResolvedSource, error) {
-			u, segments, err := lyrionClient.ResolveSource(uri)
-			return player.ResolvedSource{URL: u, Segments: segments}, err
-		})
-	}
-
-	if jellyProv != nil {
-		// Refresh restored Jellyfin URLs without changing logical playlist paths.
-		for _, scheme := range []string{"http://", "https://"} {
-			p.RegisterSourceResolver(scheme, func(rawURL string) (player.ResolvedSource, error) {
-				u, err := jellyProv.ResolveSource(rawURL)
-				return player.ResolvedSource{URL: u}, err
-			})
-		}
-	}
-
 	// ddsonic: the provider packages' direct-stream matchers, kept in the
 	// player (#302, player/direct_stream_ddsonic.go).
 	p.RegisterBufferedURLMatcher(player.IsBufferedStreamURL)
@@ -359,20 +214,6 @@ func run(overrides config.Overrides, positional []string, visualizer60FPS bool, 
 	providers = enabledProviders(providers, cfg) // ddsonic: #318, main_sources_ddsonic.go
 	m := model.New(p, pl, providers, defaultProvider, localProv, themes, config.SaveFunc{})
 	m.SetRadioFavorites(radioFavorites)
-	if defaultProvider == "jellyfin" && jellyProv != nil {
-		m.SetResumeSaver(func(track playlist.Track, positionSec int, context []playlist.Track, contextIndex int) {
-			if _, ok := jellyProv.RestoreTrack(track); !ok {
-				return
-			}
-			resume.SaveState(resume.State{
-				Path: track.Path, PositionSec: positionSec,
-				Context: context, ContextIndex: contextIndex,
-			})
-		})
-	}
-	if restoredJellyfinChoice {
-		m.SetInitialTrack(restoredJellyfinIndex)
-	}
 	if sound.chosen() {
 		m.SetInitialTrack(sound.index) // ddsonic: --sound (#274)
 	}
@@ -467,7 +308,7 @@ func run(overrides config.Overrides, positional []string, visualizer60FPS bool, 
 		// ddsonic: say so. A config may name a mode ddsonic does not offer (Logo).
 		applog.Info("visualizer %q is not available in %s; using the default", cfg.Visualizer, appmeta.ClientName())
 	}
-	if cfg.AutoPlay && !restoredJellyfinChoice {
+	if cfg.AutoPlay {
 		m.SetAutoPlay(true)
 	}
 	if cfg.LowPower {
@@ -477,15 +318,10 @@ func run(overrides config.Overrides, positional []string, visualizer60FPS bool, 
 	// flags decide over both for one launch.
 	m.SetKeyHints(cfg.KeyHints())
 
-	if resumeState.Path != "" && resumeState.PositionSec > 0 {
-		// Jellyfin resumes the restored context above; preserve cliamp's
-		// existing positional-file behavior for other providers.
-		switch {
-		case restoredResumePath != "":
-			m.SetResume(restoredResumePath, resumeState.PositionSec)
-		case !defaultRadio && len(positional) > 0:
-			m.SetResume(resumeState.Path, resumeState.PositionSec)
-		}
+	// cliamp's positional-file resume. ddsonic: Jellyfin's restored context
+	// went with its construction (#302).
+	if resumeState.Path != "" && resumeState.PositionSec > 0 && !defaultRadio && len(positional) > 0 {
+		m.SetResume(resumeState.Path, resumeState.PositionSec)
 	}
 
 	progOpts := []tea.ProgramOption{tea.WithFPS(defaultUIFPS)}
@@ -500,18 +336,6 @@ func run(overrides config.Overrides, positional []string, visualizer60FPS bool, 
 			prog.Send(model.ProvAuthURLMsg{ProviderName: spotifyProv.Name(), URL: u})
 		})
 		defer spotify.SetAuthURLObserver(nil)
-	}
-	if qobuzProv != nil {
-		qobuz.SetAuthURLObserver(func(u string) {
-			prog.Send(model.ProvAuthURLMsg{ProviderName: qobuzProv.Name(), URL: u})
-		})
-		defer qobuz.SetAuthURLObserver(nil)
-	}
-	if tidalProv != nil {
-		tidal.SetAuthURLObserver(func(u string) {
-			prog.Send(model.ProvAuthURLMsg{ProviderName: tidalProv.Name(), URL: u})
-		})
-		defer tidal.SetAuthURLObserver(nil)
 	}
 
 	svc, svcErr := wireMediaCtl(prog)
@@ -542,7 +366,7 @@ func run(overrides config.Overrides, positional []string, visualizer60FPS bool, 
 	}
 
 	if fm, ok := finalModel.(model.Model); ok {
-		saveOnQuit(fm, defaultProvider)
+		saveOnQuit(fm)
 	}
 
 	return nil
@@ -551,7 +375,6 @@ func run(overrides config.Overrides, positional []string, visualizer60FPS bool, 
 // quitState is what the player quit with that is kept for the next start.
 type quitState interface {
 	ResumeState() (path string, secs int, playlist string)
-	ResumeContext() ([]playlist.Track, int)
 }
 
 // saveOnQuit keeps the resume point once the player has quit.
@@ -560,17 +383,9 @@ type quitState interface {
 // may be a --start-theme override, an expanded theme = "$NAME", a preview,
 // or Default standing in for a configured theme that could not be found;
 // writing it would replace what config.toml holds.
-func saveOnQuit(fm quitState, defaultProvider string) {
+func saveOnQuit(fm quitState) {
 	if path, secs, playlistName := fm.ResumeState(); path != "" && secs > 0 {
-		if defaultProvider == "jellyfin" && jellyfin.IsStreamURL(path) {
-			context, index := fm.ResumeContext()
-			resume.SaveState(resume.State{
-				Path: path, PositionSec: secs, Playlist: playlistName,
-				Context: context, ContextIndex: index,
-			})
-		} else {
-			resume.Save(path, secs, playlistName)
-		}
+		resume.Save(path, secs, playlistName) // ddsonic: Jellyfin's context save went with it (#302)
 	}
 }
 
