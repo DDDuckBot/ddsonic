@@ -411,7 +411,8 @@ func Save(key, value string) error {
 		if !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}
-		return fileutil.WriteFileAtomic(path, []byte(line+"\n"), 0o600)
+		// ddsonic: the first write is checked as any other (#302).
+		return WriteSectionUpdate(path, nil, []byte(line+"\n"))
 	}
 
 	// ddsonic: a setting the file holds as a table is not replaced.
