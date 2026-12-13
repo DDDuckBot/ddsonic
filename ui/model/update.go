@@ -9,9 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/bjarneo/cliamp/history"
-	"github.com/bjarneo/cliamp/internal/pageretired"
 	"github.com/bjarneo/cliamp/internal/playback"
-	"github.com/bjarneo/cliamp/internal/ytretired"
 	"github.com/bjarneo/cliamp/ipc"
 	"github.com/bjarneo/cliamp/library"
 	"github.com/bjarneo/cliamp/player"
@@ -34,8 +32,10 @@ func (m *Model) scheduleReconnect(now time.Time) {
 // message it drops a gapless preload that no longer matches the next track.
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	m.sleepRemote(msg) // ddsonic: the sleep timer (sleep_ddsonic.go)
+	errBefore, statusBefore := m.err, m.status
 	next, cmd := m.update(msg)
 	if nm, ok := next.(Model); ok {
+		nm.orderFeedback(errBefore, statusBefore) // ddsonic (#330): error_presentation_ddsonic.go
 		nm.dropStalePreload()
 		nm.sleepTick(msg)                 // ddsonic
 		nm.lookupSync()                   // ddsonic: Track Info's metadata lookup (metadata_lookup_ddsonic.go)
@@ -541,16 +541,9 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.err = nil
 			m.status.Warningf(statusTTLLong, "Couldn't start %s. Please try again shortly.", track.DisplayName())
 		} else if msg.err != nil {
-			m.err = msg.err
-			if track, idx := m.currentPlaybackTrack(); idx >= 0 {
-				if errors.Is(msg.err, ytretired.ErrRetired) { // ddsonic: said as it is
-					m.status.Errorf(statusTTLLong, "Couldn't play %s: %v", track.DisplayName(), ytretired.ErrRetired)
-				} else if errors.Is(msg.err, pageretired.ErrRetired) {
-					m.status.Errorf(statusTTLLong, "Couldn't play %s: %v", track.DisplayName(), pageretired.ErrRetired)
-				} else {
-					m.status.Errorf(statusTTLLong, "Couldn't play %s — track is gated, restricted, or unavailable", track.DisplayName())
-				}
-			}
+			// ddsonic (#330): one short line by source, the full error logged
+			// (error_presentation_ddsonic.go).
+			m.err = m.playbackFailure(track, msg.err)
 		} else {
 			m.err = nil
 			m.reconnect.attempts = 0

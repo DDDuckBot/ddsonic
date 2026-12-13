@@ -139,7 +139,7 @@ func resolveRemoteCmd(urls []string, autoPlay bool) tea.Cmd {
 	return func() tea.Msg {
 		tracks, err := resolve.Remote(urls)
 		if err != nil {
-			return err
+			return remoteFailure(urls, err)
 		}
 		return feedsLoadedMsg{tracks: tracks, autoPlay: autoPlay}
 	}

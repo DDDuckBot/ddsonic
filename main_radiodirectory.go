@@ -116,7 +116,7 @@ func (rt *catalogRuntime) notifyDirectory(ev directory.SyncEvent) {
 	rt.send(model.CatalogSyncMsg{Provider: radioDirectoryProvider, Phase: phase, Err: ev.Err})
 }
 
-// radioRefreshSaver is Settings → Automatic Refresh's save: save, then,
+// radioRefreshSaver is Settings → Directory Refresh's save: save, then,
 // once saved, the running directory schedule's new period (Syncer.SetPeriod,
 // which sends nothing). A failed save changes neither; without a directory
 // the saved period waits for a launch that has one.

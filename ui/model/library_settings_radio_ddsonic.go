@@ -1,6 +1,6 @@
 package model
 
-// ddsonic: Settings → Music Sources → Radio (#318). Automatic Refresh is
+// ddsonic: Settings → Music Sources → Radio (#318). Directory Refresh is
 // [radio] directory_refresh: Enter steps through Daily, Every 3 days,
 // Weekly, Every 2 weeks, Monthly and Manual only and saves the choice;
 // main's save also moves the running directory schedule to it at once
@@ -24,11 +24,11 @@ const radioDay = 24 * time.Hour
 // in time, not calendar months.
 const radioMonth = 30 * radioDay
 
-// radioRefreshChoices are Automatic Refresh's values, in the order Enter
+// radioRefreshChoices are Directory Refresh's values, in the order Enter
 // steps through them: most frequent first, then 0, Manual only.
 var radioRefreshChoices = []time.Duration{radioDay, 3 * radioDay, 7 * radioDay, 14 * radioDay, radioMonth, 0}
 
-// libRadioRefreshSetting is Automatic Refresh: the saved period.
+// libRadioRefreshSetting is Directory Refresh: the saved period.
 type libRadioRefreshSetting struct {
 	// period is [radio] directory_refresh as config.toml holds it, then as
 	// last saved; 0 is off.
@@ -40,7 +40,7 @@ type libRadioRefreshSetting struct {
 // libRefreshNowKey is Enter's row on Refresh Now.
 var libRefreshNowKey = libKeyHelp{libOpenKey.keys, libOpenKey.keyLabel, "Refresh"}
 
-// SetRadioRefreshSetting sets up Automatic Refresh: period is [radio]
+// SetRadioRefreshSetting sets up Directory Refresh: period is [radio]
 // directory_refresh as loaded (0 for manual only), save what persists a
 // change made in Settings, and applies it to the running schedule when it
 // has one.
@@ -48,7 +48,7 @@ func (m *Model) SetRadioRefreshSetting(period time.Duration, save func(time.Dura
 	m.lib.radioRefresh = libRadioRefreshSetting{period: period, save: save}
 }
 
-// radioRefreshLabel is a period as Automatic Refresh shows it.
+// radioRefreshLabel is a period as Directory Refresh shows it.
 func radioRefreshLabel(d time.Duration) string {
 	switch {
 	case d == 0:
@@ -84,20 +84,20 @@ func nextRadioRefresh(d time.Duration) time.Duration {
 	return 0
 }
 
-// libToggleRadioRefresh saves Automatic Refresh's next value, which the
+// libToggleRadioRefresh saves Directory Refresh's next value, which the
 // save applies. A failed save keeps the value it had.
 func (m *Model) libToggleRadioRefresh() {
 	s := &m.lib.radioRefresh
 	next := nextRadioRefresh(s.period)
 	if s.save != nil {
 		if err := s.save(next); err != nil {
-			m.status.Errorf(statusTTLDefault, "Automatic Refresh not changed: %s", err)
+			m.status.Errorf(statusTTLDefault, "Directory Refresh not changed: %s", err)
 			return
 		}
 	}
 	s.period = next
 	m.libShowSettingValues()
-	m.status.Showf(statusTTLMedium, "Automatic Refresh: %s", radioRefreshLabel(next))
+	m.status.Showf(statusTTLMedium, "Directory Refresh: %s", radioRefreshLabel(next))
 }
 
 // libRadioDirectoryStatus is Refresh Now's value: the directory's refresh

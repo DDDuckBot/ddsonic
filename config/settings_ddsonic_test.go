@@ -107,7 +107,7 @@ func TestAutoPlaySavedDefaultYieldsToTheCommandLine(t *testing.T) {
 	}
 }
 
-// Automatic Refresh writes [radio] directory_refresh and nothing else, in
+// Directory Refresh writes [radio] directory_refresh and nothing else, in
 // whole hours or "off", and Load reads each back; country, comments and
 // other sections stay as they were.
 func TestRadioDirectoryRefreshWritesItsSectionEntry(t *testing.T) {

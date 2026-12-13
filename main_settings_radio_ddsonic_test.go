@@ -27,7 +27,7 @@ import (
 
 // startSettingsHome starts the runtime over a private data folder, with
 // the default weekly automatic refresh, and the library as main wires it
-// (Settings included, Automatic Refresh saved to config.toml and applied
+// (Settings included, Directory Refresh saved to config.toml and applied
 // to the running schedule), open at Settings → Music Sources → Radio.
 func startSettingsHome(t *testing.T) *signInHome {
 	t.Helper()
@@ -59,13 +59,13 @@ func TestSettingsRadioRefreshesOnlyWhenAsked(t *testing.T) {
 	export := &fakeExport{t: t}
 	useFakeExport(t, export)
 	h := startSettingsHome(t)
-	h.want("Settings → Radio", []string{"Automatic Refresh", "Weekly", "Refresh Now", "Not downloaded yet"})
+	h.want("Settings → Radio", []string{"Directory Refresh", "Weekly", "Refresh Now", "Not downloaded yet"})
 
 	if got := h.rt.dir.(*directory.Syncer).Period(); got != config.DefaultRadioDirectoryRefresh {
 		t.Fatalf("running schedule %v at start, want weekly", got)
 	}
 
-	// Changing Automatic Refresh saves [radio] directory_refresh, moves
+	// Changing Directory Refresh saves [radio] directory_refresh, moves
 	// the running schedule, and requests nothing.
 	for _, step := range []struct {
 		show, saved string
@@ -76,7 +76,7 @@ func TestSettingsRadioRefreshesOnlyWhenAsked(t *testing.T) {
 		{"Manual only", `"off"`, 0},
 	} {
 		h.press("enter")
-		h.want("after a change", []string{"Automatic Refresh", step.show})
+		h.want("after a change", []string{"Directory Refresh", step.show})
 		data, err := os.ReadFile(filepath.Join(os.Getenv("DDSONIC_CONFIG_DIR"), "config.toml"))
 		if err != nil || !strings.Contains(string(data), "[radio]\ndirectory_refresh = "+step.saved) {
 			t.Fatalf("config.toml = %q, %v; want [radio] directory_refresh = %s", data, err, step.saved)

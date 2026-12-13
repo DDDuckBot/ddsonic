@@ -194,8 +194,9 @@ func TestStreamPlayedRetiredYouTubeSaysSo(t *testing.T) {
 	updated, _ := m.Update(streamPlayedMsg{path: track.Path, gen: m.requests.stream, err: ytretired.Refuse(track.Path)})
 	m = updated.(Model)
 
-	if !strings.Contains(m.status.text, ytretired.ErrRetired.Error()) || strings.Contains(m.status.text, "gated") {
-		t.Errorf("status = %q, want the retirement", m.status.text)
+	m.layout.panelWidth = 200
+	if line := stripAnsi(m.renderTransient()); !strings.Contains(line, ytretired.ErrRetired.Error()) || strings.Contains(line, "gated") {
+		t.Errorf("error line = %q, want the retirement", line)
 	}
 }
 

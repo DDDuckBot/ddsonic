@@ -1,6 +1,6 @@
 package model
 
-// ddsonic: Settings → Music Sources → Radio (#318). Automatic Refresh is
+// ddsonic: Settings → Music Sources → Radio (#318). Directory Refresh is
 // [radio] directory_refresh, saved (and, as main wires the save, applied to
 // the running schedule) and never a request; Refresh Now shows the radio directory's refresh status and asks
 // for a refresh only when chosen, through the library's own refresh.
@@ -34,7 +34,7 @@ type fakeRefresh struct{ asked []string }
 
 func (r *fakeRefresh) refresh(provider string) { r.asked = append(r.asked, provider) }
 
-// radioSettingsModel is the library with Settings last, Automatic Refresh
+// radioSettingsModel is the library with Settings last, Directory Refresh
 // configured as period and saved by s, the directory's stored status st
 // refreshed by r (no directory when r is nil), at 120×40, open at Settings
 // → Music Sources → Radio.
@@ -62,7 +62,7 @@ func radioSettingsModel(t *testing.T, period time.Duration, s *fakePeriodSaver, 
 }
 
 // radioRow is the row titled title as the screen shows it, past Radio's
-// note, which names Automatic Refresh too.
+// note, which names Directory Refresh too.
 func radioRow(t *testing.T, m Model, title string) string {
 	t.Helper()
 	for line := range strings.SplitSeq(stripAnsi(m.View().Content), "\n") {
@@ -91,7 +91,7 @@ func enter(t *testing.T, m Model) Model {
 func TestRadioSettingsShowValuesAndRequestNothing(t *testing.T) {
 	r := &fakeRefresh{}
 	m := radioSettingsModel(t, 7*24*time.Hour, &fakePeriodSaver{}, r, CatalogStatus{EmptyUntilSuccess: true})
-	if got := radioRow(t, m, "Automatic Refresh"); got != "Automatic Refresh Weekly" {
+	if got := radioRow(t, m, "Directory Refresh"); got != "Directory Refresh Weekly" {
 		t.Errorf("row %q", got)
 	}
 	if got := radioRow(t, m, "Refresh Now"); got != "Refresh Now Not downloaded yet" {
@@ -105,17 +105,17 @@ func TestRadioSettingsShowValuesAndRequestNothing(t *testing.T) {
 	}
 }
 
-// Enter on Automatic Refresh steps through the approved choices, Weekly →
+// Enter on Directory Refresh steps through the approved choices, Weekly →
 // Every 2 weeks → Monthly → Manual only → Daily → Every 3 days → Weekly,
 // saving each and asking for no refresh.
 func TestRadioAutomaticRefreshStepsAndSavesOnly(t *testing.T) {
 	const day = 24 * time.Hour
 	s, r := &fakePeriodSaver{}, &fakeRefresh{}
 	m := radioSettingsModel(t, 7*day, s, r, CatalogStatus{})
-	m = selectRow(t, m, "Automatic Refresh")
+	m = selectRow(t, m, "Directory Refresh")
 	for i, want := range []string{"Every 2 weeks", "Monthly", "Manual only", "Daily", "Every 3 days", "Weekly"} {
 		m = enter(t, m)
-		if got := radioRow(t, m, "Automatic Refresh"); got != "Automatic Refresh "+want {
+		if got := radioRow(t, m, "Directory Refresh"); got != "Directory Refresh "+want {
 			t.Errorf("Enter %d: row %q, want %s", i+1, got, want)
 		}
 	}
@@ -123,10 +123,10 @@ func TestRadioAutomaticRefreshStepsAndSavesOnly(t *testing.T) {
 		t.Errorf("saved %v, want %v", s.saved, want)
 	}
 	if len(r.asked) != 0 {
-		t.Errorf("changing Automatic Refresh asked for refreshes %q", r.asked)
+		t.Errorf("changing Directory Refresh asked for refreshes %q", r.asked)
 	}
 	view := stripAnsi(m.View().Content)
-	if !strings.Contains(view, "Automatic Refresh: Weekly") || strings.Contains(view, "next launch") {
+	if !strings.Contains(view, "Directory Refresh: Weekly") || strings.Contains(view, "next launch") {
 		t.Errorf("the status is not the live change:\n%s", view)
 	}
 	if got := libKeyLabel(m, "enter"); got != "Change" {
@@ -148,12 +148,12 @@ func TestRadioAutomaticRefreshKeepsAConfiguredPeriod(t *testing.T) {
 		{60 * 24 * time.Hour, "Every 60 days", "Manual only", 0},
 	} {
 		s := &fakePeriodSaver{}
-		m := selectRow(t, radioSettingsModel(t, tt.period, s, &fakeRefresh{}, CatalogStatus{}), "Automatic Refresh")
-		if got := radioRow(t, m, "Automatic Refresh"); got != "Automatic Refresh "+tt.show {
+		m := selectRow(t, radioSettingsModel(t, tt.period, s, &fakeRefresh{}, CatalogStatus{}), "Directory Refresh")
+		if got := radioRow(t, m, "Directory Refresh"); got != "Directory Refresh "+tt.show {
 			t.Errorf("%v: row %q, want %s", tt.period, got, tt.show)
 		}
 		m = enter(t, m)
-		if got := radioRow(t, m, "Automatic Refresh"); got != "Automatic Refresh "+tt.next || !slices.Equal(s.saved, []time.Duration{tt.saved}) {
+		if got := radioRow(t, m, "Directory Refresh"); got != "Directory Refresh "+tt.next || !slices.Equal(s.saved, []time.Duration{tt.saved}) {
 			t.Errorf("%v: after Enter row %q saved %v, want %s", tt.period, got, s.saved, tt.next)
 		}
 	}
@@ -162,15 +162,15 @@ func TestRadioAutomaticRefreshKeepsAConfiguredPeriod(t *testing.T) {
 // A failed save keeps the value and says why.
 func TestRadioAutomaticRefreshFailedSaveChangesNothing(t *testing.T) {
 	m := radioSettingsModel(t, 7*24*time.Hour, &fakePeriodSaver{err: errors.New("disk full")}, &fakeRefresh{}, CatalogStatus{})
-	m = enter(t, selectRow(t, m, "Automatic Refresh"))
-	if got := radioRow(t, m, "Automatic Refresh"); got != "Automatic Refresh Weekly" {
+	m = enter(t, selectRow(t, m, "Directory Refresh"))
+	if got := radioRow(t, m, "Directory Refresh"); got != "Directory Refresh Weekly" {
 		t.Errorf("row %q, want Weekly kept", got)
 	}
-	if view := stripAnsi(m.View().Content); !strings.Contains(view, "Automatic Refresh not changed") || !strings.Contains(view, "disk full") {
+	if view := stripAnsi(m.View().Content); !strings.Contains(view, "Directory Refresh not changed") || !strings.Contains(view, "disk full") {
 		t.Errorf("the failure is not shown:\n%s", view)
 	}
 	m = enter(t, m)
-	if got := radioRow(t, m, "Automatic Refresh"); got != "Automatic Refresh Weekly" {
+	if got := radioRow(t, m, "Directory Refresh"); got != "Directory Refresh Weekly" {
 		t.Errorf("second try: row %q", got)
 	}
 }
