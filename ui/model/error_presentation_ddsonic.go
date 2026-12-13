@@ -52,11 +52,11 @@ func (m *Model) playbackFailure(track playlist.Track, err error) error {
 }
 
 // remoteFailure is the error a failed start URL resolution shows. The
-// cliamp radio channels a launch starts with say so briefly; anything else
-// shows as before.
+// cliamp radio channels a launch starts with say so briefly, by the name
+// the library lists them under; anything else shows as before.
 func remoteFailure(urls []string, err error) error {
 	if len(urls) == 1 && urls[0] == radio.BuiltinURL {
-		return newShortError("Couldn't load cliamp radio channels: "+errorReason(err), err)
+		return newShortError("Couldn't load CLIAMP Radio: "+errorReason(err), err)
 	}
 	return err
 }

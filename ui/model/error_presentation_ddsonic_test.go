@@ -202,7 +202,7 @@ func TestUnavailableStartupChannelsAreConcise(t *testing.T) {
 	updated, _ := m.Update(remoteFailure([]string{radio.BuiltinURL}, cause))
 	m = updated.(Model)
 	line := transientLine(m)
-	if want := "ERR: Couldn't load cliamp radio channels: no such host"; !strings.Contains(line, want) {
+	if want := "ERR: Couldn't load CLIAMP Radio: no such host"; !strings.Contains(line, want) {
 		t.Errorf("error line = %q, want %q", line, want)
 	}
 	if strings.Contains(line, "https://") || strings.Contains(line, "127.0.0.53") {
