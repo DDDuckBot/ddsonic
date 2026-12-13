@@ -148,9 +148,13 @@ type seamSpeaker struct {
 	out      [][2]float64
 	pullEnd  []int // len(out) after each pull
 	posAfter []int // the decoders' positions summed after each pull
+	// readyBefore is what each decoder had decoded before each pull.
+	readyBefore [][]decoderReady
 }
 
-func startSeamSpeaker(first beep.StreamSeekCloser) *seamSpeaker {
+// seamPlayer is a Player playing first, as playPipeline leaves it, with no
+// device: the chain is the gapless stream alone, so it passes PCM unchanged.
+func seamPlayer(first beep.StreamSeekCloser) *Player {
 	tp := seamPipeline(first)
 	p := &Player{sr: seamRate, gapless: &gaplessStreamer{}, current: tp, started: true, suspended: true}
 	p.speed.Store(math.Float64bits(1.0))
@@ -158,9 +162,31 @@ func startSeamSpeaker(first beep.StreamSeekCloser) *seamSpeaker {
 	p.gapless.onSwap = p.handleGaplessSwap
 	p.gapless.Replace(tp.stream)
 	p.playing.Store(true)
-	s := &seamSpeaker{p: p, stop: make(chan struct{}), done: make(chan struct{}), decs: []beep.StreamSeekCloser{first}}
+	return p
+}
+
+func startSeamSpeaker(first beep.StreamSeekCloser) *seamSpeaker {
+	s := &seamSpeaker{p: seamPlayer(first), stop: make(chan struct{}), done: make(chan struct{}), decs: []beep.StreamSeekCloser{first}}
 	go s.pull()
 	return s
+}
+
+// decoderReady is what a finite FFmpeg decoder's current generation had
+// decoded into its read-ahead, played or not, and whether FFmpeg had ended.
+type decoderReady struct {
+	decoded int
+	done    bool
+}
+
+func readyOf(d beep.StreamSeekCloser) decoderReady {
+	l, ok := d.(*localFFmpegStreamer)
+	if !ok || l.ahead == nil {
+		return decoderReady{}
+	}
+	p := l.ahead
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return decoderReady{decoded: int(p.consumed) + p.availableToReadLocked(), done: p.done}
 }
 
 func (s *seamSpeaker) pull() {
@@ -176,6 +202,12 @@ func (s *seamSpeaker) pull() {
 		}
 		time.Sleep(time.Until(start.Add(seamRate.D(pulled))))
 		speaker.Lock()
+		s.mu.Lock()
+		ready := make([]decoderReady, len(s.decs))
+		for k, d := range s.decs {
+			ready[k] = readyOf(d)
+		}
+		s.mu.Unlock()
 		s.p.ctrl.Stream(buf)
 		s.mu.Lock()
 		pos := 0
@@ -185,6 +217,7 @@ func (s *seamSpeaker) pull() {
 		s.out = append(s.out, buf...)
 		s.pullEnd = append(s.pullEnd, len(s.out))
 		s.posAfter = append(s.posAfter, pos)
+		s.readyBefore = append(s.readyBefore, ready)
 		s.mu.Unlock()
 		speaker.Unlock()
 		pulled += len(buf)
@@ -237,6 +270,7 @@ func (s *seamSpeaker) finish(t *testing.T) {
 type seamReport struct {
 	lead        int         // silent frames before the recording's first frame
 	inserted    map[int]int // silence the recording does not have: before recording frame i, frames
+	gapOut      map[int]int // the output frame where the silence before recording frame i began
 	altered     []int       // recording frames played at another gain
 	unexplained int         // output frames that are neither the recording, a gain of it, nor silence
 	consumed    []int       // consumed[j]: recording frames played in out[:j]
@@ -278,7 +312,7 @@ func gainOf(o, w [2]float64) bool {
 // between were played at zero gain, the first after audio fading out and the
 // last before audio fading in.
 func alignSeam(out, want [][2]float64) seamReport {
-	r := seamReport{inserted: map[int]int{}, consumed: make([]int, len(out)+1)}
+	r := seamReport{inserted: map[int]int{}, gapOut: map[int]int{}, consumed: make([]int, len(out)+1)}
 	i := 0
 	matches := func(o [2]float64, k int) bool {
 		return k < len(want) && (o == want[k] || gainOf(o, want[k]))
@@ -312,7 +346,17 @@ func alignSeam(out, want [][2]float64) seamReport {
 			}
 			fadeOut := skipped > 0 && j > 0 && len(r.altered) > 0 && r.altered[len(r.altered)-1] == i-1
 			for k := j; k < end; k++ {
-				zeroGain := skipped > 0 && ((fadeOut && k == j) || (!(fadeOut && skipped == 1) && k == end-1))
+				// Every fade ends or starts on a zero-gain frame: two
+				// skipped frames are a fade-out's last and a fade-in's
+				// first; one is the fade-out's when audio was fading,
+				// otherwise the fade-in's.
+				var zeroGain bool
+				switch skipped {
+				case 2:
+					zeroGain = k == j || k == end-1
+				case 1:
+					zeroGain = (fadeOut && k == j) || (!fadeOut && k == end-1)
+				}
 				switch {
 				case zeroGain:
 					r.altered = append(r.altered, i)
@@ -320,6 +364,9 @@ func alignSeam(out, want [][2]float64) seamReport {
 				case i == 0:
 					r.lead++
 				default:
+					if r.inserted[i] == 0 {
+						r.gapOut[i] = k
+					}
 					r.inserted[i]++
 				}
 				r.consumed[k+1] = i
