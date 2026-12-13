@@ -31,7 +31,8 @@ func ambientPlayer(t *testing.T) (*Player, *otoModel, ambient.Recording, []byte,
 
 // What the device plays is the recording, then the recording again from
 // its first frame, unchanged at each join: the fixture's rate is the
-// player's, so nothing is resampled, and nothing is mixed in.
+// player's, so nothing is resampled, and nothing is mixed in. Only the
+// shared bus's common headroom scales it (#330).
 func TestAmbientLoopsThroughThePlayer(t *testing.T) {
 	p, m, rec, data, _ := ambientPlayer(t)
 	once := ambienttest.Frames(t, data)
@@ -60,8 +61,11 @@ func TestAmbientLoopsThroughThePlayer(t *testing.T) {
 		t.Fatalf("heard %d frames, want %d", len(heard), want)
 	}
 	for i := range want {
-		if heard[i] != once[i%len(once)] {
-			t.Fatalf("frame %d (pass %d, frame %d) is %v, want %v", i, i/len(once)+1, i%len(once), heard[i], once[i%len(once)])
+		// #330: exactly the recording, through the common headroom once.
+		f := once[i%len(once)]
+		f = [2]float64{f[0] * reserve, f[1] * reserve}
+		if heard[i] != f {
+			t.Fatalf("frame %d (pass %d, frame %d) is %v, want %v", i, i/len(once)+1, i%len(once), heard[i], f)
 		}
 	}
 }

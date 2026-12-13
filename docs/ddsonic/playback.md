@@ -19,3 +19,15 @@ buffer_ms = 150
 ```
 
 To avoid it without changing the buffer, resume first and then start the other track: a track change while playing was clean.
+
+## Output headroom
+
+ddsonic plays every source 2 dB below its decoded level: local files, Spotify, radio, generated noise and ambient sounds, whether the native decoders or FFmpeg decode them, and whether or not their rate is converted to `sample_rate`. The 2 dB is applied once, at the volume stage that every source shares, so tracks at different sample rates play at the same relative levels: an album mastered partly at 44.1 kHz and partly at 48 kHz keeps the levels it was recorded at. The volume shown is unchanged by it, and mute is still complete silence. ([#330](https://github.com/DaphnisDuck/ddsonic/issues/330))
+
+Before, only a natively decoded source whose rate differed from `sample_rate` was lowered by 2 dB. A source already at that rate and FFmpeg-decoded audio played at their full level. They now play 2 dB quieter than before, and the rest are unchanged. Loudness figures quoted for a source, such as Spotify's −14 LUFS and the generated noise's −23 LUFS, are the source's own. ddsonic plays each 2 dB below that.
+
+The headroom is room for the player's rate conversion. Converting a full-scale source's rate can overshoot full scale by up to 1.6 dB in tests with full-scale square waves and steps at every `resample_quality` and common rates. 2 dB keeps that below full scale. Its limits:
+
+- An equalizer boost, or a volume above 0 dB, can still take the output past full scale, where it is limited to full scale (clipped).
+- The first and last few milliseconds of a source whose rate is converted can overshoot further, as the converter has fewer samples to work from there. In tests, a full-scale signal reached up to about 3 dB over at the start and much more at the very end of a high-frequency tone that stops at full scale. Music rarely starts or ends at full scale.
+- FFmpeg converts the rate of the audio it decodes itself. With `bit_depth = 16`, any overshoot from its conversion is clipped before the player's headroom applies.

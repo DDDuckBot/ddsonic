@@ -439,8 +439,9 @@ func TestEQGaplessAdvanceKeepsHistory(t *testing.T) {
 	}
 	got := m.out[m.chunk:] // after Init's chunk of silence
 	for i := range min(len(got), len(want)) {
-		if got[i] != want[i] {
-			t.Fatalf("frame %d (%d after the advance) = %v, want %v (one continuous signal)", i, i-len(aFrames), got[i], want[i])
+		w := [2]float64{want[i][0] * reserve, want[i][1] * reserve} // #330: the common headroom, after the EQ
+		if got[i] != w {
+			t.Fatalf("frame %d (%d after the advance) = %v, want %v (one continuous signal)", i, i-len(aFrames), got[i], w)
 		}
 	}
 	if tail := want[len(aFrames)]; tail == [2]float64{} {

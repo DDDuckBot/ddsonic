@@ -151,7 +151,7 @@ func (p *Player) decodeFFmpegURLStream(path string) (*ffmpegPipeStreamer, beep.F
 
 // customPipeline is the pipeline of a decoder a StreamerFactory opened.
 func (p *Player) customPipeline(decoder beep.StreamSeekCloser, format beep.Format, dur time.Duration) *trackPipeline {
-	s := resampleWithHeadroom(p.resampleQuality, format.SampleRate, p.sr, decoder)
+	s := resampleSource(p.resampleQuality, format.SampleRate, p.sr, decoder)
 	return &trackPipeline{
 		decoder:       decoder,
 		stream:        s,
@@ -466,7 +466,7 @@ func (p *Player) buildPipeline(path string) (tp *trackPipeline, err error) {
 	// HTTP streams decoded natively read from a non-seekable http.Response.Body.
 	seekable := !isURL(path)
 
-	s := resampleWithHeadroom(p.resampleQuality, format.SampleRate, p.sr, decoder)
+	s := resampleSource(p.resampleQuality, format.SampleRate, p.sr, decoder)
 
 	tp = &trackPipeline{
 		decoder:       decoder,
