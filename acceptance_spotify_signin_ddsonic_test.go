@@ -65,7 +65,7 @@ func (idleEngine) HasPreload() bool                                    { return 
 func (idleEngine) Seekable() bool                                      { return false }
 func (idleEngine) IsStreamSeek() bool                                  { return false }
 func (idleEngine) GaplessAdvanced() bool                               { return false }
-func (idleEngine) LastPlayedDuration() time.Duration                   { return 0 }
+func (idleEngine) LastPlayed() player.FinishedTrack                    { return player.FinishedTrack{} }
 func (idleEngine) Position() time.Duration                             { return 0 }
 func (idleEngine) Duration() time.Duration                             { return 0 }
 func (idleEngine) PositionAndDuration() (time.Duration, time.Duration) { return 0, 0 }

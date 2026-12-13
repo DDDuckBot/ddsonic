@@ -78,11 +78,13 @@ type Player struct {
 	// between a frame reaching the tap and the same frame being heard.
 	speakerBufferFrames int
 
-	gaplessAdvance atomic.Bool   // set when gapless transition fires
-	playGen        atomic.Uint64 // current UI playback request; rejects stale asynchronous starts
-	preloadGen     atomic.Uint64 // current preload request; rejects stale background preloads
+	playGen    atomic.Uint64 // current UI playback request; rejects stale asynchronous starts
+	preloadGen atomic.Uint64 // current preload request; rejects stale background preloads
 
-	lastPlayedDuration time.Duration // real duration of the track finished by the last gapless swap
+	// ddsonic (#330): a gapless transition the UI has not taken yet, and the
+	// finished track of the one it took last. Guarded by mu.
+	pendingAdvance *gaplessAdvance
+	lastPlayed     FinishedTrack
 
 	streamTitle      atomic.Value               // stores StreamTitleEvidence: the shown slot's (stream_title_ddsonic.go)
 	customFactories  map[string]StreamerFactory // URI scheme prefix -> factory (e.g. "spotify:" -> fn)
@@ -174,22 +176,21 @@ func (p *Player) handleGaplessSwap(token uint64) {
 	old := p.current
 	p.current = next
 	p.nextPipeline = nil
+	// ddsonic (#330): capture how the finished track ended before closing its
+	// pipeline: once the swap lands, p.current reports the next track. The
+	// record belongs to the playback request this transition continued:
+	// SetPlaybackGeneration discards the preload before it moves playGen on.
+	advance := &gaplessAdvance{generation: p.playGen.Load()}
 	if old != nil {
-		// Stash the finished track's real duration before closing its
-		// pipeline: once the swap lands, p.current reports the next track.
-		if n := old.decoder.Len(); n > 0 && old.format.SampleRate != 0 {
-			p.lastPlayedDuration = old.format.SampleRate.D(n)
-		} else {
-			p.lastPlayedDuration = old.knownDuration
-		}
+		advance.finished = old.finished()
 	}
+	p.pendingAdvance = advance
 	p.commitStreamTitleLocked(next.title, 0) // ddsonic: with p.current; no generation names it yet
 	p.replaceStreamMetadataLocked(nil, nil)  // ddsonic: stream_metadata_ddsonic.go
 	p.mu.Unlock()
 	if old != nil {
 		go old.close()
 	}
-	p.gaplessAdvance.Store(true)
 }
 
 // resetDSPHistory discards the chain's history of the audio before a
@@ -206,13 +207,13 @@ func (p *Player) resetDSPHistory() {
 	}
 }
 
-// LastPlayedDuration returns the real duration of the track finished by the
-// most recent gapless transition. Meaningful right after GaplessAdvanced
-// reports true; callers use it when playlist metadata lacks a duration.
-func (p *Player) LastPlayedDuration() time.Duration {
+// LastPlayed returns the track finished by the gapless transition the last
+// true GaplessAdvanced took. ddsonic (#330): with how it ended, not just its
+// duration.
+func (p *Player) LastPlayed() FinishedTrack {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return p.lastPlayedDuration
+	return p.lastPlayed
 }
 
 // Play opens and starts playing an audio file. On the first call it builds
@@ -233,7 +234,26 @@ func (p *Player) PlayAt(path string, knownDuration, offset time.Duration) error 
 // SetPlaybackGeneration invalidates asynchronous playback starts from older
 // UI requests. It waits for an in-progress source commit to finish so a new
 // generation cannot race its final ownership check.
+//
+// ddsonic (#330): the preload armed for the older request is discarded first,
+// so the audio thread cannot transition into it once the request has moved
+// on and credit that transition to the new request. It closes in the
+// background, as Stop closes pipelines, so the caller does not wait on it.
 func (p *Player) SetPlaybackGeneration(generation uint64) {
+	p.preloadGen.Add(1) // a preload still loading for the older request is refused
+	speaker.Lock()
+	p.mu.Lock()
+	old := p.nextPipeline
+	if old != nil {
+		// Armed together with nextPipeline under these locks; see preloadPipelineForGeneration.
+		p.nextPipeline = nil
+		p.gapless.SetNext(nil)
+	}
+	p.mu.Unlock()
+	speaker.Unlock()
+	if old != nil {
+		go old.close()
+	}
 	p.lifecycleMu.Lock()
 	p.playGen.Store(generation)
 	p.declarePlaybackLocked() // ddsonic: the request before this one is no longer wanted
@@ -341,9 +361,9 @@ func (p *Player) playPipelineForGeneration(tp *trackPipeline, generation uint64)
 		speaker.Lock()
 		p.gapless.Replace(tp.stream)
 		p.resetDSPHistory() // ddsonic (#214, #330)
-		p.gaplessAdvance.Store(false)
 		p.ctrl.Paused = false
 		p.mu.Lock()
+		p.pendingAdvance = nil // ddsonic (#330): this start supersedes it
 		oldCurrent = p.current
 		oldNext = p.nextPipeline
 		p.current = tp
@@ -357,7 +377,7 @@ func (p *Player) playPipelineForGeneration(tp *trackPipeline, generation uint64)
 	} else {
 		p.mu.Lock()
 		p.gapless.Replace(tp.stream)
-		p.gaplessAdvance.Store(false)
+		p.pendingAdvance = nil
 
 		// Build the long-lived pipeline once
 		var s beep.Streamer = p.gapless
@@ -472,8 +492,19 @@ func (p *Player) ClearPreload() {
 }
 
 // GaplessAdvanced returns true (once) when a gapless transition happened.
+// ddsonic (#330): it also takes that transition's finished track for
+// LastPlayed. A transition made before the current playback request was
+// set is superseded by it and is never reported.
 func (p *Player) GaplessAdvanced() bool {
-	return p.gaplessAdvance.CompareAndSwap(true, false)
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	advance := p.pendingAdvance
+	p.pendingAdvance = nil
+	if advance == nil || advance.generation != p.playGen.Load() {
+		return false
+	}
+	p.lastPlayed = advance.finished
+	return true
 }
 
 // TogglePause toggles between paused and playing states.
@@ -509,11 +540,11 @@ func (p *Player) Stop() {
 	speaker.Lock()
 	p.gapless.Clear()
 	p.resetDSPHistory() // ddsonic (#214, #330)
-	p.gaplessAdvance.Store(false)
 	if p.ctrl != nil {
 		p.ctrl.Paused = true
 	}
 	p.mu.Lock()
+	p.pendingAdvance = nil
 	oldCurrent := p.current
 	oldNext := p.nextPipeline
 	p.current = nil
@@ -641,10 +672,10 @@ func (p *Player) commitPreparedSeek(cur *trackPipeline, seeker preparedFFmpegSee
 	oldPipe, _ := seeker.commitPreparedSeek(prepared)
 	oldNext := p.nextPipeline
 	p.nextPipeline = nil
+	p.pendingAdvance = nil
 	p.mu.Unlock()
 	p.gapless.Replace(cur.stream)
 	p.resetDSPHistory() // ddsonic (#214, #330)
-	p.gaplessAdvance.Store(false)
 	speaker.Unlock()
 	p.markQueuedStale() // ddsonic: a seek while paused (#83)
 	p.lifecycleMu.Unlock()

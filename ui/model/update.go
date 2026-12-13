@@ -277,15 +277,24 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		gaplessAdvanced := m.player.GaplessAdvanced()
 		if gaplessAdvanced {
 			// Capture the track that just finished before advancing the playlist.
-			// For gapless, the track played fully (100% ≥ 50%), so elapsed = duration.
+			// A clean end played fully (100% ≥ 50%), so elapsed = duration.
 			// The player stashed the finished pipeline's real duration at swap
 			// time; metadata is only a fallback for tracks without it.
 			finishedTrack, _ := m.currentPlaybackTrack()
-			fullDur := m.player.LastPlayedDuration()
+			finished := m.player.LastPlayed()
+			fullDur := finished.Duration
 			if fullDur <= 0 {
 				fullDur = time.Duration(finishedTrack.DurationSecs) * time.Second
 			}
-			if refresh := m.maybeScrobble(finishedTrack, fullDur, fullDur); refresh != nil {
+			// ddsonic (#330): a track that ended on an error played only as
+			// far as it got, and its failure is shown under its own name. The
+			// existing 50% rule decides whether that counts as played.
+			elapsed := fullDur
+			failure := gaplessFailure(finishedTrack, finished)
+			if failure != nil {
+				elapsed = finished.Elapsed
+			}
+			if refresh := m.maybeScrobble(finishedTrack, elapsed, fullDur); refresh != nil {
 				cmds = append(cmds, refresh)
 			}
 
@@ -302,6 +311,9 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			if !ok {
 				m.endQueue()
+				if failure != nil {
+					m.err = failure // ddsonic (#330): the queue ends, the failure still shows
+				}
 				m.notifyAll()
 				cmds = append(cmds, tickCmdAt(m.tickInterval()))
 				return m, tea.Batch(cmds...)
@@ -320,7 +332,8 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// the connection when the preload HTTP request opens) is expected and
 			// not a user-visible problem. Clear any pending error so the red
 			// message doesn't flash at every track transition.
-			m.err = nil
+			// ddsonic (#330): unless the finished track ended on an error.
+			m.err = failure
 			// Gapless advances without calling playTrack(), so emit now-playing here.
 			m.nowPlaying(newTrack)
 			cmds = append(cmds, m.preloadNext())
