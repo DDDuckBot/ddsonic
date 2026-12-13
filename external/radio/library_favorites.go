@@ -109,9 +109,9 @@ func (p *Provider) SearchStationsCapped(query string) ([]provider.RankedTrack, b
 // ends: the library's directory search passes its load's context, so
 // leaving or replacing the search stops the lookup (#297).
 func (*Provider) SearchStationsCappedContext(ctx context.Context, query string) ([]provider.RankedTrack, bool, error) {
-	stations, err := StationsContext(ctx, StationQuery{Name: query, Order: SortVotes, Limit: searchLimit})
+	stations, capped, err := searchDirectoryContext(ctx, query)
 	if err != nil {
 		return nil, false, err
 	}
-	return rankedStations(streamableStations(stations)), len(stations) >= searchLimit, nil
+	return rankedStations(stations), capped, nil
 }

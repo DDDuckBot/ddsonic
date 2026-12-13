@@ -27,14 +27,25 @@ var (
 // provider's search results alone, so concurrent callers cannot disturb one
 // another or the radio pane.
 func (p *Provider) SearchDirectoryContext(ctx context.Context, query string) ([]playlist.Track, error) {
-	stations, err := StationsContext(ctx, StationQuery{Name: query, Order: SortVotes, Limit: searchLimit})
+	stations, _, err := searchDirectoryContext(ctx, query)
 	if err != nil {
 		return nil, err
 	}
-	stations = streamableStations(stations)
 	tracks := make([]playlist.Track, len(stations))
 	for i, s := range stations {
 		tracks[i] = stationTrack(s)
 	}
 	return tracks, nil
+}
+
+// searchDirectoryContext searches the directory by station name, most voted
+// first, and returns the streamable stations, saying too whether the limit
+// cut the directory's reply: it was searchLimit stations long before the
+// unplayable ones were dropped. Both directory searches ask through it.
+func searchDirectoryContext(ctx context.Context, query string) ([]CatalogStation, bool, error) {
+	stations, err := StationsContext(ctx, StationQuery{Name: query, Order: SortVotes, Limit: searchLimit})
+	if err != nil {
+		return nil, false, err
+	}
+	return streamableStations(stations), len(stations) >= searchLimit, nil
 }
