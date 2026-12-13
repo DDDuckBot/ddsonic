@@ -18,18 +18,24 @@ const (
 	visTapSpeaker = 2400
 )
 
-// toneDecoder streams a two-tone signal. frames < 0 streams without end;
-// fail ends it on an error instead of a clean end.
+// toneDecoder streams a two-tone signal. frames < 0 streams without end.
+// failAt > 0 fails there mid-stream: the signal would go on, but the read
+// that reaches failAt is the decoder's last, and Err reports why.
 type toneDecoder struct {
-	pos, frames int
-	fail        bool
-	err         error
+	pos, frames, failAt int
+	err                 error
 }
 
 func (d *toneDecoder) Stream(samples [][2]float64) (int, bool) {
+	if d.err != nil {
+		return 0, false
+	}
 	n := len(samples)
 	if d.frames >= 0 {
 		n = min(n, d.frames-d.pos)
+	}
+	if d.failAt > 0 {
+		n = min(n, d.failAt-d.pos)
 	}
 	for i := range samples[:n] {
 		x := float64(d.pos+i) / visTapRate
@@ -37,7 +43,7 @@ func (d *toneDecoder) Stream(samples [][2]float64) (int, bool) {
 		samples[i] = [2]float64{v, v}
 	}
 	d.pos += n
-	if n == 0 && d.fail {
+	if d.failAt > 0 && d.pos >= d.failAt {
 		d.err = errors.New("synthetic decode error")
 	}
 	return n, n > 0
@@ -136,10 +142,11 @@ func TestVisTapKeepsTheLastFramesWhenPlaybackEnds(t *testing.T) {
 		dec        *toneDecoder
 		act        func(p *Player)
 		wantPaused bool
+		wantErr    bool // the track ended on its decoder's error
 	}{
 		{name: "stop", dec: &toneDecoder{frames: -1}, act: func(p *Player) { p.Stop() }},
 		{name: "natural completion", dec: &toneDecoder{frames: visTapRate / 4}},
-		{name: "decoder failure", dec: &toneDecoder{frames: visTapRate / 4, fail: true}},
+		{name: "decoder failure", dec: &toneDecoder{frames: -1, failAt: visTapRate / 4}, wantErr: true},
 		{name: "pause", dec: &toneDecoder{frames: -1}, act: func(p *Player) { p.TogglePause() }, wantPaused: true},
 	}
 	for _, tc := range cases {
@@ -161,6 +168,10 @@ func TestVisTapKeepsTheLastFramesWhenPlaybackEnds(t *testing.T) {
 						t.Fatal("the track never drained")
 					}
 					time.Sleep(50 * time.Millisecond)
+				}
+				// The model reads the ending's error before it stops.
+				if err := p.StreamErr(); (err != nil) != tc.wantErr {
+					t.Fatalf("StreamErr when drained = %v, want an error: %v", err, tc.wantErr)
 				}
 				p.Stop()
 			}

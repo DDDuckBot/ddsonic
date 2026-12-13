@@ -174,3 +174,65 @@ func TestEmptyQueueVisualizerFollowsThePlayingTrack(t *testing.T) {
 		}
 	}
 }
+
+// settleTime ticks the model at its own cadence until the visualizer has
+// nothing left to ease down, and reports how long that took in model time.
+func settleTime(t *testing.T, m *Model, now time.Time) time.Duration {
+	t.Helper()
+	start := now
+	for now.Sub(start) < 10*time.Minute {
+		if !m.vis.PausedDecayPending(m.visualizerTickContext(now)) {
+			return now.Sub(start)
+		}
+		now = now.Add(m.tickInterval())
+		m.tickVisualizer(now)
+	}
+	t.Fatalf("%s never settled", m.vis.ModeName())
+	return 0
+}
+
+// #180 review: once stopped, content eases to rest at the cadence a pause
+// uses, not at the idle tick, then the model returns to the idle tick. The
+// time it takes does not depend on a status message happening to be up.
+func TestStoppedVisualizerSettlesLikePause(t *testing.T) {
+	tracks := []playlist.Track{{Title: "Last", Path: "last.flac", DurationSecs: 1}}
+	ends := []struct {
+		name string
+		end  func(m *Model, p *tapEngine, now time.Time)
+	}{
+		{"stop", func(m *Model, _ *tapEngine, _ time.Time) { m.handleKey(tea.KeyPressMsg{Text: "s"}) }},
+		{"clear queue", func(m *Model, _ *tapEngine, _ time.Time) { m.libClearQueue() }},
+		{"natural completion", func(m *Model, p *tapEngine, now time.Time) {
+			p.drained = true
+			updated, _ := m.Update(tickMsg(now))
+			*m = updated.(Model)
+		}},
+	}
+	for _, mode := range visibleVisModes() {
+		paused, _ := visTapModel(mode, tracks...)
+		now := runVisTicks(paused, time.Unix(100, 0), 2*time.Second)
+		paused.handleKey(tea.KeyPressMsg{Text: "space"})
+		pauseTook := settleTime(t, paused, now)
+
+		for _, end := range ends {
+			m, p := visTapModel(mode, tracks...)
+			now := runVisTicks(m, time.Unix(100, 0), 2*time.Second)
+			end.end(m, p, now)
+			m.status = statusMsg{} // no transient status to speed the ticks up
+			if p.IsPlaying() {
+				t.Fatalf("%s: still playing after %s", m.vis.ModeName(), end.name)
+			}
+			took := settleTime(t, m, now)
+			t.Logf("%-12s %-18s at rest after %v (pause %v)", m.vis.ModeName(), end.name, took, pauseTook)
+			if took > pauseTook+time.Second {
+				t.Errorf("%s after %s takes %v to come to rest; a pause takes %v", m.vis.ModeName(), end.name, took, pauseTook)
+			}
+			if mode == ui.VisBars && took > 3*time.Second {
+				t.Errorf("Bars after %s take %v to come to rest, want within 3s", end.name, took)
+			}
+			if got := m.tickInterval(); got != ui.TickIdle {
+				t.Errorf("%s after %s at rest ticks at %v, want %v", m.vis.ModeName(), end.name, got, ui.TickIdle)
+			}
+		}
+	}
+}

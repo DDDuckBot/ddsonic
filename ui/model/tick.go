@@ -43,12 +43,12 @@ func (m *Model) visualizerPaused() bool {
 		!m.isOverlayActive() && m.player.IsPlaying() && m.player.IsPaused()
 }
 
-// visualizerSettlingPaused reports whether playback is paused and the
+// visualizerSettling reports whether playback is paused or stopped and the
 // visualizer still has spectrum content easing to zero. While true the tick
 // stays above the idle cadence so the bars fall; once settled the model can
-// return to the fully-idle cadence.
-func (m *Model) visualizerSettlingPaused() bool {
-	if m.player == nil || !m.player.IsPaused() || m.isOverlayActive() {
+// return to the fully-idle cadence. A stop settles as a pause does (#180).
+func (m *Model) visualizerSettling() bool {
+	if m.player == nil || (m.player.IsPlaying() && !m.player.IsPaused()) || m.isOverlayActive() {
 		return false
 	}
 	if !m.visualizerVisible() {
@@ -193,10 +193,10 @@ func (m *Model) tickInterval() time.Duration {
 		}
 		return ui.TickFast
 	}
-	// Paused visualizer content still easing to rest: run at the fast cadence
+	// Paused or stopped visualizer content still easing to rest: run at the fast cadence
 	// so the bars fall smoothly instead of in ~5 fps steps, then drop to idle
 	// once the content has settled.
-	if m.visualizerSettlingPaused() {
+	if m.visualizerSettling() {
 		if m.visualizer60FPS {
 			return ui.TickAnim
 		}
@@ -215,7 +215,7 @@ func (m *Model) isFullyIdle() bool {
 	if m.player.IsPlaying() && !m.player.IsPaused() {
 		return false
 	}
-	if m.visualizerSettlingPaused() {
+	if m.visualizerSettling() {
 		return false
 	}
 	if m.isOverlayActive() || m.buffering || m.termTitle.introActive {
