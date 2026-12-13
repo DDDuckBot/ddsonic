@@ -229,7 +229,7 @@ func TestRealFFmpegControlledLateSeam(t *testing.T) {
 			}
 			seamAt := len(out)
 			pull(tailA + seamB)
-			if got := out[seamAt:]; !equalFrames(got, want[lenA-tailA:lenA+seamB]) {
+			if got := out[seamAt:]; !seamFramesEqual(got, want[lenA-tailA:lenA+seamB]) {
 				t.Fatalf("the seam pull is not the recording: %v", alignSeam(got, want[lenA-tailA:lenA+seamB]))
 			}
 			if got := b.Position(); got != seamB {
@@ -262,7 +262,7 @@ func TestRealFFmpegControlledLateSeam(t *testing.T) {
 	}
 }
 
-func equalFrames(a, b [][2]float64) bool {
+func seamFramesEqual(a, b [][2]float64) bool {
 	if len(a) != len(b) {
 		return false
 	}

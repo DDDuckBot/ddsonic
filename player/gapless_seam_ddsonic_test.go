@@ -296,8 +296,8 @@ func (r seamReport) String() string {
 		r.lead, r.insertedFrames(), r.inserted, len(r.altered), spans, r.unexplained, r.played)
 }
 
-// gainOf reports whether o is w at one gain on both channels, 0 <= g < 1.
-func gainOf(o, w [2]float64) bool {
+// seamGainOf reports whether o is w at one gain on both channels, 0 <= g < 1.
+func seamGainOf(o, w [2]float64) bool {
 	if w[0] == 0 || w[1] == 0 {
 		return false
 	}
@@ -315,7 +315,7 @@ func alignSeam(out, want [][2]float64) seamReport {
 	r := seamReport{inserted: map[int]int{}, gapOut: map[int]int{}, consumed: make([]int, len(out)+1)}
 	i := 0
 	matches := func(o [2]float64, k int) bool {
-		return k < len(want) && (o == want[k] || gainOf(o, want[k]))
+		return k < len(want) && (o == want[k] || seamGainOf(o, want[k]))
 	}
 	for j := 0; j < len(out); {
 		o := out[j]
