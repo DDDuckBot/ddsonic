@@ -19,3 +19,14 @@ func (e *FFmpegError) Error() string {
 }
 
 func (e *FFmpegError) Unwrap() error { return e.Err }
+
+// FFmpegURLError marks a failure of an FFmpeg run that opened a URL itself
+// (HLS, and the URL fallback), not input Go had already opened. Such a run
+// may have failed to reach the origin, or reached it and found no audio;
+// nothing here tells which. Its text is Err's. ddsonic (#330)
+type FFmpegURLError struct {
+	Err error
+}
+
+func (e *FFmpegURLError) Error() string { return e.Err.Error() }
+func (e *FFmpegURLError) Unwrap() error { return e.Err }

@@ -267,3 +267,41 @@ func TestFFmpegFailureSaysItCouldNotDecode(t *testing.T) {
 		}
 	}
 }
+
+// hlsOriginFailure is the player's real start error for an HLS station FFmpeg
+// could not open: open hls → FFmpegURLError → FFmpegError.
+func hlsOriginFailure(t *testing.T, url string) error {
+	t.Helper()
+	exit, ok := exec.Command("sh", "-c", "exit 1").Run().(*exec.ExitError)
+	if !ok {
+		t.Fatal("setup: no exit error")
+	}
+	stderr := "[tcp @ 0x55d0] Connection to tcp://stream.example.invalid:443 failed: Connection refused"
+	return fmt.Errorf("play at 0s: open hls: %w", &player.FFmpegURLError{Err: &player.FFmpegError{Err: exit, Stderr: url + " " + stderr}})
+}
+
+// An HLS station FFmpeg could not open is not called damaged: it may never
+// have been reached. The line says what to check, without the URL; the log
+// keeps FFmpeg's message.
+func TestHLSOriginFailureSaysItCouldNotOpen(t *testing.T) {
+	readLog := captureLog(t)
+	station := playlist.Track{Title: "Coastal HLS", Path: "https://user:secret@stream.example.invalid/live.m3u8?sig=TOKEN", Stream: true, Realtime: true}
+	m := Model{player: &playbackFakeEngine{}, playlist: playlist.New(), layout: frameLayout{panelWidth: 120}}
+	m.playlist.Add(station)
+	m.playlist.SetIndex(0)
+	m.playTrack(station)
+	updated, _ := m.Update(streamPlayedMsg{path: station.Path, gen: m.requests.stream, err: hlsOriginFailure(t, station.Path)})
+	m = updated.(Model)
+	line := transientLine(m)
+	if want := "ERR: Couldn't open Coastal HLS: check the connection or stream address"; !strings.Contains(line, want) {
+		t.Errorf("error line = %q, want %q", line, want)
+	}
+	for _, leak := range []string{"decode", "damaged", "exit status", "secret", "TOKEN", "example.invalid", "tcp", ".m3u8"} {
+		if strings.Contains(line, leak) {
+			t.Errorf("error line = %q shows %q", line, leak)
+		}
+	}
+	if log := readLog(); !strings.Contains(log, "Connection refused") {
+		t.Errorf("log = %q, want FFmpeg's message", log)
+	}
+}
