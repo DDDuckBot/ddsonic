@@ -109,26 +109,6 @@ func (m Model) renderSpotSearchResults(budget int) string {
 	return strings.Join(padLines(lines, budget, len(lines)), "\n")
 }
 
-// renderTrackRowsBody renders a track list with album-header separators into
-// the playlist-region budget, highlighting the row at cursor. Shared by the
-// nav browser and playlist manager unfiltered track views.
-func (m Model) renderTrackRowsBody(tracks []playlist.Track, cursor, scroll, budget int) string {
-	lines := make([]string, 0, budget)
-	for row := range m.playlistRows(tracks, scroll, m.showAlbumHeaders) {
-		if len(lines) >= budget {
-			break
-		}
-		if row.Index < 0 {
-			lines = append(lines, m.albumSeparator(row.Album, row.Year))
-			continue
-		}
-		i, t := row.Index, row.Track
-		label := formatTrackRow(i+1, trackViewName(t)+trackAlbumSuffix(t, m.showAlbumHeaders), t.DurationSecs)
-		lines = append(lines, cursorLine(label, i == cursor))
-	}
-	return bodyLines(lines, budget)
-}
-
 // — dispatch —
 
 // overlayView bundles the three render pieces of an inline overlay: the header
@@ -159,8 +139,6 @@ func (m Model) activeOverlay() (overlayView, bool) {
 		return overlayView{(*Model).fbHeaderLine, (*Model).fbHelpLine, (*Model).renderFileBrowserBody}, true
 	case m.spotSearch.visible:
 		return overlayView{(*Model).spotSearchHeaderLine, (*Model).spotSearchHelpLine, (*Model).renderSpotSearchBody}, true
-	case m.navBrowser.visible:
-		return overlayView{(*Model).navHeaderLine, (*Model).navHelpLine, (*Model).renderNavBody}, true
 	case m.themePicker.visible:
 		return overlayView{(*Model).themePickerHeaderLine, (*Model).themePickerHelpLine, (*Model).renderThemeBody}, true
 	case m.visPicker.visible:
@@ -171,8 +149,6 @@ func (m Model) activeOverlay() (overlayView, bool) {
 		return overlayView{
 			func(m *Model) string { return sepHeaderN("Up Next", m.queue.cursor+1, m.playlist.QueueLen()) },
 			(*Model).queueHelpLine, (*Model).renderQueueBody}, true
-	case m.subs.visible:
-		return overlayView{(*Model).subsHeaderLine, (*Model).subsHelpLine, (*Model).renderSubsBody}, true
 	case m.showInfo:
 		return overlayView{
 			func(m *Model) string { return sepHeader(m.infoTitle()) },

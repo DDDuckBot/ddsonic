@@ -29,16 +29,6 @@ func (m *Model) setPlaybackTrack(track playlist.Track) {
 	m.playbackDetached = false
 }
 
-func (m *Model) detachPlaybackTrack() {
-	track, idx := m.currentPlaybackTrack()
-	if idx < 0 {
-		return
-	}
-	m.playingTrack = track
-	m.playingTrackActive = true
-	m.playbackDetached = true
-}
-
 func (m *Model) clearPlaybackTrack() {
 	m.playingTrack = playlist.Track{}
 	m.playingTrackActive = false

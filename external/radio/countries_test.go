@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -59,7 +60,18 @@ func (d *directory) serve(t *testing.T) {
 // when it is empty.
 func newPlaceProvider(t *testing.T, home string) *Provider {
 	t.Helper()
-	t.Setenv("HOME", t.TempDir())
+	return newPinnedPlaceProvider(t, home, "")
+}
+
+// newPinnedPlaceProvider starts Radio over an existing radio_countries.toml
+// holding pins, as an earlier version left it; "" writes no file.
+func newPinnedPlaceProvider(t *testing.T, home, pins string) *Provider {
+	t.Helper()
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	if pins != "" {
+		writeFile(t, filepath.Join(dir, ".config", "ddsonic", pinsFile), pins)
+	}
 	if home == "" {
 		home = CountryDeclined
 	}
@@ -337,29 +349,6 @@ func TestGenreTracksRejectsAnUnknownPlace(t *testing.T) {
 	p := newPlaceProvider(t, "")
 	if _, err := p.GenreTracks("browse:countries", SortVotes); err == nil {
 		t.Error("GenreTracks should reject an ID that is not a place")
-	}
-}
-
-func TestToggleGenreFavoriteNamesThePlaceFromTheIndex(t *testing.T) {
-	d := &directory{countries: []Country{{Name: "Norway", Code: "NO", StationCount: 247}}}
-	d.serve(t)
-
-	p := newPlaceProvider(t, "")
-	if _, err := p.Genres(); err != nil { // warms the country index
-		t.Fatalf("Genres: %v", err)
-	}
-
-	pinned, err := p.ToggleGenreFavorite("NO/Oslo")
-	if err != nil || !pinned {
-		t.Fatalf("ToggleGenreFavorite = (%v, %v), want pinned", pinned, err)
-	}
-	places := p.pins.Places()
-	if len(places) != 1 || places[0].Name != "Oslo, Norway" {
-		t.Fatalf("pins = %+v, want the region named with its country", places)
-	}
-
-	if pinned, err := p.ToggleGenreFavorite("NO/Oslo"); err != nil || pinned {
-		t.Fatalf("second toggle = (%v, %v), want unpinned", pinned, err)
 	}
 }
 

@@ -94,12 +94,6 @@ type GenreBrowseRouter interface {
 	GenreBrowserFor(entryID string) GenreBrowser
 }
 
-// GenreFavoriteToggler is implemented by genre browsers that can persist
-// favorite state in provider-specific configuration or on the remote service.
-type GenreFavoriteToggler interface {
-	ToggleGenreFavorite(genreID string) (favorite bool, err error)
-}
-
 // GenreSearcher extends GenreBrowser with provider-side catalogue search.
 // It is useful when the browsable category list is only a curated subset of
 // the provider's full tag or genre catalogue.

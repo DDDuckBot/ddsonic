@@ -1,8 +1,13 @@
 package radio
 
 import (
+	"os"
 	"path/filepath"
+	"slices"
 	"testing"
+	"time"
+
+	"github.com/bjarneo/cliamp/provider"
 )
 
 func TestPlaceID(t *testing.T) {
@@ -40,52 +45,6 @@ func TestParsePlaceID(t *testing.T) {
 	}
 }
 
-func TestPinsToggleRoundTrip(t *testing.T) {
-	dir := t.TempDir()
-	t.Setenv("HOME", dir)
-
-	pins := LoadPins()
-	if len(pins.Places()) != 0 {
-		t.Fatalf("fresh pins = %+v, want empty", pins.Places())
-	}
-
-	norway := Place{Code: "NO", Name: "Norway"}
-	oslo := Place{Code: "NO", Name: "Oslo, Norway", State: "Oslo"}
-
-	for _, place := range []Place{norway, oslo} {
-		pinned, err := pins.Toggle(place)
-		if err != nil {
-			t.Fatalf("Toggle(%s): %v", place.ID(), err)
-		}
-		if !pinned {
-			t.Errorf("Toggle(%s) = false, want pinned", place.ID())
-		}
-	}
-
-	// A country and one of its regions are distinct pins.
-	if got := len(pins.Places()); got != 2 {
-		t.Fatalf("pins = %+v, want 2", pins.Places())
-	}
-	if !pins.Contains("NO") || !pins.Contains("NO/Oslo") {
-		t.Errorf("pins = %+v, want both NO and NO/Oslo", pins.Places())
-	}
-
-	reloaded := LoadPins()
-	if len(reloaded.Places()) != 2 || !reloaded.Contains("NO/Oslo") {
-		t.Fatalf("reloaded pins = %+v", reloaded.Places())
-	}
-	if got := reloaded.Places()[1].Name; got != "Oslo, Norway" {
-		t.Errorf("reloaded name = %q, want %q", got, "Oslo, Norway")
-	}
-
-	if pinned, err := pins.Toggle(norway); err != nil || pinned {
-		t.Fatalf("un-toggle = (%v, %v), want (false, nil)", pinned, err)
-	}
-	if after := LoadPins(); after.Contains("NO") || !after.Contains("NO/Oslo") {
-		t.Errorf("after unpinning NO, pins = %+v", after.Places())
-	}
-}
-
 func TestLoadPinsSkipsUnusableRows(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("HOME", dir)
@@ -115,14 +74,81 @@ code = "de"
 	}
 }
 
-func TestPinsToggleSurvivesMissingConfigDir(t *testing.T) {
-	// LoadPins with an unresolvable home yields an empty but usable set.
-	pins := &Pins{}
-	if pins.Contains("NO") {
-		t.Error("zero Pins should contain nothing")
+// ddsonic (#302, owner 7676577809): an existing radio_countries.toml keeps
+// its places, in the file's order with a region distinct from its country,
+// and nothing that reads it writes it back.
+func TestLegacyPinsFileIsReadInOrderAndNeverRewritten(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	path := filepath.Join(dir, ".config", "ddsonic", pinsFile)
+	const legacy = `# pinned by an earlier version
+[[country]]
+code = "NO"
+name = "Oslo, Norway"
+state = "Oslo"
+
+[[country]]
+code="de"
+name = "Germany"
+[[country]]
+code = "NO"
+name = "Norway"
+`
+	writeFile(t, path, legacy)
+	stamp := time.Now().Add(-time.Hour).Truncate(time.Second)
+	if err := os.Chtimes(path, stamp, stamp); err != nil {
+		t.Fatal(err)
 	}
+
+	pins := LoadPins()
+	var ids []string
+	for _, place := range pins.Places() {
+		ids = append(ids, place.ID())
+	}
+	if want := []string{"NO/Oslo", "DE", "NO"}; !slices.Equal(ids, want) {
+		t.Fatalf("pins = %v, want %v", ids, want)
+	}
+	if !pins.Contains("NO/Oslo") || !pins.Contains("NO") || pins.Contains("SE") {
+		t.Fatalf("Contains disagrees with %v", ids)
+	}
+
+	p := New(Options{Country: "SE"})
+	if _, err := p.Playlists(); err != nil {
+		t.Fatal(err)
+	}
+	for _, genre := range p.DirectoryGenres(provider.DirectoryCountries, []provider.DirectoryFacet{{Value: "NO", Stations: 1}, {Value: "DE", Stations: 1}, {Value: "JP", Stations: 1}}) {
+		if want := genre.ID != "JP"; genre.Favorite != want {
+			t.Errorf("country %s favorite = %v, want %v", genre.ID, genre.Favorite, want)
+		}
+	}
+	p.SetHomeCountry("NO")
+	p.SetHomeCountry("")
+
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != legacy || !info.ModTime().Equal(stamp) {
+		t.Fatalf("radio_countries.toml was rewritten: mtime %v, content %q", info.ModTime(), data)
+	}
+}
+
+// The legacy writer is retired with its last caller: Radio no longer
+// offers a genre favorite toggle, and Pins has no way to change the file.
+func TestRadioOffersNoLegacyPinWriter(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
-	if pinned, err := pins.Toggle(Place{Code: "NO", Name: "Norway"}); err != nil || !pinned {
-		t.Fatalf("Toggle on zero Pins = (%v, %v)", pinned, err)
+	var p any = New(Options{})
+	if _, ok := p.(interface {
+		ToggleGenreFavorite(string) (bool, error)
+	}); ok {
+		t.Error("Radio still toggles legacy pins")
+	}
+	var pins any = LoadPins()
+	if _, ok := pins.(interface{ Toggle(Place) (bool, error) }); ok {
+		t.Error("Pins still writes radio_countries.toml")
 	}
 }

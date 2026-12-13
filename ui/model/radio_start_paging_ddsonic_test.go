@@ -106,7 +106,7 @@ func runProviderWork(t *testing.T, m Model, cmd tea.Cmd) (Model, []tea.Msg) {
 			for _, c := range msg {
 				run(c, depth+1)
 			}
-		case radioListsRefreshMsg, playlistsLoadedMsg, catalogBatchMsg:
+		case radioListsRefreshMsg, playlistsLoadedMsg:
 			seen = append(seen, msg)
 			updated, next := m.Update(msg)
 			m = updated.(Model)
@@ -167,9 +167,8 @@ func TestRadioStartPagesNoDirectoryBehindTheLibrary(t *testing.T) {
 			if got := listIDs(lists); strings.Join(got, " ") != strings.Join(want, " ") {
 				t.Errorf("Radio rows = %v, want %v", got, want)
 			}
-			wantProjected := append([]string{"browse:countries", "browse:tags"}, want...)
-			if got := listIDs(m.providerLists); strings.Join(got, " ") != strings.Join(wantProjected, " ") {
-				t.Errorf("projected Radio rows = %v, want %v", got, wantProjected)
+			if got := listIDs(m.providerLists); strings.Join(got, " ") != strings.Join(want, " ") {
+				t.Errorf("recorded Radio rows = %v, want %v", got, want)
 			}
 			entries, err := m.historyStore.Recent(10)
 			if err != nil {

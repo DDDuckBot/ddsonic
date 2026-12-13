@@ -247,36 +247,6 @@ func TestQuitCapturesStreamResumePosition(t *testing.T) {
 	}
 }
 
-func TestNavTrackPlaybackKeepsCompleteAlbumContext(t *testing.T) {
-	player := &playbackFakeEngine{}
-	p := playlist.New()
-	album := []playlist.Track{
-		{Title: "One", Path: "https://example.com/one", Stream: true},
-		{Title: "Two", Path: "https://example.com/two", Stream: true},
-		{Title: "Three", Path: "https://example.com/three", Stream: true},
-	}
-	m := Model{
-		player:   player,
-		playlist: p,
-		vis:      ui.NewVisualizer(float64(player.SampleRate())),
-		navBrowser: navBrowserState{
-			tracks: album,
-			cursor: 1,
-		},
-	}
-	m.SetResumeSaver(func(playlist.Track, int, []playlist.Track, int) {})
-
-	if cmd := m.handleNavTrackListKey(tea.KeyPressMsg{Code: tea.KeyEnter}); cmd == nil {
-		t.Fatal("handleNavTrackListKey(Enter) = nil, want playback command")
-	}
-	if len(m.playbackContext) != 3 || m.playbackContext[0].Title != "One" || m.playbackContext[2].Title != "Three" {
-		t.Fatalf("playback context = %+v, want complete album", m.playbackContext)
-	}
-	if tracks := p.Tracks(); len(tracks) != 2 || tracks[0].Title != "Two" {
-		t.Fatalf("live queue = %+v, want playback queue from selected track", tracks)
-	}
-}
-
 func TestBeginPlaybackPersistsActualTrackAndCompleteContextImmediately(t *testing.T) {
 	player := &playbackFakeEngine{}
 	pl := playlist.New()
@@ -331,41 +301,6 @@ func TestTickResumeSavePersistsPositionAndThrottlesWrites(t *testing.T) {
 	}
 }
 
-func TestNavTrackListQueueStartsQueuedTrackWhenStopped(t *testing.T) {
-	player := &playbackFakeEngine{}
-	p := playlist.New()
-	p.Replace([]playlist.Track{
-		{Title: "Existing", Path: "https://example.com/existing", Stream: true},
-		{Title: "Other", Path: "https://example.com/other", Stream: true},
-	})
-	p.SetIndex(0)
-
-	m := Model{
-		player:   player,
-		playlist: p,
-		vis:      ui.NewVisualizer(float64(player.SampleRate())),
-		navBrowser: navBrowserState{
-			tracks: []playlist.Track{
-				{Title: "Queued", Path: "https://example.com/queued", Stream: true},
-			},
-		},
-	}
-
-	cmd := m.handleNavTrackListKey(tea.KeyPressMsg{Text: "q"})
-	if cmd == nil {
-		t.Fatal("handleNavTrackListKey(q) = nil, want command")
-	}
-	if current, idx := m.playlist.Current(); current.Title != "Queued" || idx != 2 {
-		t.Fatalf("current = (%q,%d), want (\"Queued\",2)", current.Title, idx)
-	}
-	if m.plCursor != 2 {
-		t.Fatalf("plCursor = %d, want 2", m.plCursor)
-	}
-	if p.QueueLen() != 0 {
-		t.Fatalf("QueueLen() = %d, want 0 after starting queued track", p.QueueLen())
-	}
-}
-
 func TestTogglePlayPauseRestartsQueuedCurrentTrack(t *testing.T) {
 	player := &playbackFakeEngine{}
 	p := playlist.New()
@@ -417,7 +352,6 @@ func TestPlayCurrentTrackUnplayableUsesSelectionOrder(t *testing.T) {
 		provider: commandsTestProvider{name: "Test"},
 		vis:      ui.NewVisualizer(float64(player.SampleRate())),
 	}
-	m.requests.tracks = 1
 
 	cmd := m.playCurrentTrack()
 	if cmd == nil {
@@ -491,17 +425,10 @@ func modelAfterProviderPlaylistLoadWhilePlaying(t *testing.T) (Model, *playbackF
 		provider: commandsTestProvider{name: "Test"},
 		vis:      ui.NewVisualizer(float64(player.SampleRate())),
 	}
-	m.requests.tracks = 1
-
-	updated, _ := m.Update(tracksLoadedMsg{
-		tracks: []playlist.Track{
-			{Title: "New 1", Path: "new1.mp3", DurationSecs: 180},
-			{Title: "New 2", Path: "new2.mp3", DurationSecs: 180},
-		},
-		providerName: "Test",
-		gen:          1,
+	m.replacePlayerPlaylist([]playlist.Track{
+		{Title: "New 1", Path: "new1.mp3", DurationSecs: 180},
+		{Title: "New 2", Path: "new2.mp3", DurationSecs: 180},
 	})
-	m = updated.(Model)
 
 	return m, player
 }

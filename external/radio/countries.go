@@ -185,39 +185,6 @@ func placeStations(ctx context.Context, genreID, sortType string) (_ []CatalogSt
 	return streamableStations(stations), len(stations) >= countryTrackLimit, nil
 }
 
-// ToggleGenreFavorite pins or unpins a place. Pinned places show in the radio
-// pane and join the rotation the catalog country filter cycles through.
-func (p *Provider) ToggleGenreFavorite(genreID string) (bool, error) {
-	code, state, ok := parsePlaceID(genreID)
-	if !ok {
-		return false, fmt.Errorf("radio: unknown place %q", genreID)
-	}
-
-	p.mu.Lock()
-	place := Place{Code: code, State: state, Name: p.placeNameLocked(code, state)}
-	p.mu.Unlock()
-
-	// Toggle writes and fsyncs; it takes the pin store's own lock, not ours.
-	return p.pins.Toggle(place)
-}
-
-// placeNameLocked builds the display name for a place, preferring the
-// directory's country index and falling back to the built-in name table when
-// it has not loaded. p.mu must be held.
-func (p *Provider) placeNameLocked(code, state string) string {
-	name := countryName(p.countries, code)
-	if name == "" {
-		name = CountryName(code)
-	}
-	if name == "" {
-		name = code
-	}
-	if state == "" {
-		return name
-	}
-	return state + ", " + name
-}
-
 // SetHomeCountry makes code, an ISO 3166-1 alpha-2 code, the listener's
 // home country for this process, or clears it when code is not one ("").
 // It asks nothing of the network: the home country's regions are looked

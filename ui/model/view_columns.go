@@ -120,7 +120,7 @@ func (m Model) settingsPaneRows(rows int) []paneRow {
 		}
 	}
 
-	add(rankControl, focusProvPill, m.settingsSource(w))
+	add(rankControl, focusPlaylist, m.settingsSource(w))
 	add(rankControl, focusVolume, m.settingsVolume(w))
 	add(rankControl, focusEQ, m.settingsEQPreset())
 	add(rankDetail, focusPlaylist, m.settingsEQBands()...)
@@ -221,24 +221,19 @@ func (m Model) settingsVolume(w int) string {
 		dimStyle.Render(strings.Repeat("░", barW-filled)) + dimStyle.Render(dbStr) + mono
 }
 
-// settingsSource renders the active provider, or "" when there is only one
-// source to pick from and the row would say nothing.
+// settingsSource renders the source row: with the library, the playing
+// track's (library_source.go); without it, the active provider, or "" when
+// there is only one source and the row would say nothing.
 func (m Model) settingsSource(w int) string {
-	if m.libraryEnabled() { // ddsonic: the playing track's source (library_source.go)
+	if m.libraryEnabled() {
 		return m.libSourceRow(w)
 	}
 	if len(m.providers) <= 1 {
 		return ""
 	}
 	label := labelStyle.Render("SRC ")
-	nameStyle := trackStyle
-	if m.focus == focusProvPill {
-		label = activeToggle.Render("SRC ▸ ")
-		nameStyle = activeToggle
-	}
-	count := fmt.Sprintf(" %d/%d", m.provPillIdx+1, len(m.providers))
-	name := truncate(m.providers[m.provPillIdx].Name, max(1, w-lipgloss.Width(label)-2-lipgloss.Width(count)))
-	return label + dimStyle.Render("[") + nameStyle.Render(name) + dimStyle.Render("]") + dimStyle.Render(count)
+	name := truncate(m.sourceName(), max(1, w-lipgloss.Width(label)-2))
+	return label + dimStyle.Render("[") + trackStyle.Render(name) + dimStyle.Render("]")
 }
 
 // settingsSpeed renders the playback-speed row.

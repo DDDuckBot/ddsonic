@@ -843,26 +843,6 @@ func TestSleepQueueCommandsDuringTheFade(t *testing.T) {
 			r.m.plManager.tracks = tracksOf("p1", "p2")
 			r.m.plMgrLoadAndPlay(0)
 		}, true},
-		{"browser replaces the queue", nil, func(r *sleepRig) {
-			r.m.navBrowser.tracks = tracksOf("n1", "n2")
-			r.m.replacePlaylistFromNav()
-		}, true},
-		{"browser adds all, stopped", stopped, func(r *sleepRig) {
-			r.m.navBrowser.tracks = tracksOf("n1", "n2")
-			r.m.handleNavTrackListKey(libKey("a"))
-		}, true},
-		{"browser adds all while playing", nil, func(r *sleepRig) {
-			r.m.navBrowser.tracks = tracksOf("n1", "n2")
-			r.m.handleNavTrackListKey(libKey("a"))
-		}, false},
-		{"browser queues one, stopped", stopped, func(r *sleepRig) {
-			r.m.navBrowser.tracks = tracksOf("n1")
-			r.m.handleNavTrackListKey(libKey("q"))
-		}, true},
-		{"browser queues one while playing", nil, func(r *sleepRig) {
-			r.m.navBrowser.tracks = tracksOf("n1")
-			r.m.handleNavTrackListKey(libKey("q"))
-		}, false},
 		{"add a track, stopped", stopped, func(r *sleepRig) { r.m.appendTrack(playlist.Track{Path: "x"}) }, true},
 		{"add a track while playing", nil, func(r *sleepRig) { r.m.appendTrack(playlist.Track{Path: "x"}) }, false},
 		{"add an album, stopped", stopped, func(r *sleepRig) { r.m.appendAlbum(playlist.Track{Path: "al"}, tracksOf("x", "y")) }, true},
@@ -871,12 +851,6 @@ func TestSleepQueueCommandsDuringTheFade(t *testing.T) {
 		{"files added while playing", nil, files(false), false},
 		{"files added, stopped", stopped, files(false), true},
 		{"an episode chosen from a feed", nil, func(r *sleepRig) { r.m.playTrack(playlist.Track{Path: "e", Feed: true}) }, true},
-		{"a subscription played", nil, func(r *sleepRig) {
-			r.m.loadShowEpisodesWith(sleepAlbumProv{}, "s1", "Show", subsLoadPlay)
-		}, true},
-		{"a subscription queued", nil, func(r *sleepRig) {
-			r.m.loadShowEpisodesWith(sleepAlbumProv{}, "s1", "Show", subsLoadQueue)
-		}, false},
 		{"search: q on a track, stopped", stopped, func(r *sleepRig) {
 			r.openSpotSearch(sleepAlbumProv{}, playlist.Track{Path: "T", Title: "T"})
 			r.update(libKey("q"))

@@ -972,7 +972,6 @@ func (m *Model) libraryPlayTracks(tracks []playlist.Track, index int, source str
 	m.player.Stop()
 	m.player.ClearPreload()
 	m.preloading = false
-	m.retireTracksPaging()
 	m.replacePlaylist(tracks)
 	m.loadedPlaylist = ""
 	m.activeProviderPlaylistID = ""

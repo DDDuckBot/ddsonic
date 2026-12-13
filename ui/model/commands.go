@@ -3,7 +3,6 @@ package model
 import (
 	"context"
 	"fmt"
-	"maps"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -31,19 +30,6 @@ type devicesListedMsg struct {
 type deviceSwitchedMsg struct {
 	name string
 	err  error
-}
-
-type tracksLoadedMsg struct {
-	tracks        []playlist.Track
-	playlistID    string
-	providerName  string
-	playlistExact bool
-	gen           uint64
-	resumeIdx     int
-	resumeOffset  time.Duration
-	offset        int // TrackPager: offset this page was fetched at
-	next          int // TrackPager: next offset to fetch, 0 when fully loaded
-	err           error
 }
 
 type playlistsLoadedMsg struct {
@@ -90,36 +76,6 @@ type attachNotifierMsg struct{ notifier playback.Notifier }
 
 // — Navidrome browser message types —
 
-// navArtistsLoadedMsg carries the full artist list from a provider browser.
-type navArtistsLoadedMsg struct {
-	artists []provider.ArtistInfo
-	gen     uint64
-	err     error
-}
-
-// navAlbumsLoadedMsg carries one page of albums and the fetch offset.
-type navAlbumsLoadedMsg struct {
-	albums []provider.AlbumInfo
-	offset int  // the offset this page was requested at
-	isLast bool // true when the server returned fewer than the requested page size
-	gen    uint64
-	err    error
-}
-
-// navTracksLoadedMsg carries the track list from a provider.AlbumTrackLoader.
-type navTracksLoadedMsg struct {
-	tracks []playlist.Track
-	gen    uint64
-	err    error
-}
-
-// navGenresLoadedMsg carries the category list from a provider genre browser.
-type navGenresLoadedMsg struct {
-	genres []provider.GenreInfo
-	gen    uint64
-	err    error
-}
-
 // provAuthDoneMsg signals that interactive provider authentication completed.
 type provAuthDoneMsg struct {
 	providerName string
@@ -152,13 +108,6 @@ func switchDeviceCmd(name string) tea.Cmd {
 	return func() tea.Msg {
 		err := player.SwitchAudioDevice(name)
 		return deviceSwitchedMsg{name: name, err: err}
-	}
-}
-
-// authenticateProviderCmd runs the interactive auth flow for a provider.
-func authenticateProviderCmd(auth playlist.Authenticator, providerName string, gen uint64) tea.Cmd {
-	return func() tea.Msg {
-		return provAuthDoneMsg{providerName: providerName, gen: gen, err: auth.Authenticate()}
 	}
 }
 
@@ -256,185 +205,7 @@ func preloadLocalCmd(p player.Engine, path string, knownDuration time.Duration, 
 	}
 }
 
-// fetchTracksPageCmd fetches one page of a paged provider's tracks. The chain is
-// driven from the message loop rather than from a goroutine: the handler for the
-// resulting message issues the command for the next offset, so pages stay
-// strictly sequential and a superseded load stops as soon as one of its messages
-// is dropped by the generation guard.
-func fetchTracksPageCmd(pager provider.TrackPager, name, playlistID string, offset int, gen uint64) tea.Cmd {
-	return func() tea.Msg {
-		tracks, next, err := pager.TracksPage(playlistID, offset)
-		return tracksLoadedMsg{tracks: tracks, playlistID: playlistID, providerName: name, offset: offset, next: next, gen: gen, err: err}
-	}
-}
-
-func fetchTracksCmd(prov playlist.Provider, playlistID string, gen uint64) tea.Cmd {
-	return func() tea.Msg {
-		tracks, err := prov.Tracks(playlistID)
-		if err != nil {
-			return tracksLoadedMsg{playlistID: playlistID, providerName: prov.Name(), gen: gen, err: err}
-		}
-		// Resolve PLS/M3U wrapper URLs to actual stream URLs so the
-		// player receives a direct audio stream instead of a playlist file.
-		tracks, expanded := resolveWrapperURLs(tracks)
-		msg := tracksLoadedMsg{tracks: tracks, playlistID: playlistID, providerName: prov.Name(), playlistExact: !expanded, gen: gen}
-		if rt, ok := prov.(provider.ResumeTarget); ok {
-			if idx, offset := rt.ResumeTarget(playlistID, tracks); offset > 0 && idx >= 0 && idx < len(tracks) {
-				msg.resumeIdx, msg.resumeOffset = idx, offset
-			}
-		}
-		return msg
-	}
-}
-
-// resolveWrapperURLs expands any PLS/M3U track paths into the actual stream
-// URLs they contain. Non-wrapper tracks are passed through unchanged.
-func resolveWrapperURLs(tracks []playlist.Track) ([]playlist.Track, bool) {
-	var out []playlist.Track
-	expanded := false
-	for _, t := range tracks {
-		if playlist.IsURL(t.Path) && (playlist.IsPLS(t.Path) || playlist.IsM3U(t.Path)) {
-			resolved, err := resolve.Remote([]string{t.Path})
-			if err == nil && len(resolved) > 0 {
-				expanded = true
-				// Preserve station identity separately from the resolved playback
-				// URL. Do not turn arbitrary provider wrappers into radio stations.
-				_, radioStation := radio.StationFromTrack(t)
-				for i := range resolved {
-					if radioStation {
-						resolved[i].ProviderMeta = maps.Clone(t.ProviderMeta)
-						resolved[i].Genre = t.Genre
-					}
-					if resolved[i].Title == "" || resolved[i].Title == resolved[i].Path {
-						resolved[i].Title = t.Title
-					}
-					if resolved[i].Artist == "" {
-						resolved[i].Artist = t.Artist
-					}
-					if t.Realtime {
-						resolved[i].Realtime = true
-					}
-				}
-				out = append(out, resolved...)
-				continue
-			}
-		}
-		out = append(out, t)
-	}
-	return out, expanded
-}
-
-const navAlbumPageSize = 100
-
-func fetchNavArtistsCmd(b provider.ArtistBrowser, gen uint64) tea.Cmd {
-	return func() tea.Msg {
-		artists, err := b.Artists()
-		return navArtistsLoadedMsg{artists: artists, gen: gen, err: err}
-	}
-}
-
-func fetchNavArtistAlbumsCmd(b provider.ArtistBrowser, artistID string, gen uint64) tea.Cmd {
-	return func() tea.Msg {
-		albums, err := b.ArtistAlbums(artistID)
-		// Artist album lists are complete in one call — treat as last page.
-		return navAlbumsLoadedMsg{albums: albums, offset: 0, isLast: true, gen: gen, err: err}
-	}
-}
-
-func fetchNavAlbumListCmd(b provider.AlbumBrowser, sortType string, offset int, gen uint64) tea.Cmd {
-	return func() tea.Msg {
-		albums, err := b.AlbumList(sortType, offset, navAlbumPageSize)
-		return navAlbumsLoadedMsg{
-			albums: albums,
-			offset: offset,
-			isLast: len(albums) < navAlbumPageSize,
-			gen:    gen,
-			err:    err,
-		}
-	}
-}
-
-func fetchNavRemainingAlbumsCmd(b provider.AlbumBrowser, sortType string, offset int, gen uint64) tea.Cmd {
-	return func() tea.Msg {
-		start := offset
-		var albums []provider.AlbumInfo
-		for {
-			page, err := b.AlbumList(sortType, offset+len(albums), navAlbumPageSize)
-			if err != nil {
-				return navAlbumsLoadedMsg{offset: start, gen: gen, err: err}
-			}
-			albums = append(albums, page...)
-			if len(page) < navAlbumPageSize {
-				return navAlbumsLoadedMsg{albums: albums, offset: start, isLast: true, gen: gen}
-			}
-		}
-	}
-}
-
-func fetchNavAlbumTracksCmd(l provider.AlbumTrackLoader, albumID string, gen uint64) tea.Cmd {
-	return func() tea.Msg {
-		tracks, err := l.AlbumTracks(albumID)
-		return navTracksLoadedMsg{tracks: tracks, gen: gen, err: err}
-	}
-}
-
-func fetchNavGenresCmd(b provider.GenreBrowser, gen uint64) tea.Cmd {
-	return func() tea.Msg {
-		genres, err := b.Genres()
-		return navGenresLoadedMsg{genres: genres, gen: gen, err: err}
-	}
-}
-
-func fetchNavGenreTracksCmd(b provider.GenreBrowser, genreID, sortType string, gen uint64) tea.Cmd {
-	return func() tea.Msg {
-		tracks, err := b.GenreTracks(genreID, sortType)
-		return navTracksLoadedMsg{tracks: tracks, gen: gen, err: err}
-	}
-}
-
-func fetchNavGenreSearchCmd(s provider.GenreSearcher, query string, gen uint64) tea.Cmd {
-	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		defer cancel()
-		genres, err := s.SearchGenres(ctx, query, 100)
-		return navGenresLoadedMsg{genres: genres, gen: gen, err: err}
-	}
-}
-
-// catalogSearchMsg carries the result of a provider.CatalogSearcher.SearchCatalog call.
-type catalogSearchMsg struct {
-	count        int
-	providerName string
-	gen          uint64
-	err          error
-}
-
-func fetchCatalogSearchCmd(s provider.CatalogSearcher, providerName, query string, gen uint64) tea.Cmd {
-	return func() tea.Msg {
-		count, err := s.SearchCatalog(query)
-		return catalogSearchMsg{count: count, providerName: providerName, gen: gen, err: err}
-	}
-}
-
 // — Catalog batch loading for providers with lazy catalogs —
-
-// catalogBatchSize is the number of catalog entries to fetch per page.
-const catalogBatchSize = 100
-
-// catalogBatchMsg carries the result of a provider.CatalogLoader.LoadCatalogPage call.
-type catalogBatchMsg struct {
-	added        int
-	providerName string
-	gen          uint64
-	err          error
-}
-
-func fetchCatalogBatchCmd(loader provider.CatalogLoader, offset, limit int, providerName string, gen uint64) tea.Cmd {
-	return func() tea.Msg {
-		added, err := loader.LoadCatalogPage(offset, limit)
-		return catalogBatchMsg{added: added, providerName: providerName, gen: gen, err: err}
-	}
-}
 
 // — Spotify search + add-to-playlist messages —
 

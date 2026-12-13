@@ -8,46 +8,6 @@ import (
 	"github.com/bjarneo/cliamp/provider"
 )
 
-// maybeLoadCatalogBatch triggers a catalog batch fetch when the cursor is near the
-// bottom of the provider list and more entries are available.
-func (m *Model) maybeLoadCatalogBatch() tea.Cmd {
-	loader, ok := m.provider.(provider.CatalogLoader)
-	if !ok {
-		return nil
-	}
-	if m.catalogBatch.loading || m.catalogBatch.done || m.provSearch.active || m.provSearch.loading {
-		return nil
-	}
-	if cs, ok := m.provider.(provider.CatalogSearcher); ok && cs.IsSearching() {
-		return nil
-	}
-	if m.provCursor >= len(m.providerLists)-10 {
-		m.catalogBatch.loading = true
-		return m.fetchCatalogBatch(loader)
-	}
-	return nil
-}
-
-// toggleProviderFavorite toggles favorite status for the current entry in the
-// provider list when the provider supports it.
-func (m *Model) toggleProviderFavorite() tea.Cmd {
-	if m.provLoading || m.provCursor < 0 || m.provCursor >= len(m.providerLists) || m.selectedProviderListIsBrowseEntry() {
-		return nil
-	}
-	id := m.providerLists[m.provCursor].ID
-	if sl, ok := m.provider.(provider.SectionedList); ok {
-		if !sl.IsFavoritableID(id) {
-			return nil
-		}
-	}
-	if !m.toggleFavorite(m.provider, id) {
-		return nil
-	}
-
-	m.refreshProviderListsAfterMutation()
-	return nil
-}
-
 // toggleFavorite shares persistence feedback without decorating item metadata.
 func (m *Model) toggleFavorite(prov playlist.Provider, id string) bool {
 	ft, ok := prov.(provider.FavoriteToggler)

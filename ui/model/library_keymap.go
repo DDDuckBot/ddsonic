@@ -207,9 +207,9 @@ func (m Model) libraryQuitsOnQ() bool {
 		return false
 	}
 	switch {
-	case m.keymap.searching, m.jumping, m.urlInputting, m.search.active, m.provSearch.active,
+	case m.keymap.searching, m.jumping, m.urlInputting, m.search.active,
 		m.devicePicker.visible, m.plPicker.visible, m.fileBrowser.visible, m.spotSearch.visible,
-		m.navBrowser.visible, m.themePicker.visible, m.visPicker.visible, m.plManager.visible, m.subs.visible:
+		m.themePicker.visible, m.visPicker.visible, m.plManager.visible:
 		return false
 	}
 	if m.lib.visible && (m.lib.adding != nil || m.lib.removing != nil || m.lib.enrichAsking) {

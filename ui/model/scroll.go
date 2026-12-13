@@ -84,17 +84,6 @@ func (m Model) playlistScroll(visible int) int {
 	return start + localScroll
 }
 
-func (m Model) mainFrameFixedLines(includeTransient bool) int {
-	if m.layout.frameWidth == 0 {
-		m.recomputeLayout()
-	}
-	fixed := 2*m.layout.paddingV + m.layout.fixedRows
-	if includeTransient {
-		fixed += m.layout.footerRows
-	}
-	return fixed
-}
-
 func (m Model) effectivePlaylistVisible() int {
 	if m.layout.frameWidth == 0 {
 		if m.plVisible > 0 {
@@ -116,10 +105,6 @@ func (m *Model) clampActiveScrollState() {
 	if m.layout.tooSmall() {
 		return
 	}
-	if m.provSearch.active {
-		m.provSearchMaybeAdjustScroll()
-		return
-	}
 	switch m.activeScreen() {
 	case screenKeymap:
 		m.keymapMaybeAdjustScroll(m.keymapVisible())
@@ -133,8 +118,6 @@ func (m *Model) clampActiveScrollState() {
 		m.plPickerMaybeAdjustScroll(m.plPickerVisible())
 	case screenFileBrowser:
 		m.fbMaybeAdjustScroll(m.fbVisible())
-	case screenNavBrowser:
-		m.navMaybeAdjustScroll()
 	case screenPlaylistManager:
 		if m.plManager.screen == plMgrScreenList {
 			m.plMgrListMaybeAdjustScroll(m.plMgrListVisible())
@@ -160,10 +143,6 @@ func (m *Model) clampActiveScrollState() {
 	case screenLibrary: // ddsonic: library_view.go
 		m.libAdjustScroll()
 	default:
-		if m.focus == focusProvider {
-			m.providerMaybeAdjustScroll()
-		} else {
-			m.adjustScroll()
-		}
+		m.adjustScroll()
 	}
 }

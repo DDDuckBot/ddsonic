@@ -54,42 +54,6 @@ func TestFetchSpotPlaylistsFiltersHistoryOnlyForLocal(t *testing.T) {
 	}
 }
 
-func TestTracksLoadedMsgMarksOnlyExactLocalPlaylist(t *testing.T) {
-	player := &playbackFakeEngine{}
-	m := Model{
-		player:        player,
-		playlist:      playlist.New(),
-		localProvider: commandsTestProvider{name: "Local"},
-		provider:      commandsTestProvider{name: "Local"},
-		vis:           ui.NewVisualizer(float64(player.SampleRate())),
-	}
-	m.requests.tracks = 1
-
-	updated, _ := m.Update(tracksLoadedMsg{
-		tracks:        []playlist.Track{{Path: "/a.mp3", Title: "A"}},
-		playlistID:    "mix",
-		providerName:  "Local",
-		playlistExact: true,
-		gen:           1,
-	})
-	m = updated.(Model)
-	if m.loadedPlaylist != "mix" {
-		t.Fatalf("loadedPlaylist = %q, want mix", m.loadedPlaylist)
-	}
-
-	updated, _ = m.Update(tracksLoadedMsg{
-		tracks:        []playlist.Track{{Path: "https://example.com/stream", Title: "Stream", Stream: true}},
-		playlistID:    "mix",
-		providerName:  "Local",
-		playlistExact: false,
-		gen:           1,
-	})
-	m = updated.(Model)
-	if m.loadedPlaylist != "" {
-		t.Fatalf("loadedPlaylist = %q, want empty after expanded playlist load", m.loadedPlaylist)
-	}
-}
-
 func TestPlaylistManagerTrackSortUsesLowercaseKey(t *testing.T) {
 	player := &playbackFakeEngine{}
 	local := &playlistManagerTestProvider{commandsTestProvider: commandsTestProvider{name: "Local"}}
@@ -172,3 +136,12 @@ func TestURLOverlayRefusesYouTube(t *testing.T) {
 		t.Fatalf("the overlay produced %v, want the retirement", err)
 	}
 }
+
+// plainProv is a provider with no optional capabilities.
+type plainProv struct{ tracks []playlist.Track }
+
+func (p *plainProv) Name() string { return "Plain" }
+
+func (p *plainProv) Playlists() ([]playlist.PlaylistInfo, error) { return nil, nil }
+
+func (p *plainProv) Tracks(string) ([]playlist.Track, error) { return p.tracks, nil }

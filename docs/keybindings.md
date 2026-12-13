@@ -44,7 +44,7 @@ Settings → Appearance → Keyboard Hints steps through the same levels.
 
 | Key | Action |
 |---|---|
-| `Tab` | Cycle visible controls: Playlist / Source / Volume / EQ / Shuffle / Repeat / Speed / Playlist |
+| `Tab` | Cycle visible controls: Playlist / Volume / EQ / Shuffle / Repeat / Speed / Playlist |
 | `Shift+Tab` | Cycle the same controls in reverse |
 | `j` `k` / `Up` `Down` | Move playlist cursor (wraps); see focused settings below for control actions |
 | `PageUp` `PageDown` / `Ctrl+U` `Ctrl+D` | Scroll playlist/file browser by page (outside text input) |
@@ -55,18 +55,16 @@ Settings → Appearance → Keyboard Hints steps through the same levels.
 | `/` | Filter the playlist (navigate matches with `↑` `↓` / `Ctrl+N` `Ctrl+P`; `Ctrl+U` clears the text; see [Filters and fuzzy search](#filters-and-fuzzy-search)) |
 | `Ctrl+X` | Expand/collapse playlist |
 | `o` | Open file browser |
-| `b` `Esc` | Back to provider |
 
 In full and compact playback layouts, the first `Tab` from the playlist focuses
-Source (`SRC`); `Shift+Tab` starts at Speed when it is visible. Source is skipped
-when only one provider is available. Closing Settings skips EQ and Speed. A
+Volume; `Shift+Tab` starts at Speed when it is visible. The source row (`SRC`)
+names the source and is not a Tab stop. Closing Settings skips EQ and Speed. A
 short sidebar can omit Shuffle and Repeat together, removing both Tab stops.
 Metadata is read-only and never a separate Tab stop.
 
 In the minimal (`40x10`) and simplified layouts, `Tab` and `Shift+Tab` keep
 playback focus on the playlist, even though simplified mode hides the list.
-`Esc` still opens the separate provider-list view. Below `40x10`, only a resize
-message is shown.
+Below `40x10`, only a resize message is shown.
 
 ### Focused Settings
 
@@ -113,7 +111,7 @@ and `Esc` clears it.
 
 | Key | Action |
 |---|---|
-| `f` | Toggle bookmark ★ on the selected track. For directory radio stations outside saved local playlists, toggle Radio Favorites from the browser or playback playlist, including country and genre results. In the country browser, pin the selected country or region. On a podcast show, subscribe or unsubscribe. |
+| `f` | Toggle bookmark ★ on the selected track. For directory radio stations outside saved local playlists, toggle Radio Favorites from the browser or playback playlist, including country and genre results. |
 | `n` | Toggle favorite ♥ on the selected track while the playback playlist has focus. Favorited tracks appear in the cross-playlist "Favorites" virtual playlist. |
 | `Ctrl+F` | Search with the active provider (Podcasts, Spotify, Qobuz, Tidal, Navidrome, Lyrion, Jellyfin, Emby, Plex, Audiobookshelf, Mixcloud, NetEase, Local), or search YouTube. Available in playlist and provider-browser views. |
 | `u` | Load URL (stream/playlist); in ddsonic's Queue and Up Next, `u` undoes the last removal or queue clear |
@@ -123,19 +121,6 @@ and `Esc` clears it.
 | `i` | From the playlist, open full info for the highlighted item, including Path (`Up`/`Down` or `j`/`k` scroll; `i`/`Esc` closes) |
 | `Ctrl+S` | Save track to `[downloads].directory` (default `~/Music/cliamp`) |
 | `w` | Write the highlighted track to a local playlist |
-| `N` | Open the active provider browser. On a selected Mixcloud show, open that creator's Uploads/Favorites. In the radio pane, open the country browser. |
-| `L` | Browse local playlists (with cliamp radio) |
-| `R` | Open radio provider |
-| `O` (`Shift+O`) | Open Podcasts provider |
-| `S` | Open Spotify provider |
-| `P` | Open Plex provider |
-| `E` | Open Emby provider |
-| `Y` | Open YouTube provider |
-| `C` | Open SoundCloud provider |
-| `X` | Open Mixcloud provider |
-| `Q` | Open Qobuz provider |
-| `T` | Open Tidal provider |
-| `B` | Open Audiobookshelf provider |
 
 Metadata belongs to the main playback view, not provider browsers, and follows
 the highlighted playlist row even when another item is playing. Without a
@@ -148,31 +133,11 @@ usable Settings sidebar the section stays hidden. See
 |---|---|
 | `a` | Toggle the queue (play next) |
 | `A` | Queue manager |
-| `F` | Subscribed shows overlay (any provider that keeps subscriptions) |
 | `x` | Remove the highlighted track from the current playlist |
 | `p` | Playlist manager |
 | `r` | Cycle repeat mode (Off / All / One) |
 | `z` | Toggle shuffle |
 
-### Inside the subscribed shows overlay
-
-`F` lists the shows you subscribed to, without touching the network. Unlike
-`Enter` in the provider list, every action here appends, so the playlist and
-the queue survive.
-
-| Key | Action |
-|---|---|
-| `↑` `↓` / `j` `k` | Move cursor (wraps) |
-| `/` | Filter by show title or author (see [Filters and fuzzy search](#filters-and-fuzzy-search)); `Enter` applies, `Esc` clears |
-| `Enter` | Append the show's episodes and play the first appended |
-| `a` | Append the show's episodes, leaving playback alone |
-| `q` | Append the show's episodes and queue them in feed order |
-| `l` | Append only the newest episode and add it to the end of the queue |
-| `L` | Append the newest episode of every subscribed show |
-| `Esc` `F` | Close |
-
-`L` fetches feeds concurrently and keeps subscription order. Shows whose feed
-fails are counted in the overlay's error line rather than dropped silently.
 ### Inside the save-to-playlist picker
 
 Reached with `w`. The list shows your saved playlists plus a **New playlist**
@@ -247,79 +212,6 @@ Selected audio files become explicit tracks. This mode starts when you open the
 browser with `D` from the manager list, with `o` from the tracks screen, or
 after you create a playlist with `a`. In this mode, `Esc` means "done". cliamp
 commits pending selections before it closes the browser.
-
-## Provider browser (`N` key)
-
-Press `N` to open a provider. These providers share the browser keys below:
-Navidrome, Lyrion, Plex, Jellyfin, Emby, Audiobookshelf, Spotify, Qobuz,
-Tidal, Mixcloud, Podcasts, and YouTube Music. Artist and album screens exist
-only where the provider implements them: Navidrome, Lyrion, Jellyfin, Emby,
-Audiobookshelf, Qobuz, Tidal, and Mixcloud. Podcasts reuses those screens for
-categories and shows. Plex, Spotify, and YouTube Music have no artist or album
-screens; their playlists — and, for Plex and Spotify, saved albums — appear in
-the provider pane.
-
-| Key | Action |
-|---|---|
-| `↑` `↓` / `j` `k` | Move cursor (wraps from top to bottom) |
-| `←` `→` / `h` `l` | Go back; open the selected item |
-| `/` | Filter the visible list, including Radio's complete genre/tag index. In the Mixcloud Genres list, `Enter` searches the complete server-side genre/tag catalog. |
-| `f` | In the Mixcloud Genres list, favorite or unfavorite the selected genre locally. Update `[mixcloud].styles`. On a podcast show, subscribe or unsubscribe. |
-| `l` | Provider list, on a podcast show row only: append its newest episode and add it to the end of the queue, without replacing the playlist. Elsewhere in the browser `l` opens the selected item. |
-| `a` | Append all visible tracks to the queue. Provider list, on a podcast show row only: append every episode without replacing the playlist. |
-| `Enter` | Open the selected artist or album. A Radio tag loads up to 200 matching stations; a selected track plays and queues the rest of the visible list. |
-| `R` | Replace the queue with all visible tracks (start from the top, confirm when non-empty) |
-| `q` | Queue the highlighted track to play next |
-| `s` | Cycle album sort (album list only) |
-| `S` `N` `P` `J` `E` `Y` `C` `X` `Q` `T` `L` `O` | Switch to that provider without opening the main pane. `R` replaces the queue on the track screen. |
-| `Esc` `b` | Go back one level; close the browser |
-
-The Mixcloud browser menu has **By Show**, **By Creator**, **By Creator / Show**,
-and **Genres**. Genre favorites add Latest/Popular rows to the provider pane and
-show-sort menu. They do not change the Mixcloud website account. The header
-shows a source path such as `Navidrome / Miles Davis / Kind of Blue / Tracks`.
-This keeps the current provider and open location visible. Track rows show
-right-aligned durations when the provider provides them.
-
-For Mixcloud, selecting a Show, a creator Uploads/Favorites collection, or a
-genre Latest/Popular view replaces the main playlist and closes the browser. An
-empty result leaves the current playlist and browser unchanged.
-
-For Podcasts, **Browse Categories** opens **Genre**, then **Show**. `Enter` on a
-show replaces the main playlist with its episodes without starting playback.
-Then `Enter` plays an episode and `a` toggles its play-next queue entry.
-
-## Provider playlist list
-
-The playlists pane appears when the focus is on a provider, such as Spotify,
-Navidrome, Podcasts, or Local Playlists:
-
-| Key | Action |
-|---|---|
-| `↑` `↓` / `j` `k` | Move cursor (wraps) |
-| `Ctrl+U` `Ctrl+D` | Scroll by page |
-| `Enter` | Load the selected playlist tracks into the queue |
-| `/` | Filter the playlist list. In Podcasts, type a show name or publisher RSS URL, then `Enter` to search; typing alone sends no search requests. |
-| `f` | In Podcasts, subscribe or unsubscribe from the selected show |
-| `Ctrl+F` | Run the provider online or server search (Spotify, Navidrome, NetEase, and others). |
-| `Ctrl+R` | Refresh the provider: reload the currently open playlist or starting wave in place (e.g. a fresh Yandex "Моя волна" batch), or return to the playlist list. For Mixcloud, also clear the cached `/me/` identity. |
-| `p` | Open the playlist manager (Local pane only; create, rename, delete, add dirs/tracks) |
-| `S` `N` `P` `J` `E` `Y` `C` `X` `Q` `L` `R` `O` | Switch to that provider |
-| `Tab` | Leave the provider pane and focus Source, or the first visible playback control |
-| `Shift+Tab` | Leave the provider pane and focus the last visible playback control (Speed, or Repeat with Settings closed) |
-| `Esc` `b` | Back to the playlist pane; in Podcasts, clear show search first |
-
-Playlist rows show `Name · N tracks · 1h 23m` when the provider returns track
-counts and total duration. The header shows `Provider / Playlists`. The loaded
-playlist has a `▶` prefix. Spotify groups playlists under section headers (`── library ──`, `── your playlists ──`, `── followed playlists ──`). For configured accounts, Mixcloud shows Your Mixcloud first: Stream, then Favorites. It then
-shows Browse shortcuts, public collections, Discover charts, and a
-Latest/Popular pair for each locally favorited genre under Music Styles. Leaving
-a provider-pane Browse shortcut returns to the provider pane.
-
-Podcasts lists subscriptions and Apple's top shows. `/` searches up to 100 shows;
-`Enter` on a show replaces the playlist without playing. `Ctrl+R` reloads a show
-opened from this list or the category browser; reopen `Ctrl+F` shows to fetch
-those feeds again. See [podcasts.md](podcasts.md) for startup and country settings.
 
 ## Search results overlays
 
