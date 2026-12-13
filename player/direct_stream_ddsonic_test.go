@@ -76,6 +76,24 @@ func ffmpegCalls(t *testing.T, log string) []string {
 	return strings.Split(strings.TrimSpace(string(data)), "\n")
 }
 
+// waitForFFmpegStart waits, up to timeout, until the fixture has recorded a
+// complete run without an offset.
+func waitForFFmpegStart(t *testing.T, log string, timeout time.Duration) {
+	t.Helper()
+	deadline := time.Now().Add(timeout)
+	for {
+		for _, call := range ffmpegCalls(t, log) {
+			if strings.HasSuffix(call, " pipe:1") && !strings.Contains(call, "-ss") {
+				return
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("FFmpeg runs %q after %v, want the start", ffmpegCalls(t, log), timeout)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
 // stationServer serves the MP3 fixture as a station does: ICY headers and
 // no length. It counts requests and records any Range header.
 type stationServer struct {
@@ -199,15 +217,21 @@ func TestDirectStreamSeeksWithoutReconnecting(t *testing.T) {
 	}
 	defer tp.close()
 	dec := tp.decoder.(*navFFmpegStreamer)
+	// The start does not wait for output, so its fixture process may not
+	// have run yet; a seek now could stop it before it records itself.
+	// Seek only once it has.
+	waitForFFmpegStart(t, log, 5*time.Second)
 	if err := dec.Seek(22050); err != nil {
 		t.Fatalf("Seek: %v", err)
 	}
 	if pos := dec.Position(); pos != 22050 {
 		t.Errorf("Position after Seek = %d, want 22050", pos)
 	}
+	// The restart is validated before Seek commits it, so it has recorded
+	// itself by now.
 	calls := ffmpegCalls(t, log)
-	if len(calls) != 2 || !strings.Contains(calls[1], "-ss 0.500") {
-		t.Errorf("FFmpeg runs %q, want the start and a restart at 0.5 s", calls)
+	if len(calls) != 2 || strings.Contains(calls[0], "-ss") || !strings.Contains(calls[1], " -ss 0.500 ") {
+		t.Errorf("FFmpeg runs %q, want the start without an offset, then one restart at 0.5 s", calls)
 	}
 	if n, r := srv.requests.Load(), srv.ranged.Load(); n != 1 || r != 0 {
 		t.Errorf("%d requests, %d with Range; want 1 and 0", n, r)
