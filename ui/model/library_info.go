@@ -504,10 +504,9 @@ func (m Model) libInfoBody() (string, bool) {
 	width, rows := m.bodySize()
 	art := kittyimg.Placeholders(m.lib.art.id, cols, artRows)
 	pad := strings.Repeat(" ", cols)
-	lines := m.infoLines()
-	start := min(m.infoScroll, max(0, len(lines)-rows))
 	// infoLines' rows start with a two-cell indent of their own.
 	metaWidth := width - artIndent - cols - artGap
+	shown := m.infoWindow(metaWidth, rows) // ddsonic: the Path fits the column (track_info_path_ddsonic.go)
 	out := make([]string, rows)
 	for i := range rows {
 		left := pad
@@ -515,8 +514,8 @@ func (m Model) libInfoBody() (string, bool) {
 			left = art[i]
 		}
 		meta := ""
-		if j := start + i; j < len(lines) {
-			meta = ansi.Truncate(lines[j], metaWidth, "…")
+		if i < len(shown) {
+			meta = ansi.Truncate(shown[i], metaWidth, "…")
 		}
 		out[i] = strings.Repeat(" ", artIndent) + left + strings.Repeat(" ", artGap) + meta
 	}
