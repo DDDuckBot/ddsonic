@@ -74,23 +74,40 @@ func (b *biquad) Stream(samples [][2]float64) (int, bool) {
 	dB := math.Float64frombits(b.gain.Load())
 
 	// Skip processing when gain is effectively zero
-	if dB > -0.1 && dB < 0.1 {
-		b.active = false
+	// ddsonic (#330, F11): once the band has settled (below).
+	flat := dB > -0.1 && dB < 0.1
+	if flat && !b.active {
 		return n, ok
 	}
 
 	// ddsonic (#330): leaving bypass is not a gain change. The history is
 	// from before the band was bypassed, not the audio that passed it by,
 	// so the band starts at rest. A change between two active gains keeps
-	// its history and steps the coefficients; smoothing either is F11's.
+	// its history and steps the coefficients: measured on sines at every
+	// band and rate, that never steps more than the signal's own largest
+	// step per sample (F11).
 	if !b.active {
 		b.reset()
 		b.active = true
 	}
 
+	// ddsonic (#330, F11): a band set flat goes on filtering at exactly
+	// 0 dB, where its numerator equals its denominator: its output less its
+	// input then obeys the band's own stable recursion, whatever the input,
+	// and decays to nothing. The band is bypassed from the first frame after
+	// that difference is below eqSettled on both channels, so the switch
+	// from the filter to the input is a step of at most 3·eqSettled. Before,
+	// a band went from its filtered output to the input between two frames.
+	if flat {
+		dB = 0
+	}
 	b.calcCoeffs(dB)
 
 	for i := range n {
+		if flat && b.settled() {
+			b.active = false
+			break // the rest of the buffer passes untouched
+		}
 		for ch := range 2 {
 			x := samples[i][ch]
 			y := b.b0*x + b.b1*b.x1[ch] + b.b2*b.x2[ch] - b.a1*b.y1[ch] - b.a2*b.y2[ch]
@@ -114,6 +131,23 @@ func (b *biquad) Stream(samples [][2]float64) (int, bool) {
 }
 
 func (b *biquad) Err() error { return b.s.Err() }
+
+// eqSettled is how far a flat band's output may still differ from its
+// input when it is bypassed: about -180 dBFS.
+const eqSettled = 1e-9
+
+// settled reports whether both channels' last two outputs are within
+// eqSettled of their inputs. Run at 0 dB, the band's next output then
+// differs from its input by at most |a1|+|a2| < 3 times that, and the
+// difference only decays after.
+func (b *biquad) settled() bool {
+	for ch := range 2 {
+		if math.Abs(b.y1[ch]-b.x1[ch]) >= eqSettled || math.Abs(b.y2[ch]-b.x2[ch]) >= eqSettled {
+			return false
+		}
+	}
+	return true
+}
 
 // reset puts both channels' history at rest. ddsonic (#330): the speaker
 // lock owns the history; Stream runs under it on the device's pull, and the

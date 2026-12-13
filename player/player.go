@@ -390,7 +390,7 @@ func (p *Player) playPipelineForGeneration(tp *trackPipeline, generation uint64)
 		}
 
 		p.tap = newTap(s, p.tapBufferFrames, int(p.sr), p.speakerBufferFrames)
-		s = &volumeStreamer{s: p.tap, vol: &p.volume, mono: &p.mono, muted: &p.muted, cachedDB: math.NaN(), fade: &p.fade} // ddsonic: fade, mute
+		s = p.newVolumeStage(p.tap) // ddsonic: fade, mute, gain ramp (gain_ramp_ddsonic.go)
 		p.ctrl = &beep.Ctrl{Streamer: s}
 		p.started = true
 		p.current = tp

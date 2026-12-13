@@ -19,6 +19,15 @@ type volumeStreamer struct {
 	cachedGain float64      // precomputed linear gain = outputReserve × 10^(dB/20)
 
 	fade *fadeGain // ddsonic: the sleep timer's fade-out, after the volume (fade_ddsonic.go)
+
+	// ddsonic (#330): the gain ramp (gain_ramp_ddsonic.go). The audio
+	// goroutine's own state.
+	ramp   int     // samples a change takes to reach its level; 0 is at once
+	gain   float64 // the gain the last sample got
+	target float64 // the gain the stage is going to
+	step   float64 // added per sample during a ramp
+	left   int     // samples left in the ramp
+	primed bool    // a sample has been processed: the first buffer is at its level
 }
 
 func (v *volumeStreamer) Stream(samples [][2]float64) (int, bool) {
@@ -39,11 +48,31 @@ func (v *volumeStreamer) Stream(samples [][2]float64) (int, bool) {
 		v.cachedGain = outputReserve * math.Pow(10, db/20)
 		v.cachedDB = db
 	}
-	gain := v.cachedGain
+	target := v.cachedGain
 	if muted { // ddsonic: true silence, whatever the volume
-		gain = 0
+		target = 0
 	}
+	// ddsonic (#330): a new target ramps from the last sample's gain over
+	// v.ramp samples; a mute, the first buffer and a stage with no ramp
+	// take it at once (gain_ramp_ddsonic.go).
+	switch {
+	case muted || !v.primed || v.ramp <= 0:
+		v.gain, v.left, v.primed = target, 0, true
+	case target != v.target:
+		v.step = (target - v.gain) / float64(v.ramp)
+		v.left = v.ramp
+	}
+	v.target = target
 	for i := range n {
+		if v.left > 0 {
+			v.left--
+			if v.left == 0 {
+				v.gain = v.target // exactly the level, whatever the rounding
+			} else {
+				v.gain += v.step
+			}
+		}
+		gain := v.gain
 		samples[i][0] *= gain
 		samples[i][1] *= gain
 		if mono {

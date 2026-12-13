@@ -141,10 +141,12 @@ func stepBand(blocks [][][2]float64, gains []float64) [][][2]float64 {
 // Leaving bypass is not a gain change: the band's history is from before
 // it was bypassed, not the audio that passed it by, so it starts at rest.
 // A continuous change between two active gains keeps its history; smoothing
-// that change is F11's, not this.
+// that change is F11's, not this. F11: a band set flat settles first, then
+// is bypassed (eq_transition_ddsonic_test.go); the 4096 frames are the
+// settling.
 func TestEQBandLeavingBypassStartsAtRest(t *testing.T) {
 	silence := make([][2]float64, 256)
-	out := stepBand([][][2]float64{tone(256), tone(256), silence}, []float64{12, 0, 12})
+	out := stepBand([][][2]float64{tone(256), tone(4096), tone(256), silence}, []float64{12, 0, 0, 12})[1:]
 	for i, f := range out[1] {
 		if f != tone(256)[i] {
 			t.Fatalf("bypassed block frame %d = %v, want the input unchanged", i, f)
