@@ -40,18 +40,3 @@ func (tp *trackPipeline) finished() FinishedTrack {
 	}
 	return f
 }
-
-// endTolerance is how close to its duration a track that ended with an error
-// still counts as played to its end: metadata durations are whole seconds.
-const endTolerance = time.Second
-
-// Failed reports whether the track ended on an error before its end. An
-// error at the end itself, such as a server closing the connection as the
-// last bytes arrive, is a normal end. With no known duration, any error
-// counts.
-func (f FinishedTrack) Failed() bool {
-	if f.Err == nil {
-		return false
-	}
-	return f.Duration <= 0 || f.Elapsed+endTolerance < f.Duration
-}

@@ -132,15 +132,14 @@ func TestGaplessAdvanceReportsTheOldTracksFailure(t *testing.T) {
 	}
 }
 
-// A clean end, or an error only at the very end, stays a normal transition:
-// no error, reported fully played, and an earlier error is cleared as before.
+// A clean end stays a normal transition: no error, reported fully played,
+// and an earlier error is cleared as before.
 func TestGaplessAdvanceKeepsNormalEndReporting(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
 		finished player.FinishedTrack
 	}{
 		{"clean end", player.FinishedTrack{Path: oldTrack.Path, Elapsed: 180 * time.Second, Duration: 180 * time.Second}},
-		{"error at the end", player.FinishedTrack{Path: oldTrack.Path, Elapsed: 179500 * time.Millisecond, Duration: 180 * time.Second, Err: errOldSourceLost}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := newGaplessRig(t, oldTrack, nextTrack)
@@ -226,5 +225,95 @@ func TestNextTrackFailingImmediatelyStaysObservable(t *testing.T) {
 	}
 	if got := r.historyPaths(t); len(got) != 1 || got[0] != lastTrack.Path {
 		t.Fatalf("history = %v, want only the started next track", got)
+	}
+}
+
+// Any terminal error is the old track's failure, however close to its end:
+// it is shown, and the report carries the true elapsed time for the existing
+// 50% rule to judge. (#330 F2 review B1)
+func TestGaplessAdvanceReportsEveryOutgoingError(t *testing.T) {
+	podcast := playlist.Track{Artist: "Show", Title: "Episode", Path: "https://example.invalid/episode.mp3", DurationSecs: 1800}
+	for _, tc := range []struct {
+		name     string
+		track    playlist.Track
+		finished player.FinishedTrack
+		shown    string
+		want     scrobbleReport
+	}{
+		{
+			"0.9 s before an exact length", oldTrack,
+			player.FinishedTrack{Path: oldTrack.Path, Elapsed: 179100 * time.Millisecond, Duration: 180 * time.Second, Err: errOldSourceLost},
+			"Band - Old",
+			scrobbleReport{oldTrack.Path, 179100 * time.Millisecond, 180 * time.Second},
+		},
+		{
+			"past an understated length hint", podcast,
+			player.FinishedTrack{Path: podcast.Path, Elapsed: 35 * time.Minute, Duration: 30 * time.Minute, Err: errOldSourceLost},
+			"Show - Episode",
+			scrobbleReport{podcast.Path, 35 * time.Minute, 30 * time.Minute},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newGaplessRig(t, tc.track, nextTrack)
+			r.engine.gaplessAdvanced = true
+			r.engine.lastPlayedFinished = tc.finished
+
+			r.tick()
+
+			if !errors.Is(r.m.err, errOldSourceLost) || !strings.Contains(r.m.err.Error(), tc.shown) {
+				t.Fatalf("shown error = %v, want the old track's failure named %q", r.m.err, tc.shown)
+			}
+			if got := r.m.playlist.Index(); got != 1 {
+				t.Fatalf("playlist index = %d, want 1", got)
+			}
+			if got := r.scrobble(t); got != tc.want {
+				t.Fatalf("playback-complete report = %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+}
+
+// An error before half the track still reaches the existing 50% rule with
+// its true elapsed time, so no playback-complete report is made.
+func TestGaplessAdvanceErrorBeforeHalfIsNotReportedPlayed(t *testing.T) {
+	r := newGaplessRig(t, oldTrack, nextTrack)
+	r.engine.gaplessAdvanced = true
+	r.engine.lastPlayedFinished = player.FinishedTrack{
+		Path: oldTrack.Path, Elapsed: 60 * time.Second, Duration: 180 * time.Second, Err: errOldSourceLost,
+	}
+
+	r.tick()
+
+	if !errors.Is(r.m.err, errOldSourceLost) {
+		t.Fatalf("shown error = %v, want the old track's failure", r.m.err)
+	}
+	select {
+	case got := <-r.prov.scrobbles:
+		t.Fatalf("playback-complete report = %+v for a track that failed at a third", got)
+	case <-time.After(100 * time.Millisecond):
+	}
+}
+
+// When nothing follows in the queue (it changed after the preload was armed),
+// the queue still ends, and the old track's failure is still shown.
+// (#330 F2 review N1)
+func TestGaplessAdvanceWithNoNextTrackShowsTheFailure(t *testing.T) {
+	r := newGaplessRig(t, oldTrack)
+	r.engine.gaplessAdvanced = true
+	r.engine.lastPlayedFinished = player.FinishedTrack{
+		Path: oldTrack.Path, Elapsed: 144 * time.Second, Duration: 180 * time.Second, Err: errOldSourceLost,
+	}
+
+	r.tick()
+
+	if r.engine.stopCalls == 0 || r.engine.playing {
+		t.Fatal("the queue did not end")
+	}
+	if !errors.Is(r.m.err, errOldSourceLost) || !strings.Contains(r.m.err.Error(), "Band - Old") {
+		t.Fatalf("shown error = %v, want the old track's failure", r.m.err)
+	}
+	want := scrobbleReport{oldTrack.Path, 144 * time.Second, 180 * time.Second}
+	if got := r.scrobble(t); got != want {
+		t.Fatalf("playback-complete report = %+v, want %+v", got, want)
 	}
 }

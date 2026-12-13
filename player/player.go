@@ -165,7 +165,8 @@ func (p *Player) handleGaplessSwap(token uint64) {
 	p.nextPipeline = nil
 	// ddsonic (#330): capture how the finished track ended before closing its
 	// pipeline: once the swap lands, p.current reports the next track. The
-	// record belongs to the playback request this transition continued.
+	// record belongs to the playback request this transition continued:
+	// SetPlaybackGeneration discards the preload before it moves playGen on.
 	advance := &gaplessAdvance{generation: p.playGen.Load()}
 	if old != nil {
 		advance.finished = old.finished()
@@ -206,7 +207,26 @@ func (p *Player) PlayAt(path string, knownDuration, offset time.Duration) error 
 // SetPlaybackGeneration invalidates asynchronous playback starts from older
 // UI requests. It waits for an in-progress source commit to finish so a new
 // generation cannot race its final ownership check.
+//
+// ddsonic (#330): the preload armed for the older request is discarded first,
+// so the audio thread cannot transition into it once the request has moved
+// on and credit that transition to the new request. It closes in the
+// background, as Stop closes pipelines, so the caller does not wait on it.
 func (p *Player) SetPlaybackGeneration(generation uint64) {
+	p.preloadGen.Add(1) // a preload still loading for the older request is refused
+	speaker.Lock()
+	p.mu.Lock()
+	old := p.nextPipeline
+	if old != nil {
+		// Armed together with nextPipeline under these locks; see preloadPipelineForGeneration.
+		p.nextPipeline = nil
+		p.gapless.SetNext(nil)
+	}
+	p.mu.Unlock()
+	speaker.Unlock()
+	if old != nil {
+		go old.close()
+	}
 	p.lifecycleMu.Lock()
 	p.playGen.Store(generation)
 	p.declarePlaybackLocked() // ddsonic: the request before this one is no longer wanted

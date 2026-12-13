@@ -230,3 +230,91 @@ func TestStaleGaplessCallbackRecordsNothing(t *testing.T) {
 	p.suspended = true
 	p.Stop()
 }
+
+// An error just before an exact decoder length is still the track's
+// terminal error, recorded with how far it really got. (#330 F2 review B1)
+func TestGaplessTransitionKeepsErrorNearExactEnd(t *testing.T) {
+	p := startedGaplessPlayer()
+	old := newFailingDecoder(0.25, 18000) // exactly 180 s at 100 Hz
+	old.failAt, old.failErr = 17910, errSourceLost
+	if err := p.playPipeline(failingPipeline("/music/a.flac", old)); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.preloadPipeline(failingPipeline("/music/b.flac", newFailingDecoder(0.5, 100))); err != nil {
+		t.Fatal(err)
+	}
+	pullGapless(p, 17950)
+	if !p.GaplessAdvanced() {
+		t.Fatal("GaplessAdvanced() = false after the transition")
+	}
+	want := FinishedTrack{Path: "/music/a.flac", Elapsed: 179100 * time.Millisecond, Duration: 180 * time.Second, Err: errSourceLost}
+	if got := p.LastPlayed(); got != want {
+		t.Fatalf("LastPlayed() = %+v, want %+v", got, want)
+	}
+	p.suspended = true
+	p.Stop()
+}
+
+// unknownLengthDecoder is a finite stream whose length the decoder cannot
+// tell, such as an HTTP download that never finished, so only the metadata
+// hint gives a duration.
+type unknownLengthDecoder struct{ *failingDecoder }
+
+func (unknownLengthDecoder) Len() int { return 0 }
+
+// A finite stream whose metadata understates its length fails after the hint
+// has passed. The record keeps the real elapsed time past the hint and the
+// error. (#330 F2 review B1)
+func TestGaplessTransitionKeepsErrorPastUnderstatedHint(t *testing.T) {
+	p := startedGaplessPlayer()
+	old := newFailingDecoder(0.25, 6000) // really 60 s
+	old.failAt, old.failErr = 3500, errSourceLost
+	tp := failingPipeline("/music/episode.mp3", old)
+	tp.decoder, tp.stream = unknownLengthDecoder{old}, unknownLengthDecoder{old}
+	tp.knownDuration = 30 * time.Second // the hint understates it
+	if err := p.playPipeline(tp); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.preloadPipeline(failingPipeline("/music/b.flac", newFailingDecoder(0.5, 100))); err != nil {
+		t.Fatal(err)
+	}
+	pullGapless(p, 3550)
+	if !p.GaplessAdvanced() {
+		t.Fatal("GaplessAdvanced() = false after the transition")
+	}
+	want := FinishedTrack{Path: "/music/episode.mp3", Elapsed: 35 * time.Second, Duration: 30 * time.Second, Err: errSourceLost}
+	if got := p.LastPlayed(); got != want {
+		t.Fatalf("LastPlayed() = %+v, want %+v", got, want)
+	}
+	p.suspended = true
+	p.Stop()
+}
+
+// A new playback request supersedes the preload armed for the old one at
+// once: a transition the audio thread makes after the request moved on, but
+// before the UI cleared the preload, is not credited to the new request.
+// (#330 F2 review N2)
+func TestGaplessSwapAfterANewerRequestIsNotReported(t *testing.T) {
+	p := startedGaplessPlayer()
+	p.SetPlaybackGeneration(1)
+	old := newFailingDecoder(0.25, 100)
+	old.failAt, old.failErr = 30, errSourceLost
+	if err := p.playPipelineForGeneration(failingPipeline("/music/a.flac", old), 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.preloadPipeline(failingPipeline("/music/b.flac", newFailingDecoder(0.5, 100))); err != nil {
+		t.Fatal(err)
+	}
+
+	p.SetPlaybackGeneration(2) // a manual selection; its start is still connecting
+	pullGapless(p, 50)
+
+	if p.GaplessAdvanced() {
+		t.Fatal("GaplessAdvanced() = true for the old request's preload after a newer request")
+	}
+	if got := p.LastPlayed(); got != (FinishedTrack{}) {
+		t.Fatalf("LastPlayed() = %+v, want nothing for the newer request", got)
+	}
+	p.suspended = true
+	p.Stop()
+}
