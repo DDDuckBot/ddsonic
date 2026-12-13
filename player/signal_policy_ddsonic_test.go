@@ -276,9 +276,49 @@ func TestEveryRouteHearsTheReserveExactlyOnce(t *testing.T) {
 		if err := p.PlayAt(path, 0, 0); err != nil {
 			t.Fatal(err)
 		}
+		// This case is about the reserve, not readiness: the device pulls
+		// only once the read-ahead holds every pull the comparison covers,
+		// so no startup silence, fade-in or underflow is in the window.
+		// FFmpeg startup and underflow have their own tests
+		// (finite_ffmpeg_ddsonic_test.go).
+		waitForReadAhead(t, p, (len(want)+m.chunk-1)/m.chunk*m.chunk)
 		m.steps(16)
 		check(t, "ffmpeg", m, want)
 	})
+}
+
+// waitForReadAhead waits until the current local FFmpeg decoder's
+// read-ahead holds n frames not yet played. n is at most the read-ahead's
+// capacity: FFmpeg's output can be longer than the buffer, so its end is no
+// checkpoint while nothing plays.
+func waitForReadAhead(t *testing.T, p *Player, n int) {
+	t.Helper()
+	p.mu.Lock()
+	d, ok := p.current.decoder.(*localFFmpegStreamer)
+	p.mu.Unlock()
+	if !ok || d.ahead == nil {
+		t.Fatal("the current decoder is not a local FFmpeg read-ahead")
+	}
+	a := d.ahead
+	if n > len(a.buf) {
+		t.Fatalf("waiting for %d frames, the read-ahead holds at most %d", n, len(a.buf))
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		a.mu.Lock()
+		held, done := a.availableToReadLocked(), a.done
+		a.mu.Unlock()
+		if held >= n {
+			return
+		}
+		if done {
+			t.Fatalf("FFmpeg ended with %d frames read ahead, want %d", held, n)
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the read-ahead held %d frames after 10 s, want %d", held, n)
+		}
+		time.Sleep(time.Millisecond)
+	}
 }
 
 // A custom source at another rate is heard at the same level as one at the
