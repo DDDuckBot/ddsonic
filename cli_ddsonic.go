@@ -24,7 +24,8 @@ import (
 // Removed for 1.0 by the owner (2026-10-01): the hidden providers' commands
 // go, and so do the daemon and layout flags. The headless daemon's code and
 // its --daemon flag left buildApp too (#56, docs/ddsonic/upstream.md), so -d
-// and --daemon are refused as flags the player does not define. Until #274 (2026-12) removed
+// and --daemon are refused as flags the player does not define.
+// Until #274 (2026-12) removed
 // commands stayed as hidden stubs that refused their word; now the word goes
 // to the player as any other word does, a FILE argument, so a file or
 // folder of that name plays and a missing one gets the path diagnostic.
