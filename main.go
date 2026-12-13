@@ -40,7 +40,6 @@ import (
 	"github.com/bjarneo/cliamp/playlist"
 	"github.com/bjarneo/cliamp/resolve"
 	"github.com/bjarneo/cliamp/theme"
-	"github.com/bjarneo/cliamp/ui"
 	"github.com/bjarneo/cliamp/ui/model"
 )
 
@@ -377,7 +376,6 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 
 	cfg.ApplyPlayer(p)
 	cfg.ApplyPlaylist(pl)
-	ui.SetPadding(cfg.PaddingH, cfg.PaddingV)
 
 	if daemon {
 		if cfg.EQPreset != "" && cfg.EQPreset != "Custom" {
@@ -516,21 +514,9 @@ func run(overrides config.Overrides, positional []string, daemon, visualizer60FP
 	if cfg.LowPower {
 		m.SetLowPower(true)
 	}
-	if cfg.Simplified {
-		m.SetSimplified(true)
-	}
 	// ddsonic (#50): key_hints, else the legacy hide_help_bar; the help-bar
 	// flags decide over both for one launch.
 	m.SetKeyHints(cfg.KeyHints())
-	if cfg.HideSettingsPane {
-		m.SetHideSettingsPane(true)
-	}
-	if cfg.ShowMetadata {
-		m.SetShowMetadata(true)
-	}
-	if cfg.Expanded {
-		m.SetExpanded(true)
-	}
 
 	if resumeState.Path != "" && resumeState.PositionSec > 0 {
 		// Jellyfin resumes the restored context above; preserve cliamp's

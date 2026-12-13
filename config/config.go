@@ -272,13 +272,7 @@ type Config struct {
 	BufferMs         int                  // speaker buffer in milliseconds (50-5000)
 	ResampleQuality  int                  // beep resample quality factor (1–4)
 	BitDepth         int                  // FFmpeg decoded-audio transport: 16 (s16le) or 32 (f32le, default when absent)
-	Simplified       bool                 // simplified playback view: track summary and time strip
 	HideHelpBar      bool                 // hide the key-binding hint bar above the status line
-	HideSettingsPane bool                 // close the settings pane beside the playlist
-	ShowMetadata     bool                 // expand highlighted-track metadata below settings (default false)
-	Expanded         bool                 // start with the playlist expanded (the Ctrl+X state)
-	PaddingH         int                  // horizontal padding for the UI frame (default 3)
-	PaddingV         int                  // vertical padding for the UI frame (default 1)
 	AudioDevice      string               // preferred audio output device name (empty = system default)
 	Playlist         string               // local TOML playlist name to load on startup
 	InitialDirectory string               // initial directory for the file browser
@@ -317,8 +311,6 @@ func defaultConfig() Config {
 		BufferMs:        250,
 		ResampleQuality: 4,
 		BitDepth:        32, // ddsonic (#330): f32le unless bit_depth says otherwise
-		PaddingH:        3,
-		PaddingV:        1,
 		Spotify:         SpotifyConfig{Bitrate: 320},
 		Qobuz:           QobuzConfig{Quality: 6},
 		LogLevel:        "info",
@@ -397,6 +389,10 @@ func Load() (Config, error) {
 			if cfg.Ddsonic.parseRootKey(e) { // ddsonic: its own root keys (config/ddsonic.go)
 				continue
 			}
+			// ddsonic (#302): simplified, expanded, hide_settings_pane,
+			// show_metadata, padding_horizontal and padding_vertical are
+			// retired. Like any key not named here they are read past and
+			// left in the file as written; the layout keeps its defaults.
 			switch key {
 			case "volume":
 				if v, err := strconv.ParseFloat(val, 64); err == nil {
@@ -461,28 +457,12 @@ func Load() (Config, error) {
 				if v, err := strconv.ParseFloat(val, 64); err == nil {
 					cfg.Speed = v
 				}
-			case "simplified":
-				cfg.Simplified = val == "true"
 			case "hide_help_bar":
 				cfg.HideHelpBar = val == "true"
-			case "hide_settings_pane":
-				cfg.HideSettingsPane = val == "true"
-			case "show_metadata":
-				cfg.ShowMetadata = val == "true"
-			case "expanded":
-				cfg.Expanded = strings.ToLower(val) == "true"
 			case "audio_device":
 				cfg.AudioDevice = parseString(val)
 			case "initial_directory":
 				cfg.InitialDirectory = parseString(val)
-			case "padding_horizontal":
-				if v, err := strconv.Atoi(val); err == nil {
-					cfg.PaddingH = v
-				}
-			case "padding_vertical":
-				if v, err := strconv.Atoi(val); err == nil {
-					cfg.PaddingV = v
-				}
 			case "log_level":
 				lvl := strings.ToLower(parseString(val))
 				switch lvl {
@@ -789,8 +769,6 @@ func (c *Config) clamp() {
 	c.ResampleQuality = max(min(c.ResampleQuality, 4), 1)
 	c.BitDepth = clampBitDepth(c.BitDepth)
 	c.Spotify.Bitrate = clampSpotifyBitrate(c.Spotify.Bitrate)
-	c.PaddingH = max(min(c.PaddingH, 10), 0)
-	c.PaddingV = max(min(c.PaddingV, 5), 0)
 	if c.VisRows != 0 {
 		c.VisRows = max(min(c.VisRows, maxVisRows), 1)
 	}

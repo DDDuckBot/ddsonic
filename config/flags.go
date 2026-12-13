@@ -16,9 +16,7 @@ type Overrides struct {
 	ResampleQuality *int
 	BitDepth        *int
 	Play            *bool
-	Simplified      *bool
 	HideHelpBar     *bool
-	Expanded        *bool
 	AudioDevice     *string
 	Playlist        *string
 	LogLevel        *string
@@ -63,15 +61,9 @@ func (o Overrides) Apply(cfg *Config) {
 	if o.BitDepth != nil {
 		cfg.BitDepth = *o.BitDepth
 	}
-	if o.Simplified != nil {
-		cfg.Simplified = *o.Simplified
-	}
 	if o.HideHelpBar != nil {
 		cfg.HideHelpBar = *o.HideHelpBar
 		cfg.Ddsonic.KeyHints = "" // ddsonic (#50): the flag decides over key_hints
-	}
-	if o.Expanded != nil {
-		cfg.Expanded = *o.Expanded
 	}
 	if o.Play != nil {
 		cfg.AutoPlay = *o.Play

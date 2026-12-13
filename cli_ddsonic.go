@@ -29,10 +29,12 @@ import (
 // buildApp no longer lists the commands whose code ddsonic removed (mono,
 // open, plugins, protocol, radio, upgrade, youtube, and load, which
 // "playlist play" replaced with no alias); qobuz and tidal are
-// upstream's and are taken out here. --mono is gone from buildApp too.
+// upstream's and are taken out here. --mono is gone from buildApp too, and
+// so are --simplified and --expanded since their config keys were retired
+// (#302).
 var (
 	removedCommands = []string{"qobuz", "tidal"}
-	removedFlags    = []string{"daemon", "expanded", "simplified"}
+	removedFlags    = []string{"daemon"}
 )
 
 // errTrackSaveRetired is the answer to "remote call save": Track Save, which
