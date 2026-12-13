@@ -96,10 +96,11 @@ func (m *Model) visualizerTickContext(now time.Time) ui.VisTickContext {
 			if bands, ok := cache[spec]; ok {
 				return bands
 			}
-			if m.player.IsPaused() {
-				// Paused playback yields no new samples; feed silence so
-				// spectrum content eases down to rest instead of freezing on
-				// the last played frame held in the audio tap.
+			if m.player.IsPaused() || !m.player.IsPlaying() {
+				// Paused or stopped playback yields no new samples; feed
+				// silence so spectrum content eases down to rest instead of
+				// freezing on the last played frame held in the audio tap,
+				// which Stop leaves in place (#180).
 				bands := m.vis.Analyze(nil, spec)
 				cache[spec] = bands
 				return bands
