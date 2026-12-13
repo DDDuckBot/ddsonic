@@ -384,19 +384,24 @@ func (m Model) renderInfoBody() string {
 		return body
 	}
 	budget := m.effectivePlaylistVisible()
-	lines := m.infoLines()
-	start := min(m.infoScroll, max(0, len(lines)-budget))
-	end := min(start+budget, len(lines))
-	return bodyLines(lines[start:end], budget)
+	width, _ := m.bodySize()
+	return bodyLines(m.infoWindow(width, budget, ""), budget) // ddsonic: the Path fits, more below is marked (track_info_path_ddsonic.go)
 }
 
 func (m Model) infoLines() []string {
+	width, _ := m.bodySize() // ddsonic: the Path fits the body (track_info_path_ddsonic.go)
+	return m.infoLinesIn(width)
+}
+
+// infoLinesIn is Track Info's rows with the Path fitted to width cells.
+func (m Model) infoLinesIn(width int) []string {
 	var lines []string
 	for _, field := range m.metadataFields() {
 		lines = append(lines, dimStyle.Render("  "+field.label+": ")+trackStyle.Render(field.value))
 	}
 	if path := metadataText(m.selectedMetadataTrack().Path); path != "" {
-		lines = append(lines, dimStyle.Render("  Path: ")+trackStyle.Render(path))
+		const label = "  Path: "
+		lines = append(lines, dimStyle.Render(label)+trackStyle.Render(fitInfoPath(path, width-len(label))))
 	}
 	lines = append(lines, m.lookupInfoLines()...) // ddsonic: metadata_lookup_ddsonic.go
 	if len(lines) == 0 {
