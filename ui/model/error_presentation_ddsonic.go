@@ -49,7 +49,7 @@ func (m *Model) playbackFailure(track playlist.Track, err error) error {
 	case errors.As(err, new(*player.FFmpegURLError)):
 		// FFmpeg opened the URL itself (HLS): the origin may be down or
 		// serve no audio, and nothing says which. What to check, not why.
-		return newShortError(fmt.Sprintf("Couldn't open %s: check the connection or stream address", name), err)
+		return newShortError(fmt.Sprintf("Couldn't open %s: check the connection or address", name), err)
 	case errors.As(err, new(*player.FFmpegError)):
 		// FFmpeg's message echoes its input, a path or a signed URL: the log
 		// has it, the line says what failed.

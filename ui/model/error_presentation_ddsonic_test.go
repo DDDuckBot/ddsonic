@@ -293,7 +293,7 @@ func TestHLSOriginFailureSaysItCouldNotOpen(t *testing.T) {
 	updated, _ := m.Update(streamPlayedMsg{path: station.Path, gen: m.requests.stream, err: hlsOriginFailure(t, station.Path)})
 	m = updated.(Model)
 	line := transientLine(m)
-	if want := "ERR: Couldn't open Coastal HLS: check the connection or stream address"; !strings.Contains(line, want) {
+	if want := "ERR: Couldn't open Coastal HLS: check the connection or address"; !strings.Contains(line, want) {
 		t.Errorf("error line = %q, want %q", line, want)
 	}
 	for _, leak := range []string{"decode", "damaged", "exit status", "secret", "TOKEN", "example.invalid", "tcp", ".m3u8"} {
