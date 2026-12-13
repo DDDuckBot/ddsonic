@@ -121,12 +121,12 @@ func TestDisabledSourcesStartHidden(t *testing.T) {
 func TestDisabledRadioStartsNoChannels(t *testing.T) {
 	var cfg config.Config
 	cfg.AutoPlay = true
-	if !startsLiveChannels(cfg, "cliamp", false, false) {
+	if !startsLiveChannels(cfg, "cliamp", false) {
 		t.Fatal("auto-play on the channels: want them started")
 	}
 	cfg.Radio.Disabled = true
 	for _, p := range []string{"cliamp", "radio"} {
-		if startsLiveChannels(cfg, p, false, true) || startsLiveChannels(cfg, p, true, false) {
+		if startsLiveChannels(cfg, p, true) || startsLiveChannels(cfg, p, false) {
 			t.Errorf("Radio off, start provider %s: channels started", p)
 		}
 	}

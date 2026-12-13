@@ -33,7 +33,7 @@ func TestResolveTrackDisplayStreamTitle(t *testing.T) {
 		},
 		{
 			// "Artist - " cuts to an empty title; keep the stored one rather than
-			// blanking it. The daemon guards the same case.
+			// blanking it.
 			name:        "icy value with an empty title keeps the station name",
 			streamTitle: "Tycho - ",
 			track:       playlist.Track{Title: "Lofi Stream", Stream: true},

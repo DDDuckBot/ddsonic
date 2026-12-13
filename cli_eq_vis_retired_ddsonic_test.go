@@ -7,68 +7,35 @@ package main
 import (
 	"context"
 	"strings"
-	"sync/atomic"
 	"testing"
 
 	"github.com/bjarneo/cliamp/internal/appdir"
-	"github.com/bjarneo/cliamp/ipc"
 	"github.com/bjarneo/cliamp/ui/model"
 )
 
-// liveEQDaemon is a headless daemon serving the control socket at the test's
-// config directory. state stops it and returns its EQ, so a read never races
-// the daemon's own goroutine; dispatched counts the requests that reached it.
-type liveEQDaemon struct {
-	dispatched atomic.Int32
-	state      func() ([10]float64, string)
+// liveEQPlayer is the TUI's model serving the control socket at the test's
+// config directory (tui_ipc_player_ddsonic_test.go). state returns its EQ,
+// read under the player's lock; dispatched counts the requests that reached
+// it.
+type liveEQPlayer struct {
+	*tuiPlayer
 }
 
-func startLiveEQDaemon(t *testing.T, bands [10]float64) *liveEQDaemon {
+func startLiveEQPlayer(t *testing.T, bands [10]float64) *liveEQPlayer {
 	t.Helper()
 	shortConfigDir(t)
-	srv, err := ipc.NewServer(ipc.DefaultSocketPath())
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = srv.Close() })
-	d, engine := newDaemonV2TestDaemon()
-	engine.eq = bands
-	d.control = make(chan any, 8)
-	live := &liveEQDaemon{}
-	dispatcher := newDaemonV2Dispatcher(d, srv.JobStore())
-	srv.SetV2Dispatcher(ipc.V2DispatcherFunc(func(ctx context.Context, req ipc.V2Request) (ipc.V2Result, *ipc.V2Error) {
-		live.dispatched.Add(1)
-		return dispatcher.DispatchV2(ctx, req)
-	}))
-	srv.SetOperationRegistry(ddsonicOperations())
-	stop, done := make(chan struct{}), make(chan struct{})
-	go func() {
-		defer close(done)
-		for {
-			select {
-			case m := <-d.control:
-				d.handleMessage(m)
-			case <-stop:
-				return
-			}
-		}
-	}()
-	var stopped atomic.Bool
-	live.state = func() ([10]float64, string) {
-		if stopped.CompareAndSwap(false, true) {
-			close(stop)
-		}
-		<-done
-		return engine.eq, d.eqPreset
-	}
-	t.Cleanup(func() { live.state() })
-	return live
+	return &liveEQPlayer{startTUIPlayer(t, &tuiTestEngine{eq: bands})}
+}
+
+func (p *liveEQPlayer) state() (bands [10]float64, preset string) {
+	p.do(func(m *model.Model) { bands, preset = p.engine.eq, m.EQPresetName() })
+	return bands, preset
 }
 
 // The preset path is unchanged: "eq Rock" sets the running player's EQ to
 // the Rock preset.
 func TestEQPresetStillSetsThePlayersEQ(t *testing.T) {
-	live := startLiveEQDaemon(t, [10]float64{})
+	live := startLiveEQPlayer(t, [10]float64{})
 	if err := ddsonicApp().Run(context.Background(), []string{appdir.Name, "eq", "Rock"}); err != nil {
 		t.Fatalf("eq Rock = %v", err)
 	}
@@ -99,7 +66,7 @@ func TestEQBandControlsAreRetired(t *testing.T) {
 	} {
 		t.Run(strings.Join(tt.args, " "), func(t *testing.T) {
 			before := [10]float64{4, 3, 2, 1, 0, -1, -2, -3, -4, -5}
-			live := startLiveEQDaemon(t, before)
+			live := startLiveEQPlayer(t, before)
 			err := ddsonicApp().Run(context.Background(), append([]string{appdir.Name}, tt.args...))
 			if err == nil || !strings.Contains(err.Error(), tt.want) {
 				t.Errorf("error = %v, want %q", err, tt.want)
@@ -116,7 +83,7 @@ func TestEQBandControlsAreRetired(t *testing.T) {
 
 func TestBareEQReadsWithoutChanging(t *testing.T) {
 	before := [10]float64{4, 3, 2, 1, 0, -1, -2, -3, -4, -5}
-	live := startLiveEQDaemon(t, before)
+	live := startLiveEQPlayer(t, before)
 	app := ddsonicApp()
 	var out strings.Builder
 	app.Writer = &out

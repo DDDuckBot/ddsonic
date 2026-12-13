@@ -97,8 +97,8 @@ func newBusRig(t *testing.T, start playback.State) *busRig {
 	return r
 }
 
-// apply is the model's side, as ui/model and the daemon handle the two
-// commands: a level stores and unmutes, mute keeps the level.
+// apply is the model's side, as ui/model handles the two commands: a level
+// stores and unmutes, mute keeps the level.
 func (r *busRig) apply() tea.Msg {
 	r.t.Helper()
 	select {
