@@ -584,7 +584,7 @@ func (m Model) renderSpotSearchBody() string {
 			frame := m.spotSearch.album.rows
 			frame.cursor = m.spotSearch.cursor
 			frame.scroll = m.spotSearch.scroll
-			body = renderLibraryRows(&frame, bodyBudget, true)
+			body = renderLibraryRows(&frame, bodyBudget, true, nil) // ddsonic (#330): Spotify holds no favorite state
 		default:
 			body = m.renderSpotSearchResults(bodyBudget)
 		}

@@ -254,11 +254,12 @@ func (m *Model) renderLibraryList(budget int) string {
 	// While the search input has focus, Enter does not act on a row, so no
 	// row shows the cursor.
 	_, searching := m.libSearchLevel()
-	return renderLibraryRows(f, budget, !searching || !m.lib.searchInput)
+	return renderLibraryRows(f, budget, !searching || !m.lib.searchInput, m.libRowFavorite)
 }
 
-// renderLibraryRows draws the same numbered track table for catalog and live albums.
-func renderLibraryRows(f *libFrame, budget int, showCursor bool) string {
+// renderLibraryRows draws the same numbered track table for catalog and live
+// albums. A row favorite reports (nil: none) ends in libFavoriteMarker.
+func renderLibraryRows(f *libFrame, budget int, showCursor bool, favorite func(library.Entry) bool) string {
 	panel := ui.PanelWidth
 	defer ui.WithPanelWidth(libRowWidth(panel, f.column))() // section headings
 	rows, numbers, rowOf := f.libLayout()
@@ -282,8 +283,12 @@ func renderLibraryRows(f *libFrame, budget int, showCursor bool) string {
 		}
 		// Every row of a kind is its kind's table (setEntries).
 		restore := ui.WithPanelWidth(libRowWidth(panel, need))
-		lines = append(lines, cursorLine(libEntryLabel(f.entries[row.index], numbers[row.index], cols),
-			showCursor && row.index == f.cursor))
+		e := f.entries[row.index]
+		label := libEntryLabel(e, numbers[row.index], cols)
+		if favorite != nil && favorite(e) {
+			label = libMarkFavorite(label)
+		}
+		lines = append(lines, cursorLine(label, showCursor && row.index == f.cursor))
 		restore()
 	}
 	return bodyLines(lines, budget)
