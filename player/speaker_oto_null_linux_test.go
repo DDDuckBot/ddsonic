@@ -19,10 +19,11 @@ import (
 const otoNullChildEnv = "DDSONIC_TEST_OTO_NULL_CHILD"
 
 // The output opens oto v3.4.1 with float32 samples, plays, suspends,
-// resumes and closes, on ALSA's null device: everything plays, nothing is
-// heard (as in acceptance/harness/env.go). oto allows one context per
-// process, so a child process opens it, with HOME and XDG_CONFIG_HOME in a
-// temporary directory whose .asoundrc makes the null device the default.
+// resumes and drops its queue, on ALSA's null device: everything plays,
+// nothing is heard (as in acceptance/harness/env.go). oto allows one
+// context per process, so a child process opens it, with HOME and
+// XDG_CONFIG_HOME in a temporary directory whose .asoundrc makes the null
+// device the default.
 func TestOutputOnALSANullDevice(t *testing.T) {
 	if os.Getenv(otoNullChildEnv) == "1" {
 		otoNullChild(t)
@@ -126,10 +127,17 @@ func otoNullChild(t *testing.T) {
 	if err := player.Err(); err != nil {
 		t.Fatalf("player error: %v", err)
 	}
-	if err := player.Close(); err != nil {
-		t.Fatalf("Close: %v", err)
+	if !player.IsPlaying() {
+		t.Fatal("player paused after Drop, want it playing")
 	}
+	start = time.Now()
+	n = waitFrames("refill", s.frames.Load()+chunk)
+	t.Logf("refill: %d frames read, %v to read one player buffer more", n, time.Since(start))
+
+	// The player lives as long as the context, as in production: oto
+	// v3.4 releases it itself, and Player.Close is deprecated and does
+	// nothing. Suspend leaves the device stopped for the process exit.
 	if err := o.Suspend(); err != nil {
-		t.Fatalf("Suspend after Close: %v", err)
+		t.Fatalf("Suspend: %v", err)
 	}
 }
