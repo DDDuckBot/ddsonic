@@ -69,6 +69,8 @@ func isEnvName(s string) bool {
 }
 
 // NavidromeConfig holds credentials for a Navidrome/Subsonic server.
+// ddsonic: the inactive external/navidrome package takes it; config.toml's
+// [navidrome] section is not read into it (#302).
 // All three fields must be non-empty for a client to be constructed.
 type NavidromeConfig struct {
 	URL              string // e.g. "https://music.example.com"
@@ -82,24 +84,6 @@ type NavidromeConfig struct {
 // IsSet reports whether all three Navidrome credentials are present.
 func (n NavidromeConfig) IsSet() bool {
 	return n.URL != "" && n.User != "" && n.Password != ""
-}
-
-// LyrionConfig holds settings for a Lyrion Music Server (LMS) instance.
-// User and Password are optional — they are only needed when the server has
-// password protection enabled.
-type LyrionConfig struct {
-	URL      string // e.g. "http://nas.local:9000"
-	User     string
-	Password string
-	// ShowUnplayable includes tracks and playlists contributed by LMS server
-	// plugins, which the server cannot stream to cliamp. Hidden by default.
-	ShowUnplayable bool
-}
-
-// IsSet reports whether a Lyrion server URL is configured. Credentials are
-// optional, so the URL alone is enough to construct a client.
-func (l LyrionConfig) IsSet() bool {
-	return l.URL != ""
 }
 
 // SpotifyConfig holds settings for the Spotify provider. Requires a Spotify
@@ -129,40 +113,6 @@ func (s SpotifyConfig) ResolveClientID(fallbackID string) string {
 	return fallbackID
 }
 
-// QobuzConfig holds settings for the Qobuz provider. Requires a paid Qobuz
-// subscription (Studio/Sublime). The app_id, signing secrets and OAuth private
-// key are scraped automatically from the Qobuz web player, so no developer
-// credentials are needed. Sign-in is an interactive OAuth browser flow.
-type QobuzConfig struct {
-	Disabled bool // true only when user explicitly sets enabled = false
-	Enabled  bool // true when [qobuz] section exists
-	Quality  int  // preferred stream format_id: 5 (MP3 320), 6 (FLAC CD), 7 (Hi-Res <=96kHz), 27 (Hi-Res <=192kHz)
-}
-
-// IsSet reports whether the Qobuz provider should be shown. Section presence
-// is enough; credentials are scraped from the Qobuz web player automatically.
-func (q QobuzConfig) IsSet() bool {
-	return !q.Disabled && q.Enabled
-}
-
-// TidalConfig holds settings for the Tidal provider. Requires a paid Tidal
-// subscription (all paid plans include lossless FLAC). Sign-in is an OAuth
-// device flow (link.tidal.com) with the configured OAuth client; there is no
-// built-in client, so sign-in requires client_id.
-type TidalConfig struct {
-	Disabled     bool   // true only when user explicitly sets enabled = false
-	Enabled      bool   // true when [tidal] section exists
-	ClientID     string // OAuth client ID (required to sign in)
-	ClientSecret string // OAuth client secret (empty: the client ID is used)
-	Quality      string // preferred quality: "low", "high", "lossless", "hires"
-}
-
-// IsSet reports whether the Tidal provider should be shown. Section presence
-// is enough — built-in fallback client credentials are used when none are set.
-func (t TidalConfig) IsSet() bool {
-	return !t.Disabled && t.Enabled
-}
-
 // RadioConfig holds settings for the built-in Radio provider. Radio is always
 // enabled, so this block only tunes it.
 type RadioConfig struct {
@@ -176,23 +126,9 @@ type RadioConfig struct {
 	Disabled bool
 }
 
-// PodcastConfig tunes the always-available public podcast directory.
-type PodcastConfig struct {
-	Country string // two-letter country code for Apple charts (default "us")
-}
-
-// YandexConfig holds settings for the Yandex Music provider.
-// The provider is opt-in and authenticates with a personal OAuth token
-// obtained from https://oauth.yandex.ru/authorize?response_type=token&client_id=23cabbbdc6cd418abb4b39c32c41195d
-type YandexConfig struct {
-	Enabled bool   // true only when user explicitly sets enabled = true
-	Token   string // personal OAuth token
-}
-
-// IsSet reports whether the Yandex provider should be shown.
-func (y YandexConfig) IsSet() bool { return y.Enabled && strings.TrimSpace(y.Token) != "" }
-
 // PlexConfig holds credentials for a Plex Media Server.
+// ddsonic: the inactive external/plex package takes it; [plex] is not read
+// into it (#302).
 // Both URL and Token must be non-empty for a client to be constructed.
 type PlexConfig struct {
 	URL       string   // e.g. "http://192.168.1.10:32400"
@@ -206,6 +142,8 @@ func (p PlexConfig) IsSet() bool {
 }
 
 // JellyfinConfig holds credentials for a Jellyfin server.
+// ddsonic: the inactive external/jellyfin package takes it; [jellyfin] is
+// not read into it (#302).
 // URL is required. Authenticate either with Token, or with User+Password.
 // UserID is optional and can be discovered lazily.
 type JellyfinConfig struct {
@@ -221,37 +159,6 @@ func (j JellyfinConfig) IsSet() bool {
 	return j.URL != "" && (j.Token != "" || (j.User != "" && j.Password != ""))
 }
 
-// EmbyConfig holds credentials for an Emby server.
-// URL is required. Authenticate either with Token, or with User+Password.
-// UserID is optional and can be discovered lazily.
-type EmbyConfig struct {
-	URL      string // e.g. "https://emby.example.com"
-	Token    string // API access token
-	User     string // optional username for password-based login
-	Password string // optional password for password-based login
-	UserID   string // optional user id to skip discovery via /Users/Me
-}
-
-// IsSet reports whether the Emby provider is configured.
-func (e EmbyConfig) IsSet() bool {
-	return e.URL != "" && (e.Token != "" || (e.User != "" && e.Password != ""))
-}
-
-// AudiobookshelfConfig holds credentials for an Audiobookshelf server.
-// URL is required. Authenticate either with Token, or with User+Password.
-type AudiobookshelfConfig struct {
-	URL       string   // e.g. "https://abs.example.com"
-	Token     string   // API key or login token
-	User      string   // optional username for password-based login
-	Password  string   // optional password for password-based login
-	Libraries []string // optional: restrict to these library names
-}
-
-// IsSet reports whether the Audiobookshelf provider is configured.
-func (a AudiobookshelfConfig) IsSet() bool {
-	return a.URL != "" && (a.Token != "" || (a.User != "" && a.Password != ""))
-}
-
 // Config holds user preferences loaded from the config file.
 type Config struct {
 	Volume           float64     // dB, clamped to the player's fixed [-50, +6]; volume_min is retired (#274)
@@ -261,38 +168,28 @@ type Config struct {
 	Repeat           string      // "off", "all", or "one"
 	Shuffle          bool
 	Mono             bool
-	Speed            float64              // playback speed ratio: 0.25–2.0 (default 1.0)
-	AutoPlay         bool                 // start playback automatically on launch (radio streams, CLI tracks)
-	SeekStepLarge    int                  // seconds for Shift+Left/Right seek jumps
-	Provider         string               // default provider: "cliamp", "radio", "podcast", "navidrome", "lyrion", "spotify", "qobuz", "tidal", "plex", "jellyfin", "emby", "audiobookshelf", "soundcloud", "mixcloud", "netease", "yandex" (default "cliamp")
-	Theme            string               // theme name, or "" for ANSI default
-	Visualizer       string               // visualizer mode name, or "" for default (Bars)
-	VisRows          int                  // visualizer height in rows at the full layout tier, or 0 for the built-in default
-	SampleRate       int                  // output sample rate: 22050, 44100, 48000, 96000, 192000
-	BufferMs         int                  // speaker buffer in milliseconds (50-5000)
-	ResampleQuality  int                  // beep resample quality factor (1–4)
-	BitDepth         int                  // FFmpeg decoded-audio transport: 16 (s16le) or 32 (f32le, default when absent)
-	HideHelpBar      bool                 // hide the key-binding hint bar above the status line
-	AudioDevice      string               // preferred audio output device name (empty = system default)
-	Playlist         string               // local TOML playlist name to load on startup
-	InitialDirectory string               // initial directory for the file browser
-	LyricsOffsetMs   int                  // lyric timestamp adjustment in ms (-10000..10000), applied to all sources
-	Navidrome        NavidromeConfig      // optional Navidrome/Subsonic server credentials
-	Lyrion           LyrionConfig         // optional Lyrion Music Server (LMS) instance
-	Spotify          SpotifyConfig        // optional Spotify provider (requires Premium)
-	Qobuz            QobuzConfig          // optional Qobuz provider (requires subscription)
-	Tidal            TidalConfig          // optional Tidal provider (requires subscription)
-	Plex             PlexConfig           // optional Plex Media Server credentials
-	Jellyfin         JellyfinConfig       // optional Jellyfin server credentials
-	Emby             EmbyConfig           // optional Emby server credentials
-	Audiobookshelf   AudiobookshelfConfig // optional Audiobookshelf server credentials
-	Radio            RadioConfig          // built-in Radio provider settings
-	Local            LocalConfig          // ddsonic: [local] (config/sources_ddsonic.go)
-	Podcast          PodcastConfig        // built-in podcast directory settings
-	Yandex           YandexConfig         // Yandex Music provider (opt-in via enabled = true)
-	LogLevel         string               // log level: debug, info, warn, error (default "info")
-	LowPower         bool                 // reduce CPU by lowering UI cadence and disabling visualization
-	Ddsonic          DdsonicConfig        // ddsonic: its own settings (config/ddsonic.go)
+	Speed            float64       // playback speed ratio: 0.25–2.0 (default 1.0)
+	AutoPlay         bool          // start playback automatically on launch (radio streams, CLI tracks)
+	SeekStepLarge    int           // seconds for Shift+Left/Right seek jumps
+	Provider         string        // default provider: "cliamp", "radio", "podcast", "navidrome", "lyrion", "spotify", "qobuz", "tidal", "plex", "jellyfin", "emby", "audiobookshelf", "soundcloud", "mixcloud", "netease", "yandex" (default "cliamp")
+	Theme            string        // theme name, or "" for ANSI default
+	Visualizer       string        // visualizer mode name, or "" for default (Bars)
+	VisRows          int           // visualizer height in rows at the full layout tier, or 0 for the built-in default
+	SampleRate       int           // output sample rate: 22050, 44100, 48000, 96000, 192000
+	BufferMs         int           // speaker buffer in milliseconds (50-5000)
+	ResampleQuality  int           // beep resample quality factor (1–4)
+	BitDepth         int           // FFmpeg decoded-audio transport: 16 (s16le) or 32 (f32le, default when absent)
+	HideHelpBar      bool          // hide the key-binding hint bar above the status line
+	AudioDevice      string        // preferred audio output device name (empty = system default)
+	Playlist         string        // local TOML playlist name to load on startup
+	InitialDirectory string        // initial directory for the file browser
+	LyricsOffsetMs   int           // lyric timestamp adjustment in ms (-10000..10000), applied to all sources
+	Spotify          SpotifyConfig // optional Spotify provider (requires Premium)
+	Radio            RadioConfig   // built-in Radio provider settings
+	Local            LocalConfig   // ddsonic: [local] (config/sources_ddsonic.go)
+	LogLevel         string        // log level: debug, info, warn, error (default "info")
+	LowPower         bool          // reduce CPU by lowering UI cadence and disabling visualization
+	Ddsonic          DdsonicConfig // ddsonic: its own settings (config/ddsonic.go)
 }
 
 // defaultConfig returns a Config with sensible defaults.
@@ -312,7 +209,6 @@ func defaultConfig() Config {
 		ResampleQuality: 4,
 		BitDepth:        32, // ddsonic (#330): f32le unless bit_depth says otherwise
 		Spotify:         SpotifyConfig{Bitrate: 320},
-		Qobuz:           QobuzConfig{Quality: 6},
 		LogLevel:        "info",
 	}
 }

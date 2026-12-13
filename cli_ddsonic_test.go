@@ -93,12 +93,10 @@ func TestCLISurfaceGolden(t *testing.T) {
 
 func TestDdsonicAppRemovesUnsupported(t *testing.T) {
 	upstream, shipped := buildApp(), ddsonicApp()
-	for _, name := range removedCommands {
-		if upstream.Command(name) == nil {
-			t.Errorf("upstream has no %q command: the removal list is stale", name)
-		}
-		if shipped.Command(name) != nil {
-			t.Errorf("ddsonic still has the %q command", name)
+	// qobuz and tidal left buildApp with their providers (#302).
+	for _, name := range []string{"qobuz", "tidal"} {
+		if upstream.Command(name) != nil || shipped.Command(name) != nil {
+			t.Errorf("the retired %q command is back", name)
 		}
 	}
 }

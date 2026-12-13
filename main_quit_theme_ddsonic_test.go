@@ -13,7 +13,6 @@ import (
 	"testing"
 
 	"github.com/bjarneo/cliamp/internal/resume"
-	"github.com/bjarneo/cliamp/playlist"
 	"github.com/bjarneo/cliamp/theme"
 )
 
@@ -24,7 +23,6 @@ func (q quitModel) ThemeName() string { return q.theme }
 func (q quitModel) ResumeState() (string, int, string) {
 	return "/music/a.flac", 42, ""
 }
-func (q quitModel) ResumeContext() ([]playlist.Track, int) { return nil, 0 }
 
 func quitConfig(t *testing.T, body string) string {
 	t.Helper()
@@ -65,7 +63,7 @@ func TestQuitLeavesConfiguredThemeAlone(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			path := quitConfig(t, tc.initial)
-			saveOnQuit(quitModel{theme: tc.quitted}, "")
+			saveOnQuit(quitModel{theme: tc.quitted})
 			if got, _ := os.ReadFile(path); string(got) != tc.initial {
 				t.Errorf("config changed:\n%s\nwant:\n%s", got, tc.initial)
 			}
