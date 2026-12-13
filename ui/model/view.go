@@ -759,7 +759,7 @@ func (m Model) renderPlaybackHeader() string {
 	}
 
 	if qLen := m.playlist.QueueLen(); qLen > 0 {
-		badges = append(badges, activeToggle.Render(fmt.Sprintf("[Queue: %d]", qLen)))
+		badges = append(badges, activeToggle.Render(fmt.Sprintf("[Up next: %d]", qLen))) // ddsonic (#330): A's Up Next
 	}
 	if starCount := m.playlistStarCount(); starCount > 0 {
 		badges = append(badges, activeToggle.Render(fmt.Sprintf("[★ %d]", starCount)))
@@ -773,10 +773,10 @@ func (m Model) renderPlaybackHeader() string {
 	}
 
 	headerStyle := dimStyle
-	headerLabel := "── Playlist ── "
+	headerLabel := "── Queue ── "                    // ddsonic (#330)
 	if m.focus == focusPlaylist || m.search.active { // ddsonic: its filter is the playlist's (#329)
 		headerStyle = activeToggle
-		headerLabel = "▸─ Playlist ── "
+		headerLabel = "▸─ Queue ── "
 	}
 
 	const trailer = " ──"

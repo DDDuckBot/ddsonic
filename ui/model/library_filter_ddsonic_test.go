@@ -332,20 +332,20 @@ func TestQueueFilterStaysInThePlaylistView(t *testing.T) {
 		t.Fatalf("queue: library visible %v, %d tracks", m.lib.visible, m.playlist.Len())
 	}
 	before := viewText(m)
-	if !strings.Contains(before, "Playlist") || !strings.Contains(before, "VOL") {
+	if !strings.Contains(before, "Queue ──") || !strings.Contains(before, "VOL") {
 		t.Fatalf("the queue view lacks its panes before /:\n%s", before)
 	}
 
 	m = libPress(t, m, "/")
 	m = typeText(t, m, "autumn") // the queue's own matching, as before
 	view := viewText(m)
-	wantInView(t, view, []string{"Playlist ──", "[1/5]", "VOL", "/ autumn", "of 5 total", "3. Autumn Rain"},
+	wantInView(t, view, []string{"Queue ──", "[1/5]", "VOL", "/ autumn", "of 5 total", "3. Autumn Rain"},
 		[]string{"Summer Haze", "Winter Light", "[Filter]"})
-	if !strings.Contains(view, "[Playlist]") {
-		t.Errorf("the screen is not the Playlist while filtering:\n%s", view)
+	if !strings.Contains(view, "[Queue]") {
+		t.Errorf("the screen is not the Queue while filtering:\n%s", view)
 	}
-	if i, j := strings.Index(view, "Playlist ──"), strings.Index(view, "/ autumn"); i < 0 || j < i {
-		t.Errorf("the filter line is not under the Playlist header:\n%s", view)
+	if i, j := strings.Index(view, "Queue ──"), strings.Index(view, "/ autumn"); i < 0 || j < i {
+		t.Errorf("the filter line is not under the Queue header:\n%s", view)
 	}
 	if got, want := strings.Count(view, "\n"), strings.Count(before, "\n"); got != want {
 		t.Errorf("the frame is %d rows while filtering, %d before", got, want)
@@ -357,7 +357,7 @@ func TestQueueFilterStaysInThePlaylistView(t *testing.T) {
 	}
 
 	m = typeText(t, libPress(t, m, "/"), "zzz")
-	wantInView(t, viewText(m), []string{"Playlist ──", "VOL", "No matches"}, []string{"[Filter]"})
+	wantInView(t, viewText(m), []string{"Queue ──", "VOL", "No matches"}, []string{"[Filter]"})
 	m = libPress(t, m, "esc")
 	wantInView(t, viewText(m), []string{"Spring Rain", "Summer Haze", "Winter Light"}, []string{"/ zzz"})
 }

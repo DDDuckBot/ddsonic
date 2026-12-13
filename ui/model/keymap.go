@@ -54,6 +54,9 @@ func (m Model) buildKeymapEntries() []keymapEntry {
 				add(command)
 			}
 		}
+		if m.libraryEnabled() { // ddsonic (#330): the overlay takes the main screen's keys
+			return append(out, m.libOverlayKeymapEntries()...)
+		}
 		out = append(out, keymapEntry{action: "— player & library —", divider: true})
 	}
 	for _, command := range commandRegistry {
@@ -100,7 +103,7 @@ func (m Model) keymapContext() (commandMode, string) {
 	case screenInfo:
 		return commandModeInfo, m.infoTitle()
 	case screenSearch:
-		return commandModeSearch, "Playlist Filter"
+		return commandModeSearch, "Queue Filter"
 	case screenURLInput:
 		return commandModeURL, "Load URL"
 	case screenLyrics:
@@ -121,7 +124,7 @@ func (m Model) keymapContext() (commandMode, string) {
 	case focusSpeed:
 		return commandModeSpeed, "Speed"
 	default:
-		return commandModeMain, "Playlist"
+		return commandModeMain, "Queue"
 	}
 }
 

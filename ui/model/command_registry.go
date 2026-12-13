@@ -149,7 +149,7 @@ var commandRegistry = []commandSpec{
 	// Esc steps a focused setting back toward the playlist; reserved, not listed.
 	{Mode: commandModeVolume | commandModeEQ | commandModeShuffle | commandModeRepeat, Keys: []string{"esc", "backspace", "b"}, KeyLabel: "Esc", Label: "Back"},
 	// ddsonic (#325): ? is help wherever it is not text (keys_text_ddsonic.go).
-	{Mode: commandModeAny &^ commandModeTextEntry, Keys: []string{"?"}, KeyLabel: "?", Label: "Help", Keymap: true, ContextHelp: true, Help: true, Enabled: func(m Model) bool { return !m.textEntry() }},
+	{Mode: commandModeAny &^ commandModeTextEntry &^ commandModeKeymap, Keys: []string{"?"}, KeyLabel: "?", Label: "Help", Keymap: true, ContextHelp: true, Help: true, Enabled: func(m Model) bool { return !m.textEntry() }},
 	{Mode: commandModeAny, Keys: []string{"ctrl+c"}, KeyLabel: "Ctrl+C", Label: "Quit", Keymap: true},
 	{Mode: commandModeAny, Keys: []string{"q"}, KeyLabel: "q", Label: "Quit", Keymap: true},
 
@@ -173,7 +173,9 @@ var commandRegistry = []commandSpec{
 	{Mode: commandModeShuffle, Keys: []string{"enter", "left", "right", "up", "down", "h", "l", "k", "j"}, KeyLabel: "Enter / Arrows", Label: "Toggle shuffle", ContextHelp: true, Primary: true},
 	{Mode: commandModeRepeat, Keys: []string{"enter"}, KeyLabel: "Enter", Label: "Cycle repeat", ContextHelp: true, Primary: true},
 	{Mode: commandModeRepeat, Keys: []string{"left", "right", "up", "down", "h", "l", "k", "j"}, KeyLabel: "Arrows", Label: "Repeat next/previous", ContextHelp: true},
-	{Mode: commandModeKeymap | commandModeFileBrowser | commandModePlaylistManager | commandModePlaylistPicker | commandModeQueue | commandModeDevicePicker, Keys: []string{"esc"}, KeyLabel: "Esc", Label: "Back", ContextHelp: true, Cancel: true},
+	// ddsonic (#330): in help, ? and Esc return to the view it opened from.
+	{Mode: commandModeKeymap, Keys: []string{"esc", "?"}, KeyLabel: "Esc ?", Label: "Back", ContextHelp: true, Cancel: true},
+	{Mode: commandModeFileBrowser | commandModePlaylistManager | commandModePlaylistPicker | commandModeQueue | commandModeDevicePicker, Keys: []string{"esc"}, KeyLabel: "Esc", Label: "Back", ContextHelp: true, Cancel: true},
 	{Mode: commandModeKeymapSearch | commandModeFileBrowserSearch | commandModePlaylistManagerInput | commandModePlaylistPickerInput | commandModeSearch | commandModeSpotSearch | commandModeJump | commandModeURL, Keys: []string{"esc"}, KeyLabel: "Esc", Label: "Cancel", ContextHelp: true, Cancel: true},
 	{Mode: commandModeKeymapSearch | commandModeFileBrowserSearch | commandModePlaylistManagerInput | commandModePlaylistPickerInput | commandModeSearch | commandModeSpotSearch | commandModeJump | commandModeURL, Keys: []string{"enter"}, KeyLabel: "Enter", Label: "Confirm", ContextHelp: true, Primary: true},
 	{Mode: commandModePlaylistManager | commandModePlaylistPicker | commandModeDevicePicker, Keys: []string{"up", "down", "k", "j"}, KeyLabel: "Up Down", Label: "Navigate", ContextHelp: true},
@@ -202,6 +204,8 @@ var commandRegistry = []commandSpec{
 	{Mode: commandModeLyrics, Keys: []string{"[", "]"}, KeyLabel: "[ ]", Label: "Sync offset (−/+250 ms)", ContextHelp: true, Keymap: true, Enabled: func(m Model) bool { return m.lyricsSyncable() && m.lyricsHaveTimestamps() }},
 	{Mode: commandModeLyrics, Keys: []string{"esc"}, KeyLabel: "Esc", Label: "Close", ContextHelp: true, Cancel: true},
 	{Mode: commandModeInfo, Keys: []string{"esc"}, KeyLabel: "Esc", Label: "Close", ContextHelp: true, Cancel: true},
+	// ddsonic (#330): listed in help only, where it scrolls; the footer stays Esc and ?.
+	{Mode: commandModeInfo, Keys: []string{"up", "down", "k", "j"}, KeyLabel: "j k", Label: "Scroll", Keymap: true, Enabled: func(m Model) bool { return m.activeScreen() == screenInfo }},
 	{Mode: commandModePlaylistManager, Keys: []string{"a"}, KeyLabel: "a", Label: "New playlist", ContextHelp: true, Primary: true, Enabled: func(m Model) bool {
 		return m.plManager.visible && m.plManager.screen == plMgrScreenList
 	}},

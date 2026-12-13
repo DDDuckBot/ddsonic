@@ -661,7 +661,7 @@ func TestClosedSettingsHeaderSpansFullWidth(t *testing.T) {
 
 			var header string
 			for _, line := range strings.Split(ansi.Strip(m.View().Content), "\n") {
-				if strings.Contains(line, "Playlist ──") {
+				if strings.Contains(line, "Queue ──") {
 					// The frame pads both sides; the header is what is inside.
 					header = strings.Trim(line, " ")
 					break

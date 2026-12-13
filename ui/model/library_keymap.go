@@ -43,6 +43,7 @@ var (
 	libPauseKey   = libKeyHelp{[]string{"space"}, "Space", "Pause"}
 	libQuitKey    = libKeyHelp{[]string{"q"}, "q", "Quit"}
 	libQueueKey   = libKeyHelp{[]string{"tab"}, "Tab", "Queue"}
+	libHintsKey   = libKeyHelp{[]string{"H"}, "H", "Hints"}
 	libRefreshKey = libKeyHelp{[]string{"r"}, "r", "Sync"}
 	// libEQKey passes in the queue always; it is listed only where e
 	// cycles the preset (eqCycleEnabled).
@@ -79,10 +80,10 @@ var (
 	libPlayerKeys = []libKeyHelp{
 		{[]string{"s"}, "s", "Stop"},
 		{[]string{"+", "=", "-"}, "+ -", "Volume"},
-		{[]string{"M"}, "M", "Mute"},     // mute_ddsonic.go
-		{[]string{"Z"}, "Z", "Sleep"},    // the sleep timer (sleep_ddsonic.go)
-		{[]string{"H"}, "H", "Hints"},    // Full, Minimal, Off (key_hints.go)
-		{[]string{"?"}, "?", "All keys"}, // the keymap: this table, whatever the bar shows
+		{[]string{"M"}, "M", "Mute"},  // mute_ddsonic.go
+		{[]string{"Z"}, "Z", "Sleep"}, // the sleep timer (sleep_ddsonic.go)
+		libHintsKey,                   // Full, Minimal, Off (key_hints.go)
+		{[]string{"?"}, "?", "Help"},  // the keymap: this view's keys, whatever the bar shows (#330)
 	}
 
 	// libQueuePassKeys are cliamp's queue keys, live while the queue has the
@@ -333,7 +334,22 @@ func (m Model) libraryKeymapEntries() []keymapEntry {
 	for _, r := range rows {
 		out = append(out, keymapEntry{key: r.keyLabel, action: r.label})
 	}
+	switch v.title {
+	case "Library":
+		out = append(out, libHelpPointers...)
+	case "Queue":
+		out = append(out, libHelpPointers[0], libHelpPointers[2])
+	}
 	return out
+}
+
+// libHelpPointers point from help to what is elsewhere (#330, ErgoDuck): the
+// player keys a Tab away in the Queue, and the shell route that creates a
+// saved playlist, which the TUI does not.
+var libHelpPointers = []keymapEntry{
+	{action: "— elsewhere —", divider: true},
+	{key: "Tab", action: "Queue: seek, speed, Track Info and lyrics"},
+	{key: `ddsonic playlist create "Name"`, action: "Create a saved playlist from the shell"},
 }
 
 // libSearchSyntaxHelp is search's query syntax, which only the keymap
@@ -345,4 +361,18 @@ var libSearchSyntaxHelp = []keymapEntry{
 	{key: "artist: album: title: genre:", action: "One field"},
 	{key: "/…/", action: "Regular expression, any case"},
 	{key: "artist:/…/", action: "Regular expression in one field"},
+}
+
+// libOverlayKeymapEntries are the keys that still work over an overlay the
+// library opened (Track Info, Lyrics, Up Next, Jump): the overlay takes the
+// rest, so help lists no main-screen keys there (#330, ErgoDuck 112).
+func (m Model) libOverlayKeymapEntries() []keymapEntry {
+	var out []keymapEntry
+	for _, r := range []libKeyHelp{libHintsKey, libQuitKey} {
+		if r.label == libQuitKey.label && !m.libraryQuitsOnQ() {
+			continue
+		}
+		out = append(out, keymapEntry{key: r.keyLabel, action: r.label})
+	}
+	return out
 }
