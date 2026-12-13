@@ -236,3 +236,74 @@ func TestStoppedVisualizerSettlesLikePause(t *testing.T) {
 		}
 	}
 }
+
+// startupVisModel is visTapModel with the mode set as startup sets the
+// configured visualizer (main.go: SetVisualizer60FPS, then SetVisualizer).
+func startupVisModel(t *testing.T, mode ui.VisMode, fps60 bool, tracks ...playlist.Track) (*Model, *tapEngine) {
+	t.Helper()
+	p := &tapEngine{samplingFakeEngine: &samplingFakeEngine{playbackFakeEngine: &playbackFakeEngine{playing: true}}}
+	pl := playlist.New()
+	pl.Replace(tracks)
+	pl.SetIndex(0)
+	m := &Model{player: p, vis: ui.NewVisualizer(float64(p.SampleRate())), playlist: pl, width: 80, height: 24}
+	m.SetVisualizer60FPS(fps60)
+	if !m.SetVisualizer(ui.VisModeNames()[mode]) {
+		t.Fatalf("SetVisualizer(%q) refused", ui.VisModeNames()[mode])
+	}
+	m.recomputeLayout()
+	return m, p
+}
+
+// #180 review 2: after playback stops or pauses, every mode holds the fast
+// cadence only while it still draws motion, then ticks at TickIdle. Bounded
+// in absolute model time, ClassicPeak included as startup configures it.
+func TestInactiveVisualizerFastCadenceIsBounded(t *testing.T) {
+	const bound = 5 * time.Second // Duck Pond's settle animation is the longest, ~3.7s
+	tracks := []playlist.Track{{Title: "Last", Path: "last.flac", DurationSecs: 1}}
+	ends := []struct {
+		name string
+		end  func(m *Model, p *tapEngine, now time.Time)
+	}{
+		{"stop", func(m *Model, _ *tapEngine, _ time.Time) { m.handleKey(tea.KeyPressMsg{Text: "s"}) }},
+		{"clear queue", func(m *Model, _ *tapEngine, _ time.Time) { m.libClearQueue() }},
+		{"natural completion", func(m *Model, p *tapEngine, now time.Time) {
+			p.drained = true
+			updated, _ := m.Update(tickMsg(now))
+			*m = updated.(Model)
+		}},
+		{"pause", func(m *Model, _ *tapEngine, _ time.Time) { m.handleKey(tea.KeyPressMsg{Text: "space"}) }},
+	}
+	for _, fps60 := range []bool{false, true} {
+		for _, mode := range visibleVisModes() {
+			for _, end := range ends {
+				m, p := startupVisModel(t, mode, fps60, tracks...)
+				now := runVisTicks(m, time.Unix(100, 0), 2*time.Second)
+				end.end(m, p, now)
+				m.status = statusMsg{} // no transient status holding the cadence
+				start, fast := now, 0
+				for m.tickInterval() != ui.TickIdle && now.Sub(start) < 10*time.Minute {
+					now = now.Add(m.tickInterval())
+					m.tickVisualizer(now)
+					fast++
+				}
+				if took := now.Sub(start); took > bound {
+					t.Errorf("%s (60 FPS %v) after %s holds the fast cadence for %v (%d ticks), want at most %v",
+						m.vis.ModeName(), fps60, end.name, took, fast, bound)
+				}
+				// The meters have drawn their last motion by then: nothing
+				// visible is left for the idle tick to step.
+				if mode == ui.VisClassicPeak || mode == ui.VisClassicLED || mode == ui.VisBars {
+					atIdle := m.vis.Render()
+					for range 20 {
+						now = now.Add(m.tickInterval())
+						m.tickVisualizer(now)
+					}
+					if got := m.vis.Render(); got != atIdle {
+						t.Errorf("%s (60 FPS %v) after %s still moves at the idle cadence:\n%s\nthen\n%s",
+							m.vis.ModeName(), fps60, end.name, atIdle, got)
+					}
+				}
+			}
+		}
+	}
+}

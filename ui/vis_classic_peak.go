@@ -131,10 +131,30 @@ func (d *classicPeakDriver) TickInterval(v *Visualizer, ctx VisTickContext) time
 	if ctx.OverlayActive {
 		return TickSlow
 	}
-	if ctx.Playing || d.animating(v) {
+	if ctx.Playing || d.movingVisibly(v) {
 		return d.frameInterval(v)
 	}
 	return TickSlow
+}
+
+// movingVisibly is animating, less the motion too small to draw. Silence
+// decays the levels geometrically, so they reach zero only on underflow,
+// minutes later, and the caps keep landing on and falling from bars far below
+// one cell. That motion still steps on any tick (Tick), but it no longer holds
+// the fast cadence once playback stops or pauses (#180).
+func (d *classicPeakDriver) movingVisibly(v *Visualizer) bool {
+	levels := d.levels(v)
+	if len(levels) != len(d.barPos) || len(levels) != len(d.peakPos) {
+		return false
+	}
+	for i, vel := range d.peakVel {
+		if math.Abs(d.barPos[i]-levels[i]) > classicPeakVisibleEpsilon ||
+			d.peakPos[i] > d.barPos[i]+classicPeakVisibleEpsilon ||
+			vel > 0 || (vel < 0 && d.peakPos[i] > classicPeakVisibleEpsilon) {
+			return true
+		}
+	}
+	return false
 }
 
 func (d *classicPeakDriver) OnEnter(*Visualizer) {
