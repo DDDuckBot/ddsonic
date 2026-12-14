@@ -1,0 +1,44 @@
+name: Native qualification
+
+# ddsonic #330: manual Apple Silicon qualification of one owner-authorized
+# source commit on main. It is dispatched by hand only, from main, with the
+# source's full commit and tree IDs. The tooling is this workflow's own
+# commit; .github/scripts/native-qualification.sh verifies the inputs and
+# that the source is in this commit's history, then tests the source in a
+# separate detached checkout and builds an untagged executable that stays on
+# the runner. Nothing is uploaded or published, no secret is used, and the
+# token only reads the repository for the checkout. The inputs reach the
+# script as environment variables only.
+on:
+  workflow_dispatch:
+    inputs:
+      source_sha:
+        description: "Owner-authorized full source commit, in main's history"
+        required: true
+        type: string
+      source_tree:
+        description: "The source commit's expected full tree"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  qualify:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0 # the source's ancestry
+          persist-credentials: false
+      - name: Verify the source, test it and smoke an untagged executable
+        shell: bash
+        env:
+          SOURCE_SHA: ${{ inputs.source_sha }}
+          SOURCE_TREE: ${{ inputs.source_tree }}
+        run: |
+          bash .github/scripts/native-qualification.sh
