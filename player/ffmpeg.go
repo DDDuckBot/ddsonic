@@ -121,7 +121,14 @@ func newPipeStreamState(pos int) *pipeStreamState {
 }
 
 // limitedBuffer captures subprocess stderr without allowing an unbounded
-// diagnostic stream to consume memory.
+// diagnostic stream to consume memory. It keeps the head, where FFmpeg's
+// first error is.
+//
+// ddsonic (#139): the line the cap cuts is dropped whole, back to the
+// last newline kept. Cut, an echoed address is no longer one the app
+// log's redaction recognizes (a user and part of a password with no @
+// after them); whole, the lines before it keep their causes. A single
+// line longer than the cap leaves only the marker.
 type limitedBuffer struct {
 	mu        sync.Mutex
 	buf       bytes.Buffer
@@ -132,13 +139,17 @@ func (b *limitedBuffer) Write(p []byte) (int, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	n := len(p)
+	if b.truncated {
+		return n, nil
+	}
 	remaining := subprocessStderrLimit - b.buf.Len()
-	if remaining > 0 {
-		b.buf.Write(p[:min(len(p), remaining)])
+	if len(p) <= remaining {
+		b.buf.Write(p)
+		return n, nil
 	}
-	if len(p) > remaining {
-		b.truncated = true
-	}
+	b.buf.Write(p[:remaining])
+	b.buf.Truncate(max(0, bytes.LastIndexByte(b.buf.Bytes(), '\n')))
+	b.truncated = true
 	return n, nil
 }
 
@@ -147,7 +158,10 @@ func (b *limitedBuffer) String() string {
 	defer b.mu.Unlock()
 	s := b.buf.String()
 	if b.truncated {
-		s += "\n[stderr truncated]"
+		if s != "" {
+			s += "\n"
+		}
+		s += "[stderr truncated]"
 	}
 	return s
 }

@@ -15,6 +15,10 @@
 //     feedback that wouldn't help post-mortem debugging).
 //   - UserWarn/UserError       write to both.
 //
+// ddsonic (#139): the file sink keeps no credentials an address in a
+// message carries, such as those FFmpeg's diagnostics echo
+// (credurl.RedactText); the footer shows the message as written.
+//
 // Init must be called once at startup. Calls before Init are silently
 // dropped on the file side; the footer buffer always works.
 package applog
@@ -30,6 +34,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/bjarneo/cliamp/internal/credurl"
 )
 
 // Entry is a single footer message with a timestamp.
@@ -137,14 +143,14 @@ func Status(format string, args ...any) {
 // formatted string, so no Enabled gate here.
 func UserWarn(format string, args ...any) {
 	msg := fmt.Sprintf(format, args...)
-	logger.Load().Warn(msg)
+	logger.Load().Warn(credurl.RedactText(msg))
 	pushFooter(msg)
 }
 
 // UserError logs at error level and pushes the same message into the footer.
 func UserError(format string, args ...any) {
 	msg := fmt.Sprintf(format, args...)
-	logger.Load().Error(msg)
+	logger.Load().Error(credurl.RedactText(msg))
 	pushFooter(msg)
 }
 
@@ -165,7 +171,7 @@ func logf(level slog.Level, format string, args ...any) {
 	if !lg.Enabled(context.Background(), level) {
 		return
 	}
-	lg.Log(context.Background(), level, fmt.Sprintf(format, args...))
+	lg.Log(context.Background(), level, credurl.RedactText(fmt.Sprintf(format, args...)))
 }
 
 func pushFooter(msg string) {
