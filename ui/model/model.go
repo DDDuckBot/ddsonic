@@ -270,6 +270,7 @@ type Model struct {
 	titleOff        int       // scroll offset for the now-playing marquee
 	titleLastScroll time.Time // last time the title scrolled
 	err             error
+	errBehind       bool // ddsonic (#330): the status line changed after err
 	quitting        bool
 	width           int
 	height          int

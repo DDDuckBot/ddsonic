@@ -145,7 +145,9 @@ func (p *Player) decodeFFmpegURLStream(path string) (*ffmpegPipeStreamer, beep.F
 		return nil, beep.Format{}, err
 	}
 	if err := decoder.waitForInitialAudio(ffmpegPipeTimeout); err != nil {
-		return nil, beep.Format{}, err
+		// ddsonic (#330): FFmpeg opened the URL itself, so this may be the
+		// origin, not the audio (ffmpeg_error_ddsonic.go).
+		return nil, beep.Format{}, &FFmpegURLError{Err: err}
 	}
 	return decoder, format, nil
 }

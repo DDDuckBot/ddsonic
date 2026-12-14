@@ -72,7 +72,7 @@ func SaveLibraryPins(keys []string) error {
 }
 
 // SaveRadioDirectoryRefresh writes [radio] directory_refresh, Settings →
-// Music Sources → Radio → Automatic Refresh, and nothing else: "off" for
+// Music Sources → Radio → Directory Refresh, and nothing else: "off" for
 // 0, else the period in whole hours ("168h"). A period under
 // MinRadioDirectoryRefresh, or not whole hours, is refused unwritten, as
 // Load would ignore it. Like SaveRadioCountry, it keeps the rest of the

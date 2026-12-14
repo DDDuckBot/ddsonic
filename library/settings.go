@@ -29,7 +29,7 @@ const SettingAutoPlay = "auto_play"
 // The UI asks before turning it on (#41).
 const SettingMetadata = "metadata_enrichment"
 
-// SettingRadioRefresh is Music Sources → Radio → Automatic Refresh: [radio]
+// SettingRadioRefresh is Music Sources → Radio → Directory Refresh: [radio]
 // directory_refresh, how often the running app checks the Radio Browser
 // directory for a new copy. Enter steps through Daily, Every 3 days,
 // Weekly, Every 2 weeks, Monthly and Manual only; a change applies at once.
@@ -89,7 +89,7 @@ func Settings() Level {
 		Entry{Title: "Music Sources", Open: Menu("Music Sources",
 			Entry{Title: "Local", Open: Menu("Local", setting(SettingLocalEnabled, "Enabled"))}, // ddsonic: #318
 			Entry{Title: "Radio", Open: Menu("Radio",
-				setting(SettingRadioRefresh, "Automatic Refresh"),
+				setting(SettingRadioRefresh, "Directory Refresh"), // ddsonic (#330): the Radio Browser directory's, not the cliamp channels'
 				setting(SettingRadioEnabled, "Enabled"),
 				setting(SettingRadioHomeCountry, "Home Country"), // ddsonic: Omakase V §17
 				setting(SettingRadioRefreshNow, "Refresh Now"),

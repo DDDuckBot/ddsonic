@@ -174,12 +174,8 @@ func (p *ffmpegProcess) wait() error {
 	p.waitOnce.Do(func() {
 		err := p.cmd.Wait()
 		if err != nil {
-			stderr := strings.TrimSpace(p.stderr.String())
-			if stderr != "" {
-				p.err = fmt.Errorf("ffmpeg decode: %w: %s", err, stderr)
-			} else {
-				p.err = fmt.Errorf("ffmpeg decode: %w", err)
-			}
+			// ddsonic (#330): typed, with the same text (ffmpeg_error_ddsonic.go).
+			p.err = &FFmpegError{Err: err, Stderr: strings.TrimSpace(p.stderr.String())}
 		}
 	})
 	return p.err

@@ -361,7 +361,7 @@ func (m Model) renderTierHelp() string {
 }
 
 func (m Model) renderTransient() string {
-	if m.err != nil {
+	if m.err != nil && !(m.errBehind && m.status.text != "") { // ddsonic (#330): newer feedback shows over it
 		return ui.FitRect(errorStyle.Render(library.CleanText(fmt.Sprintf("ERR: %s", m.err))), m.layout.panelWidth, 1) // ddsonic: errors quote untrusted text
 	}
 	if m.status.text != "" {

@@ -465,7 +465,7 @@ func (m *Model) playTrack(track playlist.Track) tea.Cmd {
 			m.err = nil
 			m.libPlaybackNeedsAuth(track) // ddsonic: the library offers the sign-in
 		} else {
-			m.err = err
+			m.err = m.playbackFailure(track, err) // ddsonic (#330): error_presentation_ddsonic.go
 		}
 	} else {
 		m.err = nil

@@ -57,7 +57,7 @@ func TestSettingsHaveNoNotes(t *testing.T) {
 }
 
 // Settings → Music Sources holds Local, Radio and Spotify, A–Z, each with
-// its Enabled row (#318). Radio's rows are Automatic Refresh, Enabled,
+// its Enabled row (#318). Radio's rows are Directory Refresh, Enabled,
 // Home Country and Refresh Now, A–Z.
 func TestSettingsMusicSourcesRadio(t *testing.T) {
 	sources := child(t, Settings(), "Music Sources")
@@ -69,7 +69,7 @@ func TestSettingsMusicSourcesRadio(t *testing.T) {
 	}
 	radio := child(t, sources, "Radio")
 	rows := load(t, radio)
-	if got := titles(rows); !slices.Equal(got, []string{"Automatic Refresh", "Enabled", "Home Country", "Refresh Now"}) {
+	if got := titles(rows); !slices.Equal(got, []string{"Directory Refresh", "Enabled", "Home Country", "Refresh Now"}) {
 		t.Fatalf("Radio = %v", got)
 	}
 	for i, want := range []string{SettingRadioRefresh, SettingRadioEnabled, SettingRadioHomeCountry, SettingRadioRefreshNow} {

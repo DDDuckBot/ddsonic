@@ -257,7 +257,7 @@ func run(overrides config.Overrides, positional []string, visualizer60FPS bool, 
 	m.SetBorderSetting(config.SaveBorder)
 	m.SetAutoPlaySetting(savedAutoPlay, config.SaveAutoPlay)
 	setSourceSettings(&m, cfg, config.SaveSourceEnabled) // ddsonic: #318, next launch (main_sources_ddsonic.go)
-	// ddsonic: Settings → Music Sources → Radio → Automatic Refresh saves
+	// ddsonic: Settings → Music Sources → Radio → Directory Refresh saves
 	// [radio] directory_refresh and moves the running directory schedule
 	// to it, sending nothing; its Refresh Now is the catalog runtime's
 	// refresh (cat.configure).
