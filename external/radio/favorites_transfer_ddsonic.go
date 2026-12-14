@@ -25,6 +25,7 @@ import (
 	"unicode"
 
 	"github.com/bjarneo/cliamp/internal/appdir"
+	"github.com/bjarneo/cliamp/internal/credurl"
 	"github.com/bjarneo/cliamp/playlist"
 )
 
@@ -175,7 +176,7 @@ func exportName(title, rawURL string) string {
 // any, and false when it cannot be made safe: a path segment shaped
 // name=value whose name is a credential's (an Akamai path token, say).
 // Left out are its user and password, its fragment, and each query field
-// that carries a credential (credentialField), and a Subsonic stream's
+// that carries a credential (credurl.CredentialField), and a Subsonic stream's
 // user, password, token and salt. Fields joined by the legacy ; separator
 // are judged one by one. The other fields stay as they are written, in
 // their order. An address that does not parse is returned as it is, for
@@ -186,21 +187,21 @@ func exportURL(rawURL string) (string, bool, bool) {
 		return rawURL, false, true
 	}
 	for _, segment := range strings.Split(u.EscapedPath(), "/") {
-		if key, value, ok := strings.Cut(segment, "="); ok && credentialField(unescapeQuery(key), unescapeQuery(value)) {
+		if key, value, ok := strings.Cut(segment, "="); ok && credurl.CredentialField(credurl.UnescapeQuery(key), credurl.UnescapeQuery(value)) {
 			return "", true, false
 		}
 	}
 	redacted := u.User != nil || u.Fragment != "" || u.RawFragment != ""
 	u.User, u.Fragment, u.RawFragment = nil, "", ""
 	if u.RawQuery != "" {
-		subsonic := subsonicAuth(u)
+		subsonic := credurl.SubsonicAuth(u)
 		var kept []string
 		for _, field := range strings.Split(u.RawQuery, "&") {
 			var parts []string
 			for _, part := range strings.Split(field, ";") {
 				key, value, _ := strings.Cut(part, "=")
-				key = unescapeQuery(key)
-				if credentialField(key, unescapeQuery(value)) || subsonic && subsonicField(key) {
+				key = credurl.UnescapeQuery(key)
+				if credurl.CredentialField(key, credurl.UnescapeQuery(value)) || subsonic && credurl.SubsonicField(key) {
 					redacted = true
 					continue
 				}
@@ -214,72 +215,4 @@ func exportURL(rawURL string) (string, bool, bool) {
 		u.ForceQuery = false
 	}
 	return u.String(), redacted, true
-}
-
-// subsonicAuth reports whether u is a Subsonic API address (Subsonic,
-// Navidrome and the like) that signs in by its query: a /rest/ path, or a
-// u field with a p or t field beside it.
-func subsonicAuth(u *url.URL) bool {
-	q, _ := url.ParseQuery(strings.ReplaceAll(u.RawQuery, ";", "&"))
-	_, user := q["u"]
-	_, pass := q["p"]
-	_, token := q["t"]
-	return strings.Contains(u.Path, "/rest/") || user && (pass || token)
-}
-
-// subsonicField reports whether key is one of a Subsonic sign-in's fields:
-// user, password, token and salt.
-func subsonicField(key string) bool {
-	switch key {
-	case "u", "p", "t", "s":
-		return true
-	}
-	return false
-}
-
-func unescapeQuery(s string) string {
-	if v, err := url.QueryUnescape(s); err == nil {
-		return v
-	}
-	return s
-}
-
-// Query field names, lower case without - _ or ., that carry credentials:
-// credentialNames as they are, and any that has a credentialPart.
-var (
-	credentialNames = map[string]bool{
-		"key": true, "sig": true, "auth": true, "pass": true, "pwd": true,
-		"passwd": true, "jwt": true, "bearer": true, "session": true,
-		"hmac": true, "authorization": true, "oauth": true, "md5": true,
-		"hdnts": true, "hdnea": true, "hdntl": true,
-	}
-	credentialParts = []string{
-		"token", "secret", "password", "signature", "apikey", "accesskey",
-		"credential", "privatekey", "sessionid", "authkey", "authsign", "xamz", "xgoog",
-	}
-)
-
-// credentialField reports whether a query field, its name and value
-// unescaped, carries a credential.
-func credentialField(key, value string) bool {
-	name := strings.Map(func(r rune) rune {
-		if r == '-' || r == '_' || r == '.' {
-			return -1
-		}
-		return unicode.ToLower(r)
-	}, key)
-	if credentialNames[name] {
-		return true
-	}
-	for _, part := range credentialParts {
-		if strings.Contains(name, part) {
-			return true
-		}
-	}
-	v := strings.ToLower(strings.TrimSpace(value))
-	if strings.HasPrefix(v, "bearer ") || strings.HasPrefix(v, "basic ") || strings.Contains(v, "hmac=") {
-		return true
-	}
-	// A web token: three dot-separated parts, the first a base64 JSON header.
-	return strings.HasPrefix(value, "eyJ") && strings.Count(value, ".") == 2
 }
