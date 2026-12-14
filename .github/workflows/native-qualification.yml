@@ -40,4 +40,5 @@ jobs:
         env:
           SOURCE_SHA: ${{ inputs.source_sha }}
           SOURCE_TREE: ${{ inputs.source_tree }}
-        run: bash .github/scripts/native-qualification.sh
+        run: |
+          bash .github/scripts/native-qualification.sh
