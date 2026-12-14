@@ -23,6 +23,9 @@ var (
 		"passwd": true, "jwt": true, "bearer": true, "session": true,
 		"hmac": true, "authorization": true, "oauth": true, "md5": true,
 		"hdnts": true, "hdnea": true, "hdntl": true,
+		// SRT's encryption secret, which FFmpeg echoes when it refuses
+		// an srt:// HLS segment (#139).
+		"passphrase": true,
 	}
 	credentialParts = []string{
 		"token", "secret", "password", "signature", "apikey", "accesskey",

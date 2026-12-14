@@ -39,6 +39,11 @@ func TestRedactTextKeepsTheCauseAndNotTheCredentials(t *testing.T) {
 		{"nested encoded address", "https://h.test/go?to=https%3A%2F%2Fsynthuser%3Asynthpass%40o.test%2F",
 			"https://h.test/go?to=<redacted>"},
 		{"nested plain address kept", "https://h.test/go?to=https%3A%2F%2Fo.test%2Fa", "https://h.test/go?to=https%3A%2F%2Fo.test%2Fa"},
+		// FFmpeg refuses an HLS segment it may not open and echoes it,
+		// SRT's encryption passphrase included. Exact name only.
+		{"SRT passphrase", "[hls @ 0x1] URL srt://h.test:9/?passphrase=SYNTHPHRASE&latency=200 is not in allowed_segment_extensions",
+			"[hls @ 0x1] URL srt://h.test:9/?passphrase=<redacted>&latency=200 is not in allowed_segment_extensions"},
+		{"phrase kept", "https://h.test/s?phrase=hello", "https://h.test/s?phrase=hello"},
 		{"several lines", "Opening 'http://u:pw@a.test/1' for reading\nOpening 'http://u:pw@b.test/2?sig=S6' for reading",
 			"Opening 'http://<redacted>@a.test/1' for reading\nOpening 'http://<redacted>@b.test/2?sig=<redacted>' for reading"},
 	} {
