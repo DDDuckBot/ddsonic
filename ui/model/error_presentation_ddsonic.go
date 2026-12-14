@@ -8,7 +8,10 @@ package model
 import (
 	"errors"
 	"fmt"
+	"io"
 	"net"
+	"os"
+	"syscall"
 
 	"github.com/bjarneo/cliamp/applog"
 	"github.com/bjarneo/cliamp/external/radio"
@@ -117,7 +120,8 @@ func sameError(a, b error) (same bool) {
 // lateFailure is how a failure after playback began shows: the current
 // track's terminal decoder error, or the error a gapless transition carries
 // for the track it left. The line names the track and says what failed;
-// FFmpeg's message, which echoes a path or a signed URL, stays off it. It
+// FFmpeg's message, which echoes a path or a signed URL, and any other free
+// text stays off it (lateReason). It
 // writes nothing to the log: the error itself is unchanged underneath, for
 // errors.Is and for whatever logs it elsewhere.
 func lateFailure(track playlist.Track, err error) error {
@@ -133,18 +137,44 @@ func lateFailure(track playlist.Track, err error) error {
 	case errors.As(err, new(*player.FFmpegURLError)):
 		reason = "stream stopped, check the connection or address"
 	case errors.As(err, new(*player.FFmpegError)):
-		what := "file"
-		if track.Stream {
-			what = "stream"
-		}
-		reason = "decoding stopped, unsupported or damaged " + what
+		reason = "decoding stopped, unsupported or damaged " + lateSource(track)
 	default:
-		reason = errorReason(err)
+		reason = lateReason(track, err)
 	}
 	if name := track.DisplayName(); name != "" {
 		reason = name + ": " + reason
 	}
 	return &shortError{summary: reason, err: err}
+}
+
+// lateSource is what a late failure stopped: the file or the stream.
+func lateSource(track playlist.Track) string {
+	if track.Stream {
+		return "stream"
+	}
+	return "file"
+}
+
+// lateReason is a late failure's reason when only a typed cause names it: a
+// system error, a DNS failure, a timeout or a cut-off stream, none of which
+// carries a path or a URL. Anything else is free text from a decoder or a
+// wrapper, which may embed its source's path or signed URL (the MP3 decoder
+// flattens its file's read error, path included): the line then says what
+// stopped, not why.
+func lateReason(track playlist.Track, err error) string {
+	var dns *net.DNSError
+	var errno syscall.Errno
+	switch {
+	case errors.As(err, &dns) && dns.Err != "":
+		return dns.Err
+	case errors.As(err, &errno):
+		return errno.Error()
+	case errors.Is(err, os.ErrDeadlineExceeded):
+		return os.ErrDeadlineExceeded.Error()
+	case errors.Is(err, io.ErrUnexpectedEOF):
+		return io.ErrUnexpectedEOF.Error()
+	}
+	return "playback stopped, unreadable or damaged " + lateSource(track)
 }
 
 // showLate keeps the error shown for err when it already is, so a failure

@@ -9,6 +9,10 @@ package model
 import (
 	"errors"
 	"fmt"
+	"io"
+	"net"
+	"net/url"
+	"os"
 	"strings"
 	"syscall"
 	"testing"
@@ -103,6 +107,13 @@ func (e *storageWriteStop) Error() string {
 }
 func (e *storageWriteStop) Unwrap() error         { return e.cause }
 func (e *storageWriteStop) TemporaryStorageStop() {}
+
+// storageReserveStop stands in for the player's stop that keeps temporary
+// storage's reserve free (F14): a complete summary with no cause.
+type storageReserveStop string
+
+func (e storageReserveStop) Error() string         { return string(e) }
+func (e storageReserveStop) TemporaryStorageStop() {}
 
 // A storage stop keeps its full text on both late sinks, not only its
 // innermost cause, and it stays attributed to the track it stopped. (F14)
@@ -212,5 +223,99 @@ func TestStartFailureAfterALateFailureKeepsItsWording(t *testing.T) {
 	r.m = updated.(Model)
 	if line := transientLine(r.m); strings.Contains(line, "ERR") {
 		t.Errorf("error line = %q after a successful start, want none", line)
+	}
+}
+
+// opaqueLateCauses are late failures whose innermost text is free-form: a
+// native decoder that flattens its source's read error with %v (as the MP3
+// decoder does, path included), an untyped message carrying a credentialed
+// URL, and joined or multi-%w causes. None of their text may reach the line.
+func opaqueLateCauses(path string) map[string]error {
+	read := &os.PathError{Op: "read", Path: path, Err: syscall.EIO}
+	return map[string]error{
+		"flattened read":  fmt.Errorf("mp3: %w", fmt.Errorf("couldn't read sideinfo 32 bytes: %v", read)),
+		"untyped message": errors.New("read https://user:secret@stream.example.invalid/live.m3u8?sig=TOKEN: stalled"),
+		"joined":          errors.Join(errors.New("decode: "+path), errors.New("bad frame")),
+		"multi %w":        fmt.Errorf("%w: %w", errors.New("open "+path), errors.New("bad frame")),
+	}
+}
+
+// lateSinks puts cause on each late sink for track and returns the line.
+var lateSinks = map[string]func(*testing.T, playlist.Track, error) string{
+	"terminal": func(t *testing.T, track playlist.Track, cause error) string {
+		r := newGaplessRig(t, track)
+		r.m.layout = frameLayout{panelWidth: 160}
+		r.m.setPlaybackTrack(track)
+		r.m.reconnect.attempts = 5
+		r.engine.streamErr = cause
+		r.tick()
+		return transientLine(r.m)
+	},
+	"gapless": func(t *testing.T, track playlist.Track, cause error) string {
+		r := newGaplessRig(t, track, nextTrack)
+		r.m.layout = frameLayout{panelWidth: 160}
+		r.engine.gaplessAdvanced = true
+		r.engine.lastPlayedFinished = player.FinishedTrack{Path: track.Path, Elapsed: 10 * time.Second, Duration: 180 * time.Second, Err: cause}
+		r.tick()
+		if !errors.Is(r.m.err, cause) {
+			t.Errorf("shown error = %v, want the cause underneath", r.m.err)
+		}
+		return transientLine(r.m)
+	},
+}
+
+// A late failure whose cause is opaque text shows a fixed line by the track's
+// name on both sinks: no path, URL, credential or decoder wording.
+func TestOpaqueLateCauseShowsNoPath(t *testing.T) {
+	for sink, show := range lateSinks {
+		for _, tc := range []struct {
+			track playlist.Track
+			want  string
+		}{
+			{lateFile, "ERR: Band - Broken Tune: playback stopped, unreadable or damaged file"},
+			{lateStation, "ERR: Coastal HLS: playback stopped, unreadable or damaged stream"},
+		} {
+			for name, cause := range opaqueLateCauses(tc.track.Path) {
+				t.Run(sink+"/"+tc.track.Title+"/"+name, func(t *testing.T) {
+					line := show(t, tc.track, cause)
+					if !strings.Contains(line, tc.want) {
+						t.Errorf("error line = %q, want %q", line, tc.want)
+					}
+					requireNoLeak(t, "error line", line)
+					for _, text := range []string{"sideinfo", "stalled", "bad frame", "decode:", "open", "Broken Tune.m4a"} {
+						if strings.Contains(line, text) {
+							t.Errorf("error line = %q shows the cause's text %q", line, text)
+						}
+					}
+				})
+			}
+		}
+	}
+}
+
+// Typed reasons that name no path keep showing on both late sinks: the
+// system error under a read or a connection, a DNS failure, and a cut-off
+// stream.
+func TestTypedLateReasonsStayShown(t *testing.T) {
+	for sink, show := range lateSinks {
+		for name, tc := range map[string]struct {
+			cause error
+			want  string
+		}{
+			"read errno":     {fmt.Errorf("decode: %w", &os.PathError{Op: "read", Path: lateFile.Path, Err: syscall.EIO}), "Band - Broken Tune: input/output error"},
+			"connection":     {&url.Error{Op: "Get", URL: lateStation.Path, Err: &net.OpError{Op: "read", Net: "tcp", Err: os.NewSyscallError("read", syscall.ECONNRESET)}}, "Band - Broken Tune: connection reset by peer"},
+			"dns":            {&url.Error{Op: "Get", URL: lateStation.Path, Err: &net.OpError{Op: "dial", Net: "tcp", Err: &net.DNSError{Err: "no such host", Name: "stream.example.invalid"}}}, "Band - Broken Tune: no such host"},
+			"unexpected EOF": {fmt.Errorf("mp3: %w", io.ErrUnexpectedEOF), "Band - Broken Tune: unexpected EOF"},
+			"timeout":        {&url.Error{Op: "Get", URL: lateStation.Path, Err: os.ErrDeadlineExceeded}, "Band - Broken Tune: i/o timeout"},
+			"joined errno":   {errors.Join(errors.New("decode: "+lateFile.Path), syscall.EIO), "Band - Broken Tune: input/output error"},
+		} {
+			t.Run(sink+"/"+name, func(t *testing.T) {
+				line := show(t, lateFile, tc.cause)
+				if !strings.Contains(line, tc.want) {
+					t.Errorf("error line = %q, want %q", line, tc.want)
+				}
+				requireNoLeak(t, "error line", line)
+			})
+		}
 	}
 }

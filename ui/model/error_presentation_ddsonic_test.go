@@ -170,10 +170,10 @@ func TestSuccessfulPlaybackClearsAStaleFailure(t *testing.T) {
 	}
 }
 
-// A storage stop (F14) and other decoder failures keep their full text and
-// stay visible after newer feedback expires.
+// A storage stop (F14) keeps its full text and stays visible after newer
+// feedback expires.
 func TestStorageStopStaysVisible(t *testing.T) {
-	storage := errors.New("Temporary storage low, buffering stopped to keep 256 MB free")
+	storage := storageReserveStop("Temporary storage low, buffering stopped to keep 256 MB free")
 	r := newGaplessRig(t, oldTrack)
 	r.m.layout = frameLayout{panelWidth: 120}
 	r.engine.gaplessAdvanced = true
