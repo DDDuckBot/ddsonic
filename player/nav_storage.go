@@ -98,6 +98,11 @@ func (e *navStorageError) Error() string {
 
 func (e *navStorageError) Unwrap() error { return e.cause }
 
+// TemporaryStorageStop marks a temporary-storage stop (F14) for the UI: its
+// text is a complete summary that names no path, shown as it is rather than
+// by its innermost cause. ddsonic (#330)
+func (e *navStorageError) TemporaryStorageStop() {}
+
 // navStorageWriteError wraps a spool write failure. The file path is dropped:
 // it names the user's temporary directory and adds nothing actionable.
 func navStorageWriteError(err error) error {
