@@ -199,7 +199,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if isStream && m.reconnect.attempts < 5 {
 				m.scheduleReconnect(now)
 			} else {
-				m.err = err
+				m.err = m.showLate(track, err) // ddsonic (#330): error_presentation_ddsonic.go
 				m.reconnect.at = time.Time{}
 			}
 		}

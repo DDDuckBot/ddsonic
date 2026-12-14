@@ -113,3 +113,46 @@ func sameError(a, b error) (same bool) {
 	}()
 	return a == b
 }
+
+// lateFailure is how a failure after playback began shows: the current
+// track's terminal decoder error, or the error a gapless transition carries
+// for the track it left. The line names the track and says what failed;
+// FFmpeg's message, which echoes a path or a signed URL, stays off it. It
+// writes nothing to the log: the error itself is unchanged underneath, for
+// errors.Is and for whatever logs it elsewhere.
+func lateFailure(track playlist.Track, err error) error {
+	var reason string
+	var stop interface {
+		error
+		TemporaryStorageStop()
+	}
+	switch {
+	case errors.As(err, &stop):
+		// A storage stop (F14) is its own summary, cause included.
+		reason = stop.Error()
+	case errors.As(err, new(*player.FFmpegURLError)):
+		reason = "stream stopped, check the connection or address"
+	case errors.As(err, new(*player.FFmpegError)):
+		what := "file"
+		if track.Stream {
+			what = "stream"
+		}
+		reason = "decoding stopped, unsupported or damaged " + what
+	default:
+		reason = errorReason(err)
+	}
+	if name := track.DisplayName(); name != "" {
+		reason = name + ": " + reason
+	}
+	return &shortError{summary: reason, err: err}
+}
+
+// showLate keeps the error shown for err when it already is, so a failure
+// that persists across ticks stays the same value and newer feedback keeps
+// its place over it (orderFeedback).
+func (m *Model) showLate(track playlist.Track, err error) error {
+	if shown, ok := m.err.(*shortError); ok && sameError(shown.err, err) {
+		return shown
+	}
+	return lateFailure(track, err)
+}
