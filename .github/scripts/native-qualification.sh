@@ -252,7 +252,7 @@ smoke() {
 	fi
 	minos=$(vtool -show-build "$exe" 2>>"$WORK/smoke-inspect.log" | awk '$1 == "minos" { print $2 }' | head -n 1) || minos=
 	if [ "$minos" = "$MACOS_TARGET" ]; then say "- deployment target: macOS $MACOS_TARGET"; else say "- deployment target: not macOS $MACOS_TARGET"; ok=fail; fi
-	if codesign --verify "$exe" 2>/dev/null; then say "- signature: verifies (linker ad hoc)"; else say "- signature: does not verify"; ok=fail; fi
+	if codesign --verify "$exe" >/dev/null 2>&1; then say "- signature: verifies (linker ad hoc)"; else say "- signature: does not verify"; ok=fail; fi
 	sum=$(shasum -a 256 "$exe" 2>>"$WORK/smoke-inspect.log" | awk '{ print $1 }') || sum=
 	if [[ $sum =~ ^[0-9a-f]{64}$ ]]; then say "- SHA-256: \`$sum\`"; else say "- SHA-256: unavailable"; ok=fail; fi
 	# From an empty home, without the job's environment, each bounded to 30 s.
