@@ -41,7 +41,14 @@ type Service struct {
 	// ddsonic (Homeward §8, R1): the Volume a client's write sets once the
 	// model applies it, as Float64bits; noWrite when none waits. Update
 	// republishes it when its state reaches it, never from a state before.
-	written     atomic.Uint64
+	written atomic.Uint64
+	// metadata holds the map[string]dbus.Variant of Metadata. Service
+	// keeps Metadata out of the godbus properties: godbus stores a new
+	// map into the old one, so a key of the old track stays, and a Get
+	// reply that godbus encodes after it unlocks reads the map while the
+	// store writes it. A stored map never changes, so the D-Bus handlers
+	// read it without mu. (Upstream c88f6c2b, #107.)
+	metadata    atomic.Value
 	lastCanSeek bool
 	trackSeq    int64           // bumped on each track change
 	trackID     dbus.ObjectPath // current track's MPRIS object path
@@ -93,6 +100,13 @@ func (r root) Quit() *dbus.Error {
 	r.svc.dispatch(playback.QuitMsg{})
 	return nil
 }
+
+// objectPath and playerInterface name the MPRIS object and its Player
+// interface.
+const (
+	objectPath      = dbus.ObjectPath("/org/mpris/MediaPlayer2")
+	playerInterface = "org.mpris.MediaPlayer2.Player"
+)
 
 type playerIface struct{ svc *Service }
 
@@ -182,6 +196,7 @@ func newService(conn *dbus.Conn, send func(tea.Msg)) (*Service, error) {
 		lastVol:  1.0, // ddsonic: the property's initial Value, so a first 0 is published (Homeward §8)
 	}
 	svc.written.Store(noWrite)
+	svc.metadata.Store(makeMetadata(playback.Track{}, svc.trackID))
 	path := dbus.ObjectPath("/org/mpris/MediaPlayer2")
 
 	if err := conn.Export(root{svc}, path, "org.mpris.MediaPlayer2"); err != nil {
@@ -209,7 +224,6 @@ func newService(conn *dbus.Conn, send func(tea.Msg)) (*Service, error) {
 		},
 		"org.mpris.MediaPlayer2.Player": {
 			"PlaybackStatus": {Value: string(playback.StatusStopped), Writable: false, Emit: prop.EmitTrue},
-			"Metadata":       {Value: makeMetadata(playback.Track{}, svc.trackID), Writable: false, Emit: prop.EmitTrue},
 			"Volume": {Value: 1.0, Writable: true, Emit: prop.EmitTrue, Callback: func(c *prop.Change) *dbus.Error {
 				v, ok := c.Value.(float64)
 				if !ok {
@@ -250,6 +264,9 @@ func newService(conn *dbus.Conn, send func(tea.Msg)) (*Service, error) {
 		return nil, fmt.Errorf("mpris: export props: %w", err)
 	}
 	svc.props = props
+	if err := conn.Export(propsHandler{props, svc}, path, "org.freedesktop.DBus.Properties"); err != nil {
+		return nil, fmt.Errorf("mpris: export props handler: %w", err)
+	}
 
 	go svc.forwardMessages()
 	return svc, nil
@@ -299,6 +316,23 @@ func (s *Service) publish(name string, v any) {
 	s.props.SetMust("org.mpris.MediaPlayer2.Player", name, v)
 }
 
+// publishMetadata replaces Metadata and emits PropertiesChanged with the new
+// map. mu must be held. A failed emit is logged, as publish does.
+// (Upstream c88f6c2b.)
+func (s *Service) publishMetadata(m map[string]dbus.Variant) {
+	s.metadata.Store(m)
+	if err := s.conn.Emit(objectPath, "org.freedesktop.DBus.Properties.PropertiesChanged",
+		playerInterface, map[string]dbus.Variant{"Metadata": dbus.MakeVariant(m)}, []string{}); err != nil {
+		applog.Warn("mpris: publish Metadata: %v", err)
+	}
+}
+
+// currentMetadata returns the published Metadata. The caller must not change
+// the map.
+func (s *Service) currentMetadata() map[string]dbus.Variant {
+	return s.metadata.Load().(map[string]dbus.Variant)
+}
+
 func (s *Service) Update(state playback.State) {
 	if s == nil {
 		return
@@ -318,7 +352,7 @@ func (s *Service) Update(state playback.State) {
 	if state.Track != s.lastTrack {
 		s.trackSeq++
 		s.trackID = trackPath(s.trackSeq)
-		s.publish("Metadata", makeMetadata(state.Track, s.trackID))
+		s.publishMetadata(makeMetadata(state.Track, s.trackID))
 		s.lastTrack = state.Track
 	}
 
@@ -368,4 +402,51 @@ func (s *Service) Close() {
 	if s.conn != nil {
 		s.conn.Close()
 	}
+}
+
+// propsHandler replaces the exported Properties object so that a call on an
+// interface ddsonic does not implement (TrackList, Playlists) fails with the
+// standard UnknownInterface error and a message. godbus answers with an error
+// that has no body, and some clients fail on such a reply. It also answers
+// for Metadata, which svc keeps. Everything else is promoted from the
+// embedded properties unchanged. (Upstream 47355beb and c88f6c2b, #107.)
+type propsHandler struct {
+	*prop.Properties
+	svc *Service
+}
+
+// unknownInterface maps godbus's body-less InterfaceNotFound to UnknownInterface
+// with a message. Other errors pass through.
+func unknownInterface(err *dbus.Error, iface string) *dbus.Error {
+	if err != nil && err.Name == prop.ErrIfaceNotFound.Name {
+		return dbus.NewError("org.freedesktop.DBus.Error.UnknownInterface",
+			[]any{"no such interface: " + iface})
+	}
+	return err
+}
+
+// Get implements org.freedesktop.DBus.Properties.Get.
+func (h propsHandler) Get(iface, property string) (dbus.Variant, *dbus.Error) {
+	if iface == playerInterface && property == "Metadata" {
+		return dbus.MakeVariant(h.svc.currentMetadata()), nil
+	}
+	v, err := h.Properties.Get(iface, property)
+	return v, unknownInterface(err, iface)
+}
+
+// GetAll implements org.freedesktop.DBus.Properties.GetAll.
+func (h propsHandler) GetAll(iface string) (map[string]dbus.Variant, *dbus.Error) {
+	m, err := h.Properties.GetAll(iface)
+	if err == nil && iface == playerInterface {
+		m["Metadata"] = dbus.MakeVariant(h.svc.currentMetadata())
+	}
+	return m, unknownInterface(err, iface)
+}
+
+// Set implements org.freedesktop.DBus.Properties.Set.
+func (h propsHandler) Set(iface, property string, v dbus.Variant) *dbus.Error {
+	if iface == playerInterface && property == "Metadata" {
+		return prop.ErrReadOnly
+	}
+	return unknownInterface(h.Properties.Set(iface, property, v), iface)
 }
