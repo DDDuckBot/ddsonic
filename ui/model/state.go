@@ -259,6 +259,11 @@ type spotSearchState struct {
 type reconnectState struct {
 	attempts int
 	at       time.Time
+	// ddsonic (#97): heardFrom is the position a reconnect's start reported
+	// success at. The attempts are forgiven only once playback has moved past
+	// it, because a start can succeed before any audio exists
+	// (reconnect_budget_ddsonic_test.go).
+	heardFrom time.Duration
 	// notice is the "reconnecting in" error shown while a restart waits.
 	notice error
 }

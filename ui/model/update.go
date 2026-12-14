@@ -203,6 +203,12 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.reconnect.at = time.Time{}
 			}
 		}
+		// ddsonic (#97): playback that has produced audio since its start
+		// earns a fresh reconnect budget.
+		if m.reconnect.attempts > 0 && m.reconnect.at.IsZero() && !m.buffering && !m.seek.active &&
+			m.cachedPos > m.reconnect.heardFrom && m.player.StreamErr() == nil && !m.player.Drained() {
+			m.reconnect.attempts = 0
+		}
 		var lyricCmd tea.Cmd
 		// Poll ICY stream title for live radio display.
 		if title := m.player.StreamTitle(); title != "" && title != m.streamTitle {
@@ -253,7 +259,11 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			track, idx := m.currentPlaybackTrack()
 			m.player.Stop()
 			if idx >= 0 {
+				// ddsonic (#97): the restart is this reconnect's, not a new
+				// play, so it keeps the attempts already used.
+				attempts := m.reconnect.attempts
 				playCmd := m.playTrack(track)
+				m.reconnect.attempts = attempts
 				// Preserve any seek/lyric commands already queued this tick
 				// rather than dropping them on the early return.
 				batch := []tea.Cmd{playCmd, tickCmdAt(ui.TickFast)}
@@ -546,7 +556,9 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.err = m.playbackFailure(track, msg.err)
 		} else {
 			m.err = nil
-			m.reconnect.attempts = 0
+			// ddsonic (#97): a successful start is not yet audio; the
+			// attempts are forgiven once playback moves past this point.
+			m.reconnect.heardFrom = m.player.Position()
 			m.reconnect.at = time.Time{}
 			resumeCmd = m.applyResume()
 			m.nowPlaying(track)
