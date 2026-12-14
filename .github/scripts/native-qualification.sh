@@ -14,9 +14,9 @@
 # - the three focused tests, 20 times each without and with -race;
 # - native_qualification_diag_test.go, which this script adds to the source's
 #   player package for the run only (go test -overlay), 5 times in each mode;
-# - the real-FFmpeg seam tests, 3 times, only if ffmpeg and ffprobe are
-#   already on PATH: nothing is installed, and their absence is reported as
-#   an unavailable optional check;
+# - not the real-FFmpeg seam tests: no approved, checksummed FFmpeg is
+#   supplied, so the run executes none, not even one on the runner's PATH,
+#   installs none, and reports the comparison as unavailable;
 # - an untagged executable built from a git archive of the source as
 #   packaging/darwin-arm64/release.sh builds, checked for architecture,
 #   linkage, deployment target, signature, embedded identity and --help.
@@ -24,14 +24,16 @@
 #
 # Only allowlisted values reach the log and the job summary: identities,
 # versions, counts and the diagnostics' numbers. Every command's own output
-# stays in the runner's temporary directory, which the runner discards.
+# stays in the runner's temporary directory, which the runner discards. The
+# script's standard error is discarded until that directory exists and is
+# kept there afterwards; an unexpected stop prints a fixed failure line.
 # Commands from the source run without the job's step-output files and
 # tokens in their environment. The run fails when an identity or a mandatory
 # check fails; a missing optional prerequisite is reported, not failed.
 set -euo pipefail
 umask 077
 
-readonly REPEATS=20 DIAG_REPEATS=5 FFMPEG_REPEATS=3
+readonly REPEATS=20 DIAG_REPEATS=5
 readonly FOCUSED='^(TestGaplessFiniteFFmpegSeam|TestSearchBestOffsetNoAllocations|TestVisTapKeepsTheLastFramesWhenPlaybackEnds)$'
 readonly FOCUSED_NAME='^(TestGaplessFiniteFFmpegSeam|TestSearchBestOffsetNoAllocations|TestVisTapKeepsTheLastFramesWhenPlaybackEnds)(/[A-Za-z0-9_,.-]{1,80})?$'
 readonly TARGETS='TestGaplessFiniteFFmpegSeam/short_middle_track TestSearchBestOffsetNoAllocations TestVisTapKeepsTheLastFramesWhenPlaybackEnds/natural_completion'
@@ -40,7 +42,6 @@ readonly DIAG='^TestNativeQualification(Seam|Alloc|Vis)Diag$'
 # function name, may also hold / ( ) * [ ].
 readonly DIAG_LINE='^NQDIAG [a-z_]{1,24}( [a-z_]{1,40}=[A-Za-z0-9_.,-]{1,40})+$'
 readonly DIAG_SITE='^NQDIAG alloc_site rank=[0-9]{1,2} objects=[0-9]{1,12} site=[A-Za-z][][A-Za-z0-9_./()*,-]{0,159}$'
-readonly FFMPEG_NAME='^TestRealFFmpeg[A-Za-z0-9]{1,60}(/[A-Za-z0-9_,.-]{1,80})?$'
 readonly SMOKE_VERSION=v0.0.0-native-qualification
 readonly MACOS_TARGET=13.0
 
@@ -53,9 +54,22 @@ say() {
 	fi
 }
 
+RESULT=
 fail_closed() {
+	RESULT=fail
 	say "- **Result: FAIL**: $1"
 	exit 1
+}
+
+# on_exit prints a fixed failure line when the script stops on an error
+# before it printed a result.
+on_exit() {
+	local status=$?
+	if [ "$status" != 0 ] && [ -z "$RESULT" ]; then
+		RESULT=fail
+		say "- **Result: FAIL**: the run stopped at an unexpected error (exit $status)"
+	fi
+	exit "$status"
 }
 
 # allow prints value when it matches the extended regular expression, else
@@ -192,45 +206,42 @@ diagnostics() { # mode
 	stage "diagnostics, $mode" "$ok" "go test exit $status; observations only, the source's assertions unchanged"
 }
 
+# real_ffmpeg reports the real-FFmpeg comparison as unavailable. Without an
+# approved, checksummed FFmpeg and ffprobe the run executes neither, even if
+# the runner's PATH has them (command -v only looks them up).
 real_ffmpeg() {
-	local file="$WORK/real-ffmpeg.jsonl" status ok version
-	if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
-		say ""
-		say "### Real FFmpeg: unavailable"
-		say ""
-		say "ffmpeg and ffprobe are not both on the runner's PATH, and this run installs neither. The real-FFmpeg seam comparison remains open."
-		stage "real FFmpeg (optional)" unavailable "prerequisite missing: ffmpeg and ffprobe on PATH"
-		return
-	fi
-	version=$(allow "$(ffmpeg -version 2>/dev/null | head -n 1 | awk '{ print $3 }')" '[A-Za-z0-9._+~-]{1,40}')
-	status=$(DDSONIC_REAL_FFMPEG=1 gotest "$file" -count="$FFMPEG_REPEATS" -timeout=10m -run '^TestRealFFmpeg' ./player)
-	table "### Real FFmpeg $version (already on the runner), $FFMPEG_REPEATS repetitions (go test exit $status)" "$file" "$FFMPEG_NAME"
-	ok=pass
-	[ "$status" = 0 ] || ok=fail
-	stage "real FFmpeg (optional)" "$ok" "FFmpeg $version found on the runner; go test exit $status"
+	local found=absent
+	if command -v ffmpeg >/dev/null || command -v ffprobe >/dev/null; then found="present, not run"; fi
+	say ""
+	say "### Real FFmpeg: unavailable"
+	say ""
+	say "No approved, checksummed FFmpeg and ffprobe are supplied to this run, so it runs none and installs none. The real-FFmpeg seam comparison remains open."
+	say "- ffmpeg or ffprobe on the runner's PATH: $found"
+	stage "real FFmpeg (optional)" unavailable "pending an approved, verified FFmpeg and ffprobe"
 }
 
 # smoke builds the untagged executable from a git archive of the source, as
 # packaging/darwin-arm64/release.sh builds a release, and checks it.
 smoke() {
 	local snap="$WORK/snapshot" exe="$WORK/ddsonic" home="$WORK/home" ok=pass got sum dylibs minos lines
-	mkdir -p "$snap" "$home"
 	# The flags and environment of release.sh, with a smoke-only version.
 	local ldflags="-s -w -buildid= -X main.version=$SMOKE_VERSION -X main.sourceSHA=$SOURCE_SHA -extldflags '-lvorbisenc -lvorbis -lFLAC -logg -lmpg123 -lm'"
 	build() {
 		sandbox env -u CGO_CFLAGS -u CGO_CPPFLAGS -u CGO_CXXFLAGS -u CGO_LDFLAGS -u CC -u CXX -u PKG_CONFIG_PATH \
 			CGO_ENABLED=1 GOOS=darwin GOARCH=arm64 GOFLAGS=-buildvcs=false MACOSX_DEPLOYMENT_TARGET="$MACOS_TARGET" "$@"
 	}
-	if ! git archive --format=tar "$SOURCE_SHA" | tar -x -C "$snap" ||
-		! (cd "$snap" && build go mod vendor && build go build -a -trimpath -mod=vendor -ldflags="$ldflags" -o "$exe" .) >"$WORK/smoke-build.log" 2>&1; then
+	# The snapshot, its extraction and the build write to a private log.
+	if ! (mkdir -p "$snap" "$home" && git archive --format=tar "$SOURCE_SHA" | tar -x -C "$snap" &&
+		cd "$snap" && build go mod vendor && build go build -a -trimpath -mod=vendor -ldflags="$ldflags" -o "$exe" .) >"$WORK/smoke-build.log" 2>&1; then
 		stage "untagged executable" fail "the build failed"
 		return
 	fi
 	say ""
 	say "### Untagged executable (stays on the runner)"
 	say ""
-	if [ "$(lipo -archs "$exe")" = arm64 ]; then say "- architecture: arm64"; else say "- architecture: not arm64 only"; ok=fail; fi
-	dylibs=$(otool -L "$exe" | awk 'NR > 1 { print $1 }')
+	# A failed inspection reads as empty and fails the check.
+	if [ "$(lipo -archs "$exe" 2>>"$WORK/smoke-inspect.log")" = arm64 ]; then say "- architecture: arm64"; else say "- architecture: not arm64 only"; ok=fail; fi
+	dylibs=$(otool -L "$exe" 2>>"$WORK/smoke-inspect.log" | awk 'NR > 1 { print $1 }') || dylibs=
 	if [ -n "$dylibs" ] && ! printf '%s\n' "$dylibs" | grep -Evq '^(/usr/lib/|/System/Library/)[A-Za-z0-9_./+-]{1,160}$' &&
 		! printf '%s\n' "$dylibs" | grep -Eiq 'flac|vorbis|ogg|mpg123'; then
 		say "- linkage: macOS system libraries only, codecs static ($(printf '%s\n' "$dylibs" | wc -l | tr -d ' ') libraries)"
@@ -239,11 +250,11 @@ smoke() {
 		say "- linkage: loads a library outside macOS, or a codec dynamically"
 		ok=fail
 	fi
-	minos=$(vtool -show-build "$exe" | awk '$1 == "minos" { print $2; exit }')
+	minos=$(vtool -show-build "$exe" 2>>"$WORK/smoke-inspect.log" | awk '$1 == "minos" { print $2 }' | head -n 1) || minos=
 	if [ "$minos" = "$MACOS_TARGET" ]; then say "- deployment target: macOS $MACOS_TARGET"; else say "- deployment target: not macOS $MACOS_TARGET"; ok=fail; fi
 	if codesign --verify "$exe" 2>/dev/null; then say "- signature: verifies (linker ad hoc)"; else say "- signature: does not verify"; ok=fail; fi
-	sum=$(shasum -a 256 "$exe" | awk '{ print $1 }')
-	say "- SHA-256: \`$(allow "$sum" '[0-9a-f]{64}')\`"
+	sum=$(shasum -a 256 "$exe" 2>>"$WORK/smoke-inspect.log" | awk '{ print $1 }') || sum=
+	if [[ $sum =~ ^[0-9a-f]{64}$ ]]; then say "- SHA-256: \`$sum\`"; else say "- SHA-256: unavailable"; ok=fail; fi
 	# From an empty home, without the job's environment, each bounded to 30 s.
 	run_exe() { env -i HOME="$home" PATH=/usr/bin:/bin TMPDIR="$home" perl -e 'alarm 30; exec @ARGV or die' "$exe" "$@"; }
 	got=$(run_exe --version 2>/dev/null) || got=
@@ -259,12 +270,15 @@ smoke() {
 		say "- \`--help\`: failed or incomplete"
 		ok=fail
 	fi
-	say "- files the two runs left in the empty home: $(find "$home" -mindepth 1 | wc -l | tr -d ' ')"
+	say "- files the two runs left in the empty home: $(allow "$(find "$home" -mindepth 1 2>/dev/null | wc -l | tr -d ' ')" '[0-9]{1,9}')"
 	stage "untagged executable" "$ok" "architecture, linkage, deployment target, signature, identity and help"
 }
 
 main() {
 	local trusted status attempt pin
+	# Until the private scratch directory exists, standard error is discarded.
+	exec 2>/dev/null
+	trap on_exit EXIT
 	[ -n "${GITHUB_STEP_SUMMARY:-}" ] && printf '%s\n\n' "## Native Apple Silicon qualification" >>"$GITHUB_STEP_SUMMARY"
 	command -v jq >/dev/null || fail_closed "a required tool is missing: jq"
 	trusted=$(git rev-parse --show-toplevel 2>/dev/null) || fail_closed "the workflow checkout is missing"
@@ -272,7 +286,8 @@ main() {
 	verify_identity
 	check_platform
 	[ -d "${RUNNER_TEMP:-}" ] || fail_closed "RUNNER_TEMP is not a directory"
-	WORK=$(cd "$(mktemp -d "$RUNNER_TEMP/native-qualification.XXXXXX")" && pwd -P)
+	WORK=$(cd "$(mktemp -d "$RUNNER_TEMP/native-qualification.XXXXXX")" && pwd -P) || fail_closed "the scratch directory could not be made"
+	exec 2>>"$WORK/stderr.log"
 	SRC="$WORK/source"
 	git worktree add --quiet --detach "$SRC" "$SOURCE_SHA" >/dev/null 2>&1 || fail_closed "the source checkout failed"
 	if [ "$(git -C "$SRC" rev-parse HEAD)" != "$SOURCE_SHA" ] || [ "$(git -C "$SRC" rev-parse 'HEAD^{tree}')" != "$SOURCE_TREE" ] ||
@@ -288,7 +303,7 @@ main() {
 	(cd "$SRC" && sandbox sh packaging/darwin-arm64/ci-go.sh "$WORK/tools" "$SOURCE_SHA") >"$WORK/go.log" 2>&1 ||
 		fail_closed "Go setup with the source's ci-go.sh failed"
 	export PATH="$WORK/tools/go/bin:$PATH" GOTOOLCHAIN=local CGO_ENABLED=1
-	say "- Go: $(allow "$(go env GOVERSION)" 'go[0-9.]{1,12}') $(allow "$(go env GOHOSTOS)/$(go env GOHOSTARCH)" 'darwin/arm64'), the source's pin, SHA-256 checked"
+	say "- Go: $(allow "$(cd "$SRC" && go env GOVERSION)" 'go[0-9.]{1,12}') $(allow "$(cd "$SRC" && go env GOHOSTOS)/$(cd "$SRC" && go env GOHOSTARCH)" 'darwin/arm64'), the source's pin, SHA-256 checked"
 
 	# The codec libraries, from their pinned sources (codecs.sh), up to 3
 	# attempts for network resets.
@@ -301,6 +316,7 @@ main() {
 		[ "$attempt" != 3 ] || fail_closed "the codec libraries did not build"
 		sleep 30
 	done
+	[ -f "$WORK/codecs/codecs.txt" ] || fail_closed "the codec libraries did not list their versions"
 	say "- codec libraries (static, arm64, macOS $MACOS_TARGET):"
 	while read -r name version _ sum; do
 		say "  - $(allow "$name" '[A-Za-z0-9]{1,20}') $(allow "$version" '[0-9.]{1,12}') \`$(allow "$sum" '[0-9a-f]{64}')\`"
@@ -334,6 +350,7 @@ main() {
 	say ""
 	say "Raw output and the executable stayed in the runner's temporary directory; nothing was uploaded."
 	if [ "$FAILED" = 0 ]; then
+		RESULT=pass
 		say "- **Result: PASS** (an unavailable optional check is listed above and stays open)"
 	else
 		fail_closed "a mandatory check failed (see Stages)"
