@@ -34,8 +34,8 @@ Permanent owner directive. Follow it whenever you prepare human audio or playbac
 
 - Listen with real musical recordings. On a workstation with the owner's normal music library, familiar owner-selected recordings may be used where appropriate.
 - On an isolated, macOS, VM or other tester without that library, bundle the existing private `ddsonic-listening` library with the private tester, and configure and index it before handoff.
-- The material is representative of gapless playback, seeking, pause/resume, volume changes, ReplayGain, channel balance and extended listening.
+- Select recordings that cover gapless playback, seeking, pause/resume, volume changes, ReplayGain, channel balance and extended listening.
 - Synthetic waveforms and tones belong only in automated numerical tests and narrowly scoped diagnostic controls.
-- The library stays private: out of public release archives and promotional media unless appropriate permission is granted.
+- Keep the library private. Include it in public release archives or promotional media only with appropriate permission.
 
-Handoff is ready when the library is available as soon as ddsonic launches on the tester, with the owner doing no sourcing, transfer, organization or configuration.
+Before handoff, verify that the library is available as soon as ddsonic launches on the tester. The owner does no sourcing, transfer, organization or configuration.
