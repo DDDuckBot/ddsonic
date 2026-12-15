@@ -1,10 +1,16 @@
 # Changelog
 
-Notable changes to ddsonic (DaphnisDuck's Music Player). The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/). Within 1.x, a newer ddsonic opens an older config and catalog; going back to an older ddsonic is not supported.
+Notable changes to ddsonic (DaphnisDuck's Music Player). The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/). Within 1.x, a newer ddsonic opens an older config and catalog; going back to an older ddsonic is not supported. 2.0.0 no longer reads the `[ddsonic]` table of 1.x configs: see [Before upgrading](#200) in its section.
 
 ddsonic is a fork of [cliamp](https://github.com/bjarneo/cliamp). Versions before 0.6 were released as omatunes, and 0.6 up to the candidate 1.0.0-rc.1 as ddmus; their entries below keep the name they were released under.
 
 ## [Unreleased]
+
+## [2.0.0]
+
+ddsonic 2.0.0, Radio Duck, brings station discovery, local music and Spotify together in a keyboard-driven terminal player. It adds Popular Stations, Lossless, High Quality and Genres & Moods to Radio → Discover, offline browsing of the downloaded station directory, station import and export, native Settings, Local favorites, pinned destinations, list filtering, wider sorting and a Search with source and type selectors. Audio stays in 32-bit float through the player's processing, with optional ReplayGain Volume Normalization, and a manual page documents the revised command line. Its release download is for Linux x86-64 only. There is no 2.0.0 build for macOS on Apple Silicon. The provisional 1.2.0 Apple Silicon files stay on the [1.2.0 release page](https://github.com/DaphnisDuck/ddsonic/releases/tag/v1.2.0).
+
+**Before upgrading.** This is a major release with configuration and command-line changes. Back up `~/.config/ddsonic` and read the [upgrade guide](docs/ddsonic/upgrading.md). The `[ddsonic]` table in `config.toml` is no longer read and its settings are not migrated for you: move them to the root keys and source sections that [the `config.toml` layout](docs/ddsonic/files.md#the-configtoml-layout) lists, including a manual-only (`"off"`) Spotify or radio-directory refresh. Scripts and launchers need the renamed options `--volume`, `--device` and `--eq`, and `ddsonic playlist play NAME` in place of `ddsonic load NAME`. `ddsonic --help` and the included manual (`man ddsonic`) give the current syntax.
 
 ### Added
 - **Source precision in Track Info** (#330). For a local WAV or FLAC file, Track Info and the Metadata sidebar show the sample precision the file's own header declares: FLAC STREAMINFO bits, or a WAV file's integer or IEEE float format, with an extensible WAV's declared valid bits (`20-bit integer (24-bit container)`). It is not what the decoder, transport, mixer or device uses, and an unsupported or malformed header shows nothing. See [docs/ddsonic/source-precision.md](docs/ddsonic/source-precision.md).
@@ -107,6 +113,15 @@ ddsonic is a fork of [cliamp](https://github.com/bjarneo/cliamp). Versions befor
 - Library search (`/`) keeps its results while you start the next word of a name. Typing `ozzy o` no longer drops Ozzy Osbourne between `ozzy` and `ozzy os`, in every tab: Spotify, Local, Radio's favorite channels and Sounds. A single letter on its own still matches only a whole word.
 - With `provider = "radio"` or `--provider radio`, ddsonic no longer downloads pages of the Radio Browser directory in the background at start and whenever a track starts. The pages came from the inherited cliamp radio pane, which ddsonic's Library never shows, and could not be cancelled. The live channels are still queued at start, and remote control's `provider.catalog` still pages the directory on request. Its `c:N` rows now come only from those requests and no longer depend on how many background pages arrived first.
 - Switching radio stations could show a song from the previous station as the new one's now-playing title. The previous station keeps playing while the next one connects, and a title it sent then, or one its NTS or FIP now-playing lookup returned, was shown for the new station until that station sent its own, or for as long as it played if it sends none. A station's titles are now shown only while it plays. If the new station fails to start, the station still playing keeps its title, and preparing the next queued track no longer clears the title of the station playing.
+
+### Known limitations
+- Some visualizer styles keep a subtle decorative motion after playback stops. A fix for every visualizer mode is planned for 2.1.0 ([#385](https://github.com/DaphnisDuck/ddsonic/issues/385)).
+- Resuming a radio station can briefly interrupt playback, and how well a station reconnects depends on the station.
+- A decoder that is slow to prepare the next track can still leave a gap between tracks that otherwise play gaplessly.
+- The memory use of long Spotify sessions has still not been measured by format, for Ogg Vorbis or MP3 ([#168](https://github.com/DaphnisDuck/ddsonic/issues/168)). If ddsonic's memory keeps growing in a long session, quit and restart it.
+- A station's reported codec and bitrate, and the Lossless and High Quality lists built from them, are what the Radio Browser directory reports and can differ from the stream.
+- Online station data, Spotify, lyrics, artwork and the optional metadata lookups rely on external services.
+- macOS on Apple Silicon has no 2.0.0 build. Its native qualification is still open, so the provisional 1.2.0 build remains the latest for that platform.
 
 ## [1.2.0]
 

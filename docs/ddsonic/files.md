@@ -28,6 +28,8 @@ All of these come from `internal/appdir/ddsonic.go` (`Name`, `ConfigDirEnv`, `Do
 
 ## The `config.toml` layout
 
+Upgrading from 1.x to 2.0.0? The [upgrade guide](upgrading.md) walks through this change with the other 2.0.0 config and command-line changes.
+
 ddsonic's own settings are root keys, at the top of the file before any `[section]`, and the two synchronization schedules belong to their source's section. This layout replaced the `[ddsonic]` table, which ddsonic no longer reads in any shape: `[ddsonic]` (any capitalization), `["ddsonic"]`, its subtables, dotted keys (`ddsonic.border = false`) and an inline table (`ddsonic = { … }`). There is no alias and nothing is moved for you: ddsonic does not edit the file, a `[ddsonic]` table stays in it exactly as written, comments included, and its values have no effect. Move the lines yourself:
 
 | Old (`[ddsonic]`) | New | Default | Notes |
