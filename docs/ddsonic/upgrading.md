@@ -7,7 +7,7 @@ ddsonic 2.0.0 is a major release. It changes the layout of `config.toml` and som
 | Platform | ddsonic 2.0.0 | Until then, or instead |
 | --- | --- | --- |
 | Linux x86-64 (glibc 2.36 or newer, ALSA) | `ddsonic-2.0.0-linux-amd64.tar.gz` from the [2.0.0 release](https://github.com/DaphnisDuck/ddsonic/releases/tag/v2.0.0), once it is published | The current stable release on the [Releases](https://github.com/DaphnisDuck/ddsonic/releases) page |
-| macOS on Apple Silicon | Not approved: distribution awaits native qualification and the owner's choice. Use Apple Silicon files only if the 2.0.0 release lists them | The provisional [1.2.0 build](https://github.com/DaphnisDuck/ddsonic/releases/tag/v1.2.0) |
+| macOS on Apple Silicon (macOS 13 or later) | `ddsonic-2.0.0-darwin-arm64.tar.gz` from the [2.0.0 release](https://github.com/DaphnisDuck/ddsonic/releases/tag/v2.0.0), once it is published, checked with `SHA256SUMS-darwin-arm64` as the [README](../../README.md#install) shows; ad-hoc signed, not notarized | The provisional [1.2.0 build](https://github.com/DaphnisDuck/ddsonic/releases/tag/v1.2.0) |
 | AUR (`ddsonic-bin`) | Planned, not in the AUR yet | — |
 
 The [README](../../README.md#install) has the install steps. Going back to an older ddsonic after upgrading is not supported.
