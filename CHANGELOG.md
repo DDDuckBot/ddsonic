@@ -121,7 +121,7 @@ ddsonic 2.0.0, Radio Duck, brings station discovery, local music and Spotify tog
 - The memory use of long Spotify sessions has still not been measured by format, for Ogg Vorbis or MP3 ([#168](https://github.com/DaphnisDuck/ddsonic/issues/168)). If ddsonic's memory keeps growing in a long session, quit and restart it.
 - A station's reported codec and bitrate, and the Lossless and High Quality lists built from them, are what the Radio Browser directory reports and can differ from the stream.
 - Online station data, Spotify, lyrics, artwork and the optional metadata lookups rely on external services.
-- On macOS, starting another track, stopping and then playing, or seeking while paused can still begin with a brief moment of old audio, as in 1.2.0 ([#215](https://github.com/DaphnisDuck/ddsonic/issues/215)). The native qualification of the 2.0.0 candidate on a physical Apple Silicon Mac heard it on a track change while paused.
+- On macOS, starting another track, stopping and then playing, or seeking while paused can still begin with a brief moment of old audio, as in 1.2.0 ([#215](https://github.com/DaphnisDuck/ddsonic/issues/215)). The owner's physical checks of the 2.0.0 candidate on an Apple Silicon Mac heard it on a track change while paused.
 - The macOS files are for Apple Silicon only, macOS 13 or later; Intel Macs have no build. The executable is ad-hoc signed, not signed with an Apple Developer ID or notarized, so Gatekeeper does not recognise it. The macOS files have no build attestation and cannot be reproduced from the tag alone.
 
 ## [1.2.0]
