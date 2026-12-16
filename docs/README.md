@@ -8,6 +8,7 @@ Every other page in this folder is **cliamp's documentation**, kept as it is ups
 
 | Page | What it covers |
 | --- | --- |
+| [ddsonic/upgrading.md](ddsonic/upgrading.md) | Upgrading from 1.x to 2.0.0: config, commands and keys |
 | [ddsonic/navigation.md](ddsonic/navigation.md) | The library, the queue, and every key |
 | [ddsonic/sounds.md](ddsonic/sounds.md) | Sounds: generated noise, how each color is made, and its level |
 | [ddsonic/search.md](ddsonic/search.md) | Search and its query language |

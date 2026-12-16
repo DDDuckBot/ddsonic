@@ -1,6 +1,6 @@
 <p align="center"><img src="assets/branding/ddsonic-logo-horizontal.png" alt="ddsonic: music for your terminal" width="720"></p>
 
-<p align="center"><img src="docs/ddsonic/images/library.png" alt="ddsonic playing a track: its details and album artwork, the spectrum visualizer and the equalizer" width="900"></p>
+<p align="center"><img src="docs/ddsonic/images/library.png" alt="ddsonic 2.0.0-rc.2 playing a local FLAC track: the visualizer above the seek bar, equalizer and volume, and Track Info with the track's title, artist, album, genre, track number, length and its source precision, 24-bit integer" width="900"></p>
 
 # ddsonic
 
@@ -8,17 +8,19 @@
 
 ddsonic is a fork of [cliamp](https://github.com/bjarneo/cliamp), the Winamp-inspired terminal player by Bjarne Øverli. It keeps cliamp's audio engine, equalizer and visualizers, and changes how you find your music.
 
-**ddsonic 1.2.0** is the current release, published on 2026-12-05: [release notes and downloads](https://github.com/DaphnisDuck/ddsonic/releases/tag/v1.2.0). It has a build for Linux x86-64 and a provisional build for macOS on Apple Silicon; an AUR package is planned but not in the AUR yet. YouTube Music, part of 1.1.0, was retired and is not in 1.2.0 ([why, and what happens to your files](docs/ddsonic/youtube.md)); this page describes ddsonic without it.
+**ddsonic 2.0.0, Radio Duck,** is the release this page describes. Its downloads are for Linux x86-64 and for macOS on Apple Silicon (ARM64). Until 2.0.0 is published on the [Releases](https://github.com/DaphnisDuck/ddsonic/releases) page, its files cannot be downloaded, and the current stable release is **ddsonic 1.2.0**, published on 2026-12-05 ([release notes and downloads](https://github.com/DaphnisDuck/ddsonic/releases/tag/v1.2.0)), with a build for Linux x86-64 and a provisional build for macOS on Apple Silicon. An AUR package is planned but not in the AUR yet. Upgrading from 1.x? Read the [upgrade guide](docs/ddsonic/upgrading.md) first: 2.0.0 changes `config.toml` and some commands. YouTube Music, part of 1.1.0, was retired in 1.2.0 ([why, and what happens to your files](docs/ddsonic/youtube.md)).
 
 ```
 Music
 ├── Spotify        Favorites · Playlists · Albums · Artists
-├── Local          Favorites · Playlists · Albums · Artists · Genres · Folders
-├── Radio          Favorites · Recently Played · Discover · Browse Stations (Countries · Genres & Tags · CLIAMP Radio)
-└── Search
+├── Local          Favorites · Recently Played · Playlists · Albums · Artists · Discover (Genres · Surprise Me) · Folders
+├── Radio          Favorites · Recently Played · Discover · Browse Stations (All Stations · Countries · Genres & Tags · CLIAMP Radio)
+├── Sounds         Ambient Sounds · Generated Noise
+├── Search
+└── Settings       Appearance · General · Metadata & Lyrics · Music Sources · Playback · Sorting
 ```
 
-Each source has its own entry. Search (at Music) finds music across all of them, each source in its own tab, and `/` in any long list (Artists, Albums, a station list, the queue) filters it in place.
+Each source has its own entry. Search (at Music) finds music across all of them, each source in its own tab, and `/` in a list (Artists, Albums, a station list, the queue) filters it in place. `P` pins a destination you use often to the top of Music, and `?` lists the keys that work on the screen you are on.
 
 ## Why ddsonic
 
@@ -27,9 +29,10 @@ Each source has its own entry. Search (at Music) finds music across all of them,
 - **Instant and offline.** Your libraries are kept in a local catalog and synced in the background, so lists open at once and browsing and search work without a network. ([catalog](docs/ddsonic/catalog.md))
 - **Search as you type.** Search (at Music) searches your Spotify library, your local music and your radio stations at once, with operators such as `artist:` and `album:` and `/regular expressions/`, and shows one source's results at a time, narrowed by type if you like: `Shift+↑` `Shift+↓` choose the source and `Shift+←` `Shift+→` the type. Rows at the end of a tab search Spotify itself or the radio station directory. ([search](docs/ddsonic/search.md))
 - **Keyboard all the way.** Vim-style movement, consistent navigation keys, and a bar at the bottom that lists exactly the keys that work where you are. ([navigation](docs/ddsonic/navigation.md))
-- **A real player underneath.** Gapless playback, a 10-band equalizer with presets, spectrum visualizers, themes, lyrics, playback speed, shuffle and repeat, all inherited from cliamp, plus a sleep timer that fades the music out before it pauses.
+- **A real player underneath.** Gapless playback of compatible albums, a 10-band equalizer with presets, spectrum visualizers, themes, lyrics, playback speed, shuffle and repeat, all inherited from cliamp, plus a sleep timer that fades the music out before it pauses. Audio stays in 32-bit float through volume and the equalizer, volume changes ramp instead of clicking, and Volume Normalization applies a local file's ReplayGain tags, by track or by album, when you turn it on ([playback](docs/ddsonic/playback.md), [normalization](docs/ddsonic/normalization.md)).
+- **Settings in the player.** Settings, last on Music, sets playback, source visibility and refresh, themes, keyboard hints and the order Albums opens in, and saves each change to `config.toml` ([navigation](docs/ddsonic/navigation.md)).
 - **Fits your desktop.** Media keys and desktop widgets work through MPRIS, and `ddsonic pause`, `ddsonic next`, `ddsonic status` and friends control the running player from a script or a keybinding.
-- **Album artwork** beside a track's details, in Kitty and Ghostty. ([artwork](docs/ddsonic/artwork.md))
+- **Album artwork** beside a track's details, in Kitty and Ghostty. ([artwork](docs/ddsonic/artwork.md)) Track Info also shows the sample precision a local WAV or FLAC file declares ([source precision](docs/ddsonic/source-precision.md)).
 
 ## What it plays
 
@@ -37,15 +40,15 @@ Each source has its own entry. Search (at Music) finds music across all of them,
 | --- | --- | --- |
 | **Spotify** | Liked Songs (as Favorites), playlists, saved albums, followed artists, and Spotify's own search | A Spotify Premium account |
 | **YouTube Music** | Retired: nothing is synced or played, and YouTube addresses are refused ([why, and your files](docs/ddsonic/youtube.md)) | — |
-| **Local files** | Albums, artists and genres from the tags in your music folder, a folder browser that lists playable audio files (`f` shows every file), and saved playlists | Nothing; [ffmpeg](https://ffmpeg.org/) for AAC, ALAC, Opus, WMA and AIFF files |
-| **Internet radio** | Your favorite stations, the [Radio Browser](https://www.radio-browser.info/) directory by country or tag (its 200 most-voted stations), cliamp's radio channels, and stations you add yourself; Favorites, the channels and the directory's lists sort A–Z | Nothing |
+| **Local files** | Favorite tracks and albums, albums, artists and genres from the tags in your music folder, a folder browser that lists playable audio files (`f` shows every file), and saved playlists | Nothing; [ffmpeg](https://ffmpeg.org/) for AAC, ALAC, Opus, WMA and AIFF files |
+| **Internet radio** | Your favorite and recently played stations; Discover's Trending, Popular, Lossless and High Quality stations and Genres & Moods; the [Radio Browser](https://www.radio-browser.info/) directory by country or tag, which you can browse offline once it is downloaded; cliamp's radio channels; and stations you add yourself, or import from and export to a station file. Codec and bitrate are what the directory reports | Nothing; tuning in, and Trending, Popular, Lossless and High Quality, need the network |
 
-Local files and radio need no account at all. cliamp's other sources (Navidrome, Plex, Jellyfin, SoundCloud, podcasts and more) and its Lua plugins are not part of ddsonic 1.2. ddsonic no longer uses yt-dlp: web page addresses such as SoundCloud or Bandcamp pages are refused, while direct audio and stream addresses still play ([why, and your files](docs/ddsonic/yt-dlp.md)).
+Local files and radio need no account at all. cliamp's other sources (Navidrome, Plex, Jellyfin, SoundCloud, podcasts and more) and its Lua plugins are not part of ddsonic. ddsonic no longer uses yt-dlp: web page addresses such as SoundCloud or Bandcamp pages are refused, while direct audio and stream addresses still play ([why, and your files](docs/ddsonic/yt-dlp.md)).
 
 ## Requirements
 
-- **Linux on x86-64** is the supported platform. ddsonic is developed and used on Arch. The project's CI builds and tests it on Ubuntu; the 1.2.0 release was built by the project's Release workflow in its pinned build image, and was tested on Arch and Debian 13.
-- **macOS** is provisional. The 1.2.0 release has a provisional build for Apple Silicon (Darwin arm64, macOS 13 or later), built by the release tag's Apple Silicon workflow, where the packaged executable passed a version check on a GitHub-hosted Mac. Its hand checks are those of the release candidate: the 1.2.0-rc.1 package was accepted on one physical Apple Silicon Mac, including a pass of the footer check, and 1.2.0's production code is unchanged from rc.1. The 1.2.0 build itself was not played on a physical Mac. It is ad-hoc signed, not signed with an Apple Developer ID or notarized, and has no build attestation; [Install](#install) says how to install it. Intel Macs are not supported and have no release build. An informational macOS CI job runs on GitHub-hosted Apple Silicon runners; it is not a required check, and some validation-tooling tests that need the Linux development shell are skipped there. This is not a statement of broad macOS support. A known macOS limitation: a track started, a stop then play, or a seek made while paused can begin with a moment of old audio ([docs/ddsonic/playback.md](docs/ddsonic/playback.md)).
+- **Linux on x86-64** is the supported platform, and has a 2.0.0 download. ddsonic is developed and used on Arch. The project's CI builds and tests it on Ubuntu. Releases are built by the project's Release workflow in its pinned build image, which installs each archive in a clean Debian 13 container; the 1.2.0 release was tested on Arch and Debian 13.
+- **macOS** support is provisional, and for Apple Silicon only (Darwin arm64, macOS 13 or later). 2.0.0 is planned with an Apple Silicon download, to be built from the release tag by the project's Apple Silicon release workflow, as 1.2.0's was. Before release, the owner ran 11 physical checks on one Apple Silicon Mac with a local, release-format build of the 2.0.0 candidate, made from a disposable local tag; all 11 passed, with the known limitation below heard on a track change while paused. These owner checks are not a full native qualification, and they do not cover the 2.0.0 release build, which is to be made from the tag afterwards and needs its own checks. Like 1.2.0's, the 2.0.0 executable is to be ad-hoc signed, not signed with an Apple Developer ID or notarized, with no build attestation. Until 2.0.0 is published, use the 1.2.0 build. The 1.2.0 release has a provisional build for Apple Silicon, built by the release tag's Apple Silicon workflow, where the packaged executable passed a version check on a GitHub-hosted Mac. Its hand checks are those of the release candidate: the 1.2.0-rc.1 package was accepted on one physical Apple Silicon Mac, including a pass of the footer check, and 1.2.0's production code is unchanged from rc.1. The 1.2.0 build itself was not played on a physical Mac. It is ad-hoc signed, not signed with an Apple Developer ID or notarized, and has no build attestation; [Install](#install) says how to install it. Intel Macs are not supported and have no release build. An informational macOS CI job runs on GitHub-hosted Apple Silicon runners; it is not a required check, and some validation-tooling tests that need the Linux development shell are skipped there. This is not a statement of broad macOS support. A known macOS limitation: a track started, a stop then play, or a seek made while paused can begin with a moment of old audio ([docs/ddsonic/playback.md](docs/ddsonic/playback.md), [#215](https://github.com/DaphnisDuck/ddsonic/issues/215)). It is an accepted limitation in 1.2.0 and 2.0.0.
 - **Windows** is not supported.
 - **Sound** through ALSA. On PipeWire or PulseAudio, install `pipewire-alsa` or `pulseaudio-alsa` (`libasound2-plugins` on Debian).
 - **Optional:** `ffmpeg`, as in the table above. ddsonic does not install it.
@@ -55,13 +58,21 @@ Local files and radio need no account at all. cliamp's other sources (Navidrome,
 
 **Release build**
 
-Download `ddsonic-1.2.0-linux-amd64.tar.gz` and `SHA256SUMS` from the [1.2.0 release](https://github.com/DaphnisDuck/ddsonic/releases/tag/v1.2.0); every release is on the [Releases](https://github.com/DaphnisDuck/ddsonic/releases) page, where release candidates are marked "Pre-release". The Linux build is for x86-64 (glibc 2.36 or newer; it needs only ALSA and glibc from your system); on an Apple Silicon Mac, follow the macOS steps below instead. On Linux, check the download and install it (with the [GitHub CLI](https://cli.github.com/), `gh attestation verify ddsonic-1.2.0-linux-amd64.tar.gz --repo DaphnisDuck/ddsonic` also checks the build's provenance):
+Download `ddsonic-<version>-linux-amd64.tar.gz` and `SHA256SUMS` from the [Releases](https://github.com/DaphnisDuck/ddsonic/releases) page, where release candidates are marked "Pre-release". Once 2.0.0 is published, its files are `ddsonic-2.0.0-linux-amd64.tar.gz` and `SHA256SUMS` on the [2.0.0 release](https://github.com/DaphnisDuck/ddsonic/releases/tag/v2.0.0); until then, the current stable files are on the [1.2.0 release](https://github.com/DaphnisDuck/ddsonic/releases/tag/v1.2.0) and install the same way. The Linux build is for x86-64 (glibc 2.36 or newer; it needs only ALSA and glibc from your system). On an Apple Silicon Mac, follow the macOS steps below instead. On Linux, check the download and install it in a POSIX shell, with `version` set to the release you downloaded (with the [GitHub CLI](https://cli.github.com/), `gh attestation verify ddsonic-<version>-linux-amd64.tar.gz --repo DaphnisDuck/ddsonic` also checks the build's provenance):
 
 ```sh
-sha256sum -c --ignore-missing SHA256SUMS
-tar -xzf ddsonic-*-linux-amd64.tar.gz
-install -Dm755 ddsonic-*-linux-amd64/ddsonic ~/.local/bin/ddsonic
+(
+  set -eu
+  version=2.0.0   # or 1.2.0, until 2.0.0 is published
+  archive=ddsonic-$version-linux-amd64.tar.gz
+  awk -v file="$archive" '$2 == file { print }' SHA256SUMS | sha256sum -c -
+  tar -xzf "$archive"
+  install -Dm755 "ddsonic-$version-linux-amd64/ddsonic" "$HOME/.local/bin/ddsonic"
+  "$HOME/.local/bin/ddsonic" --version
+)
 ```
+
+The check stops the steps unless `SHA256SUMS` lists the archive and its checksum matches.
 
 The archive also holds a launcher entry and ddsonic's icon in `share/`. To have ddsonic in your application menu, copy them and point the entry at the executable you installed:
 
@@ -72,7 +83,35 @@ sed -i "s|^Exec=ddsonic\$|Exec=\"$HOME/.local/bin/ddsonic\"|" ~/.local/share/app
 
 The entry as shipped starts `ddsonic` from the `PATH` of your desktop session, which often lacks `~/.local/bin`; the second line gives it the full path, in quotes so that a space in it is harmless. (If your home folder's name holds a `$`, a quote, a backtick, a backslash or a `%`, edit the `Exec=` line by hand: the [Desktop Entry rules](https://specifications.freedesktop.org/desktop-entry-spec/latest/exec-variables.html) say how each is written.)
 
-On an Apple Silicon Mac (macOS 13 or later; Intel Macs have no build), install `ddsonic-1.2.0-darwin-arm64.tar.gz` into a new folder of your own, in Terminal (zsh, bash or sh; no `sudo`). Each step runs only if the previous one succeeded. `mkdir` without `-p` refuses a folder that already exists, so nothing is overwritten, and an existing ddsonic install and your `PATH` are left alone.
+**macOS on Apple Silicon.** On an Apple Silicon Mac (macOS 13 or later; Intel Macs have no build), install the release's `ddsonic-<version>-darwin-arm64.tar.gz` into a new folder of your own, in Terminal (zsh, bash or sh; no `sudo`). The files are downloaded into a new, empty temporary folder. Each step runs only if the previous one succeeded. `mkdir` without `-p` refuses a folder that already exists, so nothing is overwritten, and an existing ddsonic install and your `PATH` are left alone. If any step fails, stop: do not retry over the same folder.
+
+*2.0.0*, once it is published on the [2.0.0 release](https://github.com/DaphnisDuck/ddsonic/releases/tag/v2.0.0). Until then these files do not exist; use the 1.2.0 steps further down.
+
+```sh
+dl=$(mktemp -d "${TMPDIR:-/tmp}/ddsonic-dl.XXXXXX") && cd "$dl" &&
+base=https://github.com/DaphnisDuck/ddsonic/releases/download/v2.0.0 &&
+curl -fL --proto '=https' \
+  -O "$base/ddsonic-2.0.0-darwin-arm64.tar.gz" \
+  -O "$base/ddsonic-2.0.0-darwin-arm64-sbom.cdx.json" \
+  -O "$base/ddsonic-2.0.0-darwin-arm64-THIRD_PARTY_NOTICES.txt" \
+  -O "$base/ddsonic-2.0.0-darwin-arm64-build-sources.tar.gz" \
+  -O "$base/SHA256SUMS-darwin-arm64" &&
+[ "$(awk 'NF == 2 && length($1) == 64 && $1 !~ /[^0-9a-f]/ { print $2; next }
+          { print "invalid line" }' SHA256SUMS-darwin-arm64 | LC_ALL=C sort)" = \
+  "$(printf '%s\n' ddsonic-2.0.0-darwin-arm64.tar.gz \
+      ddsonic-2.0.0-darwin-arm64-sbom.cdx.json \
+      ddsonic-2.0.0-darwin-arm64-THIRD_PARTY_NOTICES.txt \
+      ddsonic-2.0.0-darwin-arm64-build-sources.tar.gz | LC_ALL=C sort)" ] &&
+shasum -a 256 -c SHA256SUMS-darwin-arm64 &&
+prefix="$HOME/ddsonic-2.0.0-darwin-arm64" &&
+mkdir -m 700 "$prefix" &&
+tar -xzf ddsonic-2.0.0-darwin-arm64.tar.gz -C "$prefix" &&
+"$prefix/ddsonic-2.0.0-darwin-arm64/ddsonic" --version
+```
+
+The chain stops unless `SHA256SUMS-darwin-arm64` lists exactly these four files, each once and nothing else, and the check must report `OK` for all four. `--version` must print exactly `ddsonic version v2.0.0 (commit …)`, with the full commit that the `v2.0.0` tag on the [2.0.0 release](https://github.com/DaphnisDuck/ddsonic/releases/tag/v2.0.0) points to. `RELEASE-MANIFEST.json` in the archive records the build's provenance: that commit, the executable's SHA-256, and the toolchain and codec sources it was built with. The complete corresponding source is `ddsonic-2.0.0-source.tar.gz` on the same release; the codec sources and build scripts of the macOS build are in `ddsonic-2.0.0-darwin-arm64-build-sources.tar.gz`, its notices in `ddsonic-2.0.0-darwin-arm64-THIRD_PARTY_NOTICES.txt` and its SBOM in `ddsonic-2.0.0-darwin-arm64-sbom.cdx.json`.
+
+*1.2.0*, the current stable release until 2.0.0 is published. Its provisional build has 1.2.0's features and behavior, not the 2.0.0 ones this page describes.
 
 ```sh
 dl=$(mktemp -d "${TMPDIR:-/tmp}/ddsonic-dl.XXXXXX") && cd "$dl" &&
@@ -91,15 +130,15 @@ tar -xzf ddsonic-1.2.0-darwin-arm64.tar.gz -C "$prefix" &&
 "$prefix/ddsonic-1.2.0-darwin-arm64/ddsonic" --version
 ```
 
-The chain stops unless `SHA256SUMS-darwin-arm64` itself has the SHA-256 shown, and the check must report `OK` for all four files. If any step fails, stop: do not retry over the same folder. `--version` must print exactly:
+The chain stops unless `SHA256SUMS-darwin-arm64` itself has the SHA-256 shown, and the check must report `OK` for all four files. `--version` must print exactly:
 
 ```
 ddsonic version v1.2.0 (commit ba01357d6134855f5db5ada1b5c67b9e570cad3d)
 ```
 
-The executable is then `~/ddsonic-1.2.0-darwin-arm64/ddsonic-1.2.0-darwin-arm64/ddsonic`; run it by that path, or add its folder to your `PATH` yourself. The macOS files have no build attestation, so `gh attestation verify` does not cover them, and they cannot be reproduced from the tag alone. The executable is ad-hoc signed, not signed with an Apple Developer ID or notarized, so Gatekeeper does not recognise it, and a copy downloaded with a browser may be quarantined and blocked; these steps download with `curl`. They do not give a way around Gatekeeper.
+The executable is then `~/ddsonic-<version>-darwin-arm64/ddsonic-<version>-darwin-arm64/ddsonic`; run it by that path, or add its folder to your `PATH` yourself. The macOS files have no build attestation, so `gh attestation verify` does not cover them, and they cannot be reproduced from the tag alone. The executable is ad-hoc signed, not signed with an Apple Developer ID or notarized, so Gatekeeper does not recognise it, and a copy downloaded with a browser may be quarantined and blocked; these steps download with `curl`. They do not give a way around Gatekeeper.
 
-To update, install a newer release's archive the same way. ddsonic does not update itself.
+To update, install a newer release's archive the same way. ddsonic does not update itself; `ddsonic update-check` says whether a newer stable release is published. Before upgrading from 1.x to 2.0.0, read the [upgrade guide](docs/ddsonic/upgrading.md).
 
 **AUR**
 
@@ -126,7 +165,7 @@ make install            # builds ./ddsonic and installs it to ~/.local/bin/ddson
 
 `make install` also adds a launcher entry and ddsonic's icon under `~/.local/share`, so ddsonic appears in your application menu and opens in a terminal.
 
-To update, `git pull && make install`.
+To update, `git pull && make install`. The same [upgrade guide](docs/ddsonic/upgrading.md) applies when your checkout moves from 1.x to 2.0.0.
 
 Build with `make build` or `make install`. A plain `go build` or `go install .` names the executable `cliamp`, because ddsonic keeps cliamp's Go module path; `go build -o ddsonic .` is the plain Go equivalent.
 
@@ -152,11 +191,15 @@ In the library:
 | `h` `Esc` | Back (never quits) |
 | `g` `G` | Top, bottom |
 | `/` | Filter the list you are in |
+| `S` | Change the order of the list, where it sorts |
+| `P` | Pin a destination to the top of Music, or unpin it |
 | `Space` | Play or pause |
 | `p` `n` | Previous, next track |
 | `Tab` | Switch between the library and the queue |
 | `r` | Sync the source you're browsing |
 | `Z` | Sleep timer: 15, 30, 45, 60, 90 minutes (configurable), off |
+| `?` | Help: the keys of the screen you are on |
+| `H` | Key bar: Full, Minimal, Off |
 | `q` | Quit, from any screen |
 
 Choosing a track plays its album or playlist from that track. `Tab` shows the queue, where you can shuffle, repeat, reorder, open Track Info (`i`) and lyrics (`y`), and change the equalizer, visualizer and speed. In the queue, Enter plays the selected track, `/` filters, `r` cycles repeat, `x` removes a track and `X` clears the whole queue; `u` brings it back until the queue next changes. The sleep timer (`Z`) shows the time left in the header, fades the music out (30 seconds by default; `sleep_fade_seconds` in `config.toml` sets it) and then pauses; `Space` resumes. In Local > Folders, `f` switches between audio files only and every file. Where you are typing (search, the queue filter), letters such as `q` are text. Every screen lists its keys at the bottom; the complete tables are in [docs/ddsonic/navigation.md](docs/ddsonic/navigation.md).
@@ -196,10 +239,13 @@ ddsonic reads `~/.config/ddsonic/config.toml`. `ddsonic setup` writes the parts 
 | Navigation and every key | [docs/ddsonic/navigation.md](docs/ddsonic/navigation.md) |
 | Search and its query language | [docs/ddsonic/search.md](docs/ddsonic/search.md) |
 | The catalog: what is stored, when it syncs, Spotify rate limits | [docs/ddsonic/catalog.md](docs/ddsonic/catalog.md) |
+| Upgrading from 1.x to 2.0.0 | [docs/ddsonic/upgrading.md](docs/ddsonic/upgrading.md) |
+| Playback, Volume Normalization and source precision | [docs/ddsonic/playback.md](docs/ddsonic/playback.md), [docs/ddsonic/normalization.md](docs/ddsonic/normalization.md), [docs/ddsonic/source-precision.md](docs/ddsonic/source-precision.md) |
 | YouTube Music's retirement, and your files | [docs/ddsonic/youtube.md](docs/ddsonic/youtube.md) |
 | Album artwork and terminals | [docs/ddsonic/artwork.md](docs/ddsonic/artwork.md) |
 | How ddsonic uses the window | [docs/ddsonic/layout.md](docs/ddsonic/layout.md) |
 | Files and folders, running beside cliamp, moving from ddmus (1.0.0-rc.1 and earlier) | [docs/ddsonic/files.md](docs/ddsonic/files.md) |
+| 2.0.0: what changed, known limitations, before upgrading | [CHANGELOG.md](CHANGELOG.md#200) |
 | 1.2.0: release notes, known limitations, files and checksums | [1.2.0 release](https://github.com/DaphnisDuck/ddsonic/releases/tag/v1.2.0) |
 | 1.2.0: what was checked before release | [docs/ddsonic/releases/v1.2.0.md](docs/ddsonic/releases/v1.2.0.md) |
 | Release history | [CHANGELOG.md](CHANGELOG.md) |
@@ -226,7 +272,7 @@ Their pages on other providers, plugins, headless mode and keybindings describe 
 
 ## Project status
 
-ddsonic 1.2.0, the current release, was published on 2026-12-05; its [release page](https://github.com/DaphnisDuck/ddsonic/releases/tag/v1.2.0) has the notes, the known limitations (among them Spotify memory use in long sessions, and on macOS a moment of old audio after a change made while paused) and the files, and its [release record](docs/ddsonic/releases/v1.2.0.md) says what was checked. 1.1.0 was published on 2026-11-19, and the first stable release, 1.0.0, on 2026-10-31. Release candidates and releases are listed on the [Releases](https://github.com/DaphnisDuck/ddsonic/releases) page, and [CHANGELOG.md](CHANGELOG.md) says what each changes. The project's website is [ddsonic.app](https://ddsonic.app); this repository holds the code, the issues and the releases. From 1.0 on, a newer 1.x opens the config and catalog of an older one; going back to an older version is not supported. The catalog (`~/.local/share/ddsonic/library.db`) can always be deleted and rebuilt by a sync; your sign-ins and settings live in `~/.config/ddsonic`.
+Until ddsonic 2.0.0 is published, the current stable release is ddsonic 1.2.0, published on 2026-12-05; its [release page](https://github.com/DaphnisDuck/ddsonic/releases/tag/v1.2.0) has the notes, the known limitations (among them Spotify memory use in long sessions, and on macOS a moment of old audio after a change made while paused) and the files, and its [release record](docs/ddsonic/releases/v1.2.0.md) says what was checked. 2.0.0 is for Linux x86-64 and macOS on Apple Silicon; its changes and known limitations are in [CHANGELOG.md](CHANGELOG.md#200). 1.1.0 was published on 2026-11-19, and the first stable release, 1.0.0, on 2026-10-31. Release candidates and releases are listed on the [Releases](https://github.com/DaphnisDuck/ddsonic/releases) page, and [CHANGELOG.md](CHANGELOG.md) says what each changes. The project's website is [ddsonic.app](https://ddsonic.app); this repository holds the code, the issues and the releases. From 1.0 on, a newer 1.x opens the config and catalog of an older one. 2.0.0 no longer reads the `[ddsonic]` table of a 1.x `config.toml`, so move those settings as the [upgrade guide](docs/ddsonic/upgrading.md) describes. Going back to an older version is not supported. The catalog (`~/.local/share/ddsonic/library.db`) can always be deleted and rebuilt by a sync; your sign-ins and settings live in `~/.config/ddsonic`.
 
 ddsonic is maintained by one person. Bug reports are welcome in [Issues](https://github.com/DaphnisDuck/ddsonic/issues), which is also where planned and proposed work is tracked.
 
