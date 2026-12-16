@@ -1,16 +1,16 @@
 # Upgrading to ddsonic 2.0.0
 
-ddsonic 2.0.0 is a major release. It changes the layout of `config.toml` and some command-line options and commands, and it does not migrate your settings for you. This page lists what to check when you upgrade from 1.x (1.2.0, 1.1.0 or 1.0.0). [CHANGELOG.md](../../CHANGELOG.md#200) has every change.
+ddsonic 2.0.0 is a major release. It changes the layout of `config.toml` and some command-line options and commands, and it does not migrate your settings for you. This page lists what to check when you upgrade from 1.x (1.2.0, 1.1.0 or 1.0.0) to 2.0.0 or a later release. [CHANGELOG.md](../../CHANGELOG.md#200) has every change.
 
 ## Which build to use
 
-| Platform | ddsonic 2.0.0 | Until then, or instead |
-| --- | --- | --- |
-| Linux x86-64 (glibc 2.36 or newer, ALSA) | `ddsonic-2.0.0-linux-amd64.tar.gz` from the [2.0.0 release](https://github.com/DaphnisDuck/ddsonic/releases/tag/v2.0.0), once it is published | The current stable release on the [Releases](https://github.com/DaphnisDuck/ddsonic/releases) page |
-| macOS on Apple Silicon (macOS 13 or later) | `ddsonic-2.0.0-darwin-arm64.tar.gz` from the [2.0.0 release](https://github.com/DaphnisDuck/ddsonic/releases/tag/v2.0.0), once it is published, checked with `SHA256SUMS-darwin-arm64` as the [README](../../README.md#install) shows; ad-hoc signed, not notarized | The provisional [1.2.0 build](https://github.com/DaphnisDuck/ddsonic/releases/tag/v1.2.0) |
-| AUR (`ddsonic-bin`) | Planned, not in the AUR yet | — |
+| Platform | ddsonic 2.0.0 |
+| --- | --- |
+| Linux x86-64 (glibc 2.36 or newer, ALSA) | `ddsonic-2.0.0-linux-amd64.tar.gz` from the [2.0.0 release](https://github.com/DaphnisDuck/ddsonic/releases/tag/v2.0.0), checked with `SHA256SUMS` |
+| macOS on Apple Silicon (macOS 13 or later) | `ddsonic-2.0.0-darwin-arm64.tar.gz` from the [2.0.0 release](https://github.com/DaphnisDuck/ddsonic/releases/tag/v2.0.0), checked with `SHA256SUMS-darwin-arm64`; provisional, ad-hoc signed, not notarized |
+| Arch Linux | The Linux x86-64 files above |
 
-The [README](../../README.md#install) has the install steps. Going back to an older ddsonic after upgrading is not supported.
+Moving from 1.x straight to a later release? Read this page and that release's section of [CHANGELOG.md](../../CHANGELOG.md). The [install guide](install.md) has the install steps for each platform. Going back to an older ddsonic after upgrading is not supported.
 
 ## 1. Back up your config
 
